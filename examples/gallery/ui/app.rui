@@ -43,6 +43,25 @@ pub struct Demo {
     pub lo: f32,
     #[rui(default = 70.0)]
     pub hi: f32,
+    /// Ten thousand rows, shown by a virtual list.
+    #[rui(default = (0..10_000).map(Row::new).collect::<Vec<_>>())]
+    pub rows: Vec<Row>,
+    pub chosen: String,
+}
+
+#[derive(rui::Item)]
+pub struct Row {
+    pub name: String,
+    pub size: String,
+}
+
+impl Row {
+    fn new(n: usize) -> Self {
+        Self {
+            name: format!("Row {n}"),
+            size: format!("{} KB", n * 37 % 9000),
+        }
+    }
 }
 
 impl Demo {
@@ -163,6 +182,20 @@ impl Demo {
                 </expansion-item>
             </section>
 
+            <section title="Virtual list">
+                <text class="text-sm text-muted">{{ demo.rows.len }} rows; only the ones on screen are laid out. Picked: {{ demo.chosen }}</text>
+                <card>
+                    <scroll class="h-[320]">
+                        <row v-for="r in demo.rows" virtual class="h-10 px-4 gap-3 items-center rounded-lg hover:bg-white/5"
+                             @click="demo.chosen = r.name">
+                            <icon name="file" class="text-sm text-faint" />
+                            <text class="text-sm text-text">{{ r.name }}</text>
+                            <space />
+                            <text class="text-xs text-muted">{{ r.size }}</text>
+                        </row>
+                    </scroll>
+                </card>
+            </section>
             <section title="Display">
                 <row class="gap-2 flex-wrap items-center">
                     <chip id="rust" label="Rust" removable @remove="demo.removed += 1" />

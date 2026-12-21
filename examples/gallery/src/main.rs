@@ -41,6 +41,39 @@ mod tests {
     }
 
     #[test]
+    fn virtual_list_shows_the_rows_on_screen() {
+        let mut s = super::ui::UiState::new();
+        s.sync();
+        let k = s
+            .meta()
+            .lists
+            .iter()
+            .position(|l| l.pitch > 0.0)
+            .expect("a virtual list");
+        let l = &s.meta().lists[k];
+        assert!(l.max < 100, "a few slots, not 10,000");
+        let measure =
+            &mut |t: &str, size: f32, _: u16, _: f32| [t.len() as f32 * size * 0.5, size * 1.3];
+        s.layout(1000.0, 800.0, measure);
+        let row = |s: &super::ui::UiState, name: &str| {
+            s.texts().iter().find(|t| t.text == name).map(|t| t.y)
+        };
+        let y0 = row(&s, "Row 0").expect("row 0 shown");
+        assert!(row(&s, "Row 500").is_none(), "far rows are not laid out");
+        assert!(s.set_window(k, 496));
+        s.layout(1000.0, 800.0, measure);
+        let y500 = row(&s, "Row 500").expect("row 500 shown after moving the window");
+        assert!(
+            (y500 - y0 - 500.0 * l.pitch).abs() < 0.5,
+            "placed where it is in the whole list"
+        );
+        // A click on a slot reaches the row it shows.
+        let id = s.meta().box_ids[l.first_box + 4 * l.stride].expect("rows are clickable");
+        assert!(s.action(id, Some(500)));
+        assert_eq!(s.demo.chosen, "Row 500");
+    }
+
+    #[test]
     fn sliders_follow_the_pointer() {
         let mut s = super::ui::UiState::new();
         s.sync();
