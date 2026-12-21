@@ -1,0 +1,12 @@
+[package]
+name = "rui-build"
+description = "Compiles .rui UI files to Rust at build time, for use from build.rs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+roxmltree.workspace = true
+syn = { version = "2", features = ["full", "extra-traits"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"

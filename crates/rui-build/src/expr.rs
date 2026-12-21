@@ -1,0 +1,844 @@
+//! Binding expressions: what goes between `{` and `}` in a `.rui` file.
+//!
+//! ```text
+//! cond ? a : b            ternary
+//! match x { 'a' | 'b': v, 1: w, _: z }
+//! a or b, a and b, not a  (also ||, &&, !)
+//! == != > >= < <=
+//! + - * / %               numbers; + also joins text: 'CPU ' + n
+//! bytes(n) fixed(n, 1) …  functions, see `Func`
+//! 12, 0.5, 'text', true, #22c55e, $token
+//! name, store.name, item.field, list.len, getter
+//! ```
+//!
+//! Strings compile to `Cow<str>`: fields are borrowed, and only formatted
+//! values allocate.
+//!
+//! Expressions are parsed and type-checked at build time and compiled to
+//! plain Rust; nothing is interpreted at run time.
+
+use crate::model::VarType;
+
+/// What a name in an expression refers to, resolved by the parser.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Sym {
+    /// Index into `Ui::vars`.
+    Var(usize),
+    /// Number of items in `Ui::lists[i]` (shown items, at most its max).
+    ListLen(usize),
+    /// Index into `Ui::getters`.
+    Getter(usize),
+    /// A field (or, `call`, a `&self` method) of the current list item.
+    Item {
+        field: String,
+        ty: VarType,
+        access: Access,
+        call: bool,
+    },
+    /// The current item's index, from `v-for="(item, i) in list"`.
+    Index,
+    /// `focused` inside an `input` box: whether input `k` has the keyboard.
+    Focused(usize),
+    /// In `@drag`: where the pointer is across the box, 0 to 1 (`$event.x`
+    /// is 0, `$event.y` is 1).
+    Event(u8),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BinOp {
+    Or,
+    And,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    /// `+` with a string on either side: joins text, writing numbers as is.
+    Concat,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Expr {
+    Num(f32),
+    Str(String),
+    Bool(bool),
+    Color([f32; 4]),
+    Ref(Sym),
+    Not(Box<Expr>),
+    Neg(Box<Expr>),
+    Bin(BinOp, Box<Expr>, Box<Expr>),
+    If(Box<Expr>, Box<Expr>, Box<Expr>),
+    Call(Func, Vec<Expr>),
+    /// Scrutinee, arms (patterns, value), and the `_` value.
+    Match(Box<Expr>, Vec<(Vec<Expr>, Expr)>, Box<Expr>),
+}
+
+/// The functions expressions can call; all compile to plain Rust.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Func {
+    /// `bytes(n)`: `1536` -> `1.5 KB`.
+    Bytes,
+    /// `thousands(n)`: `1234567` -> `1,234,567`.
+    Thousands,
+    /// `duration(secs)`: `3h 2m`.
+    Duration,
+    /// `fixed(n, 1)`: `12.3`. The decimals must be a literal.
+    Fixed(usize),
+    /// `percent(part, whole)`: a number 0-100 (0 when `whole` is 0).
+    Percent,
+    Round,
+    Floor,
+    Ceil,
+    Abs,
+    Min,
+    Max,
+    /// `clamp(x, low, high)`.
+    Clamp,
+    /// `alpha(color, a)`: the color with opacity `a` (0-1).
+    Alpha,
+    /// `mix(a, b, t)`: from color `a` (t=0) to `b` (t=1).
+    Mix,
+    /// `mask(text)`: a dot per character, for passwords.
+    Mask,
+    /// `len(text)`: the number of characters.
+    Len,
+    Upper,
+    Lower,
+    /// `initials(name)`: `Ada Lovelace` -> `AL`.
+    Initials,
+}
+
+/// Names, argument types and result type of the functions.
+const FUNCS: &[(&str, &[VarType], VarType)] = {
+    use VarType::*;
+    &[
+        ("bytes", &[F32], String),
+        ("thousands", &[F32], String),
+        ("duration", &[F32], String),
+        ("fixed", &[F32, F32], String),
+        ("percent", &[F32, F32], F32),
+        ("round", &[F32], F32),
+        ("floor", &[F32], F32),
+        ("ceil", &[F32], F32),
+        ("abs", &[F32], F32),
+        ("min", &[F32, F32], F32),
+        ("max", &[F32, F32], F32),
+        ("clamp", &[F32, F32, F32], F32),
+        ("alpha", &[Color, F32], Color),
+        ("mix", &[Color, Color, F32], Color),
+        ("mask", &[String], String),
+        ("len", &[String], F32),
+        ("upper", &[String], String),
+        ("lower", &[String], String),
+        ("initials", &[String], String),
+    ]
+};
+
+/// The function names, for messages and editors.
+pub fn func_names() -> impl Iterator<Item = &'static str> {
+    FUNCS.iter().map(|f| f.0)
+}
+
+/// How a Rust value becomes an expression value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Access {
+    /// Used as is: `f32`, `bool`, colors.
+    Plain,
+    /// Another number type, read `as f32`.
+    Num,
+    /// `String`, `&str` or `Cow<str>`, read as `Cow<str>`.
+    Text,
+}
+
+/// Resolves names while parsing: `$token` to a color and paths to symbols.
+pub trait Resolve {
+    fn token(&self, name: &str) -> Result<[f32; 4], String>;
+    fn path(&self, path: &str) -> Result<(Sym, VarType), String>;
+}
+
+/// Stand-ins for `<` and `&` written raw inside `{...}`; see `parse::escape_exprs`.
+pub const LT: char = '\u{E000}';
+pub const AMP: char = '\u{E001}';
+
+/// Parses and type-checks `src` (without the braces).
+pub fn parse(src: &str, r: &dyn Resolve) -> Result<(Expr, VarType), String> {
+    let src = &src.replace(LT, "<").replace(AMP, "&");
+    let mut p = Parser {
+        s: src.as_bytes(),
+        src,
+        i: 0,
+        r,
+    };
+    let e = p.ternary()?;
+    p.ws();
+    if p.i < p.s.len() {
+        return Err(format!(
+            "unexpected '{}' in '{{{src}}}'",
+            src[p.i..].chars().next().unwrap_or(' ')
+        ));
+    }
+    Ok(e)
+}
+
+struct Parser<'a> {
+    s: &'a [u8],
+    src: &'a str,
+    i: usize,
+    r: &'a dyn Resolve,
+}
+
+type Typed = (Expr, VarType);
+
+impl Parser<'_> {
+    fn ws(&mut self) {
+        while self.i < self.s.len() && self.s[self.i].is_ascii_whitespace() {
+            self.i += 1;
+        }
+    }
+
+    /// Consumes `tok` if it comes next. Words must not run on into an identifier.
+    fn eat(&mut self, tok: &str) -> bool {
+        self.ws();
+        let t = tok.as_bytes();
+        if !self.s[self.i..].starts_with(t) {
+            return false;
+        }
+        let word = t[0].is_ascii_alphabetic();
+        if word
+            && self
+                .s
+                .get(self.i + t.len())
+                .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')
+        {
+            return false;
+        }
+        self.i += t.len();
+        true
+    }
+
+    fn err<T>(&self, msg: impl Into<String>) -> Result<T, String> {
+        Err(format!("{} in '{{{}}}'", msg.into(), self.src))
+    }
+
+    fn ternary(&mut self) -> Result<Typed, String> {
+        let c = self.or()?;
+        if !self.eat("?") {
+            return Ok(c);
+        }
+        if c.1 != VarType::Bool {
+            return self.err(format!(
+                "the condition before '?' is a {}, not a bool",
+                c.1.name()
+            ));
+        }
+        let a = self.ternary()?;
+        if !self.eat(":") {
+            return self.err("expected ':' after the '?' branch");
+        }
+        let b = self.ternary()?;
+        if a.1 != b.1 {
+            return self.err(format!(
+                "the two branches are a {} and a {}; they must have the same type",
+                a.1.name(),
+                b.1.name()
+            ));
+        }
+        Ok((Expr::If(Box::new(c.0), Box::new(a.0), Box::new(b.0)), a.1))
+    }
+
+    fn logic(
+        &mut self,
+        words: [&str; 2],
+        op: BinOp,
+        next: fn(&mut Self) -> Result<Typed, String>,
+    ) -> Result<Typed, String> {
+        let mut l = next(self)?;
+        while self.eat(words[0]) || self.eat(words[1]) {
+            let r = next(self)?;
+            if l.1 != VarType::Bool || r.1 != VarType::Bool {
+                return self.err(format!("'{}' needs bools on both sides", words[0]));
+            }
+            l = (Expr::Bin(op, Box::new(l.0), Box::new(r.0)), VarType::Bool);
+        }
+        Ok(l)
+    }
+
+    fn or(&mut self) -> Result<Typed, String> {
+        self.logic(["or", "||"], BinOp::Or, Self::and)
+    }
+
+    fn and(&mut self) -> Result<Typed, String> {
+        self.logic(["and", "&&"], BinOp::And, Self::cmp)
+    }
+
+    fn cmp(&mut self) -> Result<Typed, String> {
+        let mut l = self.add()?;
+        let ops = [
+            ("==", BinOp::Eq),
+            ("!=", BinOp::Ne),
+            ("<=", BinOp::Le),
+            (">=", BinOp::Ge),
+            ("<", BinOp::Lt),
+            (">", BinOp::Gt),
+        ];
+        let Some(&(sym, op)) = ops.iter().find(|(t, _)| self.eat(t)) else {
+            return Ok(l);
+        };
+        let mut r = self.add()?;
+        // A fixed number against text (a component's label="98" next to
+        // label != ''): compare it as the text it was written as.
+        let as_text = |t: &Typed| match t.0.fold() {
+            Some(Expr::Num(n)) if t.1 == VarType::F32 => {
+                Some((Expr::Str(format!("{n}")), VarType::String))
+            }
+            _ => None,
+        };
+        if l.1 == VarType::F32 && r.1 == VarType::String {
+            if let Some(t) = as_text(&l) {
+                l = t;
+            }
+        } else if l.1 == VarType::String && r.1 == VarType::F32 {
+            if let Some(t) = as_text(&r) {
+                r = t;
+            }
+        }
+        if l.1 != r.1 {
+            return self.err(format!(
+                "cannot compare a {} with a {}",
+                l.1.name(),
+                r.1.name()
+            ));
+        }
+        let ordered = matches!(op, BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge);
+        if (ordered && l.1 != VarType::F32) || l.1 == VarType::Color {
+            return self.err(format!("'{sym}' does not work on a {}", l.1.name()));
+        }
+        Ok((Expr::Bin(op, Box::new(l.0), Box::new(r.0)), VarType::Bool))
+    }
+
+    fn arith(
+        &mut self,
+        ops: &[(&str, BinOp)],
+        next: fn(&mut Self) -> Result<Typed, String>,
+    ) -> Result<Typed, String> {
+        let mut l = next(self)?;
+        loop {
+            let Some(&(sym, op)) = ops.iter().find(|(t, _)| self.eat(t)) else {
+                return Ok(l);
+            };
+            let r = next(self)?;
+            // A color joins text only when fixed (`'1 ' + color` for a border, in a component).
+            let text = |t: &Typed| {
+                matches!(t.1, VarType::String | VarType::F32)
+                    || (t.1 == VarType::Color && matches!(t.0.fold(), Some(Expr::Color(_))))
+            };
+            if op == BinOp::Add
+                && (l.1 == VarType::String || r.1 == VarType::String)
+                && text(&l)
+                && text(&r)
+            {
+                l = (
+                    Expr::Bin(BinOp::Concat, Box::new(l.0), Box::new(r.0)),
+                    VarType::String,
+                );
+                continue;
+            }
+            if l.1 != VarType::F32 || r.1 != VarType::F32 {
+                return self.err(format!(
+                    "'{sym}' needs numbers on both sides (or text, for +)"
+                ));
+            }
+            l = (Expr::Bin(op, Box::new(l.0), Box::new(r.0)), VarType::F32);
+        }
+    }
+
+    fn add(&mut self) -> Result<Typed, String> {
+        self.arith(&[("+", BinOp::Add), ("-", BinOp::Sub)], Self::mul)
+    }
+
+    fn mul(&mut self) -> Result<Typed, String> {
+        self.arith(
+            &[("*", BinOp::Mul), ("/", BinOp::Div), ("%", BinOp::Rem)],
+            Self::unary,
+        )
+    }
+
+    fn unary(&mut self) -> Result<Typed, String> {
+        if self.eat("not") || (self.peek_not_ne() && self.eat("!")) {
+            let e = self.unary()?;
+            if e.1 != VarType::Bool {
+                return self.err("'not' needs a bool");
+            }
+            return Ok((Expr::Not(Box::new(e.0)), VarType::Bool));
+        }
+        if self.eat("-") {
+            let e = self.unary()?;
+            if e.1 != VarType::F32 {
+                return self.err("'-' needs a number");
+            }
+            return Ok(match e.0 {
+                Expr::Num(n) => (Expr::Num(-n), VarType::F32),
+                e => (Expr::Neg(Box::new(e)), VarType::F32),
+            });
+        }
+        self.primary()
+    }
+
+    fn peek_not_ne(&mut self) -> bool {
+        self.ws();
+        self.s.get(self.i) == Some(&b'!') && self.s.get(self.i + 1) != Some(&b'=')
+    }
+
+    fn primary(&mut self) -> Result<Typed, String> {
+        self.ws();
+        let Some(&c) = self.s.get(self.i) else {
+            return self.err("expected a value");
+        };
+        let start = self.i;
+        let take = |p: &mut Self, f: fn(u8) -> bool| {
+            while p.i < p.s.len() && f(p.s[p.i]) {
+                p.i += 1;
+            }
+            &p.src[start..p.i]
+        };
+        match c {
+            b'(' => {
+                self.i += 1;
+                let e = self.ternary()?;
+                if !self.eat(")") {
+                    return self.err("missing ')'");
+                }
+                Ok(e)
+            }
+            b'\'' => {
+                self.i += 1;
+                let mut s = String::new();
+                let mut from = self.i;
+                loop {
+                    match self.s.get(self.i) {
+                        None => return self.err("unclosed string"),
+                        Some(b'\'') => break,
+                        // `\'` is a quote, `\\` a backslash.
+                        Some(b'\\') if matches!(self.s.get(self.i + 1), Some(b'\'' | b'\\')) => {
+                            s.push_str(&self.src[from..self.i]);
+                            from = self.i + 1;
+                            self.i += 2;
+                        }
+                        Some(_) => self.i += 1,
+                    }
+                }
+                s.push_str(&self.src[from..self.i]);
+                self.i += 1;
+                Ok((Expr::Str(s), VarType::String))
+            }
+            b'0'..=b'9' | b'.' => {
+                let t = take(self, |c| c.is_ascii_digit() || c == b'.');
+                match t.parse::<f32>() {
+                    Ok(n) => Ok((Expr::Num(n), VarType::F32)),
+                    Err(_) => self.err(format!("bad number '{t}'")),
+                }
+            }
+            b'#' => {
+                let t = take(self, |c| c == b'#' || c.is_ascii_hexdigit());
+                match crate::parse::parse_hex(t) {
+                    Some(c) => Ok((Expr::Color(c), VarType::Color)),
+                    None => self.err(format!("bad color '{t}'")),
+                }
+            }
+            b'$' => {
+                self.i += 1;
+                let t = take(self, |c| {
+                    c.is_ascii_alphanumeric() || c == b'-' || c == b'_'
+                });
+                let name = &t[1..];
+                if name == "event" {
+                    // `$event.x` / `$event.y` in a @drag handler.
+                    // `take` gives the whole token from its start: `$event.x`.
+                    let whole = take(self, |c| c == b'.' || c.is_ascii_alphanumeric());
+                    return match self.r.path(whole) {
+                        Ok((s, ty)) => Ok((Expr::Ref(s), ty)),
+                        Err(e) => self.err(e),
+                    };
+                }
+                match self.r.token(name) {
+                    Ok(c) => Ok((Expr::Color(c), VarType::Color)),
+                    Err(e) => self.err(e),
+                }
+            }
+            c if c.is_ascii_alphabetic() || c == b'_' => {
+                let t = take(self, |c| {
+                    c.is_ascii_alphanumeric() || c == b'_' || c == b'.'
+                });
+                if t == "match" {
+                    return self.matches();
+                }
+                if self.s.get(self.i) == Some(&b'(') {
+                    return self.call(t);
+                }
+                match t {
+                    "true" => Ok((Expr::Bool(true), VarType::Bool)),
+                    "false" => Ok((Expr::Bool(false), VarType::Bool)),
+                    "transparent" => Ok((Expr::Color([0.0; 4]), VarType::Color)),
+                    path => match self.r.path(path) {
+                        Ok((sym, ty)) => Ok((Expr::Ref(sym), ty)),
+                        Err(e) => Err(e),
+                    },
+                }
+            }
+            b'@' => self.err(
+                "'@' is for events (@click=\"...\"); inside a component use a prop by its name",
+            ),
+            _ => self.err(format!("unexpected '{}'", c as char)),
+        }
+    }
+
+    /// `name(args)`, with the '(' next.
+    fn call(&mut self, name: &str) -> Result<Typed, String> {
+        let Some(&(_, params, ret)) = FUNCS.iter().find(|f| f.0 == name) else {
+            let names: Vec<&str> = func_names().collect();
+            return self.err(format!(
+                "unknown function '{name}'; expected one of {}",
+                names.join(", ")
+            ));
+        };
+        self.i += 1;
+        let mut args = Vec::new();
+        if !self.eat(")") {
+            loop {
+                args.push(self.ternary()?);
+                if self.eat(")") {
+                    break;
+                }
+                if !self.eat(",") {
+                    return self.err(format!("expected ',' or ')' in {name}(...)"));
+                }
+            }
+        }
+        if args.len() != params.len() {
+            return self.err(format!(
+                "{name}() takes {} argument(s), not {}",
+                params.len(),
+                args.len()
+            ));
+        }
+        for (k, ((_, have), want)) in args.iter().zip(params.iter()).enumerate() {
+            if have != want {
+                return self.err(format!(
+                    "argument {} of {name}() is a {}, not a {}",
+                    k + 1,
+                    have.name(),
+                    want.name()
+                ));
+            }
+        }
+        let mut args: Vec<Expr> = args.into_iter().map(|a| a.0).collect();
+        let func = match name {
+            "bytes" => Func::Bytes,
+            "thousands" => Func::Thousands,
+            "duration" => Func::Duration,
+            "fixed" => match args.pop() {
+                Some(Expr::Num(n)) if (0.0..=9.0).contains(&n) && n.fract() == 0.0 => {
+                    Func::Fixed(n as usize)
+                }
+                _ => {
+                    return self.err(
+                        "the decimals of fixed(n, decimals) must be a whole number from 0 to 9",
+                    )
+                }
+            },
+            "percent" => Func::Percent,
+            "round" => Func::Round,
+            "floor" => Func::Floor,
+            "ceil" => Func::Ceil,
+            "abs" => Func::Abs,
+            "min" => Func::Min,
+            "max" => Func::Max,
+            "clamp" => Func::Clamp,
+            "alpha" => Func::Alpha,
+            "mask" => Func::Mask,
+            "len" => Func::Len,
+            "upper" => Func::Upper,
+            "lower" => Func::Lower,
+            "initials" => Func::Initials,
+            _ => Func::Mix,
+        };
+        Ok((Expr::Call(func, args), ret))
+    }
+
+    /// `match x { a | b: v, ..., _: w }`, after the word `match`.
+    fn matches(&mut self) -> Result<Typed, String> {
+        let (scrut, ty) = self.or()?;
+        if ty == VarType::Color {
+            return self.err("match does not work on colors");
+        }
+        if !self.eat("{") {
+            return self.err("expected '{' after match's value");
+        }
+        let mut arms = Vec::new();
+        let mut out: Option<VarType> = None;
+        let mut check = |p: &Self, t: VarType| match out {
+            Some(o) if o != t => p.err(format!(
+                "match arms give a {} and a {}; they must have the same type",
+                o.name(),
+                t.name()
+            )),
+            _ => {
+                out = Some(t);
+                Ok(())
+            }
+        };
+        loop {
+            self.ws();
+            if self.s.get(self.i) == Some(&b'_')
+                && !self
+                    .s
+                    .get(self.i + 1)
+                    .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')
+            {
+                self.i += 1;
+                if !self.eat(":") {
+                    return self.err("expected ':' after '_'");
+                }
+                let (v, t) = self.ternary()?;
+                check(self, t)?;
+                self.eat(",");
+                if !self.eat("}") {
+                    return self.err("the '_' arm must be the last one in a match");
+                }
+                return Ok((
+                    Expr::Match(Box::new(scrut), arms, Box::new(v)),
+                    out.expect("set"),
+                ));
+            }
+            if self.eat("}") {
+                return self.err("a match needs a last '_: value' arm for anything else");
+            }
+            let mut pats = Vec::new();
+            loop {
+                let (p, t) = self.unary()?;
+                if t != ty {
+                    return self.err(format!(
+                        "a match on a {} cannot have a {} pattern",
+                        ty.name(),
+                        t.name()
+                    ));
+                }
+                pats.push(p);
+                if !self.eat("|") {
+                    break;
+                }
+            }
+            if !self.eat(":") {
+                return self.err("expected ':' after a match pattern");
+            }
+            let (v, t) = self.ternary()?;
+            check(self, t)?;
+            arms.push((pats, v));
+            if !self.eat(",") {
+                self.ws();
+                if self.s.get(self.i) == Some(&b'}') {
+                    return self.err("a match needs a last '_: value' arm for anything else");
+                }
+                if self.s.get(self.i) != Some(&b'_') {
+                    return self.err("expected ',' between match arms");
+                }
+            }
+        }
+    }
+}
+
+impl Expr {
+    /// The value, when it does not depend on state: literals, and `?:`,
+    /// `not`, `and`, `or`, `==`, `!=` and `+` of them.
+    pub fn fold(&self) -> Option<Expr> {
+        Some(match self {
+            Expr::Num(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Color(_) => self.clone(),
+            Expr::Not(e) => match e.fold()? {
+                Expr::Bool(b) => Expr::Bool(!b),
+                _ => return None,
+            },
+            Expr::Neg(e) => match e.fold()? {
+                Expr::Num(n) => Expr::Num(-n),
+                _ => return None,
+            },
+            Expr::If(c, a, b) => match c.fold()? {
+                Expr::Bool(true) => a.fold()?,
+                Expr::Bool(false) => b.fold()?,
+                _ => return None,
+            },
+            Expr::Bin(op, a, b) => {
+                let (a, b) = (a.fold()?, b.fold()?);
+                match (op, a, b) {
+                    (BinOp::And, Expr::Bool(x), Expr::Bool(y)) => Expr::Bool(x && y),
+                    (BinOp::Or, Expr::Bool(x), Expr::Bool(y)) => Expr::Bool(x || y),
+                    (BinOp::Eq, x, y) => Expr::Bool(x == y),
+                    (BinOp::Ne, x, y) => Expr::Bool(x != y),
+                    (BinOp::Add, Expr::Num(x), Expr::Num(y)) => Expr::Num(x + y),
+                    (BinOp::Concat, x, y) => Expr::Str(x.text()? + &y.text()?),
+                    _ => return None,
+                }
+            }
+            // Colors from constants, as `rui::color` computes them.
+            Expr::Call(Func::Alpha, args) => match (args[0].fold()?, args[1].fold()?) {
+                (Expr::Color(c), Expr::Num(a)) => Expr::Color([c[0], c[1], c[2], a]),
+                _ => return None,
+            },
+            Expr::Call(Func::Mix, args) => {
+                match (args[0].fold()?, args[1].fold()?, args[2].fold()?) {
+                    (Expr::Color(a), Expr::Color(b), Expr::Num(t)) => {
+                        let t = t.clamp(0.0, 1.0);
+                        Expr::Color(std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t))
+                    }
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        })
+    }
+
+    /// A literal as attribute text: `fill`, `12`, `true`, `#rrggbbaa`.
+    pub fn text(&self) -> Option<String> {
+        Some(match self {
+            Expr::Str(s) => s.clone(),
+            Expr::Num(n) => format!("{n}"),
+            Expr::Bool(b) => b.to_string(),
+            Expr::Color(c) => {
+                let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+                format!(
+                    "#{:02x}{:02x}{:02x}{:02x}",
+                    b(c[0]),
+                    b(c[1]),
+                    b(c[2]),
+                    b(c[3])
+                )
+            }
+            _ => return None,
+        })
+    }
+
+    /// Calls `f` for every symbol this expression reads.
+    pub fn each_sym(&self, f: &mut dyn FnMut(&Sym)) {
+        match self {
+            Expr::Ref(s) => f(s),
+            Expr::Not(e) | Expr::Neg(e) => e.each_sym(f),
+            Expr::Bin(_, a, b) => {
+                a.each_sym(f);
+                b.each_sym(f);
+            }
+            Expr::If(c, a, b) => {
+                c.each_sym(f);
+                a.each_sym(f);
+                b.each_sym(f);
+            }
+            Expr::Call(_, args) => args.iter().for_each(|a| a.each_sym(f)),
+            Expr::Match(m, arms, other) => {
+                m.each_sym(f);
+                for (pats, v) in arms {
+                    pats.iter().for_each(|p| p.each_sym(f));
+                    v.each_sym(f);
+                }
+                other.each_sym(f);
+            }
+            Expr::Num(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Color(_) => {}
+        }
+    }
+
+    /// Rust source for this expression. `sym` gives the code for a symbol;
+    /// strings must come out as `Cow<str>`.
+    pub fn rust(&self, sym: &dyn Fn(&Sym) -> String) -> String {
+        const OWNED: &str = "::std::borrow::Cow::<str>::Owned";
+        match self {
+            Expr::Num(n) => format!("{n:?}_f32"),
+            Expr::Str(s) => format!("::std::borrow::Cow::<str>::Borrowed({s:?})"),
+            Expr::Bool(b) => b.to_string(),
+            Expr::Color(c) => format!("[{:?}_f32, {:?}, {:?}, {:?}]", c[0], c[1], c[2], c[3]),
+            Expr::Ref(s) => sym(s),
+            Expr::Not(e) => format!("!({})", e.rust(sym)),
+            Expr::Neg(e) => format!("-({})", e.rust(sym)),
+            Expr::Bin(BinOp::Concat, a, b) => {
+                format!(
+                    "{OWNED}(::std::format!(\"{{}}{{}}\", {}, {}))",
+                    a.rust(sym),
+                    b.rust(sym)
+                )
+            }
+            Expr::Bin(op, a, b) => {
+                let o = match op {
+                    BinOp::Or => "||",
+                    BinOp::And => "&&",
+                    BinOp::Eq => "==",
+                    BinOp::Ne => "!=",
+                    BinOp::Lt => "<",
+                    BinOp::Le => "<=",
+                    BinOp::Gt => ">",
+                    BinOp::Ge => ">=",
+                    BinOp::Add => "+",
+                    BinOp::Sub => "-",
+                    BinOp::Mul => "*",
+                    BinOp::Div => "/",
+                    BinOp::Rem => "%",
+                    BinOp::Concat => unreachable!("handled above"),
+                };
+                format!("({} {o} {})", a.rust(sym), b.rust(sym))
+            }
+            Expr::If(c, a, b) => format!(
+                "(if {} {{ {} }} else {{ {} }})",
+                c.rust(sym),
+                a.rust(sym),
+                b.rust(sym)
+            ),
+            Expr::Call(func, args) => {
+                let a: Vec<String> = args.iter().map(|a| a.rust(sym)).collect();
+                match func {
+                    Func::Bytes => {
+                        format!("{OWNED}(::rui::fmt::bytes(({}).max(0.0) as u64))", a[0])
+                    }
+                    Func::Thousands => {
+                        format!("{OWNED}(::rui::fmt::thousands(({}).max(0.0) as u64))", a[0])
+                    }
+                    Func::Duration => format!("{OWNED}(::rui::fmt::duration(({}) as f64))", a[0]),
+                    Func::Fixed(n) => format!("{OWNED}(::std::format!(\"{{:.{n}}}\", {}))", a[0]),
+                    Func::Percent => format!(
+                        "(if {1} > 0.0 {{ ({0}) / ({1}) * 100.0 }} else {{ 0.0_f32 }})",
+                        a[0], a[1]
+                    ),
+                    Func::Round => format!("({}).round()", a[0]),
+                    Func::Floor => format!("({}).floor()", a[0]),
+                    Func::Ceil => format!("({}).ceil()", a[0]),
+                    Func::Abs => format!("({}).abs()", a[0]),
+                    Func::Min => format!("({}).min({})", a[0], a[1]),
+                    Func::Max => format!("({}).max({})", a[0], a[1]),
+                    Func::Clamp => format!("({}).max({}).min({})", a[0], a[1], a[2]),
+                    Func::Alpha => format!("::rui::color::alpha({}, {})", a[0], a[1]),
+                    Func::Mix => format!("::rui::color::mix({}, {}, {})", a[0], a[1], a[2]),
+                    Func::Mask => format!(
+                        "{OWNED}(\"\\u{{2022}}\".repeat(({}).chars().count()))",
+                        a[0]
+                    ),
+                    Func::Len => format!("(({}).chars().count() as f32)", a[0]),
+                    Func::Upper => format!("{OWNED}(({}).to_uppercase())", a[0]),
+                    Func::Lower => format!("{OWNED}(({}).to_lowercase())", a[0]),
+                    Func::Initials => format!("{OWNED}(::rui::fmt::initials(&{}))", a[0]),
+                }
+            }
+            Expr::Match(m, arms, other) => {
+                let mut out = format!("({{ let rui_m = {}; ", m.rust(sym));
+                for (pats, v) in arms {
+                    let cond: Vec<String> = pats
+                        .iter()
+                        .map(|p| format!("rui_m == {}", p.rust(sym)))
+                        .collect();
+                    out += &format!("if {} {{ {} }} else ", cond.join(" || "), v.rust(sym));
+                }
+                out += &format!("{{ {} }} }})", other.rust(sym));
+                out
+            }
+        }
+    }
+}

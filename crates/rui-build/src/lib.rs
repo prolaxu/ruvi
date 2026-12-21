@@ -1,0 +1,168 @@
+//! Compiles `.rui` UI files to Rust at build time.
+//!
+//! Call it from `build.rs`; include the result with `rui::include_ui!`:
+//!
+//! ```no_run
+//! // in build.rs's main()
+//! rui_build::compile("app.rui");
+//! ```
+//!
+//! Everything is resolved here: tokens, classes, padding, margins and the
+//! position of every box and label. A mistake in the `.rui` file fails the
+//! build with its file, line and column. See the repository README for the
+//! schema.
+
+mod codegen;
+mod expr;
+mod icons;
+mod kit;
+mod model;
+mod parse;
+mod rust;
+mod utility;
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+/// Why a `.rui` file could not be compiled.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum Error {
+    /// Reading the source or writing the output failed.
+    Io {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    /// The file is not well-formed XML.
+    Xml {
+        file: String,
+        line: u32,
+        col: u32,
+        message: String,
+    },
+    /// The file is XML but not a valid UI: unknown element or attribute,
+    /// bad value, undefined token, class or variable, and so on.
+    Schema {
+        file: String,
+        line: u32,
+        col: u32,
+        message: String,
+    },
+    /// `OUT_DIR` is not set: `compile` must run inside a build script.
+    NoOutDir,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Io { path, source } => write!(f, "{}: {source}", path.display()),
+            Error::Xml {
+                file,
+                line,
+                col,
+                message,
+            } => write!(f, "{file}:{line}:{col}: invalid XML: {message}"),
+            Error::Schema {
+                file,
+                line,
+                col,
+                message,
+            } => write!(f, "{file}:{line}:{col}: {message}"),
+            Error::NoOutDir => {
+                f.write_str("OUT_DIR is not set; call rui_build::compile from build.rs")
+            }
+        }
+    }
+}
+
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Error::Io { source, .. } => Some(source),
+            _ => None,
+        }
+    }
+}
+
+/// Checks `.rui` source without generating code: the same errors a build
+/// would report. `file` is its path, for messages and for finding the files it
+/// imports. A `<module>` file (one that is imported) is checked on its own.
+pub fn check_str(source: &str, file: &str) -> Result<(), Error> {
+    parse::parse_with(source, file, &|p: &Path| std::fs::read_to_string(p), true).map(|_| ())
+}
+
+/// Compiles `path` (relative to the crate root) for `rui::include_ui!`.
+///
+/// On error, prints it and fails the build. Use [`try_compile`] to handle
+/// errors yourself.
+pub fn compile(path: impl AsRef<Path>) {
+    if let Err(e) = try_compile(path) {
+        eprintln!("error: {e}");
+        std::process::exit(1);
+    }
+}
+
+/// Compiles `path` into `$OUT_DIR/rui/<file stem>.rs` and returns that path.
+///
+/// Tells Cargo to rerun the build script when `path` changes.
+pub fn try_compile(path: impl AsRef<Path>) -> Result<PathBuf, Error> {
+    let path = path.as_ref();
+    println!("cargo:rerun-if-changed={}", path.display());
+    let source = std::fs::read_to_string(path).map_err(|source| Error::Io {
+        path: path.into(),
+        source,
+    })?;
+    let mut ui = parse::parse(&source, &path.display().to_string())?;
+    for f in ui
+        .files
+        .iter()
+        .skip(1)
+        .filter(|f| !f.to_string_lossy().starts_with("rui:"))
+    {
+        println!("cargo:rerun-if-changed={}", f.display());
+    }
+    let out_dir = std::env::var_os("OUT_DIR").ok_or(Error::NoOutDir)?;
+    let dir = Path::new(&out_dir).join("rui");
+    // Inline scripts become files of their own, with the .rui's line numbers.
+    for s in &mut ui.scripts {
+        if let model::Script::Inline { name, code } = s {
+            let file = dir.join("scripts").join(&*name);
+            write_if_changed(&file, code)?;
+            *s = model::Script::Linked(file);
+        }
+    }
+    let code = codegen::generate(&ui);
+    let stem = path.file_stem().unwrap_or_default();
+    let out = dir.join(stem).with_extension("rs");
+    write_if_changed(&out, &code)?;
+    Ok(out)
+}
+
+/// Writes `text` to `path`, creating its folder. An unchanged file is left
+/// alone so its mtime does not trigger rebuilds.
+fn write_if_changed(path: &Path, text: &str) -> Result<(), Error> {
+    if std::fs::read_to_string(path).ok().as_deref() == Some(text) {
+        return Ok(());
+    }
+    let io = |source| Error::Io {
+        path: path.into(),
+        source,
+    };
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(io)?;
+    }
+    std::fs::write(path, text).map_err(|source| Error::Io {
+        path: path.into(),
+        source,
+    })
+}
+
+/// Compiles `.rui` source to Rust. `file_name` names it in messages; its
+/// imports are read relative to it.
+pub fn compile_str(source: &str, file_name: &str) -> Result<String, Error> {
+    let ui = parse::parse(source, file_name)?;
+    Ok(codegen::generate(&ui))
+}
+
+#[cfg(test)]
+mod tests;

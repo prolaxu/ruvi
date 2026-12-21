@@ -1,0 +1,557 @@
+//! The validated UI tree that codegen turns into Rust.
+
+pub use crate::expr::{Access, Expr, Sym};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VarType {
+    F32,
+    Color,
+    String,
+    Bool,
+}
+
+impl VarType {
+    pub fn name(self) -> &'static str {
+        match self {
+            VarType::F32 => "f32",
+            VarType::Color => "color",
+            VarType::String => "string",
+            VarType::Bool => "bool",
+        }
+    }
+}
+
+/// A store field the UI can read: a `pub` field of a store struct.
+#[derive(Clone, Debug)]
+pub struct Var {
+    pub name: String,
+    pub ty: VarType,
+    /// Index into `Ui::stores`.
+    pub store: usize,
+    pub access: Access,
+    /// A `String` field, which `v-model` can edit.
+    pub editable: bool,
+}
+
+/// A getter: a `pub fn name(&self) -> T` method of a store.
+#[derive(Clone, Debug)]
+pub struct Getter {
+    pub name: String,
+    pub store: usize,
+    pub ty: VarType,
+    pub access: Access,
+    /// Change slots (see `Ui::slot_count`) the value depends on.
+    pub deps: Vec<Dep>,
+}
+
+/// What a getter reads; a change slot once every store is known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dep {
+    Var(usize),
+    List(usize),
+    /// The store as a whole (it reads private fields).
+    Whole(usize),
+}
+
+/// A store: a struct with `#[derive(rui::Store)]`, a field of `UiState`.
+#[derive(Clone, Debug)]
+pub struct Store {
+    /// The name `.rui` files and `UiState` use.
+    pub name: String,
+    /// The Rust struct.
+    pub ty: String,
+    /// Whether a getter reads more than its `pub` fields, so the store as a
+    /// whole gets a change slot.
+    pub whole: bool,
+    /// Its `pub fn init(&mut self)`, run by `UiState::new`.
+    pub init: Option<Call>,
+}
+
+/// Rust from a `<rscript>`: inline code (with the file it is written to) or a
+/// linked `.rs` file.
+#[derive(Clone, Debug)]
+pub enum Script {
+    Inline {
+        /// File name under `$OUT_DIR/rui/`.
+        name: String,
+        /// The code, padded so its lines match the `.rui` file's.
+        code: String,
+    },
+    Linked(std::path::PathBuf),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Shadow {
+    pub x: f32,
+    pub y: f32,
+    pub blur: f32,
+    pub color: [f32; 4],
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Edges {
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+    pub left: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Width {
+    /// Fills the available width; flexible in a row.
+    Auto,
+    /// As wide as the content.
+    Fit,
+    Px(f32),
+    Percent(f32),
+    Expr(Expr),
+    ExprPercent(Expr),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Height {
+    /// From the content.
+    Auto,
+    Px(f32),
+    Expr(Expr),
+    /// A share of the height the parent has left.
+    Fill,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Justify {
+    Start,
+    Center,
+    End,
+    Between,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Align {
+    Start,
+    Center,
+    End,
+}
+
+#[derive(Clone, Debug)]
+pub struct Node {
+    pub kind: NodeKind,
+    pub margin: Edges,
+    pub width: Width,
+    pub height: Height,
+    pub min_width: f32,
+    pub max_width: Option<f32>,
+    pub min_height: f32,
+    /// `v-if`: when false the element takes no space and draws nothing.
+    pub show: Option<Expr>,
+    /// The `hidden` utility: never shown (unless a variant shows it).
+    pub hidden: bool,
+    /// `md:...` variants: from this window width on, the element is laid
+    /// out like this node instead (children not repeated; ascending).
+    pub alts: Vec<(f32, Node)>,
+    /// Box and label index ranges of this subtree.
+    pub boxes: (usize, usize),
+    pub texts: (usize, usize),
+}
+
+#[derive(Clone, Debug)]
+pub enum NodeKind {
+    Container(Container),
+    Text(usize),
+    List(ListNode),
+}
+
+/// A `<list for="...">` element: `row` is the template for slot 0, repeated
+/// `max` times in the box and label arrays.
+#[derive(Clone, Debug)]
+pub struct ListNode {
+    /// Index into `Ui::lists`.
+    pub list: usize,
+    /// Items side by side (`dir="row"`).
+    pub row: bool,
+    pub gap: f32,
+    pub align: Align,
+    pub item: Box<Node>,
+    /// Box and label ranges of slot 0.
+    pub slot_boxes: (usize, usize),
+    pub slot_texts: (usize, usize),
+}
+
+/// A `Vec<Item>` field of a store: what `v-for` repeats over.
+#[derive(Clone, Debug)]
+pub struct ListDef {
+    pub name: String,
+    /// `#[rui(max = N)]`: how many items the UI has room for.
+    pub max: usize,
+    pub store: usize,
+    /// What an item offers: `pub` fields and `&self` methods.
+    pub members: Vec<Member>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Member {
+    pub name: String,
+    pub ty: VarType,
+    pub access: Access,
+    pub call: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Container {
+    pub row: bool,
+    pub wrap: bool,
+    pub gap: f32,
+    pub justify: Justify,
+    pub align: Align,
+    pub padding: Edges,
+    /// The box this container draws, if any.
+    pub box_index: Option<usize>,
+    pub children: Vec<Node>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Interact {
+    pub hover_bg: Option<([f32; 4], [f32; 4])>,
+    pub press_bg: Option<([f32; 4], [f32; 4])>,
+    pub hover_shadow: Option<Shadow>,
+    pub hover_border: Option<[f32; 4]>,
+    pub hover_scale: f32,
+    pub press_scale: f32,
+    pub hover_lift: f32,
+    pub ripple: Option<[f32; 4]>,
+    /// Subtree ranges, filled in once the children are known.
+    pub boxes: (usize, usize),
+    pub texts: (usize, usize),
+}
+
+/// Where an `<overlay>` goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Center,
+    Top,
+    Bottom,
+    Left,
+    Right,
+    TopRight,
+    BottomRight,
+    /// Under its parent element (a menu), or above it.
+    Anchor,
+    AnchorTop,
+}
+
+/// `<overlay v-if="..." position="center" @close="...">`: drawn above the
+/// page, laid out against the window, with a backdrop that runs `close`.
+#[derive(Clone, Debug)]
+pub struct Overlay {
+    /// The content: one element.
+    pub node: Node,
+    /// The backdrop box (first of `boxes`).
+    pub backdrop: usize,
+    pub boxes: (usize, usize),
+    pub texts: (usize, usize),
+    pub show: Option<Expr>,
+    pub close: Option<Action>,
+    pub place: Place,
+    /// The box it is placed against, for `Anchor` places.
+    pub anchor: Option<usize>,
+    /// A tooltip: shown while the pointer is over `anchor`; takes no clicks.
+    pub hover: bool,
+}
+
+/// What an event runs: `@click="todos.add"`, `@click="count += 1"`,
+/// `@click="on = !on; todos.save()"`. Steps run in order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Action {
+    /// The id clicks report when the element has none of its own:
+    /// `store.method` for a single call, else a made-up `@<n>`.
+    pub id: String,
+    pub steps: Vec<Step>,
+    /// Inside `v-for`: the store and list it repeats (for the index).
+    pub list: Option<(String, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Step {
+    Call(Call),
+    /// `field = value`, `field += value`, ...: `op` is `=`, `+=`, `-=`, `*=`, `/=`.
+    Set {
+        var: usize,
+        op: String,
+        value: Expr,
+    },
+}
+
+impl Action {
+    pub fn path(&self) -> String {
+        self.id.clone()
+    }
+
+    /// Whether it needs the clicked item's index.
+    pub fn uses_index(&self) -> bool {
+        self.steps.iter().any(|s| match s {
+            Step::Call(c) => c.index.is_some(),
+            Step::Set { value, .. } => {
+                let mut any = false;
+                value.each_sym(&mut |s| any |= matches!(s, Sym::Item { .. } | Sym::Index));
+                any
+            }
+        })
+    }
+
+    /// Whether a step reads the clicked item's fields.
+    pub fn uses_item(&self) -> bool {
+        self.steps.iter().any(|s| match s {
+            Step::Set { value, .. } => {
+                let mut any = false;
+                value.each_sym(&mut |s| any |= matches!(s, Sym::Item { .. }));
+                any
+            }
+            Step::Call(_) => false,
+        })
+    }
+}
+
+/// `store.name`: a `&mut self` method of a store. Inside `v-for` it may
+/// take the item's index.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Call {
+    pub store: String,
+    pub name: String,
+    /// The method takes `index: usize`: the item of this list (its field
+    /// name in the same store) that was clicked.
+    pub index: Option<String>,
+    /// It returns a `Result`; errors go to `on_error`.
+    pub fallible: bool,
+    /// The store has `pub fn on_error(&mut self, error: String)`.
+    pub on_error: bool,
+}
+
+impl Call {
+    pub fn path(&self) -> String {
+        format!("{}.{}", self.store, self.name)
+    }
+
+    /// The call on a `UiState` named `base`.
+    pub fn call_on(&self, base: &str, i: &str) -> String {
+        let s = &self.store;
+        let arg = if self.index.is_some() { i } else { "" };
+        let mut call = format!("{base}.{s}.{}({arg})", self.name);
+        if self.fallible {
+            let report = if self.on_error {
+                format!("{base}.{s}.on_error(::std::string::ToString::to_string(&e))")
+            } else {
+                format!("::rui::report({:?}, &e)", self.path())
+            };
+            call = format!("if let ::std::result::Result::Err(e) = {call} {{ {report}; }}");
+        }
+        match &self.index {
+            Some(list) => format!("{{ if {i} < {base}.{s}.{list}.len() {{ {call}; }} }}"),
+            None => format!("{{ {call}; }}"),
+        }
+    }
+}
+
+/// A box with `v-model="store.field"`: an editable, focusable text field.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Input {
+    /// The string var it edits.
+    pub var: usize,
+    /// Its path as written, for `UiState::focus`.
+    pub path: String,
+    /// The id its clicks report.
+    pub id: String,
+    /// Most characters it takes; 0 for no limit.
+    pub max: usize,
+    /// `@submit`: run on Enter.
+    pub submit: Option<Action>,
+    /// `@change`: run after each edit that changes the text.
+    pub change: Option<Action>,
+    /// `multiline`: Enter adds a line (Ctrl+Enter submits).
+    pub multiline: bool,
+    /// The text label inside that shows the value, for the caret.
+    pub label: Option<usize>,
+}
+
+/// An `<img>`'s picture.
+#[derive(Clone, Debug)]
+pub enum ImgSrc {
+    /// `src="logo.png"`: embedded in the app; absolute path.
+    File(std::path::PathBuf),
+    /// `:src="user.photo"`: a path read when shown.
+    Expr(Expr),
+}
+
+#[derive(Clone, Debug)]
+pub struct Img {
+    pub src: ImgSrc,
+    /// 0 cover, 1 contain, 2 fill.
+    pub fit: u8,
+}
+
+#[derive(Clone, Debug)]
+pub struct GenBox {
+    pub id: Option<String>,
+    pub bg: ([f32; 4], [f32; 4]),
+    pub radius: f32,
+    pub shadow: Shadow,
+    pub border: (f32, [f32; 4]),
+    /// Seconds.
+    pub transition: f32,
+    pub bind_bg: Option<Expr>,
+    pub interact: Option<Interact>,
+    pub action: Option<Action>,
+    /// `@drag`: runs while the pointer is pressed on it, with `$event.x/y`.
+    pub drag: Option<Action>,
+    /// An `<img>`: what it shows.
+    pub image: Option<Img>,
+    /// For an `input` box: its index into `Ui::inputs`, and its click id.
+    pub input: Option<(usize, String)>,
+    /// Inside a list item (any slot): no `BOX_` constant.
+    pub in_list: bool,
+    /// A list slot other than the first: built at run time by copying slot 0.
+    pub copy: bool,
+}
+
+impl GenBox {
+    /// The id clicks report: its own, else its action's path.
+    pub fn click_id(&self) -> Option<String> {
+        self.id
+            .clone()
+            .or_else(|| self.action.as_ref().map(Action::path))
+            .or_else(|| self.drag.as_ref().map(Action::path))
+            .or_else(|| self.input.as_ref().map(|(_, id)| id.clone()))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Segment {
+    Lit(String),
+    Expr {
+        expr: Expr,
+        ty: VarType,
+        precision: Option<usize>,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub struct GenText {
+    pub id: Option<String>,
+    pub size: f32,
+    pub weight: u16,
+    pub color: [f32; 4],
+    /// Index of the nearest enclosing box that is drawn; the text is clipped to it.
+    pub clip_box: Option<usize>,
+    /// Wraps at the width it gets (the default); `whitespace-nowrap` turns it off.
+    pub wrap: bool,
+    pub template: Vec<Segment>,
+    pub bind_color: Option<Expr>,
+    /// Inside a list row (any slot).
+    pub in_list: bool,
+    /// A list slot other than the first.
+    pub copy: bool,
+}
+
+impl GenText {
+    /// Whether the content has any `{...}`.
+    pub fn is_bound(&self) -> bool {
+        self.template
+            .iter()
+            .any(|s| matches!(s, Segment::Expr { .. }))
+    }
+
+    /// The content when nothing in it is bound.
+    pub fn literal(&self) -> String {
+        self.template
+            .iter()
+            .map(|s| match s {
+                Segment::Lit(l) => l.as_str(),
+                Segment::Expr { .. } => "",
+            })
+            .collect()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Ui {
+    pub source_name: String,
+    /// Every file read, for `cargo:rerun-if-changed`.
+    pub files: Vec<std::path::PathBuf>,
+    pub title: String,
+    pub width: f32,
+    pub height: f32,
+    pub min_width: f32,
+    pub min_height: f32,
+    pub background: [f32; 4],
+    pub resizable: bool,
+    pub focus_color: [f32; 4],
+    /// Color tokens in declaration order, exported as `colors::NAME`.
+    pub colors: Vec<(String, [f32; 4])>,
+    pub stores: Vec<Store>,
+    /// The `<rscript>`s, in the order they are read.
+    pub scripts: Vec<Script>,
+    /// The input with `autofocus`.
+    pub autofocus: Option<usize>,
+    pub vars: Vec<Var>,
+    pub lists: Vec<ListDef>,
+    pub getters: Vec<Getter>,
+    /// Text fields, in document order (Tab order).
+    pub inputs: Vec<Input>,
+    pub boxes: Vec<GenBox>,
+    pub texts: Vec<GenText>,
+    /// Top-level elements, stacked as a column filling the window.
+    pub root: Vec<Node>,
+    /// `<overlay>`s: laid out after the page, drawn above it.
+    pub overlays: Vec<Overlay>,
+}
+
+impl Ui {
+    /// Change detection works on slots: one per var, one per list, one per
+    /// store with `whole`, and one for which input has focus (if any).
+    pub fn slot_count(&self) -> usize {
+        self.focus_slot() + usize::from(!self.inputs.is_empty())
+    }
+
+    /// The stores with a slot of their own, in slot order.
+    pub fn wholes(&self) -> Vec<usize> {
+        (0..self.stores.len())
+            .filter(|&s| self.stores[s].whole)
+            .collect()
+    }
+
+    /// The change slot of what a getter reads.
+    pub fn dep_slot(&self, d: Dep) -> usize {
+        match d {
+            Dep::Var(v) => v,
+            Dep::List(l) => self.vars.len() + l,
+            Dep::Whole(s) => {
+                let k = self
+                    .wholes()
+                    .iter()
+                    .position(|&w| w == s)
+                    .expect("a whole store");
+                self.vars.len() + self.lists.len() + k
+            }
+        }
+    }
+
+    /// The change slot of the input focus.
+    pub fn focus_slot(&self) -> usize {
+        self.vars.len() + self.lists.len() + self.wholes().len()
+    }
+
+    /// The change slots an expression depends on (a list item: its list).
+    pub fn deps(&self, e: &Expr, list: Option<usize>) -> Vec<usize> {
+        let mut out = Vec::new();
+        e.each_sym(&mut |s| match s {
+            Sym::Var(i) => out.push(*i),
+            Sym::ListLen(l) => out.push(self.vars.len() + l),
+            Sym::Getter(g) => out.extend(self.getters[*g].deps.iter().map(|d| self.dep_slot(*d))),
+            Sym::Item { .. } | Sym::Index => out.extend(list.map(|l| self.vars.len() + l)),
+            Sym::Focused(_) => out.push(self.focus_slot()),
+            Sym::Event(_) => {}
+        });
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+}
