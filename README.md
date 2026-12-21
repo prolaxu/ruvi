@@ -364,9 +364,10 @@ Its tokens are `bg`, `surface`, `surface-2`, `line`, `track`, `text`, `muted`, `
 
 `v-model="store.field"` makes a box a text field editing that `String`:
 
-- Click it (or Tab to it and press Enter) to focus it, then type. `autofocus` focuses it at start.
-- Backspace deletes a character, Ctrl+Backspace a word, and Ctrl+U clears.
-- Tab and Shift+Tab move between fields, and Esc leaves the field. A click anywhere else takes the focus away.
+- Click it (or Tab to it) to focus it, then type. `autofocus` focuses it at start.
+- It has a caret and a selection: click or use the arrows to move, Shift to select, double-click for a word, Ctrl+A/C/X/V, Home/End, Ctrl+arrows and Ctrl+Backspace by word.
+- `multiline` makes a field that wraps and takes several lines: Enter adds a line, Ctrl+Enter submits. The kit's `<textarea>` is one.
+- Tab and Shift+Tab move between fields and buttons, and Esc leaves the field. A click anywhere else takes the focus away.
 - `@submit="store.action"` runs on Enter, and `@change` after each edit.
 - `maxlength="80"` limits the length.
 - Inside the box, `focused` is a bool, for the caret and focus styles: `<box v-if="focused" .../>`.
@@ -392,7 +393,25 @@ rui::assign(&mut self.procs, rows.iter().take(Self::PROCS_MAX), |p| ProcRow { na
 
 - The repeated element is laid out like its siblings: put it in a `<row>` to lay items side by side.
 - A click on an element with an `id` in a row reports that `id`, with the row's index.
-- Lists can't be nested.
+- Lists can't be nested yet.
+
+For long lists add `virtual` to rows of a fixed height, and put the list in a `<scroll>`:
+
+```html
+<scroll class="h-80">
+    <row v-for="r in files.rows" virtual class="h-10 px-4 items-center">
+        <text>{{ r.name }}</text>
+    </row>
+</scroll>
+```
+
+Only the rows on screen (64 slots) are laid out and drawn, however long the `Vec` is; `max` doesn't apply.
+
+### Scroll areas and images
+
+`<scroll class="h-80">` is a column whose content scrolls inside it, with its own scrollbar. It needs a height (`h-80`, `h-[320]`, `h-full`). The wheel scrolls the area under the pointer until it reaches its end, then the page.
+
+`<img src="assets/logo.png" class="w-12 h-12 rounded-full">` shows a PNG or JPEG, embedded in the binary at build time. `:src="store.photo"` shows a `rui::ImageSrc` from a store (a file path or bytes), loaded once it is on screen. `fit="cover"` (default) fills the box and crops; `fit="contain"` shows the whole picture.
 
 ## Utilities
 
@@ -453,7 +472,11 @@ fn main() -> Result<(), rui::Error> {
 | `<col>` | Stacks children top to bottom. |
 | `<row>` | Stacks children left to right. Children without a width share the space left over. With `wrap="true"`, children move to a new line when they no longer fit at their `min-width`. |
 | `<box>` | A column that draws itself: background, border, corner radius, shadow. A `row` or `col` also draws itself if it has `bg`, `shadow`, `border` or `id`. |
-| `<text>` | One line of text, with `{{ expr }}` for values. |
+| `<text>` | Text, with `{{ expr }}` for values. It wraps when it doesn't fit, unless `whitespace-nowrap`. |
+| `<icon name="search">` | An icon from the built-in set (Font Awesome 4.7, plus Material names). |
+| `<img src="...">` | A PNG or JPEG picture. |
+| `<scroll>` | A column with a height whose content scrolls. |
+| `<overlay>` | Content on top of the page: dialogs, drawers, menus, tooltips. |
 | `<slot/>` | In a component: the children it was given. |
 | `<my-component>` | A component, with its props as attributes. |
 
@@ -545,6 +568,7 @@ With `rui::launch`, each of these calls the `App` method of the same name. `view
 | Tab / Shift+Tab | Move focus. The focus ring appears only when you use the keyboard. |
 | Enter / Space | Activate the focused element. |
 | Esc | Hide the focus ring. Once it is hidden, Esc goes to your app. |
+| Arrows, Home / End, Ctrl+A/C/X/V | Move the caret and edit, in a text field. |
 | Page Up / Page Down / Home / End | Scroll. |
 
 ## Editor support
@@ -568,10 +592,9 @@ cargo build --release -p rui-build --bin rui-check                  # for live e
 
 These are deliberate, for now:
 
-- Text is a single line, with no wrapping. Text fields are single line too, and edit at the end (there is no cursor to move or selection).
-- The tree is fixed at build time. Lists vary only in length, up to their `max`, and can't be nested.
-- The whole page scrolls; inner elements don't scroll on their own.
-- There is no absolute positioning, so no overlays or modal dialogs. Show confirmations inline with `v-if`.
+- The tree is fixed at build time. Lists vary only in length, up to their `max` (or without limit when `virtual`), and can't be nested. A component with its own `<rscript>` state can't be repeated by `v-for`; keep per-row state in the item.
+- A `<scroll>` can't be inside another one or inside `v-for`.
+- No screen reader support yet.
 - `border`, `radius`, padding, gap and shadow can't be bound to state (they can change with window width, through `md:` utilities); `bg`, text `color`, sizes and `v-if` can. Ids are static.
 - A `<text>`'s size and color don't change with window width; only its visibility does (`md:hidden`).
 - Store fields must be plain values or `Vec`s of items; a store can't hold another store.

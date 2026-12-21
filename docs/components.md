@@ -48,9 +48,11 @@ Conventions:
 | Percent widths inside a row (were applied twice) | ✅ fixed | range, any `w-1/2` in a row |
 | `#[rui(default = 20)]` for a float field (no Rust warning) | ✅ | |
 | Icons: `<icon name="search">`, 874 names (Font Awesome 4.7 built in, plus Material names like `close`, `settings`, `more_vert`); `:name="on ? 'check' : 'close'"`; unknown names are a build error with a suggestion | ✅ | icon, icons in btn, chip, avatar, banner, notify, menu-item |
-| Images (png) | 🔴 | img |
-| Multi-line text editing | 🔴 | textarea |
-| Scroll areas inside the page | 🔴 | scroll-area, virtual-scroll |
+| Images: `<img src="assets/x.png">` (embedded at build time) or `:src` from a store (`rui::ImageSrc`); PNG and JPEG; `fit="cover"`/`contain`; loaded only once on screen | ✅ | img, avatar with a picture |
+| Text editing: a caret, mouse and Shift selection, double-click words, Ctrl+A/C/X/V, Home/End, Ctrl+arrows by word; `multiline` inputs and wrapping text (`whitespace-normal`) | ✅ | textarea |
+| Keyboard focus: Tab moves through buttons and fields in order, stays inside an open dialog, and scrolls the focused element into view | ✅ | forms, dialogs |
+| Virtual lists: `v-for ... virtual` on fixed-height rows lays out only the rows on screen (10,000 rows cost the same as 30) | ✅ | virtual-scroll, long tables |
+| Scroll areas: `<scroll class="h-80">` clips and scrolls its content, with its own wheel, scrollbar and hit testing | ✅ | scroll-area, virtual-scroll |
 | Animation over time | 🔴 | spinner, circular-progress, skeleton shimmer |
 
 ## Layout
@@ -65,7 +67,7 @@ Conventions:
 | heading, section | ✅ | |
 | card, card-section, card-actions | ✅ | `flat`, `bordered`, `align` |
 | splitter | 🟡 | drag works; needs a drag measured against the parent, not the handle |
-| scroll-area | 🔴 | scroll areas |
+| scroll-area | ✅ | `<scroll>` with a height |
 | drawer | ✅ | `v-model`, `side` left or right, over the page |
 
 ## Buttons
@@ -91,7 +93,7 @@ Conventions:
 | number-input | ✅ | `step`, `min`, `max` |
 | search | ✅ | clear button |
 | rating | ✅ | 5 stars |
-| textarea | 🔴 | multi-line editing |
+| textarea | ✅ | `v-model`, `rows`; Enter adds a line, Ctrl+Enter submits |
 | select, select-option | ✅ | `display` for what the closed field shows |
 | autocomplete | 🔴 | overlay |
 | slider | ✅ | `min`, `max`, `step`, `label` |
@@ -112,7 +114,7 @@ Conventions:
 | stat | ✅ | |
 | table from data (columns from a list) | 🟡 | nested `v-for` |
 | tree | 🟡 | nested `v-for` |
-| virtual-scroll | 🔴 | scroll areas |
+| virtual-scroll | ✅ | `virtual` on a `v-for` of fixed-height rows inside a `<scroll>` |
 | circular-progress | 🔴 | arcs |
 
 ## Display
@@ -126,7 +128,7 @@ Conventions:
 | empty-state | ✅ | |
 | skeleton | ✅ (still) | `kind` text, rect or circle; 🔴 for the shimmer |
 | icon | ✅ | `name`, `class="text-lg text-primary"` for size and color |
-| img | 🔴 | images |
+| img | ✅ | `src`/`:src`, `fit`, `alt` |
 | spinner | 🔴 | animation |
 
 ## Navigation
@@ -156,8 +158,8 @@ Conventions:
 
 1. ✅ Overlay layer and its components. Still open: autocomplete (needs filtering in Rust; a `search` with a `menu` works today), date and time (need nested `v-for`), context menu (right click).
 2. ✅ Drag, slider and range. Still open: splitter and color picker (drag against the parent box; an `hsv()` function).
-3. ✅ Icons. Still open: images (`img`, through the `png` crate).
-4. Multi-line editing, then textarea.
-5. Scroll areas, then scroll-area and virtual-scroll.
+3. ✅ Icons and images.
+4. ✅ Text editing, then textarea.
+5. ✅ Scroll areas and virtual lists, then scroll-area and virtual-scroll. Still open: a `<scroll>` inside another, or inside `v-for`.
 6. Animation, then spinner, circular-progress and the skeleton shimmer.
 7. Compiler: component state inside `v-for`, then nested `v-for` for tree and the data table.

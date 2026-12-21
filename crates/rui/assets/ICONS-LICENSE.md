@@ -9,5 +9,4 @@ under the MIT license.
 
 Copyright (c) 2012-2018 Dave Gandy.
 
-Before distributing rui, add the full OFL 1.1 text next to this file as
-`OFL.txt`, as the license requires.
+The full license text is in `OFL.txt`, next to this file.
