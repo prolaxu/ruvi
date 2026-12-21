@@ -65,6 +65,7 @@ const directives = {
   'v-else': { doc: 'Right after a `v-if` / `v-else-if`: shows when all of them are false. Takes no value.', bare: true },
   'v-show': { doc: 'Like `v-if`.', kind: 'bool', expr: true },
   'v-for': { doc: 'Repeats the element for each item of a store\'s list: `v-for="note in notes.all"` or `v-for="(note, i) in notes.all"`. Inside, `note.field` reads the item and `i` is its index.', kind: 'for' },
+  virtual: { doc: 'With `v-for` on rows of a fixed height (`h-10`): lays out only the rows on screen, so a list of any length costs the same. Put the list in a `<scroll>`. Takes no value.', bare: true },
 };
 
 const common = {
@@ -78,6 +79,7 @@ const events = {
   '@click': { doc: 'Calls a store action when clicked: `@click="notes.save"`. Inside `v-for` an action may take the index: `@click="notes.open(i)"` for `pub fn open(&mut self, index: usize)`. An action may return a `Result`; errors go to the store\'s `on_error`.', kind: 'action' },
   '@submit': { doc: 'With `v-model`: the action to call on Enter.', kind: 'action' },
   '@change': { doc: 'With `v-model`: the action to call after each edit that changes the text.', kind: 'action' },
+  '@drag': { doc: 'Runs while the pointer is pressed on the box and moves: `@drag="volume = $event.x * 100"`. `$event.x` and `$event.y` are 0 to 1 across the box.', kind: 'action' },
 };
 
 const container = {
@@ -92,9 +94,10 @@ const container = {
   },
   maxlength: { doc: 'With `v-model`: the most characters it takes.', kind: 'number' },
   autofocus: { doc: 'With `v-model`: has the keyboard when the window opens. Takes no value.', bare: true },
+  multiline: { doc: 'With `v-model`: several lines that wrap. Enter adds a line, Ctrl+Enter runs `@submit`. Takes no value.', bare: true },
 };
 
-const LAYOUT = ['row', 'col', 'box', 'text'];
+const LAYOUT = ['row', 'col', 'box', 'text', 'icon', 'img', 'scroll', 'overlay'];
 const SECTIONS = ['import', 'rscript', 'style', 'component', 'template'];
 
 const windowAttrs = {
@@ -150,8 +153,38 @@ const elements = {
   row: { doc: 'Stacks children left to right.', attrs: container, children: [...LAYOUT, 'slot'] },
   col: { doc: 'Stacks children top to bottom.', attrs: container, children: [...LAYOUT, 'slot'] },
   box: { doc: 'A column that draws itself: background, border, radius, shadow.', attrs: container, children: [...LAYOUT, 'slot'] },
+  scroll: { doc: 'A column whose content scrolls inside it, with its own scrollbar. Needs a height: `<scroll class="h-80">`. The wheel scrolls it until its end, then the page.', attrs: container, children: [...LAYOUT, 'slot'] },
+  icon: {
+    doc: 'An icon from the built-in set (Font Awesome 4.7, plus Material names): `<icon name="search" class="text-lg text-muted"/>`. Unknown names are a build error with a suggestion.',
+    attrs: { ...common, ...textStyle, name: { doc: 'Icon name, like `search`, `trash`, `check`, `close`, `settings`. Bound: `:name="on ? \'check\' : \'close\'"`.' } },
+    children: [],
+  },
+  img: {
+    doc: 'A PNG or JPEG picture: `<img src="assets/logo.png" class="w-12 h-12 rounded-full"/>`.',
+    attrs: {
+      ...common,
+      ...layout,
+      ...style,
+      src: { doc: 'A file relative to this one, embedded at build time. Bound: `:src="store.photo"` (a `rui::ImageSrc`, loaded once on screen; the img then needs a size).', kind: 'file' },
+      fit: { doc: '`cover` (default) fills the box and crops; `contain` shows the whole picture.', values: ['cover', 'contain'] },
+      alt: { doc: 'What the picture shows.' },
+    },
+    children: [],
+  },
+  overlay: {
+    doc: 'Content drawn on top of the page: a dialog, drawer, menu or tooltip. `<overlay v-if="open" position="center" @close="open = false">`. Esc and a click on the backdrop run `@close`.',
+    attrs: {
+      'v-if': directives['v-if'],
+      position: { doc: 'Where it goes.', values: ['center', 'top', 'bottom', 'left', 'right', 'top-right', 'bottom-right', 'anchor', 'anchor-top'] },
+      backdrop: { doc: 'Backdrop color, or `none`.', kind: 'color' },
+      '@close': { doc: 'Runs on Esc or a click outside it.', kind: 'action' },
+      'auto-close': { doc: 'Also closes after a click inside it (menus). Takes no value.', bare: true },
+      hover: { doc: 'A tooltip: shown while the pointer is over its parent. Takes no value.', bare: true },
+    },
+    children: [...LAYOUT, 'slot'],
+  },
   text: {
-    doc: 'One line of text. `{{ expr }}` inserts a value: `{{ notes.total }} notes`, `{{ fixed(cpu, 1) }}%`.',
+    doc: 'Text; it wraps when it doesn\'t fit (`whitespace-nowrap` keeps one line). `{{ expr }}` inserts a value: `{{ notes.total }} notes`, `{{ fixed(cpu, 1) }}%`.',
     attrs: { ...common, ...textStyle },
     children: [],
   },

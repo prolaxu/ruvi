@@ -91,7 +91,7 @@ const cases = [
   ['bound width ranks numbers first', base + '<template><box :width="|', (r) => ['sys.count', 'sys.load', 'sys.procs.len'].includes(first(r))],
   ['v-if values', base + '<template><box v-if="|', (r) => first(r) === 'sys.hot'],
   [':attr names', base + '<template><box :|', (r) => labels(r).includes(':bg') && labels(r).includes(':width') && !labels(r).includes(':id')],
-  ['@event names', base + '<template><box @|', (r) => labels(r).join() === '@click,@submit,@change'],
+  ['@event names', base + '<template><box @|', (r) => labels(r).join() === '@click,@submit,@change,@drag'],
   ['attrs of box', base + '<template><box pad|', (r) => ['padding', 'hover-bg', 'v-if', 'v-for', '@click', 'v-model'].every((l) => labels(r).includes(l)) && !labels(r).includes('size')],
   ['present attrs left out', base + '<template><box v-if="x" |', (r) => !labels(r).includes('v-if')],
   ['attrs of text', base + '<template><text |', (r) => labels(r).includes('weight') && !labels(r).includes('padding')],
@@ -118,7 +118,7 @@ const cases = [
   ['focus: in a text field', base + '<template><box v-model="sys.status" class="focus:|', (r) => labels(r).includes('focus:bg-surface')],
   ['apply on a class', '<style><color name="line" value="#fff"/><class name="c" apply="border-|', (r) => labels(r).includes('border-line') && !labels(r).includes('c')],
   ['kit tokens in utilities', '<import src="rui:kit"/><template><box class="bg-|', (r) => labels(r).includes('bg-accent') && labels(r).includes('bg-surface-2')],
-  ['kit components', '<import src="rui:kit"/><template><col><|', (r) => ['text-input', 'button', 'panel', 'list-row'].every((l) => labels(r).includes(l))],
+  ['kit components', '<import src="rui:kit"/><template><col><|', (r) => ['input', 'btn', 'card', 'item', 'scroll', 'img'].every((l) => labels(r).includes(l))],
 ];
 let fail = 0;
 for (const [name, text, ok] of cases) {
@@ -177,7 +177,7 @@ for (const [name, text, re] of hc) { const v = hov(text); const pass = re.test(v
 const ex = (...p) => path.join(__dirname, '..', '..', '..', 'examples', ...p);
 for (const [file, check] of [
   [ex('rs-process-manager', 'ui', 'app.rui'), (a) => a.stores.length === 3 && a.components.length >= 8 && a.colors.length === 14 && a.lists.some((l) => l.path === 'table.procs' && l.fields.some((f) => f.name === 'cpu')) && a.getters.some((g) => g.path === 'table.count')],
-  [ex('notes', 'ui', 'app.rui'), (a) => a.stores.length === 1 && a.actions.some((x) => x.path === 'notes.open' && x.index && x.fallible) && a.components.some((c) => c.name === 'text-input')],
+  [ex('notes', 'ui', 'app.rui'), (a) => a.stores.some((s) => s.name === 'notes') && a.actions.some((x) => x.path === 'notes.open' && x.index && x.fallible) && a.components.some((c) => c.name === 'input')],
   [ex('counter', 'ui', 'app.rui'), (a) => a.stores.length === 1 && a.components.some((c) => c.name === 'action-button') && a.lists.some((l) => l.path === 'counter.steps')],
 ]) {
   const d = doc(require('fs').readFileSync(file, 'utf8'));

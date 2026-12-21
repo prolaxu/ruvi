@@ -582,7 +582,7 @@ With `rui::launch`, each of these calls the `App` method of the same name. `view
 
 ```sh
 python3 editors/vscode-rui/pack.py
-cursor --install-extension editors/vscode-rui/rui-lang-0.5.0.vsix   # or: code --install-extension ...
+cursor --install-extension editors/vscode-rui/rui-lang-0.6.0.vsix   # or: code --install-extension ...
 cargo build --release -p rui-build --bin rui-check                  # for live errors
 ```
 

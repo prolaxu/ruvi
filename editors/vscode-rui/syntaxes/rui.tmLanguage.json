@@ -57,7 +57,7 @@
           "name": "entity.name.tag.declaration.rui"
         },
         {
-          "match": "\\b(row|col|box|text|slot)\\b(?![\\w-])",
+          "match": "\\b(row|col|box|text|slot|icon|img|scroll|overlay)\\b(?![\\w-])",
           "name": "entity.name.tag.layout.rui"
         },
         {

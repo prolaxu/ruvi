@@ -2,7 +2,7 @@
 """Builds rui-lang-<version>.vsix from this folder, without npm or vsce.
 
     python3 pack.py
-    cursor --install-extension rui-lang-0.5.0.vsix   # or: code --install-extension ...
+    cursor --install-extension rui-lang-0.6.0.vsix   # or: code --install-extension ...
 """
 import json
 import pathlib
