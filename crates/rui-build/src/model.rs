@@ -189,6 +189,12 @@ pub struct ListDef {
     pub store: usize,
     /// What an item offers: `pub` fields and `&self` methods.
     pub members: Vec<Member>,
+    /// The item's own `Vec` fields, for a nested `v-for`: field name, item
+    /// type and `#[rui(max)]`.
+    pub subs: Vec<(String, String, Option<usize>)>,
+    /// A list inside another list's items (`v-for="t in g.tasks"`): the
+    /// outer list. Its `name` is the field in the outer item.
+    pub parent: Option<usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -269,8 +275,8 @@ pub struct Action {
     /// `store.method` for a single call, else a made-up `@<n>`.
     pub id: String,
     pub steps: Vec<Step>,
-    /// Inside `v-for`: the store and list it repeats (for the index).
-    pub list: Option<(String, String)>,
+    /// Inside `v-for`: the (innermost) list it repeats, for the index.
+    pub list: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -295,7 +301,7 @@ impl Action {
             Step::Call(c) => c.index.is_some(),
             Step::Set { value, .. } => {
                 let mut any = false;
-                value.each_sym(&mut |s| any |= matches!(s, Sym::Item { .. } | Sym::Index));
+                value.each_sym(&mut |s| any |= matches!(s, Sym::Item { .. } | Sym::Index(_)));
                 any
             }
         })
@@ -323,6 +329,11 @@ pub struct Call {
     /// The method takes `index: usize`: the item of this list (its field
     /// name in the same store) that was clicked.
     pub index: Option<String>,
+    /// In a nested list: the method takes `(outer, inner)`, the inner list
+    /// being this field of the outer item.
+    pub nested: Option<String>,
+    /// In a nested list: the method takes only the outer row's index.
+    pub outer: bool,
     /// It returns a `Result`; errors go to `on_error`.
     pub fallible: bool,
     /// The store has `pub fn on_error(&mut self, error: String)`.
@@ -337,7 +348,12 @@ impl Call {
     /// The call on a `UiState` named `base`.
     pub fn call_on(&self, base: &str, i: &str) -> String {
         let s = &self.store;
-        let arg = if self.index.is_some() { i } else { "" };
+        let arg = match (&self.index, &self.nested) {
+            (None, _) => String::new(),
+            (Some(_), Some(_)) => format!("i0, {i}"),
+            (Some(_), None) if self.outer => "i0".into(),
+            (Some(_), None) => i.into(),
+        };
         let mut call = format!("{base}.{s}.{}({arg})", self.name);
         if self.fallible {
             let report = if self.on_error {
@@ -347,9 +363,15 @@ impl Call {
             };
             call = format!("if let ::std::result::Result::Err(e) = {call} {{ {report}; }}");
         }
-        match &self.index {
-            Some(list) => format!("{{ if {i} < {base}.{s}.{list}.len() {{ {call}; }} }}"),
-            None => format!("{{ {call}; }}"),
+        match (&self.index, &self.nested) {
+            (Some(list), Some(inner)) => format!(
+                "{{ if i0 < {base}.{s}.{list}.len() && {i} < {base}.{s}.{list}[i0].{inner}.len() {{ {call}; }} }}"
+            ),
+            (Some(list), None) if self.outer => {
+                format!("{{ if i0 < {base}.{s}.{list}.len() {{ {call}; }} }}")
+            }
+            (Some(list), None) => format!("{{ if {i} < {base}.{s}.{list}.len() {{ {call}; }} }}"),
+            (None, _) => format!("{{ {call}; }}"),
         }
     }
 }
@@ -520,6 +542,25 @@ pub struct Ui {
 impl Ui {
     /// Change detection works on slots: one per var, one per list, one per
     /// store with `whole`, and one for which input has focus (if any).
+    /// Lists with a change slot of their own: those in stores. A nested
+    /// list changes with its outer list.
+    pub fn roots(&self) -> Vec<usize> {
+        (0..self.lists.len())
+            .filter(|&l| self.lists[l].parent.is_none())
+            .collect()
+    }
+
+    /// The change slot of list `l` (for a nested list, its outer list's).
+    pub fn list_slot(&self, l: usize) -> usize {
+        let root = self.lists[l].parent.unwrap_or(l);
+        self.vars.len()
+            + self
+                .roots()
+                .iter()
+                .position(|&r| r == root)
+                .expect("a root list")
+    }
+
     pub fn slot_count(&self) -> usize {
         self.focus_slot() + usize::from(!self.inputs.is_empty())
     }
@@ -535,31 +576,31 @@ impl Ui {
     pub fn dep_slot(&self, d: Dep) -> usize {
         match d {
             Dep::Var(v) => v,
-            Dep::List(l) => self.vars.len() + l,
+            Dep::List(l) => self.list_slot(l),
             Dep::Whole(s) => {
                 let k = self
                     .wholes()
                     .iter()
                     .position(|&w| w == s)
                     .expect("a whole store");
-                self.vars.len() + self.lists.len() + k
+                self.vars.len() + self.roots().len() + k
             }
         }
     }
 
     /// The change slot of the input focus.
     pub fn focus_slot(&self) -> usize {
-        self.vars.len() + self.lists.len() + self.wholes().len()
+        self.vars.len() + self.roots().len() + self.wholes().len()
     }
 
     /// The change slots an expression depends on (a list item: its list).
-    pub fn deps(&self, e: &Expr, list: Option<usize>) -> Vec<usize> {
+    pub fn deps(&self, e: &Expr, _list: Option<usize>) -> Vec<usize> {
         let mut out = Vec::new();
         e.each_sym(&mut |s| match s {
             Sym::Var(i) => out.push(*i),
-            Sym::ListLen(l) => out.push(self.vars.len() + l),
+            Sym::ListLen(l) => out.push(self.list_slot(*l)),
             Sym::Getter(g) => out.extend(self.getters[*g].deps.iter().map(|d| self.dep_slot(*d))),
-            Sym::Item { .. } | Sym::Index => out.extend(list.map(|l| self.vars.len() + l)),
+            Sym::Item { list, .. } | Sym::Index(list) => out.push(self.list_slot(*list)),
             Sym::Focused(_) => out.push(self.focus_slot()),
             Sym::Event(_) => {}
         });

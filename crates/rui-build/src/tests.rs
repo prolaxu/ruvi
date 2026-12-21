@@ -847,7 +847,8 @@ fn lists_fill_on_start() {
         r#"<col><text v-for="p in sys.procs">{{ p.name }}</text></col>"#,
     ));
     assert!(
-        c.contains("s.rui_fill_procs(true);"),
+        c.lines()
+            .any(|l| l.trim_start().starts_with("s.rui_fill_") && l.ends_with("(true);")),
         "lists that start with items are shown"
     );
 }
@@ -872,4 +873,112 @@ fn scroll_areas_and_virtual_lists() {
     assert!(c.contains("::rui::ScrollArea { index: "));
     assert!(c.contains("::rui::layout::window("));
     assert!(c.contains("cx.extent(0, "), "the area's content height");
+}
+
+const BOARD: &str = r##"<rscript>
+#[derive(rui::Store)]
+pub struct Board {
+    #[rui(max = 4)]
+    pub cols: Vec<Col>,
+    #[rui(max = 100)]
+    pub big: Vec<Col>,
+}
+
+#[derive(rui::Item)]
+pub struct Col {
+    pub name: String,
+    #[rui(max = 5)]
+    pub cards: Vec<Card>,
+    #[rui(max = 100)]
+    pub many: Vec<Card>,
+}
+
+#[derive(rui::Item)]
+pub struct Card {
+    pub title: String,
+    pub cards: Vec<Card>,
+}
+
+impl Board {
+    pub fn open(&mut self, col: usize) { let _ = col; }
+    pub fn move_card(&mut self, col: usize, card: usize) { let _ = (col, card); }
+}
+</rscript>
+"##;
+
+fn board(template: &str) -> String {
+    format!("{BOARD}<template>{template}</template>")
+}
+
+#[test]
+fn nested_v_for() {
+    let c = code(&board(
+        r#"<row v-for="(c, ci) in board.cols"><col>
+            <text>{{ c.name }} ({{ c.cards.len }})</text>
+            <box v-for="(k, ki) in c.cards" @click="board.move_card(ci, ki)">
+                <text>{{ k.title }} in {{ c.name }}, {{ ci }}.{{ ki }}</text>
+            </box>
+            <box @click="board.open(ci)"><text>open</text></box>
+        </col></row>"#,
+    ));
+    assert!(
+        c.contains("v.board.cols[cx.slot].cards.len()"),
+        "inner list length"
+    );
+    assert!(c.contains("cx.outer = cx.slot;"));
+    assert!(c.contains("for (i0, it0) in self.board.cols.iter().take(4).enumerate()"));
+    assert!(
+        c.contains("it.title") && c.contains("it0.name"),
+        "inner and outer items"
+    );
+    assert!(c.contains("self.board.move_card(i0, i)"));
+    assert!(c.contains("item.map(|item| (item / 5, item % 5))"));
+    assert!(c.contains("parent: Some(0)"));
+
+    let cases = [
+        (
+            r#"<col v-for="c in board.cols"><text v-for="k in board.cols">x</text></col>"#,
+            "repeats over a list of the outer item",
+        ),
+        (
+            r#"<col v-for="c in board.cols"><text v-for="k in c.nope">x</text></col>"#,
+            "their lists are: cards, many",
+        ),
+        (
+            r#"<col v-for="c in board.cols"><text v-for="c in c.cards">x</text></col>"#,
+            "already the outer v-for's",
+        ),
+        (
+            r#"<col v-for="c in board.big"><text v-for="k in c.many">x</text></col>"#,
+            "too many slots",
+        ),
+        (
+            r#"<col v-for="c in board.cols"><col v-for="k in c.cards"><text v-for="z in k.cards">x</text></col></col>"#,
+            "two deep at most",
+        ),
+        (
+            r#"<col v-for="c in board.cols"><text v-for="k in c.cards" virtual class="h-8">x</text></col>"#,
+            "can't be virtual",
+        ),
+        (
+            r#"<col v-for="c in board.cols"><box v-for="(k, ki) in c.cards" @click="board.move_card(ki)"><text>x</text></box></col>"#,
+            "name the index in v-for",
+        ),
+        (
+            r#"<col v-for="(c, ci) in board.cols"><box v-for="(k, ki) in c.cards" @click="board.move_card(ki, ci)"><text>x</text></box></col>"#,
+            "write board.move_card(ci, ki)",
+        ),
+        (
+            r#"<col v-for="c in board.cols"><text>{{ c.cards }}</text></col>"#,
+            "is a list: repeat it",
+        ),
+        (
+            r#"<col v-for="(c, ci) in board.cols"><box v-for="(k, ki) in c.cards" @click="board.move_card(ci)"><text>x</text></box></col>"#,
+            "write board.move_card(ci, ki)",
+        ),
+    ];
+    for (t, want) in cases {
+        let (m, _) = fail(&board(t));
+        assert!(m.contains(want), "{t}: {m}");
+    }
 }

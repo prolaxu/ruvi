@@ -47,6 +47,37 @@ pub struct Demo {
     #[rui(default = (0..10_000).map(Row::new).collect::<Vec<_>>())]
     pub rows: Vec<Row>,
     pub chosen: String,
+    /// Groups of tasks: a list in each row of a list.
+    #[rui(max = 8)]
+    #[rui(default = vec![
+        Group::new("Today", true, &["Write the docs", "Review the pull request"]),
+        Group::new("Later", true, &["Plan the release", "Draw new icons", "Tidy the kit"]),
+    ])]
+    pub groups: Vec<Group>,
+}
+
+#[derive(rui::Item)]
+pub struct Group {
+    pub name: String,
+    pub open: bool,
+    #[rui(max = 12)]
+    pub tasks: Vec<Task>,
+}
+
+#[derive(rui::Item)]
+pub struct Task {
+    pub title: String,
+    pub done: bool,
+}
+
+impl Group {
+    fn new(name: &str, open: bool, tasks: &[&str]) -> Self {
+        Self {
+            name: name.into(),
+            open,
+            tasks: tasks.iter().map(|t| Task { title: (*t).into(), done: false }).collect(),
+        }
+    }
 }
 
 #[derive(rui::Item)]
@@ -67,6 +98,15 @@ impl Row {
 impl Demo {
     pub fn bad_name(&self) -> bool {
         !self.name.is_empty() && self.name.len() < 3
+    }
+
+    pub fn fold(&mut self, group: usize) {
+        self.groups[group].open = !self.groups[group].open;
+    }
+
+    pub fn toggle(&mut self, group: usize, task: usize) {
+        let t = &mut self.groups[group].tasks[task];
+        t.done = !t.done;
     }
 }
 </rscript>
@@ -180,6 +220,24 @@ impl Demo {
                 <expansion-item label="Advanced" caption="Opens to show more">
                     <text class="body">Each expansion item keeps its own state.</text>
                 </expansion-item>
+            </section>
+
+            <section title="Nested lists">
+                <card>
+                    <col v-for="(g, gi) in demo.groups" class="gap-0.5">
+                        <row class="h-9 px-3 gap-2 items-center rounded-lg hover:bg-white/5" @click="demo.fold(gi)">
+                            <icon :name="g.open ? 'chevron-down' : 'chevron-right'" class="text-xs text-muted" />
+                            <text class="text-sm font-semibold text-text">{{ g.name }}</text>
+                            <text class="text-xs text-faint">{{ g.tasks.len }} tasks</text>
+                        </row>
+                        <row v-for="(t, ti) in g.tasks" v-if="g.open"
+                             class="h-9 pl-9 pr-3 gap-2.5 items-center rounded-lg hover:bg-white/5"
+                             @click="demo.toggle(gi, ti)">
+                            <icon :name="t.done ? 'check-square' : 'square-o'" class="text-sm text-accent" />
+                            <text class="text-sm" :class="{ 'text-faint': t.done, 'text-text': !t.done }">{{ t.title }}</text>
+                        </row>
+                    </col>
+                </card>
             </section>
 
             <section title="Virtual list">

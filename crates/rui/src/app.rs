@@ -867,12 +867,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
         }
         let (_, wh) = r.size();
         for im in meta.images {
-            let (count, stride) = match im.list.and_then(|l| meta.lists.get(l)) {
-                Some(l) => (l.max, l.stride),
-                None => (1, 0),
-            };
-            for slot in 0..count {
-                let i = im.index + slot * stride;
+            for i in meta.copies(im.index, im.list) {
                 let Some(b) = self.frame_boxes.get(i) else {
                     continue;
                 };

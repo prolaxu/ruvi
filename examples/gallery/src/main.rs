@@ -74,6 +74,54 @@ mod tests {
     }
 
     #[test]
+    fn nested_lists_show_and_act_on_inner_rows() {
+        let mut s = super::ui::UiState::new();
+        s.sync();
+        let measure =
+            &mut |t: &str, size: f32, _: u16, _: f32| [t.len() as f32 * size * 0.5, size * 1.3];
+        s.layout(1000.0, 800.0, measure);
+        let y = |s: &super::ui::UiState, name: &str| {
+            s.texts().iter().find(|t| t.text == name).map(|t| t.y)
+        };
+        let (today, docs, pr) = (
+            y(&s, "Today").unwrap(),
+            y(&s, "Write the docs").unwrap(),
+            y(&s, "Review the pull request").unwrap(),
+        );
+        let (later, release) = (y(&s, "Later").unwrap(), y(&s, "Plan the release").unwrap());
+        assert!(
+            today < docs && docs < pr && pr < later && later < release,
+            "in order"
+        );
+        assert!(
+            s.texts().iter().any(|t| t.text == "3 tasks"),
+            "outer rows count their tasks"
+        );
+        // A click on the second group's first task reaches that task.
+        let meta = s.meta();
+        let k = meta
+            .lists
+            .iter()
+            .position(|l| l.parent.is_some())
+            .expect("a nested list");
+        let (l, o) = (&meta.lists[k], &meta.lists[meta.lists[k].parent.unwrap()]);
+        let task = l.first_box + o.stride; // outer row 1, inner slot 0
+        let id = meta.box_ids[task].expect("tasks are clickable");
+        assert_eq!(meta.slot_of(task), Some((k, l.max)), "row 1, slot 0");
+        assert!(s.action(id, Some(l.max)));
+        assert!(s.demo.groups[1].tasks[0].done);
+        assert!(!s.demo.groups[0].tasks[0].done);
+        // Folding a group hides its tasks, which changes what is shown.
+        let fold = meta.box_ids[o.first_box + o.stride].expect("group rows are clickable");
+        assert!(s.action(fold, Some(1)));
+        assert!(s.sync());
+        s.layout(1000.0, 800.0, measure);
+        let shown = |y: Option<f32>| y.is_some_and(|y| y > -1.0e6);
+        assert!(!shown(y(&s, "Plan the release")), "hidden");
+        assert!(shown(y(&s, "Write the docs")), "the other group stays open");
+    }
+
+    #[test]
     fn sliders_follow_the_pointer() {
         let mut s = super::ui::UiState::new();
         s.sync();

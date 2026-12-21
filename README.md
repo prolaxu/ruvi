@@ -393,7 +393,33 @@ rui::assign(&mut self.procs, rows.iter().take(Self::PROCS_MAX), |p| ProcRow { na
 
 - The repeated element is laid out like its siblings: put it in a `<row>` to lay items side by side.
 - A click on an element with an `id` in a row reports that `id`, with the row's index.
-- Lists can't be nested yet.
+
+A list's rows can have a list of their own: repeat a `Vec` field of the outer item. Inside, both items and both indexes can be read, and an action can take both indexes:
+
+```html
+<col v-for="(g, gi) in board.groups">
+    <text>{{ g.name }} ({{ g.tasks.len }})</text>
+    <row v-for="(t, ti) in g.tasks" v-if="g.open" @click="board.toggle(gi, ti)">
+        <text>{{ t.title }}</text>
+    </row>
+</col>
+```
+
+```rust
+#[derive(rui::Item)]
+pub struct Group {
+    pub name: String,
+    pub open: bool,
+    #[rui(max = 12)]
+    pub tasks: Vec<Task>,
+}
+
+impl Board {
+    pub fn toggle(&mut self, group: usize, task: usize) { /* ... */ }
+}
+```
+
+Every outer row has room for the inner list's `max` items, so keep both `max`es small (their product is at most 4,000). Lists go two deep; a nested list can't be `virtual`, nor inside a virtual one. A click event's `item` for an inner row is `outer * max + inner`.
 
 For long lists add `virtual` to rows of a fixed height, and put the list in a `<scroll>`:
 
@@ -592,7 +618,7 @@ cargo build --release -p rui-build --bin rui-check                  # for live e
 
 These are deliberate, for now:
 
-- The tree is fixed at build time. Lists vary only in length, up to their `max` (or without limit when `virtual`), and can't be nested. A component with its own `<rscript>` state can't be repeated by `v-for`; keep per-row state in the item.
+- The tree is fixed at build time. Lists vary only in length, up to their `max` (or without limit when `virtual`), and nest two deep. A component with its own `<rscript>` state can't be repeated by `v-for`; keep per-row state in the item.
 - A `<scroll>` can't be inside another one or inside `v-for`.
 - No screen reader support yet.
 - `border`, `radius`, padding, gap and shadow can't be bound to state (they can change with window width, through `md:` utilities); `bg`, text `color`, sizes and `v-if` can. Ids are static.

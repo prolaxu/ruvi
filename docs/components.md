@@ -40,7 +40,7 @@ Conventions:
 | Functions `mask`, `initials`, `len`, `upper`, `lower` | ✅ | password, avatar |
 | Snapshots scrolled down (`RUI_SNAPSHOT_SCROLL`) | ✅ | testing long pages |
 | A component with its own state inside `v-for` | 🟡 | a list of expansion items |
-| `v-for` inside `v-for` | 🟡 | tree, grid of a list, calendar |
+| `v-for` inside `v-for`, two deep: `v-for="t in g.tasks"` in `v-for="(g, gi) in s.groups"`; both items and indexes readable; `s.move(gi, ti)` actions; `g.tasks.len` | ✅ | tree, grid of a list, calendar, kanban |
 | Overlay layer: `<overlay v-if position @close auto-close hover>`, drawn on top, modal, Esc closes | ✅ | dialog, drawer, menu, select, notify, confirm, tooltip |
 | Handlers and props resolved where they're written (fallthrough `@click`, `$emit` through a child) | ✅ | btn-dropdown, confirm |
 | Hover snapshots (`RUI_SNAPSHOT_CURSOR=x,y`) | ✅ | testing tooltips |

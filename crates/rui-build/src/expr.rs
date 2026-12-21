@@ -28,15 +28,17 @@ pub enum Sym {
     ListLen(usize),
     /// Index into `Ui::getters`.
     Getter(usize),
-    /// A field (or, `call`, a `&self` method) of the current list item.
+    /// A field (or, `call`, a `&self` method) of an item of list `list`:
+    /// the current row's, or in a nested list the outer row's.
     Item {
+        list: usize,
         field: String,
         ty: VarType,
         access: Access,
         call: bool,
     },
-    /// The current item's index, from `v-for="(item, i) in list"`.
-    Index,
+    /// The index of the row of list `l`, from `v-for="(item, i) in list"`.
+    Index(usize),
     /// `focused` inside an `input` box: whether input `k` has the keyboard.
     Focused(usize),
     /// In `@drag`: where the pointer is across the box, 0 to 1 (`$event.x`

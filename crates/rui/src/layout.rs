@@ -23,6 +23,8 @@ pub struct Cx<'a> {
     pub ob: usize,
     pub ot: usize,
     pub slot: usize,
+    /// In a nested list's row: the outer list's row.
+    pub outer: usize,
     /// The window's width, for `md:`-style variants.
     pub window: f32,
     /// Content height of each `<scroll>` area.
@@ -42,6 +44,7 @@ impl<'a> Cx<'a> {
             ob: 0,
             ot: 0,
             slot: 0,
+            outer: 0,
             window: 0.0,
             extents: Vec::new(),
         }

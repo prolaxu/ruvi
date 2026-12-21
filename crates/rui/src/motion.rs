@@ -69,6 +69,10 @@ pub struct ListMeta {
     pub max: usize,
     /// A virtual list: the distance from one row to the next. 0 otherwise.
     pub pitch: f32,
+    /// A list inside another list's rows (nested `v-for`): the outer list.
+    /// `first_box` is then in the outer list's first row, and each outer
+    /// row has its own copy of this list.
+    pub parent: Option<usize>,
 }
 
 impl Meta {
@@ -78,13 +82,49 @@ impl Meta {
         self.slot_of(index).map(|(_, s)| s)
     }
 
-    /// The list (by `lists` index) and slot box `index` is in.
+    /// The list (by `lists` index) and slot box `index` is in: the
+    /// innermost list. For a nested list the slot counts across the outer
+    /// rows: outer row `o`, inner slot `j` is `o * max + j`.
     pub fn slot_of(&self, index: usize) -> Option<(usize, usize)> {
-        self.lists.iter().enumerate().find_map(|(k, l)| {
+        let within = |l: &ListMeta, i: usize| {
             let end = l.first_box + l.stride * l.max;
-            (l.stride > 0 && (l.first_box..end).contains(&index))
-                .then(|| (k, (index - l.first_box) / l.stride))
-        })
+            (l.stride > 0 && (l.first_box..end).contains(&i)).then(|| (i - l.first_box) / l.stride)
+        };
+        let mut found = None;
+        for (k, l) in self.lists.iter().enumerate() {
+            match l.parent {
+                None => {
+                    if found.is_none() {
+                        found = within(l, index).map(|s| (k, s));
+                    }
+                }
+                Some(p) => {
+                    let o = &self.lists[p];
+                    let Some(row) = within(o, index) else {
+                        continue;
+                    };
+                    if let Some(j) = within(l, index - row * o.stride) {
+                        return Some((k, row * l.max + j));
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// Box `index` (in the first row of `list`, if any) and its copies in
+    /// every row.
+    pub fn copies(&self, index: usize, list: Option<usize>) -> Vec<usize> {
+        let Some(l) = list.and_then(|l| self.lists.get(l)) else {
+            return vec![index];
+        };
+        let inner = (0..l.max).map(|j| index + j * l.stride);
+        match l.parent.and_then(|p| self.lists.get(p)) {
+            None => inner.collect(),
+            Some(o) => (0..o.max)
+                .flat_map(|r| inner.clone().map(move |i| i + r * o.stride))
+                .collect(),
+        }
     }
 }
 

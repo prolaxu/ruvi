@@ -101,6 +101,9 @@ const DECL_TAGS: &[&str] = &["import", "rscript", "style", "component", "templat
 /// Upper bound on a list's `max`, to keep the box arrays sane.
 const MAX_LIST: usize = 10_000;
 /// Rows a virtual list keeps: enough to fill a tall window with short rows.
+/// The most row slots a list inside a list may have in all (outer max
+/// times inner max).
+const MAX_NESTED: usize = 4000;
 const VIRTUAL_SLOTS: usize = 64;
 /// Components nested deeper than this are taken to be recursive.
 const MAX_DEPTH: usize = 32;
@@ -359,6 +362,8 @@ struct Ctx<'a, 'input> {
     linked: Vec<PathBuf>,
     /// The `v-for` whose template is being parsed.
     alias: Option<Alias>,
+    /// In a nested `v-for`: the outer one's names.
+    outer: Option<Alias>,
     /// The element with that `v-for`, while it is parsed as the template.
     for_node: Option<XNode<'a, 'input>>,
     /// Tokens, classes and components the app declares itself: the built-in
@@ -452,6 +457,7 @@ pub fn parse_with(source: &str, file: &str, load: Loader, module_ok: bool) -> Re
         scripts: Vec::new(),
         linked: Vec::new(),
         alias: None,
+        outer: None,
         for_node: None,
         overrides: HashSet::new(),
         bp: std::cell::Cell::new(0.0),
@@ -981,12 +987,27 @@ impl Resolve for Scope<'_, '_, '_> {
                 None => Err("'focused' can only be used inside a box with v-model".into()),
             };
         }
-        if let Some(a) = &cx.alias {
+        for a in cx.alias.iter().chain(cx.outer.as_ref()) {
             if a.index.as_deref() == Some(path) {
-                return Ok((Sym::Index, VarType::F32));
+                return Ok((Sym::Index(a.list), VarType::F32));
             }
             if parts[0] == a.item {
                 let l = &cx.lists[a.list];
+                // `g.tasks.len`: how many items a nested list has.
+                if let [_, sub, "len"] = parts[..] {
+                    if l.subs.iter().any(|x| x.0 == sub) {
+                        return Ok((
+                            Sym::Item {
+                                list: a.list,
+                                field: format!("{sub}.len"),
+                                ty: VarType::F32,
+                                access: Access::Num,
+                                call: true,
+                            },
+                            VarType::F32,
+                        ));
+                    }
+                }
                 let [_, member] = parts[..] else {
                     let names: Vec<&str> = l.members.iter().map(|m| m.name.as_str()).collect();
                     return Err(format!(
@@ -996,14 +1017,20 @@ impl Resolve for Scope<'_, '_, '_> {
                 };
                 let m = l.members.iter().find(|m| m.name == member).ok_or_else(|| {
                     let names: Vec<&str> = l.members.iter().map(|m| m.name.as_str()).collect();
+                    let subs = if l.subs.iter().any(|x| x.0 == member) {
+                        format!("; '{member}' is a list: repeat it with v-for=\"x in {path}\", or count it with {path}.len")
+                    } else {
+                        String::new()
+                    };
                     format!(
-                        "'{}' items have no field or getter '{member}'; they have: {}",
+                        "'{}' items have no field or getter '{member}'; they have: {}{subs}",
                         l.name,
                         names.join(", ")
                     )
                 })?;
                 return Ok((
                     Sym::Item {
+                        list: a.list,
                         field: m.name.clone(),
                         ty: m.ty,
                         access: m.access,
@@ -1693,6 +1720,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     store: name.clone(),
                     name: "init".into(),
                     index: None,
+                    nested: None,
+                    outer: false,
                     fallible: m.fallible,
                     on_error,
                 }),
@@ -1708,11 +1737,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 if !(1..=MAX_LIST).contains(&max) {
                     return fail(format!("max for '{}' must be 1 to {MAX_LIST}", f.name));
                 }
+                let subs = match self.structs.iter().find(|x| x.name == *item) {
+                    Some(it) => item_lists(it),
+                    None => Vec::new(),
+                };
                 self.lists.push(ListDef {
                     name: f.name.clone(),
                     max,
                     store: s,
                     members,
+                    subs,
+                    parent: None,
                 });
             } else if let Some((ty, access)) = var_type(&f.ty) {
                 self.vars.push(Var {
@@ -3000,7 +3035,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     return Err(self.err(node, format!("{key}: this component doesn't list '{ev}' in emits=\"...\"; its events are: {have}")));
                 }
                 if let Some(h) = frame.events.get(ev) {
-                    emitted_list = emitted_list.or(h.list.clone());
+                    emitted_list = emitted_list.or(h.list);
                     steps.extend(h.steps.iter().cloned());
                 }
                 any_emit = true;
@@ -3021,21 +3056,16 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
         }
         let id = match steps.as_slice() {
-            [Step::Call(c)] => c.path(),
+            // In a nested list the row number means (outer, inner), so the
+            // same call elsewhere needs a handler of its own.
+            [Step::Call(c)] if self.outer.is_none() => c.path(),
             _ => {
                 let n = self.handlers.get() + 1;
                 self.handlers.set(n);
                 format!("@{n}")
             }
         };
-        let list = self
-            .alias
-            .as_ref()
-            .map(|a| {
-                let l = &self.lists[a.list];
-                (self.stores[l.store].name.clone(), l.name.clone())
-            })
-            .or(emitted_list);
+        let list = self.alias.as_ref().map(|a| a.list).or(emitted_list);
         Ok(Action { id, steps, list })
     }
 
@@ -3171,19 +3201,20 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if m.ret.is_some() && !m.fallible {
             return Err(self.err(node, format!("{key}: {ty}::{name} is an action, so it returns nothing, or a Result whose errors go to on_error")));
         }
-        let index = match m.args.as_slice() {
-            [] => false,
-            [RustTy::Num { .. }] => true,
+        let n_args = match m.args.as_slice() {
+            [] => 0,
+            [RustTy::Num { .. }] => 1,
+            [RustTy::Num { .. }, RustTy::Num { .. }] => 2,
             _ => {
                 return Err(self.err(
                     node,
                     format!(
-                        "{key}: {ty}::{name} must take nothing, or the item index (index: usize)"
+                        "{key}: {ty}::{name} must take nothing, the item index (index: usize), or in a nested v-for the outer and inner indexes (group: usize, index: usize)"
                     ),
                 ))
             }
         };
-        if index && self.alias.is_none() {
+        if n_args > 0 && self.alias.is_none() {
             return Err(self.err(
                 node,
                 format!(
@@ -3191,21 +3222,55 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ),
             ));
         }
-        if let Some(args) = args {
-            let want = self.alias.as_ref().and_then(|a| a.index.clone());
-            match (args, index) {
-                ("", false) => {}
-                (x, true) if Some(x) == want.as_deref() => {}
-                ("", true) => return Err(self.err(node, format!("{key}: {ty}::{name} takes the item index: {store}.{name}({})", want.as_deref().unwrap_or("i")))),
-                (_, false) => return Err(self.err(node, format!("{key}: {ty}::{name} takes no arguments"))),
-                (_, true) => return Err(self.err(node, format!("{key}: only the v-for index can be passed; write v-for=\"(item, i) in ...\" and {store}.{name}(i)"))),
+        let inner = self.alias.clone();
+        let outer = self.outer.clone();
+        let idx = |a: &Option<Alias>| {
+            a.as_ref()
+                .and_then(|a| a.index.clone())
+                .unwrap_or_else(|| "i".into())
+        };
+        let want = match (n_args, &outer) {
+            (0, _) => String::new(),
+            (1, None) => idx(&inner),
+            (1, Some(_)) => idx(&outer),
+            (_, Some(_)) => format!("{}, {}", idx(&outer), idx(&inner)),
+            (_, None) => {
+                return Err(self.err(
+                    node,
+                    format!("{key}: {ty}::{name} takes two indexes, for a v-for inside another; here there is one list"),
+                ))
+            }
+        };
+        if n_args == 2 || (outer.is_some() && n_args > 0) {
+            let unnamed = |a: &Option<Alias>| a.as_ref().is_some_and(|a| a.index.is_none());
+            if unnamed(&outer) || (n_args == 2 && unnamed(&inner)) {
+                return Err(self.err(node, format!("{key}: {ty}::{name} takes {}; name the index in v-for, like v-for=\"(g, gi) in ...\"", if n_args == 2 { "the outer and inner indexes" } else { "the outer row's index" })));
+            }
+            // The names must be written out, so which index goes where is clear.
+            let given = args
+                .unwrap_or("")
+                .split(',')
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join(", ");
+            if given != want {
+                return Err(self.err(node, format!("{key}: write {store}.{name}({want}); name the indexes in both v-for, like v-for=\"(g, gi) in ...\" and v-for=\"(t, ti) in g.tasks\"")));
+            }
+        } else if let Some(args) = args {
+            match (args, n_args) {
+                ("", 0) => {}
+                (x, 1) if x == want => {}
+                ("", _) => return Err(self.err(node, format!("{key}: {ty}::{name} takes the item index: {store}.{name}({want})"))),
+                (_, 0) => return Err(self.err(node, format!("{key}: {ty}::{name} takes no arguments"))),
+                (_, _) => return Err(self.err(node, format!("{key}: only the v-for index can be passed; write v-for=\"(item, i) in ...\" and {store}.{name}(i)"))),
             }
         }
-        let index = match (&self.alias, index) {
-            (Some(a), true) if self.lists[a.list].store == s => {
-                Some(self.lists[a.list].name.clone())
-            }
-            (Some(a), true) => {
+        // The list the (first) index is of: the outer one when nested.
+        let first = if outer.is_some() { &outer } else { &inner };
+        let index = match (first, n_args) {
+            (_, 0) => None,
+            (Some(a), _) if self.lists[a.list].store == s => Some(self.lists[a.list].name.clone()),
+            (Some(a), _) => {
                 let l = &self.lists[a.list];
                 return Err(self.err(
                     node,
@@ -3215,6 +3280,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     ),
                 ));
             }
+            (None, _) => None,
+        };
+        let nested = match (&inner, n_args) {
+            (Some(a), 2) => Some(self.lists[a.list].name.clone()),
             _ => None,
         };
         let on_error = self.methods[s].iter().any(|m| {
@@ -3224,9 +3293,80 @@ impl<'a, 'input> Ctx<'a, 'input> {
             store: store.to_string(),
             name: name.to_string(),
             index,
+            nested,
+            outer: outer.is_some() && n_args == 1,
             fallible: m.fallible,
             on_error,
         })
+    }
+
+    /// `v-for="t in g.tasks"` inside `v-for="g in store.groups"`: the list
+    /// for the outer item's `Vec` field, made the first time it is used.
+    fn nested_list(&mut self, node: XNode, outer: &Alias, path: &str) -> Result<usize, Error> {
+        if self.for_node.is_some_and(|n| self.has(n, "virtual")) {
+            return Err(self.err(
+                node,
+                "a virtual list's rows can't have a v-for of their own",
+            ));
+        }
+        let o = &self.lists[outer.list];
+        let Some(field) = path.strip_prefix(&format!("{}.", outer.item)) else {
+            return Err(self.err(
+                node,
+                format!(
+                    "a v-for inside another repeats over a list of the outer item, like v-for=\"x in {}.{}\"",
+                    outer.item,
+                    o.subs.first().map_or("items", |x| x.0.as_str())
+                ),
+            ));
+        };
+        let Some((_, ty, max)) = o.subs.iter().find(|x| x.0 == field).cloned() else {
+            let have: Vec<&str> = o.subs.iter().map(|x| x.0.as_str()).collect();
+            return Err(self.err(
+                node,
+                format!(
+                    "v-for: '{}' items have no pub Vec field '{field}'{}",
+                    o.name,
+                    if have.is_empty() {
+                        String::new()
+                    } else {
+                        format!("; their lists are: {}", have.join(", "))
+                    }
+                ),
+            ));
+        };
+        if self.lists[outer.list].max * max.unwrap_or(100) > MAX_NESTED {
+            return Err(self.err(
+                node,
+                format!(
+                    "{} rows of {} items each is too many slots ({}, at most {MAX_NESTED}); lower one with #[rui(max = N)] on the Vec field",
+                    self.lists[outer.list].max,
+                    max.unwrap_or(100),
+                    self.lists[outer.list].max * max.unwrap_or(100)
+                ),
+            ));
+        }
+        if let Some(k) = self
+            .lists
+            .iter()
+            .position(|l| l.parent == Some(outer.list) && l.name == field)
+        {
+            return Ok(k);
+        }
+        let members = match self.structs.iter().find(|x| x.name == ty) {
+            Some(it) => item_members(it),
+            None => Vec::new(),
+        };
+        let store = self.lists[outer.list].store;
+        self.lists.push(ListDef {
+            name: field.to_string(),
+            max: max.unwrap_or(100),
+            store,
+            members,
+            subs: Vec::new(),
+            parent: Some(outer.list),
+        });
+        Ok(self.lists.len() - 1)
     }
 
     /// An element with `v-for="(item, i) in store.list"`: the element itself
@@ -3237,8 +3377,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         clip: Option<usize>,
         flow: Flow,
     ) -> Result<Node, Error> {
-        if self.alias.is_some() {
-            return Err(self.err(node, "v-for can't be nested yet"));
+        if self.outer.is_some() {
+            return Err(self.err(node, "v-for goes two deep at most: a list in a list's rows"));
         }
         let spec = self.raw(node, "v-for").unwrap_or_default();
         let bad = || {
@@ -3268,6 +3408,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         for n in std::iter::once(&item).chain(index.as_ref()) {
             self.check_rust_name(node, n, "v-for name")?;
+            if let Some(a) = &self.alias {
+                if a.item == *n || a.index.as_deref() == Some(n.as_str()) {
+                    return Err(self.err(
+                        node,
+                        format!("v-for name '{n}' is already the outer v-for's; pick another"),
+                    ));
+                }
+            }
             if self.stores.iter().any(|s| s.name == *n) {
                 return Err(self.err(
                     node,
@@ -3275,40 +3423,45 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ));
             }
         }
-        let path = self.local(path.trim());
-        let path = path.as_str();
-        let (store, name) = path.split_once('.').ok_or_else(|| {
-            self.err(
-                node,
-                format!("v-for repeats over a store's list: write store.{path}"),
-            )
-        })?;
-        let Some(s) = self.stores.iter().position(|x| x.name == store) else {
-            return Err(self.err(node, format!("v-for: no store '{store}'")));
-        };
-        let Some(list) = self
-            .lists
-            .iter()
-            .position(|l| l.store == s && l.name == name)
-        else {
-            let have: Vec<&str> = self
+        let list = if let Some(outer) = self.alias.clone() {
+            self.nested_list(node, &outer, path.trim())?
+        } else {
+            let path = self.local(path.trim());
+            let path = path.as_str();
+            let (store, name) = path.split_once('.').ok_or_else(|| {
+                self.err(
+                    node,
+                    format!("v-for repeats over a store's list: write store.{path}"),
+                )
+            })?;
+            let Some(s) = self.stores.iter().position(|x| x.name == store) else {
+                return Err(self.err(node, format!("v-for: no store '{store}'")));
+            };
+            let Some(list) = self
                 .lists
                 .iter()
-                .filter(|l| l.store == s)
-                .map(|l| l.name.as_str())
-                .collect();
-            return Err(self.err(
-                node,
-                format!(
-                    "v-for: {} has no pub Vec field '{name}'{}",
-                    self.stores[s].ty,
-                    if have.is_empty() {
-                        String::new()
-                    } else {
-                        format!("; its lists are: {}", have.join(", "))
-                    }
-                ),
-            ));
+                .position(|l| l.store == s && l.name == name)
+            else {
+                let have: Vec<&str> = self
+                    .lists
+                    .iter()
+                    .filter(|l| l.store == s)
+                    .map(|l| l.name.as_str())
+                    .collect();
+                return Err(self.err(
+                    node,
+                    format!(
+                        "v-for: {} has no pub Vec field '{name}'{}",
+                        self.stores[s].ty,
+                        if have.is_empty() {
+                            String::new()
+                        } else {
+                            format!("; its lists are: {}", have.join(", "))
+                        }
+                    ),
+                ));
+            };
+            list
         };
         if self.lists[list].members.is_empty() {
             return Err(self.err(node, format!("v-for: the items of '{path}' have no pub fields; make the item struct and its fields pub, in an <rscript>")));
@@ -3317,6 +3470,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
             return Err(self.err(node, "v-for can't be on a <slot/>; wrap it in a <col>"));
         }
         let (b0, t0) = (self.boxes.len(), self.texts.len());
+        let nested = self.alias.is_some();
+        if nested && self.has(node, "virtual") {
+            return Err(self.err(node, "a list inside another list's rows can't be virtual"));
+        }
+        self.outer = self.alias.take();
         self.alias = Some(Alias { item, index, list });
         let outer_for = self.for_node.replace(node);
         let r = (|| {
@@ -3335,7 +3493,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Ok(item)
         })();
         self.for_node = outer_for;
-        self.alias = None;
+        self.alias = self.outer.take();
         let item = r?;
         let (b1, t1) = (self.boxes.len(), self.texts.len());
         let window = if self.has(node, "virtual") {
@@ -4527,6 +4685,18 @@ fn subst_words(s: &str, props: &HashMap<String, Prop>, calls: bool) -> String {
 }
 
 /// What `v-for` items offer: `pub` fields and `pub fn x(&self) -> T`.
+/// An item's `pub` `Vec` fields: name, item type and max.
+fn item_lists(it: &rust::Struct) -> Vec<(String, String, Option<usize>)> {
+    it.fields
+        .iter()
+        .filter(|f| f.public)
+        .filter_map(|f| match &f.ty {
+            RustTy::List(t) => Some((f.name.clone(), t.clone(), f.max)),
+            _ => None,
+        })
+        .collect()
+}
+
 fn item_members(it: &rust::Struct) -> Vec<Member> {
     let mut out = Vec::new();
     for f in it.fields.iter().filter(|f| f.public) {
