@@ -122,6 +122,40 @@ mod tests {
     }
 
     #[test]
+    fn components_in_a_list_keep_state_per_row() {
+        let mut s = super::ui::UiState::new();
+        s.sync();
+        assert_eq!(s.expansion_item_2.len(), 8, "a copy per row slot");
+        // The header's handler: opens the clicked row's item only.
+        let id = (1..400)
+            .map(|n| format!("@{n}"))
+            .find(|id| {
+                let mut t = super::ui::UiState::new();
+                t.action(id, Some(1)) && t.expansion_item_2[1].open
+            })
+            .expect("a handler that opens row 1");
+        assert!(s.action(&id, Some(1)));
+        assert!(s.expansion_item_2[1].open && !s.expansion_item_2[0].open);
+        assert!(s.sync());
+        let measure =
+            &mut |t: &str, size: f32, _: u16, _: f32| [t.len() as f32 * size * 0.5, size * 1.3];
+        s.layout(1000.0, 800.0, measure);
+        // Row 1 ("Later") shows its tasks; row 0 ("Today") does not.
+        let shown = |s: &super::ui::UiState, name: &str| {
+            s.texts()
+                .iter()
+                .filter(|t| t.text == name && t.y > -1.0e6)
+                .count()
+        };
+        assert_eq!(
+            shown(&s, "Plan the release"),
+            2,
+            "in the nested list and the open item"
+        );
+        assert_eq!(shown(&s, "Write the docs"), 1, "only in the nested list");
+    }
+
+    #[test]
     fn sliders_follow_the_pointer() {
         let mut s = super::ui::UiState::new();
         s.sync();

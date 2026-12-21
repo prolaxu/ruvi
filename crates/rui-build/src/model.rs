@@ -65,6 +65,9 @@ pub struct Store {
     pub whole: bool,
     /// Its `pub fn init(&mut self)`, run by `UiState::new`.
     pub init: Option<Call>,
+    /// A component's store inside `v-for`: one per row slot of this list,
+    /// in a `Vec` of this many.
+    pub rows: Option<(usize, usize)>,
 }
 
 /// Rust from a `<rscript>`: inline code (with the file it is written to) or a
@@ -277,6 +280,9 @@ pub struct Action {
     pub steps: Vec<Step>,
     /// Inside `v-for`: the (innermost) list it repeats, for the index.
     pub list: Option<usize>,
+    /// It reads or writes a component's state that has a copy per row, so
+    /// it needs the clicked row.
+    pub row: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -297,14 +303,15 @@ impl Action {
 
     /// Whether it needs the clicked item's index.
     pub fn uses_index(&self) -> bool {
-        self.steps.iter().any(|s| match s {
-            Step::Call(c) => c.index.is_some(),
-            Step::Set { value, .. } => {
-                let mut any = false;
-                value.each_sym(&mut |s| any |= matches!(s, Sym::Item { .. } | Sym::Index(_)));
-                any
-            }
-        })
+        self.row
+            || self.steps.iter().any(|s| match s {
+                Step::Call(c) => c.index.is_some() || c.row,
+                Step::Set { value, .. } => {
+                    let mut any = false;
+                    value.each_sym(&mut |s| any |= matches!(s, Sym::Item { .. } | Sym::Index(_)));
+                    any
+                }
+            })
     }
 
     /// Whether a step reads the clicked item's fields.
@@ -334,6 +341,9 @@ pub struct Call {
     pub nested: Option<String>,
     /// In a nested list: the method takes only the outer row's index.
     pub outer: bool,
+    /// On a store with one copy per row: `store` names the row's copy, so
+    /// the call needs the clicked row.
+    pub row: bool,
     /// It returns a `Result`; errors go to `on_error`.
     pub fallible: bool,
     /// The store has `pub fn on_error(&mut self, error: String)`.

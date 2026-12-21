@@ -240,6 +240,15 @@ impl Demo {
                 </card>
             </section>
 
+            <section title="Components with state in a list">
+                <text class="text-sm text-muted">Each expansion item opens on its own: its state has a copy per row.</text>
+                <col class="gap-2">
+                    <expansion-item v-for="g in demo.groups" :label="g.name" caption="Tasks">
+                        <text v-for="t in g.tasks" class="text-sm text-text">{{ t.title }}</text>
+                    </expansion-item>
+                </col>
+            </section>
+
             <section title="Virtual list">
                 <text class="text-sm text-muted">{{ demo.rows.len }} rows; only the ones on screen are laid out. Picked: {{ demo.chosen }}</text>
                 <card>

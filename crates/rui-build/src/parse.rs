@@ -1672,7 +1672,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 self.local_stores.insert(d, st.clone());
                 continue;
             }
-            self.instantiate(st, name.clone())?;
+            self.instantiate(st, name.clone(), None)?;
         }
         Ok(())
     }
@@ -1693,7 +1693,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
     /// Adds a store named `name` of type `st`: a field of `UiState`, with
     /// its fields, lists and getters. Returns its index.
-    fn instantiate(&mut self, st: &rust::Struct, name: String) -> Result<usize, Error> {
+    fn instantiate(
+        &mut self,
+        st: &rust::Struct,
+        name: String,
+        rows: Option<(usize, usize)>,
+    ) -> Result<usize, Error> {
         let fail = |m: String| Err(Self::rust_err(&st.file, st.line, m));
         self.check_store(st)?;
         if !valid_name(&name) || RESERVED.contains(&name.as_str()) {
@@ -1722,9 +1727,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     index: None,
                     nested: None,
                     outer: false,
+                    row: false,
                     fallible: m.fallible,
                     on_error,
                 }),
+            rows,
         });
         self.methods.push(st.methods.clone());
         for f in st.fields.iter().filter(|f| f.public) {
@@ -2461,9 +2468,25 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let local = match self.local_stores.get(tag).cloned() {
             None => None,
             Some(st) => {
-                if self.alias.is_some() {
-                    return Err(self.err(node, format!("<{tag}> has its own state (an <rscript> store), so v-for can't repeat it yet; keep the list in a store and use a component without state")));
-                }
+                // Inside v-for: one copy of the state per row slot.
+                let rows = match &self.alias {
+                    None => None,
+                    Some(a) => {
+                        if self.for_node.is_some_and(|n| self.has(n, "virtual")) {
+                            return Err(self.err(node, format!("<{tag}> has its own state, so it can't be in a virtual list's rows (they show different items as you scroll); keep the state in the item")));
+                        }
+                        if st
+                            .fields
+                            .iter()
+                            .any(|f| f.public && matches!(f.ty, RustTy::List(_)))
+                        {
+                            return Err(self.err(node, format!("<{tag}> has a list in its state, so v-for can't repeat it yet; keep the list in the item")));
+                        }
+                        let l = &self.lists[a.list];
+                        let count = l.max * l.parent.map_or(1, |p| self.lists[p].max);
+                        Some((a.list, count))
+                    }
+                };
                 // Named by its id, so Rust can reach it (`ui.wifi`); else <tag>_<n>.
                 let name = match node.attribute("id") {
                     Some(id) => id.to_string(),
@@ -2487,7 +2510,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                         return Err(self.err(node, format!("component '{tag}': prop '{p}' has the name of a member of {}; rename one", st.name)));
                     }
                 }
-                Some(self.instantiate(&st, name).map_err(|e| match e {
+                Some(self.instantiate(&st, name, rows).map_err(|e| match e {
                     Error::Schema { message, .. } => self.err(node, message),
                     e => e,
                 })?)
@@ -3066,7 +3089,25 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
         };
         let list = self.alias.as_ref().map(|a| a.list).or(emitted_list);
-        Ok(Action { id, steps, list })
+        let per_row = |s: usize| self.stores[s].rows.is_some();
+        let row = steps.iter().any(|st| match st {
+            Step::Call(c) => c.row,
+            Step::Set { var, value, .. } => {
+                let mut any = per_row(self.vars[*var].store);
+                value.each_sym(&mut |s| match s {
+                    Sym::Var(v) => any |= per_row(self.vars[*v].store),
+                    Sym::Getter(g) => any |= per_row(self.getters[*g].store),
+                    _ => {}
+                });
+                any
+            }
+        });
+        Ok(Action {
+            id,
+            steps,
+            list,
+            row,
+        })
     }
 
     /// The node's handler for `key`: parsed at its use site if it fell
@@ -3289,15 +3330,33 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let on_error = self.methods[s].iter().any(|m| {
             m.name == "on_error" && m.public && m.mutable == Some(true) && m.args.len() == 1
         });
+        // A component's state in a list row: the row's own copy.
+        let row = self.stores[s].rows.map(|(l, _)| self.row_code(l));
         Ok(Call {
-            store: store.to_string(),
+            store: match &row {
+                Some(r) => format!("{store}[{r}]"),
+                None => store.to_string(),
+            },
             name: name.to_string(),
             index,
             nested,
             outer: outer.is_some() && n_args == 1,
+            row: row.is_some(),
             fallible: m.fallible,
             on_error,
         })
+    }
+
+    /// In an action here, the slot of list `l`'s row being clicked: `i`, or
+    /// in a nested list `i0` (the outer row) and `i`.
+    fn row_code(&self, l: usize) -> String {
+        match (&self.alias, &self.outer) {
+            (Some(a), _) if a.list == l => match self.lists[l].parent {
+                None => "i".into(),
+                Some(_) => format!("(i0 * {} + i)", self.lists[l].max),
+            },
+            _ => "i0".into(),
+        }
     }
 
     /// `v-for="t in g.tasks"` inside `v-for="g in store.groups"`: the list

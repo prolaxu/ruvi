@@ -18,6 +18,7 @@ pub fn generate(ui: &Ui) -> String {
         vars: ui.vars.clone(),
         getters: ui.getters.clone(),
         stores: ui.stores.iter().map(|s| s.name.clone()).collect(),
+        store_rows: ui.stores.iter().map(|s| s.rows).collect(),
         spans,
         cur_list: std::cell::Cell::new(None),
         text_wrap: ui.texts.iter().map(|t| t.wrap).collect(),
@@ -55,6 +56,8 @@ struct Gen {
     vars: Vec<Var>,
     getters: Vec<Getter>,
     stores: Vec<String>,
+    /// Stores with one copy per list row: the list and the number of copies.
+    store_rows: Vec<Option<(usize, usize)>>,
     /// Every `<list>` element in the tree.
     spans: Vec<Span>,
     /// The list whose item template is being generated.
@@ -131,6 +134,25 @@ impl Gen {
     /// when there is no current list or it is that list (not the outer one).
     fn is_own(&self, l: usize) -> bool {
         self.cur_list.get().map_or(true, |c| c == l)
+    }
+
+    /// Store `s` as a place in code: `notes`, or for a component's state in
+    /// a list row, that row's copy (`toggle_1[cx.slot]`).
+    fn store_at(&self, s: usize, at: At) -> String {
+        let name = &self.stores[s];
+        let Some((l, _)) = self.store_rows[s] else {
+            return name.clone();
+        };
+        let def = &self.lists[l];
+        let row = match (self.cur_list.get() == Some(l), at, def.parent) {
+            (true, At::Layout, None) => "cx.slot".to_string(),
+            (true, At::Layout, Some(_)) => format!("cx.outer * {} + cx.slot", def.max),
+            (true, _, None) => "i".into(),
+            (true, _, Some(_)) => format!("i0 * {} + i", def.max),
+            (false, At::Layout, _) => "cx.outer".into(),
+            (false, _, _) => "i0".into(),
+        };
+        format!("{name}[{row}]")
     }
 
     /// The innermost list span whose first row holds box (or label) `i`.
@@ -925,7 +947,7 @@ impl Gen {
             Sym::Var(i) => {
                 let v = &self.vars[*i];
                 read(
-                    format!("{base}.{}.{}", self.stores[v.store], v.name),
+                    format!("{base}.{}.{}", self.store_at(v.store, at), v.name),
                     v.access,
                     false,
                 )
@@ -949,7 +971,7 @@ impl Gen {
             Sym::Getter(g) => {
                 let g = &self.getters[*g];
                 read(
-                    format!("{base}.{}.{}", self.stores[g.store], g.name),
+                    format!("{base}.{}.{}", self.store_at(g.store, at), g.name),
                     g.access,
                     true,
                 )
@@ -1031,7 +1053,12 @@ impl Gen {
         let (nv, nl) = (ui.vars.len(), roots.len());
         if i < nv {
             let v = &ui.vars[i];
-            format!("{}.{}", ui.stores[v.store].name, v.name)
+            let st = &ui.stores[v.store];
+            if st.rows.is_some() {
+                // One copy per row: compared as a whole.
+                return st.name.clone();
+            }
+            format!("{}.{}", st.name, v.name)
         } else if i < nv + nl {
             let l = &ui.lists[roots[i - nv]];
             format!("{}.{}", ui.stores[l.store].name, l.name)
@@ -1055,15 +1082,28 @@ impl Gen {
         let n = ui.slot_count();
         let fields = |g: &mut Self, prefix: &str| {
             for st in &ui.stores {
-                g.line(format!("    {prefix}{}: {},", st.name, st.ty));
+                match st.rows {
+                    None => g.line(format!("    {prefix}{}: {},", st.name, st.ty)),
+                    // A component's state, one copy per row of its list.
+                    Some(_) => g.line(format!(
+                        "    {prefix}{}: ::std::vec::Vec<{}>,",
+                        st.name, st.ty
+                    )),
+                }
             }
         };
         let inits = |g: &mut Self, indent: &str| {
             for st in &ui.stores {
-                g.line(format!(
-                    "{indent}{}: ::std::default::Default::default(),",
-                    st.name
-                ));
+                match st.rows {
+                    None => g.line(format!(
+                        "{indent}{}: ::std::default::Default::default(),",
+                        st.name
+                    )),
+                    Some((_, n)) => g.line(format!(
+                        "{indent}{}: ::std::vec![::std::default::Default::default(); {n}],",
+                        st.name
+                    )),
+                }
             }
         };
 
@@ -1135,8 +1175,20 @@ impl Gen {
         self.line("            rui_texts: initial_texts(),");
         self.line("            rui_dirty: true,");
         self.line("        };");
-        for a in ui.stores.iter().filter_map(|st| st.init.as_ref()) {
-            self.line(format!("        {}", a.call_on("s", "")));
+        for st in &ui.stores {
+            let Some(a) = &st.init else { continue };
+            match st.rows {
+                None => self.line(format!("        {}", a.call_on("s", ""))),
+                Some(_) => {
+                    let mut each = a.clone();
+                    each.store = format!("{}[r]", st.name);
+                    self.line(format!(
+                        "        for r in 0..s.{}.len() {}",
+                        st.name,
+                        each.call_on("s", "")
+                    ));
+                }
+            }
         }
         if let Some(k) = ui.autofocus {
             self.line(format!(
@@ -1820,7 +1872,7 @@ impl Gen {
                 Step::Call(c) => out.push_str(&c.call_on("self", "i")),
                 Step::Set { var, op, value } => {
                     let v = &self.vars[*var];
-                    let place = format!("self.{}.{}", self.stores[v.store], v.name);
+                    let place = format!("self.{}.{}", self.store_at(v.store, At::Method), v.name);
                     let rhs = self.code(value, At::Method);
                     let o = op.trim_end_matches('=');
                     out.push_str(&match (v.ty, v.access) {

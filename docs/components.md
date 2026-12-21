@@ -39,7 +39,7 @@ Conventions:
 | `v-if` on a component's root | ✅ | tab-panel |
 | Functions `mask`, `initials`, `len`, `upper`, `lower` | ✅ | password, avatar |
 | Snapshots scrolled down (`RUI_SNAPSHOT_SCROLL`) | ✅ | testing long pages |
-| A component with its own state inside `v-for` | 🟡 | a list of expansion items |
+| A component with its own state inside `v-for` (also nested): one copy of its store per row, `ui.expansion_item_1[row]` from Rust | ✅ | a list of expansion items |
 | `v-for` inside `v-for`, two deep: `v-for="t in g.tasks"` in `v-for="(g, gi) in s.groups"`; both items and indexes readable; `s.move(gi, ti)` actions; `g.tasks.len` | ✅ | tree, grid of a list, calendar, kanban |
 | Overlay layer: `<overlay v-if position @close auto-close hover>`, drawn on top, modal, Esc closes | ✅ | dialog, drawer, menu, select, notify, confirm, tooltip |
 | Handlers and props resolved where they're written (fallthrough `@click`, `$emit` through a child) | ✅ | btn-dropdown, confirm |
@@ -162,4 +162,4 @@ Conventions:
 4. ✅ Text editing, then textarea.
 5. ✅ Scroll areas and virtual lists, then scroll-area and virtual-scroll. Still open: a `<scroll>` inside another, or inside `v-for`.
 6. Animation, then spinner, circular-progress and the skeleton shimmer.
-7. Compiler: component state inside `v-for`, then nested `v-for` for tree and the data table.
+7. ✅ Compiler: component state inside `v-for`, and nested `v-for`. Still open: tree and the data table (the compiler side is ready).

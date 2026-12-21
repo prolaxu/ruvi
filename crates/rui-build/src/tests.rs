@@ -982,3 +982,57 @@ fn nested_v_for() {
         assert!(m.contains(want), "{t}: {m}");
     }
 }
+
+#[test]
+fn stateful_components_in_v_for() {
+    let comp = r#"
+<component name="fold" props="label">
+    <rscript>
+    #[derive(rui::Store)]
+    pub struct Fold {
+        pub open: bool,
+        pub hits: i32,
+    }
+    impl Fold {
+        pub fn init(&mut self) {}
+        pub fn bump(&mut self) { self.hits += 1; }
+    }
+    </rscript>
+    <col>
+        <box @click="open = !open"><text>{{ label }} {{ hits }}</text></box>
+        <box @click="bump"><text>+</text></box>
+        <text v-if="open">body</text>
+    </col>
+</component>
+"#;
+    let c = code(&format!(
+        "{BOARD}{comp}<template><col v-for=\"c in board.cols\"><fold :label=\"c.name\" />\
+         <col v-for=\"k in c.cards\"><fold :label=\"k.title\" /></col></col></template>"
+    ));
+    assert!(
+        c.contains("pub fold_1: ::std::vec::Vec<Fold>,"),
+        "a copy per row"
+    );
+    assert!(c.contains("fold_1: ::std::vec![::std::default::Default::default(); 4],"));
+    assert!(
+        c.contains("fold_2: ::std::vec![::std::default::Default::default(); 20],"),
+        "4 x 5 nested slots"
+    );
+    assert!(c.contains("for r in 0..s.fold_1.len() { s.fold_1[r].init(); }"));
+    assert!(
+        c.contains("v.fold_1[cx.slot].open"),
+        "layout reads the row's copy"
+    );
+    assert!(c.contains("v.fold_2[cx.outer * 5 + cx.slot].open"));
+    assert!(c.contains("self.fold_1[i].bump()"));
+    assert!(c.contains("self.fold_2[(i0 * 5 + i)].bump()"));
+    assert!(
+        c.contains("self.fold_1[i].open = !"),
+        "assignments use the row too"
+    );
+
+    let (m, _) = fail(&format!(
+        "{BOARD}{comp}<template><scroll class=\"h-20\"><col v-for=\"c in board.big\" virtual class=\"h-8\"><fold label=\"x\" /></col></scroll></template>"
+    ));
+    assert!(m.contains("can't be in a virtual list"), "{m}");
+}

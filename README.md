@@ -419,6 +419,8 @@ impl Board {
 }
 ```
 
+A component with its own `<rscript>` state can be repeated by `v-for` too: each row slot gets its own copy, so `<expansion-item v-for="g in s.groups" :label="g.name">` opens one row at a time. From Rust the store is a `Vec`, one per slot: `ui.expansion_item_1[2].open`. The state stays with the slot, not the item (as in Vue without `:key`), so it can't be in a `virtual` list.
+
 Every outer row has room for the inner list's `max` items, so keep both `max`es small (their product is at most 4,000). Lists go two deep; a nested list can't be `virtual`, nor inside a virtual one. A click event's `item` for an inner row is `outer * max + inner`.
 
 For long lists add `virtual` to rows of a fixed height, and put the list in a `<scroll>`:
@@ -618,7 +620,7 @@ cargo build --release -p rui-build --bin rui-check                  # for live e
 
 These are deliberate, for now:
 
-- The tree is fixed at build time. Lists vary only in length, up to their `max` (or without limit when `virtual`), and nest two deep. A component with its own `<rscript>` state can't be repeated by `v-for`; keep per-row state in the item.
+- The tree is fixed at build time. Lists vary only in length, up to their `max` (or without limit when `virtual`), and nest two deep. A component's own `<rscript>` state inside `v-for` belongs to the row slot, not the item, and its store can't hold a list.
 - A `<scroll>` can't be inside another one or inside `v-for`.
 - No screen reader support yet.
 - `border`, `radius`, padding, gap and shadow can't be bound to state (they can change with window width, through `md:` utilities); `bg`, text `color`, sizes and `v-if` can. Ids are static.
