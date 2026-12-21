@@ -1,0 +1,21 @@
+[package]
+name = "rui"
+description = "Small GPU UI runtime: SDF boxes, text and generated reactive state from .rui files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rui-macros.workspace = true
+winit.workspace = true
+wgpu.workspace = true
+bytemuck.workspace = true
+pollster.workspace = true
+glyphon.workspace = true
+# Already used by glyphon; rui only keeps it from starting a thread per core.
+rayon-core = "1.13"
+# Copy and paste in text boxes. Text only.
+arboard = { version = "3", default-features = false }
+# Pictures for <img>.
+png = "0.18"
+jpeg-decoder = { version = "0.3", default-features = false }
