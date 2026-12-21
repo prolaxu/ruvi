@@ -1,0 +1,14 @@
+[package]
+name = "rui-macros"
+description = "#[derive(rui::Store)] and #[derive(rui::Item)]: the state structs a .rui file shows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+syn = { version = "2", features = ["full"] }
+quote = "1"
+proc-macro2 = "1"
