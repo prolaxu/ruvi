@@ -1,0 +1,57 @@
+<!-- The counter: state and actions in counter.rs, the page below. -->
+<rscript src="counter.rs" />
+
+<import src="theme.rui" />
+<import src="components/panel.rui" />
+<import src="components/action-button.rui" />
+<import src="components/stat.rui" />
+
+<template title="Counter" width="560" height="640" min-width="420" min-height="520" bg="#0b1020">
+    <col class="h-full p-7 gap-4.5">
+        <panel title="COUNT">
+            <row class="items-end gap-3">
+                <text class="text-6xl font-bold"
+                      :color="counter.count > 0 ? $ok : counter.count == 0 ? $text : $danger">
+                    {{ counter.count }}
+                </text>
+                <col class="w-fit pb-3.5">
+                    <text class="text-[15] text-muted">is {{ counter.parity }}</text>
+                </col>
+            </row>
+            <row class="gap-2.5 flex-wrap">
+                <action-button label="−" @click="counter.decrement" tone="#ffffff12" fg="$text" />
+                <action-button label="+" @click="counter.increment" />
+                <action-button label="Reset" @click="counter.reset" tone="#f8717126" fg="$danger"
+                               v-if="counter.count != 0 || counter.busy" />
+            </row>
+        </panel>
+
+        <panel title="STEP">
+            <row class="gap-2">
+                <box v-for="(s, i) in counter.steps" @click="counter.pick_step(i)"
+                     class="h-9 rounded-[10] justify-center items-center bg-white/4 hover:bg-white/8"
+                     :class="{ 'bg-accent': s.value == counter.step }">
+                    <text class="font-semibold text-text" :class="{ 'text-bg': s.value == counter.step }">+{{ s.value }}</text>
+                </box>
+            </row>
+        </panel>
+
+        <panel title="NUMBERS">
+            <row class="gap-4 flex-wrap">
+                <stat label="Double" :value="counter.double" />
+                <stat label="Step" :value="counter.step" color="$accent" />
+                <stat label="Changes" :value="counter.history.len" />
+            </row>
+        </panel>
+
+        <panel title="HISTORY">
+            <text v-if="!counter.busy" class="text-sm text-muted">Nothing yet. Press + or −.</text>
+            <col class="gap-1.5">
+                <row v-for="h in counter.history" class="gap-2.5 items-center">
+                    <box class="w-2 h-2 rounded-full bg-danger" :class="{ 'bg-ok': h.up }" />
+                    <text class="text-sm text-text">{{ h.text }}</text>
+                </row>
+            </col>
+        </panel>
+    </col>
+</template>

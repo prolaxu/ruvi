@@ -1,0 +1,9 @@
+<!-- <stat label="Double" :value="..."> : a small labeled number. -->
+<import src="../theme.rui" />
+
+<template props="label value color=$text">
+    <col class="w-fit min-w-[90] gap-0.5">
+        <text class="label">{{ label }}</text>
+        <text class="text-xl font-semibold" :color="color">{{ value }}</text>
+    </col>
+</template>

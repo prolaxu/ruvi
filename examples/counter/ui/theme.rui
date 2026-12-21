@@ -1,0 +1,15 @@
+<!-- Colors, shadows and reusable classes, shared by every file that imports this one. -->
+<style>
+    <color name="bg" value="#0b1020" />
+    <color name="surface" value="#141b2d" />
+    <color name="line" value="#232c45" />
+    <color name="text" value="#e8ecf6" />
+    <color name="muted" value="#8792ad" />
+    <color name="accent" value="#7c8cff" />
+    <color name="ok" value="#34d399" />
+    <color name="danger" value="#f87171" />
+    <shadow name="card" x="0" y="10" blur="30" color="#00000066" />
+
+    <class name="card" apply="p-5.5 gap-3.5 rounded-[18] bg-surface border border-line shadow-card" />
+    <class name="label" apply="text-xs font-semibold text-muted" />
+</style>

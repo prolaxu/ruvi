@@ -1,0 +1,42 @@
+<!-- Design tokens and style classes. -->
+<style>
+    <color name="bg" value="#0a0f1c" />
+    <color name="surface" value="#111827" />
+    <color name="surface-2" value="#172036" />
+    <color name="line" value="#1f2a44" />
+    <color name="track" value="#ffffff12" />
+    <color name="text" value="#e7ecf7" />
+    <color name="muted" value="#8a96b2" />
+    <color name="faint" value="#5d6a85" />
+    <color name="accent" value="#8b9bff" />
+    <color name="cpu" value="#8b9bff" />
+    <color name="mem" value="#2dd4bf" />
+    <color name="ok" value="#34d399" />
+    <color name="warn" value="#fbbf24" />
+    <color name="danger" value="#f87171" />
+    <gradient name="cpu-grad" from="#6d7bff" to="#a78bfa" />
+    <gradient name="mem-grad" from="#14b8a6" to="#2dd4bf" />
+    <gradient name="swap-grad" from="#f59e0b" to="#fbbf24" />
+    <shadow name="card" x="0" y="8" blur="24" color="#00000059" />
+    <shadow name="lift" x="0" y="14" blur="32" color="#00000073" />
+
+    <class name="card" padding="18 20" radius="16" bg="$surface" border="1 $line" shadow="$card" gap="10" />
+    <class name="stat" padding="18 20" radius="16" bg="$surface" border="1 $line" shadow="$card" gap="8" min-width="230" hover-lift="2" hover-shadow="$lift" hover-border="#2b3a5e" />
+    <class name="eyebrow" size="12" weight="semibold" color="$muted" />
+    <class name="big" size="28" weight="bold" color="$text" />
+    <class name="sub" size="13" color="$faint" />
+    <class name="meter" height="6" radius="3" bg="$track" />
+    <class name="spark" height="52" radius="10" bg="#ffffff05" padding="6 6 0 6" justify="end" />
+
+    <class name="chip" width="fit" height="32" padding="0 14" radius="16" justify="center" border="1 $line" hover-border="#3a4a75" press-scale="0.95" />
+    <class name="chip-text" size="13" weight="medium" />
+    <class name="btn" width="fit" height="38" padding="0 16" radius="10" justify="center" press-scale="0.96" />
+    <class name="btn-text" size="14" weight="semibold" />
+
+    <class name="th" height="34" padding="0 10" radius="8" justify="center" hover-bg="#ffffff0a" press-scale="0.98" ripple="#8b9bff33" />
+    <class name="th-text" size="12" weight="semibold" color="$muted" />
+    <class name="tr" height="38" padding="0 8" radius="10" align="center" hover-bg="#ffffff0a" press-scale="0.995" ripple="#8b9bff2e" />
+    <class name="td" size="13" color="#c9d2e6" />
+    <class name="td-dim" size="13" color="$muted" />
+    <class name="banner" padding="12 16" radius="12" gap="12" align="center" justify="between" wrap="true" />
+</style>

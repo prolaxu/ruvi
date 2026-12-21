@@ -1,0 +1,13 @@
+[package]
+name = "counter"
+description = "rui's state management in one small app: a store, getters, actions and components"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+rui.workspace = true
+
+[build-dependencies]
+rui-build.workspace = true

@@ -1,0 +1,180 @@
+<import src="rui:kit" />
+
+<rscript>
+//! The `notes` store: the list on the left, the note being edited, and the
+//! actions the buttons and fields call. Notes are kept in SQLite.
+use ::notes::{db_path, Note, Store};
+use rui::{Items, Query};
+use std::sync::{LazyLock, Mutex, MutexGuard};
+
+type Result<T = ()> = std::result::Result<T, rusqlite::Error>;
+
+#[derive(rui::Store)]
+pub struct Notes {
+    #[rui(max = 500)]
+    pub all: Vec<Row>,
+    pub total: usize,
+    pub query: String,
+    /// The note in the editor; 0 for a new one.
+    pub id: i64,
+    pub title: String,
+    pub body: String,
+    pub updated: String,
+    pub status: String,
+    pub error: bool,
+}
+
+#[derive(rui::Item)]
+pub struct Row {
+    pub id: i64,
+    pub title: String,
+    pub preview: String,
+    pub selected: bool,
+}
+
+impl Notes {
+    pub fn init(&mut self) -> Result {
+        self.load()
+    }
+
+    // Getters.
+    pub fn is_new(&self) -> bool {
+        self.id == 0
+    }
+
+    pub fn searching(&self) -> bool {
+        !self.query.is_empty()
+    }
+
+    // Actions. Errors (the `?`s) go to `on_error`.
+
+    /// Refills the list from the database, filtered by the search box.
+    pub fn load(&mut self) -> Result {
+        let all = db().list()?;
+        let q = Query::new(&self.query);
+        self.total = all.len();
+        let shown = all.iter().rev().filter(|n| q.any([&*n.title, &*n.body]));
+        rui::assign(&mut self.all, shown.take(Self::ALL_MAX), |n| Row {
+            id: n.id,
+            title: n.title.clone(),
+            preview: rui::preview(&n.body, 38),
+            selected: false,
+        });
+        let open = self.id;
+        self.all.mark(|r| &mut r.selected, |r| r.id == open);
+        Ok(())
+    }
+
+    /// Opens the clicked note in the editor.
+    pub fn open(&mut self, index: usize) -> Result {
+        if let Some(note) = db().get(self.all[index].id)? {
+            self.show(&note);
+            self.status.clear();
+        }
+        self.load()
+    }
+
+    pub fn new_note(&mut self) -> Result {
+        self.show(&Note::default());
+        self.status.clear();
+        self.load()
+    }
+
+    pub fn save(&mut self) -> Result {
+        if self.title.trim().is_empty() {
+            self.say("Give the note a title first.", true);
+            return Ok(());
+        }
+        let saved = if self.is_new() {
+            Some(db().create(self.title.trim(), &self.body)?)
+        } else {
+            db().update(self.id, self.title.trim(), &self.body)?
+        };
+        match saved {
+            Some(note) => {
+                self.show(&note);
+                self.say("Saved.", false);
+            }
+            None => self.say("That note was deleted elsewhere.", true),
+        }
+        self.load()
+    }
+
+    pub fn delete(&mut self) -> Result {
+        db().delete(self.id)?;
+        self.new_note()?;
+        self.say("Deleted.", false);
+        Ok(())
+    }
+
+    pub fn on_error(&mut self, error: String) {
+        self.say(&format!("Database error: {error}"), true);
+    }
+
+    fn show(&mut self, note: &Note) {
+        self.id = note.id;
+        self.title.clone_from(&note.title);
+        self.body.clone_from(&note.body);
+        self.updated.clone_from(&note.updated_at);
+    }
+
+    fn say(&mut self, text: &str, error: bool) {
+        text.clone_into(&mut self.status);
+        self.error = error;
+    }
+}
+
+/// The database, opened on first use.
+static DB: LazyLock<Mutex<Store>> = LazyLock::new(|| {
+    let path = db_path();
+    Mutex::new(Store::open(&path).unwrap_or_else(|e| panic!("cannot open {path}: {e}")))
+});
+
+fn db() -> MutexGuard<'static, Store> {
+    DB.lock().unwrap_or_else(|e| e.into_inner())
+}
+</rscript>
+
+<template title="Notes" width="1000" height="700" min-width="760" min-height="480" bg="$bg">
+    <page>
+        <row justify="between" align="center">
+            <heading title="Notes" :sub="notes.total + ' notes, saved in SQLite'" />
+            <btn label="New note" @click="notes.new_note" />
+        </row>
+
+        <banner v-if="notes.status != ''" :text="notes.status" :color="notes.error ? $negative : $positive" />
+
+        <row gap="16" align="start">
+            <card width="340">
+                <card-section title="All notes">
+                    <search v-model="notes.query" @change="notes.load" />
+                    <col gap="2">
+                        <item v-for="(n, i) in notes.all" clickable @click="notes.open(i)" :active="n.selected">
+                            <item-section>
+                                <item-label :label="n.title" />
+                                <item-label caption :label="n.preview" />
+                            </item-section>
+                        </item>
+                    </col>
+                    <empty-state v-if="notes.all.len == 0"
+                                 :title="notes.searching ? 'No matches' : 'No notes yet'"
+                                 :note="notes.searching ? 'Try another search.' : 'Write one on the right.'" />
+                </card-section>
+            </card>
+
+            <card>
+                <card-section :title="notes.is_new ? 'New note' : 'Edit note'">
+                    <input v-model="notes.title" label="Title" placeholder="What is it about?"
+                           @submit="notes.save" maxlength="120" autofocus />
+                    <input v-model="notes.body" label="Note" placeholder="Write something" @submit="notes.save" />
+                    <row gap="8" align="center">
+                        <btn label="Save" @click="notes.save" />
+                        <btn v-if="!notes.is_new" flat label="Delete" color="negative" @click="notes.delete" />
+                        <text v-if="!notes.is_new" class="sub">Updated {{ notes.updated }}</text>
+                    </row>
+                    <text class="sub">Enter saves · Tab moves between fields · Esc leaves a field</text>
+                </card-section>
+            </card>
+        </row>
+    </page>
+</template>

@@ -1,0 +1,31 @@
+<!-- <process-row :p="..."> : one row of the process table. -->
+<import src="../theme.rui" />
+
+<template props="p">
+    <row id="proc" class="tr" :bg="p.selected ? #8b9bff29 : transparent">
+        <box padding="0 10">
+            <text size="13" weight="medium" :color="p.selected ? #ffffff : $text">{{ p.name }}</text>
+        </box>
+        <col width="78" padding="0 10" align="end"><text class="td-dim">{{ p.pid }}</text></col>
+        <box width="112" padding="0 10"><text class="td">{{ p.user }}</text></box>
+        <row width="112" padding="0 10" gap="8" align="center">
+            <box width="7" height="7" radius="4" :bg="match p.state {
+                    'Running': $ok,
+                    'Waiting' | 'Stopped': $warn,
+                    'Zombie' | 'Dead': $danger,
+                    'Sleeping': $muted,
+                    _: $faint }" />
+            <text class="td">{{ p.state }}</text>
+        </row>
+        <col width="84" padding="0 10" align="end"><text class="td-dim">{{ p.threads }}</text></col>
+        <row width="140" padding="0 10" gap="10" align="center" justify="end">
+            <box class="meter" width="56">
+                <!-- Any use at all shows as at least a dot. -->
+                <box :width="(p.cpu < 0.05 ? 0 : max(p.cpu, 5)) + '%'" height="6" radius="3"
+                     :bg="p.cpu >= 40 ? $danger : p.cpu >= 25 ? $warn : $accent" />
+            </box>
+            <col width="44" align="end"><text class="td">{{ p.cpu < 0.05 ? '0' : fixed(p.cpu, 1) }}%</text></col>
+        </row>
+        <col width="100" padding="0 10" align="end"><text class="td">{{ p.mem > 0 ? bytes(p.mem) : '—' }}</text></col>
+    </row>
+</template>

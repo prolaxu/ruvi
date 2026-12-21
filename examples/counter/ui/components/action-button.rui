@@ -1,0 +1,7 @@
+<!-- <action-button label="+" @click="..."> : @click and other attributes go on the box. -->
+<import src="../theme.rui" />
+<template props="label tone=$accent fg=#0b1020">
+    <box class="w-fit h-11 px-5 rounded-xl justify-center hover:scale-103 press:scale-94" :bg="tone">
+        <text class="text-lg font-bold" :color="fg">{{ label }}</text>
+    </box>
+</template>

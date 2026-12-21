@@ -1,0 +1,9 @@
+<!-- <panel title="..."> : a card with a small title over its children. -->
+<import src="../theme.rui" />
+
+<template props="title">
+    <box class="card">
+        <text class="label">{{ title }}</text>
+        <slot />
+    </box>
+</template>

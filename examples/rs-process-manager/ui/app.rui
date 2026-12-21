@@ -1,0 +1,141 @@
+<!-- The page. State is in stores.rs, looks in theme.rui, parts in components/.
+     Clicks on ids (search, chips, buttons, rows) are handled in src/main.rs. -->
+<rscript src="stores.rs" />
+
+<import src="theme.rui" />
+<import src="components/controls.rui" />
+<import src="components/cards.rui" />
+<import src="components/process-row.rui" />
+
+<template title="Process Manager" width="1320" height="860" min-width="960" min-height="560"
+          bg="#0a0f1c" focus-color="#8b9bff">
+    <col height="fill" align="center">
+        <col max-width="1480" padding="22 28 28 28" gap="16">
+
+            <!-- Header: title, search, filters, End task -->
+            <row wrap="true" gap="16" justify="between" align="center">
+                <col width="fit" gap="2">
+                    <text size="24" weight="bold" color="$text">Processes</text>
+                    <text class="sub">{{ system.host }} · Linux {{ system.kernel }}</text>
+                </col>
+                <row width="fit" gap="10" align="center">
+                    <row id="search" width="300" height="38" padding="0 14" gap="8" align="center" radius="10"
+                         bg="$surface" border="1 $line" hover-border="#3a4a75" press-scale="1" ripple="none">
+                        <box width="12" height="12" radius="6" border="2 $faint" />
+                        <box width="fill" height="38" justify="center">
+                            <row gap="1" align="center">
+                                <text size="14" :color="table.searching ? $text : $faint">
+                                    {{ table.searching ? table.search : 'Type to filter processes' }}
+                                </text>
+                                <box v-if="table.searching" width="2" height="16" radius="1" bg="$accent" />
+                            </row>
+                        </box>
+                    </row>
+                    <chip id="scope_all" label="All" :on="!table.only_mine" />
+                    <chip id="scope_mine" label="Mine" :on="table.only_mine" />
+                    <chip id="toggle_kthreads" label="Kernel threads" :on="table.kernel_threads" />
+                    <button id="end_task" label="End task"
+                            :bg="table.can_end ? #f8717124 : #ffffff08" :fg="table.can_end ? $danger : $faint"
+                            hover="#f8717126" border="1 #f8717140" />
+                </row>
+            </row>
+
+            <!-- Confirmation and notices -->
+            <row v-if="notice.confirming" class="banner" bg="#f871710f" border="1 #f8717147">
+                <col width="fit" gap="2">
+                    <text size="15" weight="semibold" color="$text">End “{{ notice.name }}”?</text>
+                    <text size="13" color="$muted">PID {{ notice.pid }}. End task asks it to quit (SIGTERM); Force kill stops it at once (SIGKILL) and unsaved work is lost.</text>
+                </col>
+                <row width="fit" gap="8">
+                    <button id="cancel" label="Cancel" bg="#ffffff0a" fg="$text" hover="#ffffff14" border="1 $line" />
+                    <button id="terminate" label="End task" bg="#fbbf24" fg="#1a1205" hover="#fcd34d" />
+                    <button id="kill" label="Force kill" bg="#ef4444" fg="#ffffff" hover="#f87171" />
+                </row>
+            </row>
+            <row v-if="notice.has_toast" class="banner" justify="start" :bg="notice.error ? #f871711a : #34d3991a">
+                <box width="8" height="8" radius="4" :bg="notice.error ? $danger : $ok" />
+                <text size="14" color="$text">{{ notice.toast }}</text>
+            </row>
+
+            <!-- Summary -->
+            <row wrap="true" gap="16">
+                <row wrap="true" gap="16" min-width="476">
+                    <stat-card title="CPU" :note="system.cpu_model">
+                        <big-number :value="fixed(system.cpu_total, 0) + '%'" />
+                        <sparkline :bars="system.cpu_hist" color="$cpu" />
+                    </stat-card>
+                    <stat-card title="MEMORY" :note="'of ' + bytes(system.mem_total) + ' · ' + fixed(system.mem_pct, 0) + '%'">
+                        <big-number :value="bytes(system.mem_used)" />
+                        <sparkline :bars="system.mem_hist" color="$mem" />
+                    </stat-card>
+                </row>
+                <row wrap="true" gap="16" min-width="476">
+                    <stat-card title="SWAP" :note="system.swap_total > 0 ? 'of ' + bytes(system.swap_total) : 'no swap'">
+                        <big-number :value="bytes(system.swap_used)" />
+                        <meter :pct="system.swap_pct" fill="$swap-grad" />
+                        <row justify="between" margin="4 0 0 0">
+                            <text class="sub">Used</text>
+                            <text class="sub">{{ fixed(system.swap_pct, 0) }}%</text>
+                        </row>
+                    </stat-card>
+                    <stat-card title="LOAD AVERAGE" :note="'up ' + duration(system.uptime)">
+                        <row gap="10" align="end">
+                            <big-number :value="fixed(system.load1, 2)" />
+                            <col width="fit" padding="0 0 5 0">
+                                <text size="14" color="$muted">{{ fixed(system.load5, 2) }} · {{ fixed(system.load15, 2) }}</text>
+                            </col>
+                        </row>
+                        <meter :pct="system.load_pct" fill="$cpu-grad" />
+                        <row margin="4 0 0 0">
+                            <text class="sub">{{ thousands(system.processes) }} processes · {{ thousands(system.threads) }} threads · {{ system.core_count }} cores</text>
+                        </row>
+                    </stat-card>
+                </row>
+            </row>
+
+            <!-- Table and cores -->
+            <row wrap="true" gap="16" align="start">
+                <box class="card" min-width="620" padding="10 10 12 10" gap="2">
+                    <row padding="0 8" align="center">
+                        <sort-header id="sort_name" col="name" label="Name" />
+                        <sort-header id="sort_pid" col="pid" label="PID" width="78" align="end" />
+                        <sort-header id="sort_user" col="user" label="User" width="112" />
+                        <sort-header id="sort_state" col="state" label="State" width="112" />
+                        <sort-header id="sort_threads" col="threads" label="Threads" width="84" align="end" />
+                        <sort-header id="sort_cpu" col="cpu" label="CPU" width="140" align="end" />
+                        <sort-header id="sort_mem" col="mem" label="Memory" width="100" align="end" />
+                    </row>
+                    <box height="1" bg="$line" margin="2 8 6 8" />
+                    <col gap="2">
+                        <process-row v-for="p in table.procs" :p="p" />
+                    </col>
+                    <col v-if="table.empty" padding="48 0" align="center" gap="6">
+                        <text size="16" weight="semibold" color="$text">No matching processes</text>
+                        <text size="13" color="$muted">{{ table.searching ? 'Nothing matches the search. Press Esc to clear it.' : 'Nothing to show with the current filters.' }}</text>
+                    </col>
+                    <box height="1" bg="$line" margin="8 8 8 8" />
+                    <row padding="0 10">
+                        <text class="sub">{{ table.count }} processes  ·  ↑↓ select  ·  Del end task  ·  type to filter  ·  Esc clear</text>
+                    </row>
+                </box>
+
+                <box class="card" width="300" gap="12">
+                    <row justify="between" align="center">
+                        <text class="eyebrow">CORES</text>
+                        <text class="sub">{{ fixed(system.cpu_total, 0) }}%</text>
+                    </row>
+                    <col gap="9">
+                        <row v-for="c in system.cores" gap="10" align="center">
+                            <col width="46"><text size="12" color="$muted">CPU {{ c.n }}</text></col>
+                            <box class="meter">
+                                <box :width="c.pct + '%'" height="6" radius="3"
+                                     :bg="c.pct > 80 ? $danger : c.pct > 50 ? $warn : $cpu" />
+                            </box>
+                            <col width="40" align="end"><text size="12" color="#c9d2e6">{{ fixed(c.pct, 0) }}%</text></col>
+                        </row>
+                    </col>
+                </box>
+            </row>
+        </col>
+    </col>
+</template>

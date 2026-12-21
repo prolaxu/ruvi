@@ -1,0 +1,14 @@
+[package]
+name = "rs-process-manager"
+description = "A Linux process manager built with rui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+rui.workspace = true
+libc = "0.2"
+
+[build-dependencies]
+rui-build.workspace = true

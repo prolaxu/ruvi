@@ -1,0 +1,26 @@
+[package]
+name = "notes"
+description = "A SQLite notes app built from rui:kit: the UI is .rui, the Rust is the store's actions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+default-run = "notes"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "notes"
+path = "src/main.rs"
+
+[[bin]]
+name = "notes-cli"
+path = "src/bin/notes-cli.rs"
+
+[dependencies]
+rui.workspace = true
+rusqlite.workspace = true
+
+[build-dependencies]
+rui-build.workspace = true
