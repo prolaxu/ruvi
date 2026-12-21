@@ -57,6 +57,15 @@ impl Rect {
         x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
     }
 
+    /// The overlap of two rectangles (zero size if they do not meet).
+    pub fn intersect(&self, o: Rect) -> Self {
+        let x = self.x.max(o.x);
+        let y = self.y.max(o.y);
+        let r = (self.x + self.w).min(o.x + o.w);
+        let b = (self.y + self.h).min(o.y + o.h);
+        Self::new(x, y, (r - x).max(0.0), (b - y).max(0.0))
+    }
+
     /// Shrinks the rectangle by `d` on every side.
     pub fn inset(&self, d: f32) -> Self {
         Self::new(

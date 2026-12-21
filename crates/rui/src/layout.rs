@@ -25,6 +25,8 @@ pub struct Cx<'a> {
     pub slot: usize,
     /// The window's width, for `md:`-style variants.
     pub window: f32,
+    /// Content height of each `<scroll>` area.
+    pub extents: Vec<f32>,
 }
 
 impl<'a> Cx<'a> {
@@ -41,11 +43,20 @@ impl<'a> Cx<'a> {
             ot: 0,
             slot: 0,
             window: 0.0,
+            extents: Vec::new(),
         }
     }
 }
 
 impl Cx<'_> {
+    /// Records the content height of scroll area `k`.
+    pub fn extent(&mut self, k: usize, h: f32) {
+        if self.extents.len() <= k {
+            self.extents.resize(k + 1, 0.0);
+        }
+        self.extents[k] = h;
+    }
+
     /// Real width of text label `i` (slot-relative) in its font.
     pub fn measure_text(&mut self, i: usize) -> f32 {
         let t = &self.texts[i + self.ot];

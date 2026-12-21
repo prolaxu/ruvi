@@ -851,3 +851,25 @@ fn lists_fill_on_start() {
         "lists that start with items are shown"
     );
 }
+
+#[test]
+fn scroll_areas_and_virtual_lists() {
+    let (m, _) = fail(&app(r#"<scroll><text>x</text></scroll>"#));
+    assert!(m.contains("needs a height"), "{m}");
+    let (m, _) = fail(&app(
+        r#"<scroll class="h-20"><scroll class="h-10"><text>x</text></scroll></scroll>"#,
+    ));
+    assert!(m.contains("inside another one"), "{m}");
+    let (m, _) = fail(&app(
+        r#"<col><text v-for="p in sys.procs" virtual>{{ p.name }}</text></col>"#,
+    ));
+    assert!(m.contains("fixed height"), "{m}");
+    let (m, _) = fail(&app(r#"<text virtual>x</text>"#));
+    assert!(m.contains("virtual goes on an element with v-for"), "{m}");
+    let c = code(&app(
+        r#"<scroll class="h-40"><row v-for="p in sys.procs" virtual class="h-8"><text>{{ p.name }}</text></row></scroll>"#,
+    ));
+    assert!(c.contains("::rui::ScrollArea { index: "));
+    assert!(c.contains("::rui::layout::window("));
+    assert!(c.contains("cx.extent(0, "), "the area's content height");
+}

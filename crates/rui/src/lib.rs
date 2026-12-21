@@ -62,7 +62,7 @@ pub use error::Error;
 pub use image::{ImageMeta, ImageSrc};
 pub use kit::color::Color;
 pub use kit::{assign, color, edit, fmt, KeyPress, Selection, Sort, TextInput};
-pub use motion::{Interactive, Layer, ListMeta, Meta, Shadow};
+pub use motion::{Interactive, Layer, ListMeta, Meta, ScrollArea, Shadow};
 pub use render::{BoxInstance, Rect, TextLabel};
 /// `#[derive(rui::Store)]`: a struct of state that `.rui` files show. See
 /// the crate docs; `#[derive(rui::Item)]` is for the items of its lists.

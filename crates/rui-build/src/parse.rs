@@ -90,6 +90,7 @@ const BUILTIN_TAGS: &[&str] = &[
     "overlay",
     "icon",
     "img",
+    "scroll",
     "row",
     "col",
     "box",
@@ -378,6 +379,10 @@ struct Ctx<'a, 'input> {
     auto_close: Vec<Action>,
     /// Virtual lists so far.
     windows: usize,
+    /// `<scroll>` areas so far.
+    scrolls: Vec<ScrollArea>,
+    /// Inside a `<scroll>`.
+    in_scroll: bool,
     /// Parsing a `@drag` handler, where `$event.x` and `$event.y` work.
     in_drag: std::cell::Cell<bool>,
     /// Handlers made so far, for their ids.
@@ -453,6 +458,8 @@ pub fn parse_with(source: &str, file: &str, load: Loader, module_ok: bool) -> Re
         handlers: std::cell::Cell::new(0),
         in_drag: std::cell::Cell::new(false),
         windows: 0,
+        scrolls: Vec::new(),
+        in_scroll: false,
         overlays: Vec::new(),
         auto_close: Vec::new(),
         structs: Vec::new(),
@@ -1315,6 +1322,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             texts: std::mem::take(&mut self.texts),
             root: nodes,
             overlays: std::mem::take(&mut self.overlays),
+            scrolls: std::mem::take(&mut self.scrolls),
         })
     }
 
@@ -2237,7 +2245,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             return Err(self.err(node, "virtual goes on an element with v-for"));
         }
         match node.tag_name().name() {
-            "row" | "col" | "box" | "text" | "icon" | "img" => self.element(node, clip),
+            "row" | "col" | "box" | "text" | "icon" | "img" | "scroll" => self.element(node, clip),
             "overlay" => {
                 // A component whose root is an overlay: nothing in the page.
                 self.overlay(node, clip)?;
@@ -2575,7 +2583,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
             || INTERACTION_ATTRS
                 .iter()
                 .any(|a| self.attr(node, a).is_some());
+        let scroll = if tag == "scroll" {
+            if self.in_scroll {
+                return Err(self.err(node, "a <scroll> can't be inside another one yet"));
+            }
+            if self.alias.is_some() {
+                return Err(self.err(node, "a <scroll> can't be inside v-for"));
+            }
+            Some(self.scrolls.len())
+        } else {
+            None
+        };
         let draws = tag == "box"
+            || scroll.is_some()
             || image.is_some()
             || bg.is_some()
             || shadow.is_some()
@@ -2636,7 +2656,23 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
 
         let child_clip = box_index.or(clip);
-        let children = self.children(node, child_clip, Flow { row, gap, align })?;
+        if scroll.is_some() {
+            // Reserved now so areas are numbered in document order.
+            self.scrolls.push(ScrollArea {
+                index: box_index.unwrap_or(0),
+                boxes: (0, 0),
+                texts: (0, 0),
+            });
+        }
+        let outer_scroll = self.in_scroll;
+        self.in_scroll |= scroll.is_some();
+        let children = self.children(node, child_clip, Flow { row, gap, align });
+        self.in_scroll = outer_scroll;
+        let children = children?;
+        if let (Some(k), Some(b)) = (scroll, box_index) {
+            self.scrolls[k].boxes = (b + 1, self.boxes.len());
+            self.scrolls[k].texts = (texts_start, self.texts.len());
+        }
         self.cur_input = outer_input;
         if let Some(k) = input {
             // The caret goes on the first label inside that shows the value.
@@ -2660,6 +2696,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
         let has_list = children.iter().any(|c| matches!(c.kind, NodeKind::List(_)));
         let mut n = base.node(box_index, children, boxes, texts);
+        if scroll.is_some() && matches!(n.height, Height::Auto) {
+            return Err(self.err(
+                node,
+                "a <scroll> needs a height, like class=\"h-80\" or h-full; its content scrolls inside it",
+            ));
+        }
         if tag == "img" {
             size_image(&mut n, natural);
             if matches!(n.width, Width::Auto) || matches!(n.height, Height::Auto) {

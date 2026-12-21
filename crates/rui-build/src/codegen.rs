@@ -21,6 +21,12 @@ pub fn generate(ui: &Ui) -> String {
         spans,
         cur_list: None,
         text_wrap: ui.texts.iter().map(|t| t.wrap).collect(),
+        scroll_of: ui
+            .scrolls
+            .iter()
+            .enumerate()
+            .map(|(k, a)| (a.index, k))
+            .collect(),
     };
     g.header(ui);
     g.tokens(ui);
@@ -55,6 +61,8 @@ struct Gen {
     cur_list: Option<usize>,
     /// Whether each text label wraps.
     text_wrap: Vec<bool>,
+    /// `<scroll>` box index -> area number.
+    scroll_of: std::collections::HashMap<usize, usize>,
 }
 
 /// Where a `<list>` element's slots are: slot 0's ranges and the list's capacity.
@@ -406,6 +414,17 @@ impl Gen {
             })
             .collect();
         self.line(format!("        images: &[{}],", images.join(", ")));
+        let scrolls: Vec<String> = ui
+            .scrolls
+            .iter()
+            .map(|a| {
+                format!(
+                    "::rui::ScrollArea {{ index: {}, boxes: {:?}, texts: {:?} }}",
+                    a.index, a.boxes, a.texts
+                )
+            })
+            .collect();
+        self.line(format!("        scrolls: &[{}],", scrolls.join(", ")));
         self.line("    }");
         self.line("});");
         self.line("");
@@ -506,7 +525,13 @@ impl Gen {
                 None => self.line(format!("    cx.clip_text({i}, {b});")),
             }
         }
+        if !ui.scrolls.is_empty() {
+            self.line("    let extents = ::std::mem::take(&mut cx.extents);");
+        }
         self.line("    drop(cx);");
+        if !ui.scrolls.is_empty() {
+            self.line("    s.rui_extents = extents;");
+        }
         self.line("    s.rui_boxes = boxes;");
         self.line("    s.rui_texts = texts;");
         self.line("    size[1]");
@@ -739,38 +764,53 @@ impl Gen {
         let (pw, ph) = (p.left + p.right, p.top + p.bottom);
         let stack =
             format!("::rui::layout::stack(v, cx, &{stack_name}, KIDS{k}, (w - {pw:?}).max(0.0)");
-        let fixed = match &n.height {
-            Height::Auto => None,
-            Height::Px(h) => Some(format!("{h:?}_f32")),
-            Height::Expr(e) => Some(format!("{}.max(0.0)", self.code(e, At::Layout))),
-            Height::Fill => {
-                // Known only when the parent has a height to share out.
-                self.line(format!(
-                    "    let fixed_h = ah.map(|ah| (ah - {:?}).max(0.0));",
+        if let Some(&area) = c.box_index.and_then(|b| self.scroll_of.get(&b)) {
+            // A scroll area: its own height, and content as tall as it is.
+            let h = match &n.height {
+                Height::Px(h) => format!("{h:?}_f32"),
+                Height::Expr(e) => format!("{}.max(0.0)", self.code(e, At::Layout)),
+                _ => format!(
+                    "ah.map_or(0.0, |ah| (ah - {:?}).max(0.0))",
                     m.top + m.bottom
-                ));
-                self.line(format!(
-                    "    let inner = {stack}, fixed_h.map(|h| (h - {ph:?}).max(0.0)));"
-                ));
-                self.line(format!(
+                ),
+            };
+            self.line(format!("    let h = ({h}).max({:?});", n.min_height));
+            self.line(format!("    let inner = {stack}, None);"));
+            self.line(format!("    cx.extent({area}, inner[1] + {ph:?});"));
+        } else {
+            let fixed = match &n.height {
+                Height::Auto => None,
+                Height::Px(h) => Some(format!("{h:?}_f32")),
+                Height::Expr(e) => Some(format!("{}.max(0.0)", self.code(e, At::Layout))),
+                Height::Fill => {
+                    // Known only when the parent has a height to share out.
+                    self.line(format!(
+                        "    let fixed_h = ah.map(|ah| (ah - {:?}).max(0.0));",
+                        m.top + m.bottom
+                    ));
+                    self.line(format!(
+                        "    let inner = {stack}, fixed_h.map(|h| (h - {ph:?}).max(0.0)));"
+                    ));
+                    self.line(format!(
                     "    let h = fixed_h.map_or(inner[1] + {ph:?}, |h| h.max(inner[1] + {ph:?})).max({:?});",
                     n.min_height
                 ));
-                None
-            }
-        };
-        match (&n.height, fixed) {
-            (Height::Fill, _) => {}
-            (_, Some(fixed)) => {
-                self.line(format!("    let h = ({fixed}).max({:?});", n.min_height));
-                self.line(format!("    {stack}, Some((h - {ph:?}).max(0.0)));"));
-            }
-            (_, None) => {
-                self.line(format!("    let inner = {stack}, None);"));
-                self.line(format!(
-                    "    let h = (inner[1] + {ph:?}).max({:?});",
-                    n.min_height
-                ));
+                    None
+                }
+            };
+            match (&n.height, fixed) {
+                (Height::Fill, _) => {}
+                (_, Some(fixed)) => {
+                    self.line(format!("    let h = ({fixed}).max({:?});", n.min_height));
+                    self.line(format!("    {stack}, Some((h - {ph:?}).max(0.0)));"));
+                }
+                (_, None) => {
+                    self.line(format!("    let inner = {stack}, None);"));
+                    self.line(format!(
+                        "    let h = (inner[1] + {ph:?}).max({:?});",
+                        n.min_height
+                    ));
+                }
             }
         }
         self.line(format!(
@@ -970,6 +1010,10 @@ impl Gen {
             self.line("    rui_sel_of: ::std::option::Option<usize>,");
         }
         let nw = self.windows();
+        if !ui.scrolls.is_empty() {
+            self.line("    /// Content height of each scroll area, from the last layout.");
+            self.line("    rui_extents: ::std::vec::Vec<f32>,");
+        }
         if nw > 0 {
             self.line("    /// First row shown by each virtual list.");
             self.line(format!("    rui_win: [usize; {nw}],"));
@@ -999,6 +1043,9 @@ impl Gen {
         }
         if nw > 0 {
             self.line(format!("            rui_win: [0; {nw}],"));
+        }
+        if !ui.scrolls.is_empty() {
+            self.line("            rui_extents: ::std::vec::Vec::new(),");
         }
         self.line("            rui_prev: RuiPrev {");
         inits(self, "                ");
@@ -1100,6 +1147,11 @@ impl Gen {
         self.drag(ui);
         self.image_fn(ui);
         self.window_fns(ui);
+        if !ui.scrolls.is_empty() {
+            self.line("    fn extent(&self, area: usize) -> f32 {");
+            self.line("        self.rui_extents.get(area).copied().unwrap_or(0.0)");
+            self.line("    }");
+        }
         self.key(ui);
         if !ui.inputs.is_empty() {
             self.line("    fn editing(&mut self) -> ::std::option::Option<::rui::Editing<'_>> {");

@@ -24,6 +24,16 @@ pub struct Meta {
     pub layers: &'static [Layer],
     /// `<img>` boxes.
     pub images: &'static [crate::ImageMeta],
+    /// `<scroll>` areas.
+    pub scrolls: &'static [ScrollArea],
+}
+
+/// A `<scroll>` box and the boxes and labels that scroll inside it.
+#[derive(Debug)]
+pub struct ScrollArea {
+    pub index: usize,
+    pub boxes: (usize, usize),
+    pub texts: (usize, usize),
 }
 
 /// An `<overlay>`'s boxes and labels. Its first box is the backdrop; while
@@ -508,6 +518,7 @@ mod tests {
         lists: &[],
         layers: &[],
         images: &[],
+        scrolls: &[],
     };
 
     fn boxes() -> Vec<BoxInstance> {

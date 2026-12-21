@@ -83,6 +83,11 @@ pub trait View {
         let _ = (list, first);
         false
     }
+    /// The content height of `<scroll>` area `area`, from the last layout.
+    fn extent(&self, area: usize) -> f32 {
+        let _ = area;
+        0.0
+    }
     /// What `<img>` box `index` shows.
     fn image(&self, index: usize) -> Option<crate::ImageSrc<'_>> {
         let _ = index;
@@ -298,6 +303,7 @@ where
         next_tick: None,
         pressing: false,
         dragging: None,
+        areas: Vec::new(),
         selecting: false,
         last_press: None,
         hscroll: (None, 0.0),
@@ -336,6 +342,8 @@ struct Runner<V, F> {
     pressing: bool,
     /// The interactive box being dragged (`@drag`), while the button is down.
     dragging: Option<usize>,
+    /// Each `<scroll>` area's own scrolling.
+    areas: Vec<Scroll>,
     /// Selecting text with the mouse in the focused text box.
     selecting: bool,
     /// When and where the last press was, for double-clicks.
@@ -368,7 +376,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
         let meta = self.view.meta();
         (0..boxes.len())
             .rev()
-            .filter(|&i| boxes[i].bounds().contains(x, y))
+            .filter(|&i| self.box_hit(i, x, y))
             .find_map(|i| {
                 meta.box_ids
                     .get(i)
@@ -376,6 +384,89 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
                     .flatten()
                     .map(|id| (id, self.item_of(i)))
             })
+    }
+
+    /// Sizes each area's scrolling from the last layout.
+    fn set_area_extents(&mut self) {
+        let meta = self.view.meta();
+        if self.areas.len() != meta.scrolls.len() {
+            self.areas = meta
+                .scrolls
+                .iter()
+                .map(|_| {
+                    let mut s = Scroll::default();
+                    s.reduced = self.scroll.reduced;
+                    s
+                })
+                .collect();
+        }
+        for (k, a) in meta.scrolls.iter().enumerate() {
+            let h = self.view.boxes().get(a.index).map_or(0.0, |b| b.rect[3]);
+            self.areas[k].set_extent(h, self.view.extent(k));
+        }
+    }
+
+    /// Scrolls and clips each area's content in this frame.
+    fn apply_areas(&mut self) {
+        let meta = self.view.meta();
+        for (k, a) in meta.scrolls.iter().enumerate() {
+            let Some(b) = self.frame_boxes.get(a.index) else {
+                continue;
+            };
+            if b.rect[2] <= 0.0 || b.rect[3] <= 0.0 {
+                continue;
+            }
+            let (rect, radius) = (b.rect, b.style[0]);
+            self.areas[k].apply_area(
+                rect,
+                radius,
+                &mut self.frame_boxes,
+                &mut self.frame_texts,
+                a.boxes,
+                a.texts,
+            );
+        }
+    }
+
+    /// The scroll area under the pointer that can still move by `dy`.
+    fn area_for_wheel(&self, dy: f32) -> Option<usize> {
+        let meta = self.view.meta();
+        (0..meta.scrolls.len().min(self.areas.len()))
+            .rev()
+            .find(|&k| {
+                let a = &self.areas[k];
+                let inside = self
+                    .frame_boxes
+                    .get(meta.scrolls[k].index)
+                    .is_some_and(|b| b.bounds().contains(self.cursor.0, self.cursor.1));
+                inside
+                    && a.can_scroll()
+                    && (dy > 0.0 && a.offset < a.max() || dy < 0.0 && a.offset > 0.0)
+            })
+    }
+
+    /// The area box `i` scrolls in.
+    fn area_of(&self, i: usize) -> Option<usize> {
+        self.view
+            .meta()
+            .scrolls
+            .iter()
+            .position(|a| (a.boxes.0..a.boxes.1).contains(&i))
+    }
+
+    /// Whether box `i` is under page point (x, y) (layout coordinates):
+    /// inside a scroll area, only where the area shows it.
+    fn box_hit(&self, i: usize, x: f32, y: f32) -> bool {
+        let boxes = self.view.boxes();
+        let Some(b) = boxes.get(i) else { return false };
+        match self.area_of(i) {
+            None => b.bounds().contains(x, y),
+            Some(k) => {
+                let area = boxes[self.view.meta().scrolls[k].index].bounds();
+                let off = self.areas.get(k).map_or(0.0, |a| a.offset);
+                area.contains(x, y) && b.bounds().contains(x, y + off)
+            }
+        }
     }
 
     /// The list item box `index` shows, counting a virtual list's window.
@@ -410,8 +501,16 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
                 continue;
             }
             let top = b.rect[1] - first as f32 * l.pitch;
-            let seen = ((self.scroll.offset - top) / l.pitch).floor().max(0.0) as usize;
-            let rows = (wh / l.pitch).ceil() as usize + 1;
+            // What is visible: the window, or the scroll area it is in.
+            let (vis_top, vis_h) = match self.area_of(l.first_box) {
+                Some(a) => {
+                    let r = self.view.boxes()[meta.scrolls[a].index].rect;
+                    (r[1] + self.areas.get(a).map_or(0.0, |s| s.offset), r[3])
+                }
+                None => (self.scroll.offset, wh),
+            };
+            let seen = ((vis_top - top) / l.pitch).floor().max(0.0) as usize;
+            let rows = (vis_h / l.pitch).ceil() as usize + 1;
             // Keep a margin of rows above and below; move in steps of 8.
             let spare = l.max.saturating_sub(rows) / 2;
             let inside = seen >= first && seen + rows <= first + l.max;
@@ -438,16 +537,13 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
             let y = if l.fixed { y } else { y + self.scroll.offset };
             return (0..meta.interactive.len()).rev().find(|&k| {
                 let i = meta.interactive[k].index;
-                (l.boxes.0..l.boxes.1).contains(&i)
-                    && boxes.get(i).is_some_and(|b| b.bounds().contains(x, y))
+                (l.boxes.0..l.boxes.1).contains(&i) && self.box_hit(i, x, y)
             });
         }
         let y = y + self.scroll.offset;
-        (0..meta.interactive.len()).rev().find(|&k| {
-            boxes
-                .get(meta.interactive[k].index)
-                .is_some_and(|b| b.bounds().contains(x, y))
-        })
+        (0..meta.interactive.len())
+            .rev()
+            .find(|&k| self.box_hit(meta.interactive[k].index, x, y))
     }
 
     fn dispatch(&mut self, event_loop: &ActiveEventLoop, event: Event<'_>) {
@@ -491,6 +587,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
         self.motion
             .retarget(self.view.boxes(), self.resized || snap);
         self.resized = false;
+        self.set_area_extents();
         // Rows came into view that the window does not cover yet.
         if self.update_windows() {
             let Some(r) = &mut self.renderer else { return };
@@ -498,6 +595,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
             self.view
                 .layout(w, h, &mut |t, s, wt, wrap| r.measure(t, s, wt, wrap));
             self.motion.retarget(self.view.boxes(), true);
+            self.set_area_extents();
         }
     }
 
@@ -512,6 +610,13 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
         let mut moving = self.motion.step(dt, self.view.boxes(), meta);
         let was = self.scroll.offset;
         moving |= self.scroll.step(dt);
+        for a in &mut self.areas {
+            let before = a.offset;
+            moving |= a.step(dt);
+            if a.offset != before {
+                self.hover_dirty = true;
+            }
+        }
         self.motion.compose(
             self.view.texts(),
             meta,
@@ -532,6 +637,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
             // Content moved under a still cursor.
             self.hover_dirty = true;
         }
+        self.apply_areas();
         self.place_caret();
         self.show_images();
         let Some(r) = &mut self.renderer else {
@@ -571,6 +677,17 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
 
         if let Some(path) = std::env::var_os("RUI_SNAPSHOT") {
             self.layout();
+            // RUI_SNAPSHOT_AREA=300: every <scroll> area scrolled that far.
+            if let Some(y) = std::env::var("RUI_SNAPSHOT_AREA")
+                .ok()
+                .and_then(|v| v.trim().parse::<f32>().ok())
+            {
+                for a in &mut self.areas {
+                    a.offset = y.clamp(0.0, a.max());
+                    a.scroll_to(a.offset);
+                }
+                self.layout();
+            }
             let meta = self.view.meta();
             self.motion.step(0.0, self.view.boxes(), meta);
             self.motion.compose(
@@ -603,6 +720,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
                     self.view.meta().layers,
                 );
             }
+            self.apply_areas();
             self.place_caret();
             self.show_images();
             let r = self.renderer.as_mut().expect("just set");
@@ -847,14 +965,11 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
         let meta = self.view.meta();
         let it = &meta.interactive[k];
         let Some(id) = it.id else { return };
-        let Some(b) = self.view.boxes().get(it.index) else {
+        // Where it is drawn now: after page and area scrolling.
+        let Some(b) = self.frame_boxes.get(it.index) else {
             return;
         };
-        let fixed = meta
-            .layers
-            .iter()
-            .any(|l| l.fixed && (l.boxes.0..l.boxes.1).contains(&it.index));
-        let y = self.cursor.1 + if fixed { 0.0 } else { self.scroll.offset };
+        let y = self.cursor.1;
         let [bx, by, bw, bh] = b.rect;
         let fx = ((self.cursor.0 - bx) / bw.max(1.0)).clamp(0.0, 1.0);
         let fy = ((y - by) / bh.max(1.0)).clamp(0.0, 1.0);
@@ -995,7 +1110,17 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
             .layers
             .iter()
             .any(|l| l.fixed && (l.boxes.0..l.boxes.1).contains(&it.index));
-        if let Some(b) = self.view.boxes().get(it.index).filter(|_| !fixed) {
+        let index = it.index;
+        if let Some(a) = self.area_of(index) {
+            let boxes = self.view.boxes();
+            let (b, area) = (boxes[index].rect, boxes[meta.scrolls[a].index].rect);
+            if let Some(s) = self.areas.get_mut(a) {
+                s.reveal(b[1] - area[1], b[1] + b[3] - area[1]);
+            }
+            if !fixed {
+                self.scroll.reveal(area[1], area[1] + area[3]);
+            }
+        } else if let Some(b) = self.view.boxes().get(index).filter(|_| !fixed) {
             self.scroll.reveal(b.rect[1], b.rect[1] + b.rect[3]);
         }
         self.request_redraw();
@@ -1147,7 +1272,10 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> ApplicationHandler for 
                         -(p.y as f32) / self.renderer.as_ref().map_or(1.0, |r| r.scale())
                     }
                 };
-                if self.scroll.can_scroll() {
+                if let Some(k) = self.area_for_wheel(dy) {
+                    self.areas[k].scroll_by(dy);
+                    self.request_redraw();
+                } else if self.scroll.can_scroll() {
                     self.scroll.scroll_by(dy);
                     self.request_redraw();
                 }

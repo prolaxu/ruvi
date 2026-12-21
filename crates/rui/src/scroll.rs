@@ -76,6 +76,61 @@ impl Scroll {
         self.offset != self.target || self.bar_left > 0.0
     }
 
+    /// For a `<scroll>` area drawn at `area` (window coordinates, after the
+    /// page scrolled): moves its content up by the offset, clips it to the
+    /// area, and adds the area's scrollbar.
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_area(
+        &self,
+        area: [f32; 4],
+        radius: f32,
+        boxes: &mut Vec<BoxInstance>,
+        texts: &mut [TextLabel],
+        content_boxes: (usize, usize),
+        content_texts: (usize, usize),
+    ) {
+        let [ax, ay, aw, ah] = area;
+        let clip = crate::Rect::new(ax, ay, aw, ah);
+        let end = content_boxes.1.min(boxes.len());
+        for b in &mut boxes[content_boxes.0.min(end)..end] {
+            b.rect[1] -= self.offset;
+            if b.clip[2] > 0.0 {
+                b.clip[1] -= self.offset;
+                let c =
+                    crate::Rect::new(b.clip[0], b.clip[1], b.clip[2], b.clip[3]).intersect(clip);
+                b.clip = [c.x, c.y, c.w.max(0.01), c.h.max(0.01)];
+            } else {
+                b.clip = area;
+                b.extra[1] = radius;
+            }
+        }
+        let end = content_texts.1.min(texts.len());
+        for t in &mut texts[content_texts.0.min(end)..end] {
+            t.y -= self.offset;
+            t.clip = Some(match t.clip {
+                Some(mut c) => {
+                    c.y -= self.offset;
+                    c.intersect(clip)
+                }
+                None => clip,
+            });
+        }
+        if self.can_scroll() {
+            // Always a faint track thumb, brighter while scrolling.
+            let alpha = 0.18 + 0.3 * (self.bar_left / BAR_FADE).min(1.0);
+            let h = (ah * ah / self.content_h).max(24.0).min(ah);
+            let y = ay + (ah - h) * self.offset / self.max;
+            let c = [1.0, 1.0, 1.0, alpha];
+            boxes.push(BoxInstance {
+                rect: [ax + aw - 7.0, y + 3.0, 4.0, (h - 6.0).max(4.0)],
+                bg_color_start: c,
+                bg_color_end: c,
+                style: [2.0, 0.0, 0.0, 0.0],
+                ..Default::default()
+            });
+        }
+    }
+
     /// Moves everything up by the scroll offset and adds the scrollbar.
     pub fn apply(
         &self,

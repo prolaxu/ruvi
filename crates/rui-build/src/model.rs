@@ -375,6 +375,14 @@ pub struct Input {
     pub label: Option<usize>,
 }
 
+/// A `<scroll>` box and what scrolls inside it.
+#[derive(Clone, Debug)]
+pub struct ScrollArea {
+    pub index: usize,
+    pub boxes: (usize, usize),
+    pub texts: (usize, usize),
+}
+
 /// An `<img>`'s picture.
 #[derive(Clone, Debug)]
 pub enum ImgSrc {
@@ -505,6 +513,8 @@ pub struct Ui {
     pub root: Vec<Node>,
     /// `<overlay>`s: laid out after the page, drawn above it.
     pub overlays: Vec<Overlay>,
+    /// `<scroll>` areas.
+    pub scrolls: Vec<ScrollArea>,
 }
 
 impl Ui {
