@@ -1,0 +1,265 @@
+{
+  "New app": {
+    "prefix": [
+      "app",
+      "rui"
+    ],
+    "body": [
+      "<rscript>",
+      "#[derive(rui::Store)]",
+      "pub struct ${1:Todos} {",
+      "    pub draft: String,",
+      "    #[rui(max = 200)]",
+      "    pub items: Vec<${2:Todo}>,",
+      "}",
+      "",
+      "#[derive(rui::Item)]",
+      "pub struct $2 {",
+      "    pub text: String,",
+      "    pub done: bool,",
+      "}",
+      "",
+      "impl $1 {",
+      "    pub fn left(&self) -> usize {",
+      "        self.items.iter().filter(|t| !t.done).count()",
+      "    }",
+      "",
+      "    pub fn add(&mut self) {",
+      "        let text = std::mem::take(&mut self.draft);",
+      "        self.items.push($2 { text, done: false });",
+      "    }",
+      "",
+      "    pub fn toggle(&mut self, index: usize) {",
+      "        self.items[index].done ^= true;",
+      "    }",
+      "}",
+      "</rscript>",
+      "",
+      "<import src=\"rui:kit\" />",
+      "",
+      "<template title=\"${3:My app}\" width=\"${4:720}\" height=\"${5:640}\" bg=\"\\$bg\">",
+      "    <page>",
+      "        <heading title=\"$3\" :sub=\"${6:todos}.left + ' left'\" />",
+      "        <text-input v-model=\"$6.draft\" placeholder=\"What next?\" @submit=\"$6.add\" autofocus />",
+      "        <card>",
+      "            <list-row v-for=\"(item, i) in $6.items\" @click=\"$6.toggle(i)\" :selected=\"item.done\">",
+      "                <text class=\"body\">{{ item.text }}</text>",
+      "            </list-row>",
+      "        </card>",
+      "    </page>",
+      "</template>"
+    ],
+    "description": "A whole app: a Rust store in <rscript>, the page in <template>"
+  },
+  "Component file": {
+    "prefix": [
+      "component-file",
+      "sfc"
+    ],
+    "body": [
+      "<!-- <${TM_FILENAME_BASE} ${1:label}=\"...\"> -->",
+      "<import src=\"${2:../theme.rui}\" />",
+      "",
+      "<template props=\"${1:label} ${3:tone=\\$accent}\">",
+      "    <box class=\"${4:card}\" :bg=\"${5:tone}\">",
+      "        <text>{{ $1 }}</text>",
+      "        <slot />$0",
+      "    </box>",
+      "</template>"
+    ],
+    "description": "A component file: its name is the file's, its props are on <template>"
+  },
+  "Component": {
+    "prefix": [
+      "component",
+      "comp"
+    ],
+    "body": [
+      "<component name=\"${1:stat-card}\" props=\"${2:label value}\">",
+      "    <box class=\"${3:card}\">",
+      "        <text>{{ ${4:label} }}</text>",
+      "        <slot />$0",
+      "    </box>",
+      "</component>"
+    ],
+    "description": "A reusable piece: props by name, <slot/> for children"
+  },
+  "Rust script": {
+    "prefix": [
+      "rscript",
+      "store"
+    ],
+    "body": [
+      "<rscript>",
+      "#[derive(rui::Store)]",
+      "pub struct ${1:Counter} {",
+      "    pub ${2:count}: ${3:i32},",
+      "}",
+      "",
+      "impl $1 {",
+      "    pub fn ${4:increment}(&mut self) {",
+      "        self.$2 += 1;$0",
+      "    }",
+      "}",
+      "</rscript>"
+    ],
+    "description": "A store: pub fields are state, &self methods getters, &mut self methods actions"
+  },
+  "Linked Rust": {
+    "prefix": "rscript-src",
+    "body": [
+      "<rscript src=\"${1:store.rs}\" />"
+    ],
+    "description": "Stores from a .rs file"
+  },
+  "Style": {
+    "prefix": "style",
+    "body": [
+      "<style>",
+      "    <color name=\"${1:accent}\" value=\"${2:#6366f1}\" />",
+      "    <class name=\"${3:card}\" padding=\"20\" radius=\"16\" bg=\"\\$surface\" />$0",
+      "</style>"
+    ],
+    "description": "Tokens and classes"
+  },
+  "Template": {
+    "prefix": "template",
+    "body": [
+      "<template title=\"${1:My app}\" width=\"${2:900}\" height=\"${3:600}\">",
+      "    $0",
+      "</template>"
+    ],
+    "description": "The window's layout"
+  },
+  "For each": {
+    "prefix": [
+      "for",
+      "v-for"
+    ],
+    "body": [
+      "<${1:row} v-for=\"(${2:item}, ${3:i}) in ${4:store.list}\" @click=\"${5:store.open}($3)\">",
+      "    <text>{{ $2.${6:name} }}</text>$0",
+      "</$1>"
+    ],
+    "description": "Repeat an element for each item of a store's list"
+  },
+  "If": {
+    "prefix": [
+      "if",
+      "v-if"
+    ],
+    "body": [
+      "v-if=\"${1:condition}\""
+    ],
+    "description": "Show only while the condition is true"
+  },
+  "If / else": {
+    "prefix": [
+      "ifelse",
+      "v-else"
+    ],
+    "body": [
+      "<${1:text} v-if=\"${2:condition}\">$3</$1>",
+      "<${4:text} v-else>$0</$4>"
+    ],
+    "description": "One element or the other"
+  },
+  "Text field": {
+    "prefix": [
+      "model",
+      "v-model",
+      "input"
+    ],
+    "body": [
+      "<box v-model=\"${1:store.field}\" @submit=\"${2:store.save}\" padding=\"10 12\" radius=\"10\" :bg=\"focused ? \\$surface : \\$surface-2\">",
+      "    <text>{{ $1 }}</text>",
+      "</box>"
+    ],
+    "description": "A text field editing a String field"
+  },
+  "Interpolation": {
+    "prefix": [
+      "{{",
+      "mustache"
+    ],
+    "body": [
+      "{{ ${1:expr} }}"
+    ],
+    "description": "A value in text"
+  },
+  "Row": {
+    "prefix": "row",
+    "body": [
+      "<row gap=\"${1:12}\" align=\"${2|center,start,end|}\">",
+      "    $0",
+      "</row>"
+    ],
+    "description": "Children left to right"
+  },
+  "Column": {
+    "prefix": "col",
+    "body": [
+      "<col gap=\"${1:12}\">",
+      "    $0",
+      "</col>"
+    ],
+    "description": "Children top to bottom"
+  },
+  "Box": {
+    "prefix": "box",
+    "body": [
+      "<box padding=\"${1:16}\" radius=\"${2:12}\" bg=\"${3:\\$surface}\">",
+      "    $0",
+      "</box>"
+    ],
+    "description": "A column that draws a background"
+  },
+  "Text": {
+    "prefix": "text",
+    "body": [
+      "<text size=\"${1:16}\" color=\"${2:\\$text}\">$0</text>"
+    ],
+    "description": "One line of text"
+  },
+  "Button": {
+    "prefix": [
+      "button",
+      "btn"
+    ],
+    "body": [
+      "<box @click=\"${1:store.action}\" width=\"fit\" height=\"40\" padding=\"0 18\" radius=\"10\" bg=\"${2:\\$accent}\" justify=\"center\" hover-bg=\"${3:#818cf8}\">",
+      "    <text weight=\"semibold\">${4:Save}</text>",
+      "</box>"
+    ],
+    "description": "A button that calls a store action"
+  },
+  "Progress bar": {
+    "prefix": [
+      "progress",
+      "meter"
+    ],
+    "body": [
+      "<box height=\"${1:8}\" radius=\"${2:4}\" bg=\"#ffffff14\">",
+      "    <box :width=\"${3:store.pct} + '%'\" height=\"$1\" radius=\"$2\" bg=\"${4:\\$accent}\" transition=\"${5:300}\" />",
+      "</box>"
+    ],
+    "description": "A bar whose width follows a number (0–100)"
+  },
+  "Import": {
+    "prefix": "import",
+    "body": [
+      "<import src=\"${1:rui:kit}\" />"
+    ],
+    "description": "Use another .rui file, or the built-in kit"
+  },
+  "Ternary": {
+    "prefix": [
+      "ternary",
+      "?"
+    ],
+    "body": [
+      "${1:on} ? ${2:\\$accent} : ${3:transparent}"
+    ],
+    "description": "One of two values depending on a bool"
+  }
+}

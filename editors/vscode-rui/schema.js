@@ -1,0 +1,223 @@
+// The .rui schema, for completion and hover. Keep in step with
+// crates/rui-build/src/parse.rs (rui-check reports the real errors).
+//
+// A file is a list of sections, as in a Vue single-file component:
+// <import>, <rscript> (Rust), <style>, <component> and <template>.
+'use strict';
+
+const values = {
+  bool: ['true', 'false'],
+  align: ['start', 'center', 'end'],
+  justify: ['start', 'center', 'end', 'between'],
+  width: ['fill', 'fit'],
+  height: ['fill'],
+  weight: ['normal', 'medium', 'semibold', 'bold', '100', '200', '300', '400', '500', '600', '700', '800', '900'],
+  shadow: ['none'],
+  ripple: ['true', 'none'],
+};
+
+// kind: what a value refers to, for `$token` completion and ranking.
+// color: colors; fill: colors, gradients, linear(); shadow: shadow tokens;
+// number / size: numbers (size also `50%`).
+const layout = {
+  width: { doc: '`fill` (default; flexible in a row), `fit` (content width), a number or `50%`. Bound: `:width="store.pct + \'%\'"`.', values: values.width, kind: 'size' },
+  height: { doc: 'Default: content height. A number, or `fill`: a share of the parent\'s leftover height.', values: values.height, kind: 'size' },
+  'min-width': { doc: 'Smallest width. In a wrapping row, where the element wraps.', kind: 'number' },
+  'max-width': { doc: 'Largest width.', kind: 'number' },
+  'min-height': { doc: 'Smallest height.', kind: 'number' },
+  padding: { doc: '1–4 numbers, as in CSS: `16`, `8 16`, `8 16 12`, `8 16 12 4`.', kind: 'edges' },
+  margin: { doc: '1–4 numbers, as in CSS.', kind: 'edges' },
+  gap: { doc: 'Space between children.', kind: 'number' },
+  align: { doc: 'Cross axis: `start`, `center`, `end`.', values: values.align },
+  justify: { doc: 'Main axis: `start`, `center`, `end`, `between`.', values: values.justify },
+  wrap: { doc: 'On a `<row>`: move children to a new line when they no longer fit at their `min-width`.', values: values.bool },
+};
+
+const style = {
+  bg: { doc: 'Background: `#hex`, `$color`, `$gradient`, `linear(#a, #b)` or `transparent`. Bound: `:bg="on ? $accent : transparent"`.', kind: 'fill' },
+  border: { doc: '`width color`, like `1 #334155` or `1 $line`; or `none`.', kind: 'border' },
+  radius: { doc: 'Corner radius.', kind: 'number' },
+  shadow: { doc: '`x y blur color`, `$shadow` or `none`.', values: values.shadow, kind: 'shadow' },
+  transition: { doc: 'Milliseconds. Bound colors ease instead of jumping.', kind: 'number' },
+};
+
+const interaction = {
+  'hover-bg': { doc: 'Background while hovered. Same values as `bg`.', kind: 'fill' },
+  'press-bg': { doc: 'Background while pressed.', kind: 'fill' },
+  'hover-border': { doc: 'Border color while hovered.', kind: 'color' },
+  'hover-shadow': { doc: 'Shadow while hovered.', values: values.shadow, kind: 'shadow' },
+  'hover-scale': { doc: 'Scale while hovered, like `1.02`. Children scale too.', kind: 'number' },
+  'press-scale': { doc: 'Scale while pressed, like `0.96`. Clickable elements default to 0.97.', kind: 'number' },
+  'hover-lift': { doc: 'Pixels the element rises while hovered.', kind: 'number' },
+  ripple: { doc: 'Click ripple: a color, `true` or `none`. Clickable elements ripple by default.', values: values.ripple, kind: 'color' },
+};
+
+const textStyle = {
+  size: { doc: 'Font size in pixels (default 16).', kind: 'number' },
+  color: { doc: 'Text color: `#hex` or `$color`. Bound: `:color="..."`.', kind: 'color' },
+  weight: { doc: '`normal`, `medium`, `semibold`, `bold` or 100–900.', values: values.weight },
+};
+
+/** Directives, as in Vue. Their values are expressions. */
+const directives = {
+  'v-if': { doc: 'Shows the element only while the expression is true, like `v-if="notes.all.len > 0"`. Hidden elements take no space.', kind: 'bool', expr: true },
+  'v-else-if': { doc: 'Right after a `v-if` (or `v-else-if`): shows when the ones before are false and this is true.', kind: 'bool', expr: true },
+  'v-else': { doc: 'Right after a `v-if` / `v-else-if`: shows when all of them are false. Takes no value.', bare: true },
+  'v-show': { doc: 'Like `v-if`.', kind: 'bool', expr: true },
+  'v-for': { doc: 'Repeats the element for each item of a store\'s list: `v-for="note in notes.all"` or `v-for="(note, i) in notes.all"`. Inside, `note.field` reads the item and `i` is its index.', kind: 'for' },
+};
+
+const common = {
+  id: { doc: 'snake_case name. Clicks report it, Tab can focus it, and it generates a `BOX_<ID>` constant.', kind: 'id' },
+  class: { doc: 'Named `<class>`es from a `<style>` and Tailwind-style utilities: `p-4 rounded-xl bg-surface hover:bg-surface-2 md:flex-row`. Bound: `:class="{ \'bg-accent\': on }"` (bg and text color).', kind: 'class' },
+  ...directives,
+};
+
+/** Events: `@name="store.action"`. */
+const events = {
+  '@click': { doc: 'Calls a store action when clicked: `@click="notes.save"`. Inside `v-for` an action may take the index: `@click="notes.open(i)"` for `pub fn open(&mut self, index: usize)`. An action may return a `Result`; errors go to the store\'s `on_error`.', kind: 'action' },
+  '@submit': { doc: 'With `v-model`: the action to call on Enter.', kind: 'action' },
+  '@change': { doc: 'With `v-model`: the action to call after each edit that changes the text.', kind: 'action' },
+};
+
+const container = {
+  ...common,
+  ...layout,
+  ...style,
+  ...interaction,
+  ...events,
+  'v-model': {
+    doc: 'Makes the box a text field that edits a `String` field of a store (`v-model="notes.title"`): click to focus, type to edit, Tab to the next field, Esc to leave. Inside it, `focused` is true while it has the keyboard. `rui:kit` has a styled one: `<text-input v-model="..."/>`.',
+    kind: 'model',
+  },
+  maxlength: { doc: 'With `v-model`: the most characters it takes.', kind: 'number' },
+  autofocus: { doc: 'With `v-model`: has the keyboard when the window opens. Takes no value.', bare: true },
+};
+
+const LAYOUT = ['row', 'col', 'box', 'text'];
+const SECTIONS = ['import', 'rscript', 'style', 'component', 'template'];
+
+const windowAttrs = {
+  title: { doc: 'Window title.' },
+  width: { doc: 'Initial window width.', kind: 'number' },
+  height: { doc: 'Initial window height.', kind: 'number' },
+  'min-width': { doc: 'Smallest window width (default 320).', kind: 'number' },
+  'min-height': { doc: 'Smallest window height (default 240).', kind: 'number' },
+  bg: { doc: 'Window background color.', kind: 'color' },
+  resizable: { doc: 'Default `true`.', values: values.bool },
+  'focus-color': { doc: 'Color of the keyboard focus ring.', kind: 'color' },
+  props: { doc: 'In an imported file: the file is a component named after it (`process-row.rui` → `<process-row>`) and these are its props: `label value tone=$accent`.' },
+};
+
+const elements = {
+  template: {
+    doc: 'The layout. In the app\'s main file it is the window (`title`, `width`, ...). In an imported file it is a component named after the file, with `props`.',
+    attrs: windowAttrs,
+    children: [...LAYOUT, 'slot'],
+  },
+  rscript: {
+    doc: 'Rust: stores and their logic. Inline, or `<rscript src="store.rs"/>`.\n\n```rust\n#[derive(rui::Store)]\npub struct Notes {\n    pub query: String,\n    #[rui(max = 500)]\n    pub all: Vec<Row>,\n}\nimpl Notes {\n    pub fn searching(&self) -> bool { ... }   // getter\n    pub fn open(&mut self, index: usize) { ... }  // action\n}\n```\n\nThe store is named in snake_case (`notes`); `pub` fields and `&self` methods are readable in the template, `&mut self` methods are actions.',
+    attrs: { src: { doc: 'A `.rs` file, relative to this one, instead of inline code.', kind: 'rsfile' } },
+    children: [],
+  },
+  style: {
+    doc: 'Design tokens (`<color>`, `<gradient>`, `<shadow>`, used as `$name`) and reusable `<class>`es.',
+    attrs: {},
+    children: ['color', 'gradient', 'shadow', 'class'],
+  },
+  import: {
+    doc: 'Brings in another `.rui` file: its styles, stores and components. A file whose `<template>` has `props` is a component named after the file. `rui:kit` is the built-in kit.',
+    attrs: { src: { doc: 'Path of a `.rui` file, relative to this one, or `rui:kit` / `rui:theme`.', kind: 'file' } },
+    children: [],
+  },
+  component: {
+    doc: 'A reusable piece of UI with one root element. Use it as `<name prop="..."/>` or `<name :prop="expr"/>`. Inside, props are used by name (`{{ label }}`, `:bg="tone"`), `<slot/>` takes the children, and other attributes (`@click`, `id`, `v-if`, ...) go on the root.',
+    attrs: {
+      name: { doc: 'Lowercase, may use `-`: `stat-card`.' },
+      props: { doc: 'Space-separated prop names, each optionally with a default: `label value tone=$accent`.' },
+    },
+    children: LAYOUT,
+  },
+  slot: { doc: 'Where a component puts the children it was given.', attrs: {}, children: [] },
+  color: { doc: 'A color token. Also generates `ui::colors::NAME` for Rust.', attrs: { name: { doc: 'Token name.' }, value: { doc: '`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`.', kind: 'color' } }, children: [] },
+  gradient: { doc: 'A gradient token, usable as a `bg`.', attrs: { name: { doc: 'Token name.' }, from: { doc: 'Start color.', kind: 'color' }, to: { doc: 'End color.', kind: 'color' } }, children: [] },
+  shadow: {
+    doc: 'A shadow token.',
+    attrs: { name: { doc: 'Token name.' }, x: { doc: 'X offset.', kind: 'number' }, y: { doc: 'Y offset.', kind: 'number' }, blur: { doc: 'Blur radius.', kind: 'number' }, color: { doc: 'Shadow color.', kind: 'color' } },
+    children: [],
+  },
+  class: { doc: 'A style class. Any layout, style, interaction or text attribute, and `apply` for utilities.', attrs: { name: { doc: 'Class name.' }, apply: { doc: 'Utility classes it is made of, Tailwind style: `p-5 rounded-2xl bg-surface border border-line`. Its own attributes win.', kind: 'class' }, ...layout, ...style, ...interaction, ...textStyle }, children: [] },
+  row: { doc: 'Stacks children left to right.', attrs: container, children: [...LAYOUT, 'slot'] },
+  col: { doc: 'Stacks children top to bottom.', attrs: container, children: [...LAYOUT, 'slot'] },
+  box: { doc: 'A column that draws itself: background, border, radius, shadow.', attrs: container, children: [...LAYOUT, 'slot'] },
+  text: {
+    doc: 'One line of text. `{{ expr }}` inserts a value: `{{ notes.total }} notes`, `{{ fixed(cpu, 1) }}%`.',
+    attrs: { ...common, ...textStyle },
+    children: [],
+  },
+};
+
+/** Attributes any component use site takes besides its props (they go on its root). */
+const fallthrough = { ...common, ...events, ...layout };
+
+/** Expression keywords and what they do, for hover. */
+const keywords = {
+  and: 'Both are true. (`&&` also works.)',
+  or: 'Either is true. (`||` also works.)',
+  not: 'The opposite of a bool. (`!` also works.)',
+  len: 'Number of items in a list: `store.list.len`.',
+  true: 'A bool.',
+  false: 'A bool.',
+  transparent: 'The color #00000000.',
+  match: "Picks a value by cases: `match x { 'a' | 'b': v, 1: w, _: other }`. The `_` arm comes last.",
+  focused: 'Inside a box with `v-model`: true while it has the keyboard.',
+};
+
+/** Functions expressions can call: signature (with result type) and what they do. */
+const functions = {
+  bytes: { sig: 'bytes(n) -> string', doc: 'A byte count, readable: `1536` → `1.5 KB`.' },
+  thousands: { sig: 'thousands(n) -> string', doc: 'Groups digits: `1234567` → `1,234,567`.' },
+  duration: { sig: 'duration(secs) -> string', doc: 'A length of time: `3h 2m`.' },
+  fixed: { sig: 'fixed(n, decimals) -> string', doc: 'A number with that many decimals (a literal 0–9).' },
+  percent: { sig: 'percent(part, whole) -> f32', doc: '`part` as a percentage of `whole`; 0 when `whole` is 0.' },
+  round: { sig: 'round(n) -> f32', doc: 'The nearest whole number.' },
+  floor: { sig: 'floor(n) -> f32', doc: 'Rounds down.' },
+  ceil: { sig: 'ceil(n) -> f32', doc: 'Rounds up.' },
+  abs: { sig: 'abs(n) -> f32', doc: 'Without its sign.' },
+  min: { sig: 'min(a, b) -> f32', doc: 'The smaller one.' },
+  max: { sig: 'max(a, b) -> f32', doc: 'The larger one.' },
+  clamp: { sig: 'clamp(x, low, high) -> f32', doc: '`x`, kept between `low` and `high`.' },
+  alpha: { sig: 'alpha(color, a) -> color', doc: 'The color with opacity `a` (0–1).' },
+  mix: { sig: 'mix(a, b, t) -> color', doc: 'Between colors `a` (t = 0) and `b` (t = 1).' },
+};
+
+/** The element definition for `tag` inside `parent`. */
+function element(tag, parent) {
+  if (['color', 'gradient', 'shadow', 'class'].includes(tag) && parent !== 'style') return undefined;
+  return elements[tag];
+}
+
+/** Child element names allowed in `parent` (undefined parent: the file's top level). */
+function children(parent, grandparent) {
+  if (!parent) return SECTIONS;
+  const el = element(parent, grandparent);
+  return el ? el.children : [];
+}
+
+/** The definition of attribute `name` (maybe `:x` or `@x`) in `attrs`. */
+function attr(attrs, name) {
+  if (!attrs) return undefined;
+  if (attrs[name]) return attrs[name];
+  if (name.startsWith(':')) {
+    const d = attrs[name.slice(1)];
+    return d && { ...d, expr: true };
+  }
+  return undefined;
+}
+
+/** Whether an attribute's value is an expression. */
+function isExpr(name) {
+  return name.startsWith(':') || ['v-if', 'v-else-if', 'v-show'].includes(name);
+}
+
+module.exports = { elements, element, children, attr, isExpr, keywords, functions, directives, events, fallthrough, LAYOUT, SECTIONS };

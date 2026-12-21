@@ -1,0 +1,583 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "rui",
+  "scopeName": "source.rui",
+  "fileTypes": [
+    "rui"
+  ],
+  "patterns": [
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#prolog"
+    },
+    {
+      "include": "#rscript"
+    },
+    {
+      "include": "#close-tag"
+    },
+    {
+      "include": "#open-tag"
+    },
+    {
+      "include": "#text"
+    }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.block.rui",
+      "begin": "<!--",
+      "end": "-->",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.comment.rui"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.comment.rui"
+        }
+      }
+    },
+    "prolog": {
+      "name": "meta.tag.preprocessor.rui",
+      "begin": "<\\?",
+      "end": "\\?>"
+    },
+    "tag-name": {
+      "patterns": [
+        {
+          "match": "\\b(template|style|rscript|import|component)\\b(?![\\w-])",
+          "name": "entity.name.tag.structure.rui"
+        },
+        {
+          "match": "\\b(color|gradient|shadow|class)\\b(?![\\w-])",
+          "name": "entity.name.tag.declaration.rui"
+        },
+        {
+          "match": "\\b(row|col|box|text|slot)\\b(?![\\w-])",
+          "name": "entity.name.tag.layout.rui"
+        },
+        {
+          "match": "[A-Za-z][\\w-]*",
+          "name": "support.class.component.rui"
+        }
+      ]
+    },
+    "close-tag": {
+      "name": "meta.tag.rui",
+      "match": "(</)([A-Za-z][\\w-]*)\\s*(>)",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.rui"
+        },
+        "2": {
+          "patterns": [
+            {
+              "include": "#tag-name"
+            }
+          ]
+        },
+        "3": {
+          "name": "punctuation.definition.tag.end.rui"
+        }
+      }
+    },
+    "open-tag": {
+      "name": "meta.tag.rui",
+      "begin": "(<)([A-Za-z][\\w-]*)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.rui"
+        },
+        "2": {
+          "patterns": [
+            {
+              "include": "#tag-name"
+            }
+          ]
+        }
+      },
+      "end": "(/?>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.end.rui"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#attribute"
+        }
+      ]
+    },
+    "attribute": {
+      "patterns": [
+        {
+          "begin": "(?<![\\w-])(@)([A-Za-z][\\w-]*)\\s*(=)\\s*(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.event.rui"
+            },
+            "2": {
+              "name": "entity.other.attribute-name.event.rui"
+            },
+            "3": {
+              "name": "punctuation.separator.key-value.rui"
+            },
+            "4": {
+              "name": "punctuation.definition.string.begin.rui"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.rui"
+            }
+          },
+          "patterns": [
+            {
+              "match": "[a-z_]\\w*(?=\\s*\\()",
+              "name": "entity.name.function.rui"
+            },
+            {
+              "match": "(?<=\\.)[a-z_]\\w*",
+              "name": "entity.name.function.rui"
+            },
+            {
+              "include": "#expr-body"
+            }
+          ]
+        },
+        {
+          "begin": "(?<![\\w-])(v-(?:if|else-if|show))\\s*(=)\\s*(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.conditional.rui"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.rui"
+            },
+            "3": {
+              "name": "punctuation.definition.string.begin.rui"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.rui"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expr-body"
+            }
+          ],
+          "contentName": "meta.embedded.expression.rui"
+        },
+        {
+          "begin": "(?<![\\w-])(v-for)\\s*(=)\\s*(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.loop.rui"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.rui"
+            },
+            "3": {
+              "name": "punctuation.definition.string.begin.rui"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.rui"
+            }
+          },
+          "patterns": [
+            {
+              "match": "\\bin\\b",
+              "name": "keyword.control.in.rui"
+            },
+            {
+              "include": "#expr-body"
+            }
+          ],
+          "contentName": "meta.embedded.expression.rui"
+        },
+        {
+          "begin": "(?<![\\w-])(v-model)\\s*(=)\\s*(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.other.model.rui"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.rui"
+            },
+            "3": {
+              "name": "punctuation.definition.string.begin.rui"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.rui"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expr-body"
+            }
+          ],
+          "contentName": "meta.embedded.expression.rui"
+        },
+        {
+          "begin": "(?<![\\w-])(:)([A-Za-z][\\w-]*)\\s*(=)\\s*(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.bind.rui"
+            },
+            "2": {
+              "name": "entity.other.attribute-name.bound.rui"
+            },
+            "3": {
+              "name": "punctuation.separator.key-value.rui"
+            },
+            "4": {
+              "name": "punctuation.definition.string.begin.rui"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.rui"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expr-body"
+            }
+          ],
+          "contentName": "meta.embedded.expression.rui"
+        },
+        {
+          "match": "(?<![\\w-])(v-else)(?![\\w-])",
+          "name": "keyword.control.conditional.rui"
+        },
+        {
+          "begin": "\\b(hover-bg|press-bg|hover-border|hover-shadow|hover-scale|press-scale|hover-lift|ripple)\\s*(=)\\s*(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "entity.other.attribute-name.interaction.rui"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.rui"
+            },
+            "3": {
+              "name": "punctuation.definition.string.begin.rui"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.rui"
+            }
+          },
+          "contentName": "string.quoted.double.rui",
+          "patterns": [
+            {
+              "include": "#value"
+            }
+          ]
+        },
+        {
+          "begin": "(?<![\\w:-])(class|apply)\\s*(=)\\s*(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "entity.other.attribute-name.rui"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.rui"
+            },
+            "3": {
+              "name": "punctuation.definition.string.begin.rui"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.rui"
+            }
+          },
+          "contentName": "entity.name.type.class.rui",
+          "patterns": [
+            {
+              "match": "(?<![\\w-])(hover|press|active|focus|sm|md|lg|xl|2xl)(:)",
+              "captures": {
+                "1": {
+                  "name": "keyword.other.variant.rui"
+                },
+                "2": {
+                  "name": "punctuation.separator.variant.rui"
+                }
+              }
+            },
+            {
+              "match": "\\[[^\\]\\s\"]*\\]",
+              "name": "constant.numeric.arbitrary.rui"
+            }
+          ]
+        },
+        {
+          "begin": "\\b(id|class|for|name|props|src)\\s*(=)\\s*(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "entity.other.attribute-name.rui"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.rui"
+            },
+            "3": {
+              "name": "punctuation.definition.string.begin.rui"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.rui"
+            }
+          },
+          "contentName": "entity.name.type.rui",
+          "patterns": [
+            {
+              "match": "(?<==)\\$?[^\\s\"]+",
+              "name": "string.unquoted.default.rui"
+            },
+            {
+              "match": "\\$[\\w-]+",
+              "name": "support.constant.token.rui"
+            }
+          ]
+        },
+        {
+          "begin": "([A-Za-z][\\w-]*)\\s*(=)\\s*(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "entity.other.attribute-name.rui"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.rui"
+            },
+            "3": {
+              "name": "punctuation.definition.string.begin.rui"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.rui"
+            }
+          },
+          "contentName": "string.quoted.double.rui",
+          "patterns": [
+            {
+              "include": "#value"
+            }
+          ]
+        },
+        {
+          "match": "[A-Za-z][\\w-]*",
+          "name": "entity.other.attribute-name.rui"
+        }
+      ]
+    },
+    "value": {
+      "patterns": [
+        {
+          "match": "(\\$)([A-Za-z][\\w-]*)",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.variable.rui"
+            },
+            "2": {
+              "name": "support.constant.token.rui"
+            }
+          }
+        },
+        {
+          "match": "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\\b",
+          "name": "constant.other.color.rgb-value.hex.rui"
+        },
+        {
+          "match": "\\b(linear)(?=\\()",
+          "name": "support.function.rui"
+        },
+        {
+          "match": "-?\\b\\d+(?:\\.\\d+)?%?",
+          "name": "constant.numeric.rui"
+        },
+        {
+          "match": "\\b(fill|fit|auto|start|center|end|between|true|false|none|transparent|row|col|normal|medium|semibold|bold|f32|color|string)\\b",
+          "name": "constant.language.rui"
+        }
+      ]
+    },
+    "text": {
+      "patterns": [
+        {
+          "begin": "\\{\\{",
+          "end": "\\}\\}",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.begin.rui"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.end.rui"
+            }
+          },
+          "contentName": "meta.embedded.expression.rui",
+          "patterns": [
+            {
+              "include": "#expr-body"
+            }
+          ]
+        },
+        {
+          "match": "&(?:[a-zA-Z]+|#\\d+|#x[0-9a-fA-F]+);",
+          "name": "constant.character.entity.rui"
+        }
+      ]
+    },
+    "expr-body": {
+      "patterns": [
+        {
+          "match": "\\b(match)\\b",
+          "name": "keyword.control.match.rui"
+        },
+        {
+          "match": "(?<![\\w.])_(?=\\s*:)",
+          "name": "keyword.control.default.rui"
+        },
+        {
+          "match": "\\b(bytes|thousands|duration|fixed|percent|round|floor|ceil|abs|min|max|clamp|alpha|mix)(?=\\s*\\()",
+          "name": "support.function.builtin.rui"
+        },
+        {
+          "match": "\\b(focused)\\b",
+          "name": "variable.language.focused.rui"
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#expr-body"
+            }
+          ]
+        },
+        {
+          "match": "'[^']*'",
+          "name": "string.quoted.single.rui"
+        },
+        {
+          "match": "\\b(and|or|not)\\b",
+          "name": "keyword.operator.logical.rui"
+        },
+        {
+          "match": "\\b(true|false|transparent)\\b",
+          "name": "constant.language.rui"
+        },
+        {
+          "match": "(?<=\\.)(len)\\b",
+          "name": "support.function.len.rui"
+        },
+        {
+          "match": "(\\$)([A-Za-z][\\w-]*)",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.variable.rui"
+            },
+            "2": {
+              "name": "support.constant.token.rui"
+            }
+          }
+        },
+        {
+          "match": "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\\b",
+          "name": "constant.other.color.rgb-value.hex.rui"
+        },
+        {
+          "match": "\\b\\d+(?:\\.\\d+)?\\b",
+          "name": "constant.numeric.rui"
+        },
+        {
+          "match": "==|!=|>=|<=|&gt;|&lt;|>|<|&amp;&amp;|\\|\\||!",
+          "name": "keyword.operator.comparison.rui"
+        },
+        {
+          "match": "[-+*/%]",
+          "name": "keyword.operator.arithmetic.rui"
+        },
+        {
+          "match": "[?:]",
+          "name": "keyword.operator.ternary.rui"
+        },
+        {
+          "match": "(?<=\\.)(?!len\\b)[a-z_]\\w*",
+          "name": "variable.other.property.rui"
+        },
+        {
+          "match": "[a-z_][\\w]*",
+          "name": "variable.other.readwrite.rui"
+        },
+        {
+          "match": "\\.",
+          "name": "punctuation.accessor.rui"
+        }
+      ]
+    },
+    "rscript": {
+      "name": "meta.embedded.block.rust.rui",
+      "begin": "(<)(rscript)\\b((?:[^>\"/]|\"[^\"]*\"|/(?!>))*)(>)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.rui"
+        },
+        "2": {
+          "name": "entity.name.tag.structure.rui"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#attribute"
+            }
+          ]
+        },
+        "4": {
+          "name": "punctuation.definition.tag.end.rui"
+        }
+      },
+      "end": "(</)(rscript)\\s*(>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.rui"
+        },
+        "2": {
+          "name": "entity.name.tag.structure.rui"
+        },
+        "3": {
+          "name": "punctuation.definition.tag.end.rui"
+        }
+      },
+      "contentName": "source.rust",
+      "patterns": [
+        {
+          "include": "source.rust"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "name": "rui-lang",
+  "displayName": "rui",
+  "description": "Vue-style .rui files for rui: highlighting (with embedded Rust), completion from your Rust stores and Tailwind-style utilities, live errors, hover docs, go to definition and color pickers",
+  "version": "0.5.0",
+  "publisher": "rui",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets",
+    "Linters"
+  ],
+  "keywords": [
+    "rui",
+    "ui",
+    "rust",
+    "wgpu"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "rui",
+        "aliases": [
+          "rui",
+          "RUI"
+        ],
+        "extensions": [
+          ".rui"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "rui",
+        "scopeName": "source.rui",
+        "path": "./syntaxes/rui.tmLanguage.json",
+        "embeddedLanguages": {
+          "source.rust": "rust"
+        }
+      }
+    ],
+    "snippets": [
+      {
+        "language": "rui",
+        "path": "./snippets/rui.json"
+      }
+    ],
+    "configuration": {
+      "title": "rui",
+      "properties": {
+        "rui.check": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show .rui errors while typing, using rui-check."
+        },
+        "rui.checkPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to rui-check. Empty: target/release or target/debug in the workspace, then PATH."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[rui]": {
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true,
+        "editor.quickSuggestions": {
+          "other": true,
+          "comments": false,
+          "strings": true
+        },
+        "editor.wordBasedSuggestions": "off"
+      }
+    }
+  }
+}

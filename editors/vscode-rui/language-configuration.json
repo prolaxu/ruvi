@@ -1,0 +1,36 @@
+{
+  "comments": { "blockComment": ["<!--", "-->"] },
+  "brackets": [
+    ["<!--", "-->"],
+    ["<", ">"],
+    ["{", "}"],
+    ["(", ")"]
+  ],
+  "autoClosingPairs": [
+    { "open": "{", "close": "}" },
+    { "open": "(", "close": ")" },
+    { "open": "\"", "close": "\"", "notIn": ["string", "comment"] },
+    { "open": "<!--", "close": " -->", "notIn": ["comment", "string"] }
+  ],
+  "surroundingPairs": [
+    { "open": "\"", "close": "\"" },
+    { "open": "{", "close": "}" },
+    { "open": "<", "close": ">" }
+  ],
+  "colorizedBracketPairs": [],
+  "wordPattern": "(-?\\d*\\.\\d\\w*)|([^\\s<>=\"'/{}()$#:;,.]+)",
+  "indentationRules": {
+    "increaseIndentPattern": "<(?!\\?|[^>]*/>)([-_\\.A-Za-z0-9]+)(?=\\s|>)\\b[^>]*>(?!.*</\\1>)|<!--(?!.*-->)",
+    "decreaseIndentPattern": "^\\s*(</[-_\\.A-Za-z0-9]+\\b[^>]*>|-->)"
+  },
+  "onEnterRules": [
+    {
+      "beforeText": { "pattern": "<([_:\\w][_:\\w-.\\d]*)([^/>]*(?!/)>)[^<]*$", "flags": "i" },
+      "afterText": { "pattern": "^</([_:\\w][_:\\w-.\\d]*)\\s*>", "flags": "i" },
+      "action": { "indent": "indentOutdent" }
+    }
+  ],
+  "folding": {
+    "markers": { "start": "^\\s*<!--\\s*#region\\b.*-->", "end": "^\\s*<!--\\s*#endregion\\b.*-->" }
+  }
+}
