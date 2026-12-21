@@ -57,15 +57,23 @@ pub struct ListMeta {
     pub first_box: usize,
     pub stride: usize,
     pub max: usize,
+    /// A virtual list: the distance from one row to the next. 0 otherwise.
+    pub pitch: f32,
 }
 
 impl Meta {
-    /// The list item box `index` belongs to, if it is inside a `<list>` row.
+    /// The list row (slot) box `index` belongs to, if it is inside a
+    /// `<list>` row. In a virtual list, add the window's first row.
     pub fn item_of(&self, index: usize) -> Option<usize> {
-        self.lists.iter().find_map(|l| {
+        self.slot_of(index).map(|(_, s)| s)
+    }
+
+    /// The list (by `lists` index) and slot box `index` is in.
+    pub fn slot_of(&self, index: usize) -> Option<(usize, usize)> {
+        self.lists.iter().enumerate().find_map(|(k, l)| {
             let end = l.first_box + l.stride * l.max;
             (l.stride > 0 && (l.first_box..end).contains(&index))
-                .then(|| (index - l.first_box) / l.stride)
+                .then(|| (k, (index - l.first_box) / l.stride))
         })
     }
 }

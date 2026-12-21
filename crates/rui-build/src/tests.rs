@@ -840,3 +840,14 @@ fn images() {
     assert!(c.contains("fn image(&self"), "an image dispatch");
     assert!(c.contains("::rui::ImageMeta { index: "));
 }
+
+#[test]
+fn lists_fill_on_start() {
+    let c = code(&app(
+        r#"<col><text v-for="p in sys.procs">{{ p.name }}</text></col>"#,
+    ));
+    assert!(
+        c.contains("s.rui_fill_procs(true);"),
+        "lists that start with items are shown"
+    );
+}

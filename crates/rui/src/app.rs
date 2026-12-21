@@ -72,6 +72,17 @@ pub trait View {
     }
     /// The runtime changed the focused text (paste, cut): runs its `@change`.
     fn edited(&mut self) {}
+    /// The first row a virtual list (`Meta::lists` index) shows.
+    fn window(&self, list: usize) -> usize {
+        let _ = list;
+        0
+    }
+    /// Shows rows from `first` on in a virtual list. Returns true if that
+    /// changed what it shows.
+    fn set_window(&mut self, list: usize, first: usize) -> bool {
+        let _ = (list, first);
+        false
+    }
     /// What `<img>` box `index` shows.
     fn image(&self, index: usize) -> Option<crate::ImageSrc<'_>> {
         let _ = index;
@@ -363,8 +374,55 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
                     .get(i)
                     .copied()
                     .flatten()
-                    .map(|id| (id, meta.item_of(i)))
+                    .map(|id| (id, self.item_of(i)))
             })
+    }
+
+    /// The list item box `index` shows, counting a virtual list's window.
+    fn item_of(&self, index: usize) -> Option<usize> {
+        let (list, slot) = self.view.meta().slot_of(index)?;
+        Some(slot + self.view.window(list))
+    }
+
+    /// Moves each virtual list's window to the rows around what is on
+    /// screen. Returns true if one moved (then lay out again, snapping).
+    fn update_windows(&mut self) -> bool {
+        let meta = self.view.meta();
+        let Some(r) = &self.renderer else {
+            return false;
+        };
+        let (_, wh) = r.size();
+        let mut moved = false;
+        for (k, l) in meta.lists.iter().enumerate() {
+            if l.pitch <= 0.0 || l.stride == 0 {
+                continue;
+            }
+            let first = self.view.window(k);
+            // Where the list starts: its first slot, less the rows above it.
+            let Some(b) = self.view.boxes().get(l.first_box) else {
+                continue;
+            };
+            if b.rect[2] <= 0.0 {
+                // The window is past the end (the list got shorter).
+                if first > 0 {
+                    moved |= self.view.set_window(k, 0);
+                }
+                continue;
+            }
+            let top = b.rect[1] - first as f32 * l.pitch;
+            let seen = ((self.scroll.offset - top) / l.pitch).floor().max(0.0) as usize;
+            let rows = (wh / l.pitch).ceil() as usize + 1;
+            // Keep a margin of rows above and below; move in steps of 8.
+            let spare = l.max.saturating_sub(rows) / 2;
+            let inside = seen >= first && seen + rows <= first + l.max;
+            let edge =
+                seen < first + spare / 2 && first > 0 || seen + rows > first + l.max - spare / 2;
+            if !inside || edge {
+                let want = seen.saturating_sub(spare) / 8 * 8;
+                moved |= self.view.set_window(k, want);
+            }
+        }
+        moved
     }
 
     /// The topmost interactive element at window point (x, y).
@@ -417,17 +475,30 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
 
     /// Runs the generated layout if the size or the state changed.
     fn layout(&mut self) {
-        let Some(r) = &mut self.renderer else { return };
+        let mut snap = false;
         if !self.resized && !self.view.dirty() {
-            return;
+            if !self.update_windows() {
+                return;
+            }
+            snap = true;
         }
+        let Some(r) = &mut self.renderer else { return };
         let (w, h) = r.size();
         let content_h = self
             .view
             .layout(w, h, &mut |t, s, wt, wrap| r.measure(t, s, wt, wrap));
         self.scroll.set_extent(h, content_h);
-        self.motion.retarget(self.view.boxes(), self.resized);
+        self.motion
+            .retarget(self.view.boxes(), self.resized || snap);
         self.resized = false;
+        // Rows came into view that the window does not cover yet.
+        if self.update_windows() {
+            let Some(r) = &mut self.renderer else { return };
+            let (w, h) = r.size();
+            self.view
+                .layout(w, h, &mut |t, s, wt, wrap| r.measure(t, s, wt, wrap));
+            self.motion.retarget(self.view.boxes(), true);
+        }
     }
 
     fn frame(&mut self) -> Result<(), Error> {
@@ -550,7 +621,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
         let meta = self.view.meta();
         let it = &meta.interactive[k];
         if let Some(id) = it.id {
-            let item = meta.item_of(it.index);
+            let item = self.item_of(it.index);
             self.view.action(id, item);
         }
         self.selecting = true;
@@ -787,7 +858,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
         let [bx, by, bw, bh] = b.rect;
         let fx = ((self.cursor.0 - bx) / bw.max(1.0)).clamp(0.0, 1.0);
         let fy = ((y - by) / bh.max(1.0)).clamp(0.0, 1.0);
-        let item = meta.item_of(it.index);
+        let item = self.item_of(it.index);
         if self.view.drag(id, fx, fy, item) {
             self.view.sync();
             if self.view.dirty() {
@@ -913,7 +984,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
         let it = &meta.interactive[k];
         if it.edit {
             if let Some(id) = it.id {
-                self.view.action(id, meta.item_of(it.index));
+                self.view.action(id, self.item_of(it.index));
             }
         } else if typing_in.is_some() {
             // Leaving a text box for a button.
@@ -983,7 +1054,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Runner<V, F> {
                     self.request_redraw();
                     let r = self.view.boxes()[it.index].rect;
                     let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0 - self.scroll.offset);
-                    let item = meta.item_of(it.index);
+                    let item = self.item_of(it.index);
                     self.dispatch(
                         event_loop,
                         Event::Click {

@@ -189,6 +189,53 @@ pub fn list<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, inner_w: f32) -> [f3
     [if l.row { (x - l.gap).max(0.0) } else { inner_w }, y]
 }
 
+/// A virtual list: `l.max` slots show rows `first..` of `len`, each placed
+/// where it is in the whole list (rows are `pitch` apart), so the list is as
+/// tall as all its rows while only the shown ones are laid out. `cx.slot`
+/// is the row's index in the list.
+#[allow(clippy::too_many_arguments)]
+pub fn window<V>(
+    v: &V,
+    cx: &mut Cx,
+    l: &List<V>,
+    len: usize,
+    first: usize,
+    pitch: f32,
+    inner_w: f32,
+) -> [f32; 2] {
+    let (sb, st) = (l.boxes.1 - l.boxes.0, l.texts.1 - l.texts.0);
+    let (ob, ot, slot) = (cx.ob, cx.ot, cx.slot);
+    for s in 0..l.max {
+        cx.ob = ob + s * sb;
+        cx.ot = ot + s * st;
+        cx.slot = first + s;
+        if first + s < len {
+            (l.item)(v, cx, inner_w, None);
+            cx.shift(l.boxes, l.texts, 0.0, (first + s) as f32 * pitch);
+        } else {
+            for b in &mut cx.boxes[l.boxes.0 + cx.ob..l.boxes.1 + cx.ob] {
+                b.rect = [0.0; 4];
+            }
+            for t in &mut cx.texts[l.texts.0 + cx.ot..l.texts.1 + cx.ot] {
+                t.y = HIDDEN_Y;
+                t.clip = Some(Rect::default());
+            }
+        }
+    }
+    (cx.ob, cx.ot, cx.slot) = (ob, ot, slot);
+    let h = if len == 0 {
+        0.0
+    } else {
+        len as f32 * pitch - (pitch - row_height(pitch, l.gap))
+    };
+    [inner_w, h]
+}
+
+/// A row's height from its pitch (height + gap).
+fn row_height(pitch: f32, gap: f32) -> f32 {
+    (pitch - gap).max(0.0)
+}
+
 /// Where an `<overlay>` goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {

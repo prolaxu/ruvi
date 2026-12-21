@@ -175,6 +175,9 @@ pub struct ListNode {
     /// Box and label ranges of slot 0.
     pub slot_boxes: (usize, usize),
     pub slot_texts: (usize, usize),
+    /// `virtual`: its number among the virtual lists, and the distance from
+    /// one row to the next. Its slots show whichever rows are on screen.
+    pub window: Option<(usize, f32)>,
 }
 
 /// A `Vec<Item>` field of a store: what `v-for` repeats over.

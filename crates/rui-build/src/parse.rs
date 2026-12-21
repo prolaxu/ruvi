@@ -55,6 +55,7 @@ const ELEMENT_ATTRS: &[&str] = &[
     "v-else",
     "v-show",
     "v-for",
+    "virtual",
 ];
 /// What a box with `v-model` also takes.
 const INPUT_ATTRS: &[&str] = &[
@@ -98,6 +99,8 @@ const BUILTIN_TAGS: &[&str] = &[
 const DECL_TAGS: &[&str] = &["import", "rscript", "style", "component", "template"];
 /// Upper bound on a list's `max`, to keep the box arrays sane.
 const MAX_LIST: usize = 10_000;
+/// Rows a virtual list keeps: enough to fill a tall window with short rows.
+const VIRTUAL_SLOTS: usize = 64;
 /// Components nested deeper than this are taken to be recursive.
 const MAX_DEPTH: usize = 32;
 const INTERACTION_ATTRS: &[&str] = &[
@@ -373,6 +376,8 @@ struct Ctx<'a, 'input> {
     /// Closing actions of the `auto-close` overlays being parsed: every
     /// click inside one also closes it.
     auto_close: Vec<Action>,
+    /// Virtual lists so far.
+    windows: usize,
     /// Parsing a `@drag` handler, where `$event.x` and `$event.y` work.
     in_drag: std::cell::Cell<bool>,
     /// Handlers made so far, for their ids.
@@ -447,6 +452,7 @@ pub fn parse_with(source: &str, file: &str, load: Loader, module_ok: bool) -> Re
         bp: std::cell::Cell::new(0.0),
         handlers: std::cell::Cell::new(0),
         in_drag: std::cell::Cell::new(false),
+        windows: 0,
         overlays: Vec::new(),
         auto_close: Vec::new(),
         structs: Vec::new(),
@@ -2227,6 +2233,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if self.has(node, "v-for") && self.for_node != Some(node) {
             return self.list_node(node, clip, flow);
         }
+        if self.has(node, "virtual") && !self.has(node, "v-for") {
+            return Err(self.err(node, "virtual goes on an element with v-for"));
+        }
         match node.tag_name().name() {
             "row" | "col" | "box" | "text" | "icon" | "img" => self.element(node, clip),
             "overlay" => {
@@ -2292,7 +2301,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let mut fallthrough = Vec::new();
         for a in self.attrs(node) {
             let base = a.name.strip_prefix(':').unwrap_or(&a.name);
-            if ["v-if", "v-else-if", "v-else", "v-show", "v-for", "key"].contains(&base) {
+            if [
+                "v-if",
+                "v-else-if",
+                "v-else",
+                "v-show",
+                "v-for",
+                "virtual",
+                "key",
+            ]
+            .contains(&base)
+            {
                 continue; // the use site's own
             }
             if let Some(ev) = a
@@ -3277,6 +3296,32 @@ impl<'a, 'input> Ctx<'a, 'input> {
         self.alias = None;
         let item = r?;
         let (b1, t1) = (self.boxes.len(), self.texts.len());
+        let window = if self.has(node, "virtual") {
+            if flow.row {
+                return Err(self.err(node, "a virtual list goes top to bottom; put it in a <col>"));
+            }
+            if item.show.is_some() {
+                return Err(self.err(
+                    node,
+                    "a virtual list can't hide rows with v-if; filter the list in the store",
+                ));
+            }
+            let Height::Px(h) = item.height else {
+                return Err(self.err(node, "a virtual list's rows need a fixed height, like class=\"h-14\", so it knows where every row is without laying them all out"));
+            };
+            if item
+                .alts
+                .iter()
+                .any(|(_, a)| a.height != item.height || a.margin != item.margin)
+            {
+                return Err(self.err(node, "a virtual list's row height can't change with md:"));
+            }
+            let pitch = h + item.margin.top + item.margin.bottom + flow.gap;
+            self.windows += 1;
+            Some((self.windows - 1, pitch))
+        } else {
+            None
+        };
         for b in &mut self.boxes[b0..b1] {
             b.in_list = true;
         }
@@ -3285,7 +3330,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         // Slots 1.. are copies of slot 0 with shifted indices; codegen builds
         // them with a loop, but every index is reserved here.
-        let max = self.lists[list].max;
+        let max = if window.is_some() {
+            VIRTUAL_SLOTS
+        } else {
+            self.lists[list].max
+        };
         let (sb, st) = (b1 - b0, t1 - t0);
         for i in 1..max {
             for j in b0..b1 {
@@ -3315,6 +3364,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 item: Box::new(item),
                 slot_boxes: (b0, b1),
                 slot_texts: (t0, t1),
+                window,
             }),
             margin: Edges::default(),
             width: Width::Auto,

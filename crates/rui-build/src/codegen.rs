@@ -64,6 +64,18 @@ struct Span {
     boxes: (usize, usize),
     texts: (usize, usize),
     max: usize,
+    /// A virtual list: its window number and row pitch.
+    window: Option<(usize, f32)>,
+}
+
+impl Span {
+    /// Code for the item index shown in slot 0: the window's first row.
+    fn first(&self) -> String {
+        match self.window {
+            Some((w, _)) => format!("self.rui_win[{w}]"),
+            None => "0".into(),
+        }
+    }
 }
 
 impl Span {
@@ -84,6 +96,7 @@ fn collect_lists(nodes: &[Node], out: &mut Vec<Span>) {
                 } else {
                     (n.texts.1 - n.texts.0) / (l.slot_texts.1 - l.slot_texts.0).max(1)
                 },
+                window: l.window,
             }),
             NodeKind::Container(c) => collect_lists(&c.children, out),
             NodeKind::Text(_) => {}
@@ -348,10 +361,11 @@ impl Gen {
             .iter()
             .map(|sp| {
                 format!(
-                    "::rui::ListMeta {{ first_box: {}, stride: {}, max: {} }}",
+                    "::rui::ListMeta {{ first_box: {}, stride: {}, max: {}, pitch: {:?} }}",
                     sp.boxes.0,
                     sp.stride().0,
-                    sp.max
+                    sp.max,
+                    sp.window.map_or(0.0, |w| w.1)
                 )
             })
             .collect();
@@ -554,7 +568,12 @@ impl Gen {
                 let item = self.node(&l.item);
                 self.cur_list = None;
                 let def = &self.lists[l.list];
-                let (name, max) = (format!("{}.{}", self.stores[def.store], def.name), def.max);
+                let name = format!("{}.{}", self.stores[def.store], def.name);
+                let max = self
+                    .spans
+                    .iter()
+                    .find(|sp| sp.boxes == l.slot_boxes && sp.texts == l.slot_texts)
+                    .map_or(def.max, |sp| sp.max);
                 self.line(format!(
                     "const LIST{k}: ::rui::layout::List<UiState> = ::rui::layout::List {{ item: n{item}, width: w{item}, row: {}, gap: {:?}, align: ::rui::layout::Align::{:?}, max: {max}, boxes: {:?}, texts: {:?} }};",
                     l.row, l.gap, l.align, l.slot_boxes, l.slot_texts
@@ -564,9 +583,14 @@ impl Gen {
                     "fn n{k}(v: &UiState, cx: &mut ::rui::layout::Cx, aw: f32, ah: Option<f32>) -> [f32; 2] {{"
                 ));
                 self.hide_unless(n, false);
-                self.line(format!(
-                    "    ::rui::layout::list(v, cx, &LIST{k}, v.{name}.len(), aw)"
-                ));
+                match l.window {
+                    Some((w, pitch)) => self.line(format!(
+                        "    ::rui::layout::window(v, cx, &LIST{k}, v.{name}.len(), v.rui_win[{w}], {pitch:?}, aw)"
+                    )),
+                    None => self.line(format!(
+                        "    ::rui::layout::list(v, cx, &LIST{k}, v.{name}.len(), aw)"
+                    )),
+                }
                 self.line("}");
                 self.line("#[allow(unused_variables, clippy::all, unused_parens)]");
                 self.line(format!(
@@ -945,6 +969,11 @@ impl Gen {
             self.line("    /// The input `rui_sel` belongs to.");
             self.line("    rui_sel_of: ::std::option::Option<usize>,");
         }
+        let nw = self.windows();
+        if nw > 0 {
+            self.line("    /// First row shown by each virtual list.");
+            self.line(format!("    rui_win: [usize; {nw}],"));
+        }
         self.line("    #[allow(dead_code)]");
         self.line("    rui_prev: RuiPrev,");
         self.line("    rui_boxes: ::std::vec::Vec<::rui::BoxInstance>,");
@@ -968,6 +997,9 @@ impl Gen {
             self.line("            rui_sel: ::rui::Sel::at(0),");
             self.line("            rui_sel_of: None,");
         }
+        if nw > 0 {
+            self.line(format!("            rui_win: [0; {nw}],"));
+        }
         self.line("            rui_prev: RuiPrev {");
         inits(self, "                ");
         if !focus.is_empty() {
@@ -987,6 +1019,16 @@ impl Gen {
             ));
         }
         self.line(format!("        s.rui_apply(&[true; {n}]);"));
+        // The previous state starts equal to the state, so lists that start
+        // with items must be written in full once.
+        let mut filled = std::collections::HashSet::new();
+        for l in &ui.lists {
+            if self.spans.iter().any(|sp| ui.lists[sp.list].name == l.name)
+                && filled.insert(l.name.clone())
+            {
+                self.line(format!("        s.rui_fill_{}(true);", l.name));
+            }
+        }
         for st in &ui.stores {
             self.line(format!(
                 "        s.rui_prev.{0}.clone_from(&s.{0});",
@@ -1057,6 +1099,7 @@ impl Gen {
         self.action(ui);
         self.drag(ui);
         self.image_fn(ui);
+        self.window_fns(ui);
         self.key(ui);
         if !ui.inputs.is_empty() {
             self.line("    fn editing(&mut self) -> ::std::option::Option<::rui::Editing<'_>> {");
@@ -1320,18 +1363,21 @@ impl Gen {
         let path = format!("{}.{}", ui.stores[l.store].name, l.name);
         for sp in self.spans.clone().iter().filter(|sp| sp.list == li) {
             let (sb, st) = sp.stride();
+            let first = sp.first();
+            self.line(format!("        let first = {first};"));
             self.line(format!(
-                "        for (i, it) in self.{path}.iter().take({}).enumerate() {{",
-                l.max
+                "        for (slot, it) in self.{path}.iter().skip(first).take({}).enumerate() {{",
+                sp.max
             ));
+            self.line("            let i = first + slot;");
             self.line(format!(
-                "            if !all && self.rui_prev.{path}.get(i) == Some(it) {{ continue; }}"
+                "            if !all && self.rui_prev.{path}.get(first + slot) == Some(it) {{ continue; }}"
             ));
             for i in sp.boxes.0..sp.boxes.1 {
                 if let Some(e) = &ui.boxes[i].bind_bg {
                     let e = self.code(e, At::Method);
                     self.line(format!(
-                        "            let x = {e}; let b = &mut self.rui_boxes[{i} + i * {sb}]; b.bg_color_start = x; b.bg_color_end = x;"
+                        "            let x = {e}; let b = &mut self.rui_boxes[{i} + slot * {sb}]; b.bg_color_start = x; b.bg_color_end = x;"
                     ));
                 }
             }
@@ -1340,7 +1386,7 @@ impl Gen {
                 if let Some(e) = &t.bind_color {
                     let e = self.code(e, At::Method);
                     self.line(format!(
-                        "            self.rui_texts[{i} + i * {st}].color = {e};"
+                        "            self.rui_texts[{i} + slot * {st}].color = {e};"
                     ));
                 }
                 if t.is_bound() {
@@ -1348,7 +1394,7 @@ impl Gen {
                     self.line("            {");
                     self.line(format!("                let s = {s};"));
                     self.line(format!(
-                        "                let t = &mut self.rui_texts[{i} + i * {st}];"
+                        "                let t = &mut self.rui_texts[{i} + slot * {st}];"
                     ));
                     self.line("                if t.text != s.as_str() {");
                     self.line("                    t.text = ::std::borrow::Cow::Owned(s);");
@@ -1358,6 +1404,48 @@ impl Gen {
             }
             self.line("        }");
         }
+        self.line("    }");
+    }
+
+    /// Virtual lists in the tree.
+    fn windows(&self) -> usize {
+        self.spans.iter().filter(|sp| sp.window.is_some()).count()
+    }
+
+    /// `View::window` / `set_window`: which rows each virtual list shows.
+    fn window_fns(&mut self, ui: &Ui) {
+        let spans: Vec<(usize, usize, String)> = self
+            .spans
+            .iter()
+            .enumerate()
+            .filter_map(|(k, sp)| Some((k, sp.window?.0, ui.lists[sp.list].name.clone())))
+            .collect();
+        if spans.is_empty() {
+            return;
+        }
+        self.line("    fn window(&self, list: usize) -> usize {");
+        self.line("        match list {");
+        for (k, w, _) in &spans {
+            self.line(format!("            {k} => self.rui_win[{w}],"));
+        }
+        self.line("            _ => 0,");
+        self.line("        }");
+        self.line("    }");
+        self.line("    fn set_window(&mut self, list: usize, first: usize) -> bool {");
+        self.line("        match list {");
+        for (k, w, name) in &spans {
+            self.line(format!("            {k} => {{"));
+            self.line(format!(
+                "                if self.rui_win[{w}] == first {{ return false; }}"
+            ));
+            self.line(format!("                self.rui_win[{w}] = first;"));
+            self.line(format!("                self.rui_fill_{name}(true);"));
+            self.line("                self.rui_dirty = true;");
+            self.line("                true");
+            self.line("            }");
+        }
+        self.line("            _ => false,");
+        self.line("        }");
         self.line("    }");
     }
 
@@ -1411,7 +1499,8 @@ impl Gen {
                         sp.max
                     ));
                     self.line(format!(
-                        "                let it = self.{list}.get((i - {first}) / {stride})?;"
+                        "                let it = self.{list}.get((i - {first}) / {stride} + {})?;",
+                        sp.first()
                     ));
                     self.line("                let _ = it;");
                     self.line(format!(
