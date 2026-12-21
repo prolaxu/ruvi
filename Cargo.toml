@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rui",
+    "crates/rui-build",
+    "crates/rui-macros",
+    "examples/counter",
+    "examples/rs-process-manager",
+    "examples/notes",
+    "examples/gallery",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+
+[workspace.dependencies]
+rui = { path = "crates/rui" }
+rui-build = { path = "crates/rui-build" }
+rui-macros = { path = "crates/rui-macros" }
+winit = "0.30"
+wgpu = "24"
+bytemuck = { version = "1.21", features = ["derive"] }
+pollster = "0.4"
+glyphon = "0.8"
+roxmltree = "0.20"
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
