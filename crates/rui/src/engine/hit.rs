@@ -6,7 +6,7 @@ use crate::Layer;
 
 impl<V: View> Engine<V> {
     /// Whether overlay `l` is open: its backdrop has a size then.
-    fn is_open(&self, l: &Layer) -> bool {
+    pub(super) fn is_open(&self, l: &Layer) -> bool {
         let b = self.view.boxes().get(l.boxes.0);
         b.is_some_and(|b| b.rect[2] > 0.0)
     }
@@ -28,7 +28,7 @@ impl<V: View> Engine<V> {
     }
 
     /// The toast at window point `at`, which covers what is under it.
-    fn toast_at(&self, at: (f32, f32)) -> Option<&'static Layer> {
+    pub(super) fn toast_at(&self, at: (f32, f32)) -> Option<&'static Layer> {
         self.toasts()
             .find(|l| (l.boxes.0 + 1..l.boxes.1).any(|i| self.hit(i, at)))
     }
@@ -59,10 +59,23 @@ impl<V: View> Engine<V> {
     /// click on a dialog's empty space is not one on the backdrop (which
     /// closes it), except in an auto-close menu.
     pub(super) fn target_at(&self, at: (f32, f32)) -> Target {
+        // A click on something disabled is on nothing, not on what is behind.
+        let i = self.target_box(at).filter(|&i| !self.is_off(i))?;
+        let id = self.view.meta().box_ids[i]?;
+        Some((id, self.item_of(i)))
+    }
+
+    /// Whether box `i` is disabled.
+    pub(super) fn is_off(&self, i: usize) -> bool {
+        self.view.off().get(i) == Some(&true)
+    }
+
+    fn target_box(&self, at: (f32, f32)) -> Option<usize> {
         let meta = self.view.meta();
+        // Something always disabled has no id left, but still takes the click.
         let id_of = |i: usize| {
-            let id = meta.box_ids.get(i).copied().flatten()?;
-            Some((id, self.item_of(i)))
+            let some = meta.box_ids.get(i).is_some_and(|id| id.is_some());
+            (some || self.is_off(i)).then_some(i)
         };
         if let Some(l) = self.toast_at(at) {
             return (l.boxes.0 + 1..l.boxes.1)
@@ -94,10 +107,13 @@ impl<V: View> Engine<V> {
     pub(super) fn interactive_at(&self, at: (f32, f32)) -> Option<usize> {
         let items = self.view.meta().interactive;
         let toast = self.toast_at(at);
-        (0..items.len()).rev().find(|&k| {
+        let at = (0..items.len()).rev().find(|&k| {
             let i = items[k].index;
-            self.hit(i, at) && toast.map_or_else(|| self.reachable(i), |l| l.has_box(i))
-        })
+            !items[k].listens()
+                && self.hit(i, at)
+                && toast.map_or_else(|| self.reachable(i), |l| l.has_box(i))
+        });
+        at.filter(|&k| !self.is_off(items[k].index))
     }
 
     /// The list item box `index` shows, counting a virtual list's window.

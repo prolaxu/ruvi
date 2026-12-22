@@ -96,6 +96,14 @@ impl Gen {
             self.line("    /// How far each overlay's anchor has been scrolled.");
             self.line(format!("    rui_scrolled: [f32; {}],", ui.overlays.len()));
         }
+        if ui.at_pointer() {
+            self.line("    /// Where the last right click was.");
+            self.line("    rui_pointer: [f32; 2],");
+        }
+        if ui.any_off() {
+            self.line("    /// Which boxes are disabled.");
+            self.line("    rui_off: ::std::vec::Vec<bool>,");
+        }
         if nw > 0 {
             self.line("    /// First row shown by each virtual list.");
             self.line(format!("    rui_win: [usize; {nw}],"));
@@ -127,6 +135,15 @@ impl Gen {
             self.line(format!(
                 "            rui_scrolled: [0.0; {}],",
                 ui.overlays.len()
+            ));
+        }
+        if ui.at_pointer() {
+            self.line("            rui_pointer: [0.0; 2],");
+        }
+        if ui.any_off() {
+            self.line(format!(
+                "            rui_off: ::std::vec![false; {}],",
+                ui.boxes.len()
             ));
         }
         if nw > 0 {
@@ -257,6 +274,7 @@ impl Gen {
         self.line("    }");
         self.action(ui);
         self.drag(ui);
+        self.listeners(ui);
         self.image_fn(ui);
         self.window_fns(ui);
         if !ui.scrolls.is_empty() {

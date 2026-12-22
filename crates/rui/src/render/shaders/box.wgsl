@@ -17,7 +17,7 @@ struct BoxInstance {
     @location(5) border_color: vec4<f32>,
     // x, y, w, h; w == 0 means no clip
     @location(6) clip: vec4<f32>,
-    // border width, clip radius, unused, unused
+    // border width, clip radius, arc start and length in turns (0: no arc)
     @location(7) extra: vec4<f32>,
 };
 
@@ -34,11 +34,27 @@ struct VertexOut {
     @location(7) clip: vec4<f32>,
     // Border width, clip radius.
     @location(8) extra: vec2<f32>,
+    // Arc start and length, 16 bits each: GPUs pass on 31 numbers at most.
+    @location(9) @interpolate(flat) arc: u32,
 };
 
 fn sd_rounded_box(p: vec2<f32>, b: vec2<f32>, r: f32) -> f32 {
     let q = abs(p) - b + vec2<f32>(r);
     return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+// How far `p` is outside a stroke `width` wide along a circle of radius `r`,
+// from `start`, `turns` long, clockwise from the top, with round ends.
+fn sd_arc(p: vec2<f32>, r: f32, width: f32, start: f32, turns: f32) -> f32 {
+    let tau = 6.2831853;
+    let at = fract(atan2(p.x, -p.y) / tau - start);
+    if (turns >= 1.0 || at <= turns) {
+        return abs(length(p) - r) - width * 0.5;
+    }
+    let a = start * tau;
+    let b = (start + turns) * tau;
+    let ends = min(distance(p, r * vec2<f32>(sin(a), -cos(a))), distance(p, r * vec2<f32>(sin(b), -cos(b))));
+    return ends - width * 0.5;
 }
 
 fn premul(c: vec4<f32>) -> vec4<f32> {
@@ -76,6 +92,7 @@ fn vs_main(@builtin(vertex_index) v_idx: u32, inst: BoxInstance) -> VertexOut {
     out.border_color = inst.border_color;
     out.clip = vec4<f32>(inst.clip.xy + inst.clip.zw * 0.5 - (inst.rect.xy + size * 0.5), inst.clip.zw * 0.5);
     out.extra = inst.extra.xy;
+    out.arc = pack2x16unorm(inst.extra.zw);
     return out;
 }
 
@@ -94,7 +111,14 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
 
     let t = clamp((in.local_pos.y + in.half_size.y) / (in.half_size.y * 2.0), 0.0, 1.0);
     var fill = premul(mix(in.bg_start, in.bg_end, t));
-    if (border > 0.0) {
+    let arc = unpack2x16unorm(in.arc);
+    if (arc.y > 0.0) {
+        let r = min(in.half_size.x, in.half_size.y) - border * 0.5;
+        let d_arc = sd_arc(in.local_pos, r, border, arc.x, arc.y);
+        let drawn = select(1.0, 0.0, arc.y < 0.001);
+        let stroke = premul(in.border_color) * (1.0 - smoothstep(-0.5, 0.5, d_arc)) * drawn;
+        fill = stroke + fill * (1.0 - stroke.a);
+    } else if (border > 0.0) {
         let inside = 1.0 - smoothstep(-0.5, 0.5, d_box + border);
         fill = mix(premul(in.border_color), fill, inside);
     }

@@ -5,6 +5,7 @@
 #[derive(rui::Store)]
 pub struct Page {
     pub size: String,
+    pub off: String,
 }
 </rscript>
 
@@ -15,5 +16,6 @@ pub struct Page {
             <select-option v-model="page.size" value="l" label="Large" />
         </select>
         <select v-model="page.size" display="Shown" />
+        <select v-model="page.off" label="Off" disable><text>Opened</text></select>
     </col>
 </template>

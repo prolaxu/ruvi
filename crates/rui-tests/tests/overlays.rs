@@ -117,3 +117,24 @@ fn a_tooltip_shows_under_the_pointer() {
     s.hover("Menu");
     assert!(!s.shows("A tooltip"));
 }
+
+#[test]
+fn an_overlay_goes_with_the_element_it_is_in() {
+    let mut s = screen();
+    assert!(
+        !s.shows("Floating"),
+        "v-if on a component that is an overlay"
+    );
+    s.ui_mut().page.fab = true;
+    s.update();
+    s.click("Floating");
+    assert!(!s.shows("Floating"));
+    s.ui_mut().page.inner = true;
+    s.update();
+    assert!(s.shows("Inner dialog"));
+    s.ui_mut().page.here = false;
+    s.update();
+    assert!(!s.shows("Section") && !s.shows("Inner dialog"));
+    s.click("Open dialog");
+    assert!(s.ui().page.dialog, "and it no longer covers the page");
+}

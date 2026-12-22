@@ -14,7 +14,7 @@ Every element, attribute, event and key. The [guide](guide.md) explains how they
 | `<icon name="search">` | An icon from the built-in set (Font Awesome 4.7, plus Material names). |
 | `<img src="...">` | A PNG or JPEG picture. |
 | `<scroll>` | A column with a `height`, or a `max-height`, whose content scrolls. It can hold other `<scroll>`s. |
-| `<overlay>` | Content on top of the page: dialogs, drawers, menus, tooltips. Never wider than the window; `position="anchor"` opens above its parent when there is no room below. |
+| `<overlay>` | Content on top of the page: dialogs, drawers, menus, tooltips. Never wider than the window; `position="anchor"` opens above its parent when there is no room below. [More](#overlays). |
 | `<slot/>` | In a component: the children it was given. |
 | `<my-component>` | A component, with its props as attributes and its events as `@event`. |
 
@@ -59,6 +59,9 @@ These go on `row`, `col` and `box`, or in a `<class>`. Attributes on the element
 | `radius` | Corner radius. |
 | `shadow` | `x y blur color`, `$shadow`, or `none`. |
 | `transition` | Milliseconds. State changes ease instead of jumping. |
+| `opacity` | 0 to 1, or `opacity-50`: fades the box and all in it. Bound: `:opacity="on ? 1 : 0.5"`. |
+| `arc` | 0 to 1: draws only that part of a ring as wide as the `border`, clockwise from the top. Bound: `:arc="job.done"`. |
+| `animate` | `pulse` fades the box out and in; `spin` turns its `arc`. As classes, `animate-pulse` and `animate-spin`; `animate-none` stops one. Only what is on screen is redrawn, and `RUI_REDUCED_MOTION=1` keeps it still. |
 | `id` | snake_case. Clicks report it, Tab can focus it, and it generates a `BOX_<ID>` index. |
 | `class` | Name of a `<class>`. |
 
@@ -75,9 +78,29 @@ Any of these makes a box interactive:
 | `hover-lift` | Pixels the box rises on hover. |
 | `ripple` | A color, `true`, or `none`. |
 | `@click` | An action: `store.name`, or `store.name(i)` inside `v-for`. See [Stores](guide.md#stores-are-rust). |
-| `:disabled` | A condition: while it is true, `@click` and `@drag` do nothing. |
+| `@drag` | Runs while the pointer is pressed on the box: `$event.x` and `$event.y` are 0 to 1 across it, `$event.start` is true when it begins. |
+| `@keydown.<key>` | Runs when the key is pressed while this element, or one in it, has the focus: `@keydown.enter`, `@keydown.ctrl.s`. The page's outermost element also hears keys when nothing has the focus, so shortcuts go there. Keys are `a`-`z`, `0`-`9`, `left`, `right`, `up`, `down`, `home`, `end`, `page-up`, `page-down`, `enter`, `space`, `esc`, `delete`, `backspace` and `insert`, after any of `ctrl.`, `alt.` and `shift.`. A text field keeps the keys it uses itself. |
+| `@contextmenu` | Runs on a right click, like `@click`. |
+| `:disabled` | A condition: while it is true, the element takes no clicks, drags, keys or focus, and doesn't react to the pointer. |
 
 An interactive box with an `id` or `@click` is clickable. By default it presses to 0.97 scale, ripples, shows a pointer cursor, and is reachable with Tab. Hover changes take 160 ms unless `transition` says otherwise.
+
+## Overlays
+
+`<overlay>` holds one element and takes:
+
+| Attribute | Values |
+| --- | --- |
+| `v-if` | While it is open. It is also closed while an element around it is hidden. |
+| `position` | `center`, `top`, `bottom`, `left`, `right`, `top-right`, `bottom-right`; `anchor` or `anchor-top` for under or above its parent; `pointer` for where the right click was. |
+| `@close` | Runs on Esc or a click outside it. |
+| `auto-close` | A menu: a click inside closes it too, and the up and down keys move in it. |
+| `passive` | A toast: the page under it stays usable. |
+| `timeout` | Runs `@close` after this many seconds, not counting while the pointer is on it. |
+| `hover` | A tooltip: shown while the pointer is over its parent. |
+| `backdrop` | A color. |
+
+One that closes gives the focus back to what had it before.
 
 ## Text
 
@@ -123,4 +146,5 @@ With `rui::launch`, each of these calls the `App` method of the same name. `view
 | Enter / Space | Activate the focused element. |
 | Esc | Hide the focus ring. Once it is hidden, Esc goes to your app. |
 | Arrows, Home / End, Ctrl+A/C/X/V | Move the caret and edit, in a text field. |
+| Up / Down | Move in an open menu or list of choices. In the kit, arrows also change a focused slider, range, number or rating. |
 | Page Up / Page Down / Home / End | Scroll. |

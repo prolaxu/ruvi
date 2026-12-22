@@ -9,6 +9,7 @@ pub struct Page {
     pub from: f32,
     #[rui(default = 2010.0)]
     pub to: f32,
+    pub off: f32,
 }
 </rscript>
 
@@ -16,5 +17,6 @@ pub struct Page {
     <col class="gap-4">
         <range :lo="page.lo" :hi="page.hi" label="Price" />
         <range :lo="page.from" :hi="page.to" label="Year" min="2000" max="2020" step="5" color="negative" />
+        <range :lo="page.off" :hi="page.hi" label="Off" disable />
     </col>
 </template>

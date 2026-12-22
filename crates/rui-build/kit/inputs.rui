@@ -1,4 +1,4 @@
-<!-- rui:kit/inputs: text fields, checkbox, toggle, radio, number, search and rating. Part of rui:kit; import it alone with
+<!-- rui:kit/inputs: text fields, checkbox, toggle, radio, number, date, time, search and rating. Part of rui:kit; import it alone with
      <import src="rui:kit/inputs"/>. -->
 <import src="rui:theme" />
 <import src="rui:kit/inputs/input" />
@@ -10,3 +10,5 @@
 <import src="rui:kit/inputs/number-input" />
 <import src="rui:kit/inputs/search" />
 <import src="rui:kit/inputs/rating" />
+<import src="rui:kit/inputs/time" />
+<import src="rui:kit/inputs/date" />

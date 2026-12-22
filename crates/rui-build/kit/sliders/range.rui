@@ -1,4 +1,5 @@
-<!-- Two values, a low and a high: <range :lo="search.min_price" :hi="search.max_price" max="500"/> -->
+<!-- Two values, a low and a high: <range :lo="search.min_price" :hi="search.max_price" max="500"/>.
+     Left and Right move the knob dragged last. -->
 <import src="rui:theme" />
 
 <rscript>
@@ -16,6 +17,7 @@ pub struct Props {
     pub label: String,
     #[rui(default = "$primary")]
     pub color: rui::Color,
+    pub disable: bool,
 }
 
 /// Its own state: which knob is being dragged.
@@ -31,7 +33,9 @@ pub struct RuiRange {
             <text class="text-sm text-muted">{{ label }}</text>
             <box class="w-fit"><text class="text-sm font-semibold text-text">{{ lo }} – {{ hi }}</text></box>
         </row>
-        <box class="h-7 justify-center press:scale-100 ripple-none"
+        <box class="h-7 justify-center press:scale-100 ripple-none" :disabled="disable" :opacity="disable ? 0.5 : 1"
+             @keydown.left="lo = high ? lo : clamp(snap(lo - step, step, min), min, hi); hi = high ? clamp(snap(hi - step, step, min), lo, max) : hi"
+             @keydown.right="lo = high ? lo : clamp(snap(lo + step, step, min), min, hi); hi = high ? clamp(snap(hi + step, step, min), lo, max) : hi"
              @drag="high = $event.start ? (min + $event.x * (max - min)) * 2 >= lo + hi : high; lo = high ? lo : clamp(snap(min + $event.x * (max - min), step, min), min, hi); hi = high ? clamp(snap(min + $event.x * (max - min), step, min), lo, max) : hi">
             <row class="h-1.5 rounded-full bg-track">
                 <box class="h-1.5" :width="percent(clamp(lo, min, max) - min, max - min) + '%'" />

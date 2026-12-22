@@ -5,6 +5,7 @@
 pub struct Page {
     pub on: bool,
     pub red: bool,
+    pub off: bool,
 }
 </rscript>
 
@@ -12,5 +13,6 @@ pub struct Page {
     <col class="gap-4">
         <toggle v-model="page.on" label="Dark mode" />
         <toggle v-model="page.red" label="Alarm" color="negative" />
+        <toggle v-model="page.off" label="Off" disable />
     </col>
 </template>

@@ -274,14 +274,14 @@ pub struct ConfirmButton {
 - **Events with a value.** Give the variant a type, `Picked(i32)`, and send it with `$emit('picked', id)`. As in Vue, the handler reads it as `$event` (`@picked="page.at = $event"`), and a method written alone gets it: `@picked="page.pick"` calls `fn pick(&mut self, id: i32)`. In `v-for`, the index comes first: `@picked="page.pick(i, $event)"`. The value is a number, `bool`, `String` or `rui::Color`.
 - **v-model.** A prop named `model` is what `v-model="store.field"` binds; setting it in the component (`model = !model`) changes the field. For more than one, name the prop: `v-model:title="store.title"` binds `title`. (There is no `update:title` event: set the prop.)
 - **State.** A `#[derive(rui::Store)]` in a component is its own state, used by bare name inside (`asking`). Every use gets its own copy, also in `v-for` rows. A store in its own file (`<rscript src="..." />`) is shared by all of them instead.
-- **Fallthrough.** Attributes that aren't props (`@click`, `id`, `v-if`, `class`, ...) go on the component's root element, as in Vue.
+- **Fallthrough.** Attributes that aren't props (`@click`, `id`, `v-if`, `class`, ...) go on the component's root element, as in Vue. A handler there runs after the component's own for the same event. When the root is an `<overlay>`, they go on what it shows.
 - `Props` and `Emits` exist only for the compiler: the props are filled in at build time and cost nothing at run time.
 - The short form, `<template props="label tone=$accent" emits="confirmed">`, still works for small components.
 - To keep several components in one file, use `<component name="...">` blocks, each with its own `<rscript>` or `props`.
 
 ### The built-in kit
 
-`<import src="rui:kit"/>` brings in a dark theme and 63 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component list](components.md) has them all with their props, and `cargo run -p gallery` shows them.
+`<import src="rui:kit"/>` brings in a dark theme and 71 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component list](components.md) has them all with their props, and `cargo run -p gallery` shows them.
 
 Import less if you like: `rui:theme` is just the theme, `rui:kit/buttons` one section, and `rui:kit/buttons/btn` one component. Each component is a file like yours, with its props in `<rscript>`, so [its source](../crates/rui-build/kit) is also an example to copy.
 
@@ -297,6 +297,7 @@ The theme's tokens are `bg`, `surface`, `surface-2`, `line`, `track`, `text`, `m
 - Tab and Shift+Tab move between fields and buttons, and Esc leaves the field. A click anywhere else takes the focus away.
 - `@submit="store.action"` runs on Enter, and `@change` after each edit.
 - `maxlength="80"` limits the length.
+- Input methods for Chinese, Japanese and other languages work: what is being composed shows at the caret, and is in the store once it is finished.
 - Inside the box, `focused` is a bool, for the caret and focus styles: `<box v-if="focused" .../>`.
 
 From Rust, `ui.focus(Some("notes.title"))` moves the keyboard to a field, and `ui.focused_input()` tells you which field has it.

@@ -55,7 +55,11 @@ Conventions:
 | Keyboard focus: Tab moves through buttons and fields in order, stays inside an open dialog, and scrolls the focused element into view | ✅ | forms, dialogs |
 | Virtual lists: `v-for ... virtual` on fixed-height rows lays out only the rows on screen (10,000 rows cost the same as 30) | ✅ | virtual-scroll, long tables |
 | Scroll areas: `<scroll class="h-80">` clips and scrolls its content, with its own wheel, scrollbar and hit testing | ✅ | scroll-area, virtual-scroll |
-| Animation over time | 🔴 | spinner, circular-progress, skeleton shimmer |
+| Animation: `animate-spin` (turns an `arc`) and `animate-pulse`; still with `RUI_REDUCED_MOTION=1` | ✅ | spinner, circular-progress, skeleton, btn `loading` |
+| Keys: `@keydown.left`, `@keydown.ctrl.s`; up and down in open menus | ✅ | slider, range, number-input, rating, select |
+| Right click: `@contextmenu`, and `<overlay position="pointer">` | ✅ | context-menu |
+| `<overlay timeout="5">` closes by itself | ✅ | notify |
+| `opacity`, and `:disabled` for clicks, keys, focus and hover | ✅ | `disable` on buttons and inputs |
 
 ## Layout
 
@@ -76,12 +80,12 @@ Conventions:
 
 | Component | Status | Notes |
 | --- | --- | --- |
-| btn | ✅ | `color`, `text-color`, `flat`, `outline`, `unelevated`, `rounded`, `dense`, `size`, `loading` (ignores clicks) |
+| btn | ✅ | `color`, `text-color`, `flat`, `outline`, `unelevated`, `rounded`, `dense`, `size`, `disable`, `loading` (a spinner; ignores clicks) |
 | btn-group | ✅ | |
 | btn-toggle, btn-option | ✅ | one choice of several |
 | btn with an icon | ✅ | `icon`, `icon-right`, `round` for icon-only |
 | btn-dropdown | ✅ | a menu of its own |
-| fab | 🔴 | overlay, icons |
+| fab | ✅ | floats over a corner of the window: `icon`, `label`, `color`, `position` |
 
 ## Inputs
 
@@ -89,19 +93,20 @@ Conventions:
 | --- | --- | --- |
 | input | ✅ | label inside, `placeholder`, `password`, `dense`; `@submit`, `@change`, `maxlength`, `autofocus` |
 | field | ✅ | label, `hint`, `error` with `error-message` |
-| checkbox | ✅ | |
+| checkbox | ✅ | every input takes `disable` |
 | toggle | ✅ | |
 | radio | ✅ | |
-| number-input | ✅ | `step`, `min`, `max` |
+| number-input | ✅ | `step`, `min`, `max`; up and down keys |
 | search | ✅ | clear button |
 | rating | ✅ | 5 stars |
 | textarea | ✅ | `v-model`, `rows`; Enter adds a line, Ctrl+Enter submits |
 | select, select-option | ✅ | `display` for what the closed field shows |
-| autocomplete | 🔴 | overlay |
-| slider | ✅ | `min`, `max`, `step`, `label` |
+| autocomplete | ✅ | your store filters: `@change` fills a list of `<select-option>`s; `:empty` hides it |
+| slider | ✅ | `min`, `max`, `step`, `label`; arrows, Page Up / Down, Home, End |
 | range | ✅ | `:lo` and `:hi` (two fields), `min`, `max`, `step` |
-| date, time | 🔴 | overlay, nested `v-for` |
-| color | 🔴 | overlay, drag |
+| date | ✅ | a calendar; the value is `"2026-03-09"`; weeks start on Monday. Not inside a `v-for` |
+| time | ✅ | the value is `"14:30"`; `step` for the minutes |
+| color | 🟡 | an `hsv()` function |
 | file picker | 🔴 | system dialog |
 
 ## List and data
@@ -117,7 +122,7 @@ Conventions:
 | table from data (columns from a list) | 🟡 | nested `v-for` |
 | tree | 🟡 | nested `v-for` |
 | virtual-scroll | ✅ | `virtual` on a `v-for` of fixed-height rows inside a `<scroll>` |
-| circular-progress | 🔴 | arcs |
+| circular-progress | ✅ | `value` 0 to 1, `size`, `thickness`, `indeterminate`; holds a label |
 
 ## Display
 
@@ -128,10 +133,10 @@ Conventions:
 | chip | ✅ | `selected`, `outline`, `dense`, `removable` (sends `remove`) |
 | kbd | ✅ | |
 | empty-state | ✅ | |
-| skeleton | ✅ (still) | `kind` text, rect or circle; 🔴 for the shimmer |
+| skeleton | ✅ | `kind` text, rect or circle; fades in and out unless `still` |
 | icon | ✅ | `name`, `class="text-lg text-primary"` for size and color |
 | img | ✅ | `src`/`:src`, `fit`, `alt` |
-| spinner | 🔴 | animation |
+| spinner | ✅ | `size`, `thickness`, `color` |
 
 ## Navigation
 
@@ -142,7 +147,7 @@ Conventions:
 | pagination | ✅ | ‹ Page 3 of 10 › |
 | steps, step | ✅ | `last` |
 | menu, menu-item | ✅ | under a `<box>` parent, `above`; a click on an item closes it |
-| context menu | 🔴 | overlay, right click |
+| context-menu | ✅ | opens at the pointer, from `@contextmenu` |
 
 ## Feedback
 
@@ -151,17 +156,16 @@ Conventions:
 | banner | ✅ | `color`, `dense`, `#action` |
 | dialog | ✅ | `v-model`, `persistent`, `position`, `width` |
 | confirm | ✅ | `title`, `message`, `ok`, `cancel`, `color`; sends `ok` |
-| notify (toast) | ✅ | the page stays usable; `v-model`, `message`, `caption`, `color`, `position`; auto-hide after a delay needs a timer (🔴) |
+| notify (toast) | ✅ | the page stays usable; `v-model`, `message`, `caption`, `color`, `position`; closes after `timeout` seconds (5; 0 for never) |
 | tooltip | ✅ | `text`, `above`; inside a `<box>` |
-| popup-proxy, popover | 🔴 | overlay |
-| inner-loading | 🔴 | overlay, animation |
+| popover | ✅ | under a `<box>` parent, `above`, `width`; clicks inside leave it open |
+| inner-loading | 🟡 | one element drawn over another in the page |
 
 ## Next
 
-1. ✅ Overlay layer and its components. Still open: autocomplete (needs filtering in Rust; a `search` with a `menu` works today), date and time (need nested `v-for`), context menu (right click).
-2. ✅ Drag, slider and range. Still open: splitter and color picker (drag against the parent box; an `hsv()` function).
-3. ✅ Icons and images.
-4. ✅ Text editing, then textarea.
-5. ✅ Scroll areas and virtual lists, then scroll-area and virtual-scroll. Still open: a `<scroll>` inside `v-for`.
-6. Animation, then spinner, circular-progress and the skeleton shimmer.
-7. ✅ Compiler: component state inside `v-for`, and nested `v-for`. Still open: tree and the data table (the compiler side is ready).
+- **color:** an `hsv()` function, then a palette with `@drag`.
+- **splitter:** a drag measured against the parent, not the handle.
+- **inner-loading:** an element drawn over its sibling.
+- **tree, table from data:** the compiler side (nested `v-for`) is ready.
+- **file picker:** the system's dialog, which needs a new dependency.
+- A `<scroll>` inside `v-for`.

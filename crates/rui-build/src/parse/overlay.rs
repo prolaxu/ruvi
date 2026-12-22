@@ -3,6 +3,24 @@
 use super::*;
 
 impl<'a, 'input> Ctx<'a, 'input> {
+    /// The overlays from number `from` on are in an element shown only while
+    /// `show` holds. They aren't drawn in it, so they need to know.
+    pub(super) fn show_overlays(&mut self, from: usize, show: &Expr) {
+        let new = &mut self.overlays[from..];
+        let spans: Vec<(usize, usize)> = new.iter().map(|o| o.boxes).collect();
+        for o in new {
+            // One in another goes with that one.
+            let at = o.backdrop;
+            if spans.iter().any(|&(start, end)| start < at && at < end) {
+                continue;
+            }
+            o.show = Some(match o.show.take() {
+                Some(own) => and(show.clone(), own),
+                None => show.clone(),
+            });
+        }
+    }
+
     /// `<overlay v-if="ui.open" position="center" @close="ui.open = false">`:
     /// its one element is drawn above the page, placed against the window
     /// (or under its parent, for `position="anchor"`), over a backdrop that
@@ -22,11 +40,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 "auto-close",
                 "hover",
                 "passive",
+                "timeout",
                 "key",
             ]
             .contains(&base);
             if !ok {
-                return Err(self.err(node, format!("unknown attribute '{}' on <overlay>; it takes v-if, position, backdrop, @close, auto-close, passive and hover", a.name)));
+                return Err(self.err(node, format!("unknown attribute '{}' on <overlay>; it takes v-if, position, backdrop, @close, auto-close, timeout, passive and hover", a.name)));
             }
         }
         if self.alias.is_some() {
@@ -45,8 +64,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             "bottom-right" => Place::BottomRight,
             "anchor" => Place::Anchor,
             "anchor-top" => Place::AnchorTop,
+            "pointer" => Place::Pointer,
             p if binding(p).is_some() => return Err(self.err(node, self.must_be_fixed("position", p))),
-            p => return Err(self.err(node, format!("position '{p}' is not one of center, top, bottom, left, right, top-right, bottom-right, anchor, anchor-top"))),
+            p => return Err(self.err(node, format!("position '{p}' is not one of center, top, bottom, left, right, top-right, bottom-right, anchor, anchor-top, pointer"))),
         };
         let anchored = matches!(place, Place::Anchor | Place::AnchorTop);
         let hover = self.has(node, "hover");
@@ -75,10 +95,18 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Some(src) => Some(self.action(node, "@close", &src)?),
             None => None,
         };
+        let timeout = match self.attr_number(node, "timeout")? {
+            Some(t) if t > 0.0 && close.is_none() => {
+                return Err(self.err(node, "timeout needs @close, to know how to close it"));
+            }
+            Some(t) => t.max(0.0),
+            None => 0.0,
+        };
         let backdrop_color = match self.raw(node, "backdrop") {
             Some(v) => self.color(node, &v)?,
             None if anchored
                 || passive
+                || place == Place::Pointer
                 || matches!(place, Place::TopRight | Place::BottomRight) =>
             {
                 [0.0; 4]
@@ -94,15 +122,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         };
         let (b0, t0) = (self.boxes.len(), self.texts.len());
         self.boxes.push(GenBox {
-            id: None,
             bg: (backdrop_color, backdrop_color),
-            radius: 0.0,
-            shadow: Shadow::default(),
-            border: (0.0, [0.0; 4]),
-            transition: 0.0,
-            bind_bg: None,
-            bind_border: None,
-            bind_radius: None,
             // Catches every click outside the content, so the page under it can't be used.
             interact: (!hover && !passive).then(|| Interact {
                 hover_bg: None,
@@ -117,11 +137,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 texts: (t0, t0),
             }),
             action: close.clone().filter(|_| !passive),
-            drag: None,
-            image: None,
-            input: None,
-            in_list: false,
-            copy: false,
+            ..GenBox::default()
         });
         let auto = self.has(node, "auto-close");
         if auto {
@@ -155,6 +171,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             hover,
             passive,
             auto_close: auto,
+            timeout,
         });
         Ok(())
     }

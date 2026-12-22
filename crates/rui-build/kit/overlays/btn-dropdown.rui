@@ -14,6 +14,7 @@ pub struct Props {
     pub text_color: rui::Color,
     pub flat: bool,
     pub outline: bool,
+    pub disable: bool,
 }
 
 /// Its own state: one copy per use.
@@ -25,7 +26,7 @@ pub struct RuiDropdown {
 
 <template>
     <box class="w-fit">
-        <btn :label="label" icon-right="expand_more" :color="color" :text-color="text_color" :flat="flat" :outline="outline" @click="open = !open" />
+        <btn :label="label" icon-right="expand_more" :color="color" :text-color="text_color" :flat="flat" :outline="outline" :disable="disable" @click="open = !open" />
         <menu v-model="open"><slot /></menu>
     </box>
 </template>

@@ -183,6 +183,26 @@ impl Gen {
             let c = self.code(e, At::Method);
             out.push((vec![e.clone()], format!("{place}.style[0] = {c};")));
         }
+        // Fixed ones are in `initial_boxes`.
+        if let Some(e) = b.opacity.as_ref().filter(|e| !matches!(e, Expr::Num(_))) {
+            let c = self.code(e, At::Method);
+            out.push((
+                vec![e.clone()],
+                format!("{place}.extra[2] = 1.0 - {c}.clamp(0.0, 1.0);"),
+            ));
+        }
+        if let Some(e) = b.arc.as_ref().filter(|e| !matches!(e, Expr::Num(_))) {
+            let c = self.code(e, At::Method);
+            out.push((
+                vec![e.clone()],
+                format!("{place}.extra[3] = {c}.clamp(0.0001, 1.0);"),
+            ));
+        }
+        if let Some(e) = &b.off {
+            let c = self.code(e, At::Method);
+            let place = place.replace("self.rui_boxes", "self.rui_off");
+            out.push((vec![e.clone()], format!("{place} = {c};")));
+        }
         out
     }
 }

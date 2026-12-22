@@ -6,6 +6,7 @@ pub struct Page {
     pub removed: u32,
     pub clicked: u32,
     pub on: bool,
+    pub off: bool,
 }
 </rscript>
 
@@ -18,5 +19,6 @@ pub struct Page {
         <chip label="Tight" dense />
         <chip label="Still" clickable="false" />
         <chip label="Filter" :selected="page.on" @click="page.on = !page.on" />
+        <chip label="Off" disable removable @remove="page.off = true" />
     </col>
 </template>

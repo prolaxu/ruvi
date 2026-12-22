@@ -13,6 +13,13 @@ rui-build = { path = "__RUI_BUILD__" }
 # Its own workspace, so it builds wherever it is.
 [workspace]
 
+# Small, quick debug builds; set `debug = true` to step through in a debugger.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = true
 codegen-units = 1

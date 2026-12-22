@@ -369,6 +369,11 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
         ("w", n) => space(n).map(|v| ("width", num(v))),
         ("h", n) => space(n).map(|v| ("height", num(v))),
         ("max", "h-screen") => Some(("max-height", "screen".into())),
+        ("opacity", n) => {
+            let pct = n.parse::<f32>().ok().filter(|p| (0.0..=100.0).contains(p));
+            pct.map(|p| ("opacity", num(p / 100.0)))
+        }
+        ("animate", a @ ("spin" | "pulse" | "none")) => Some(("animate", a.into())),
         ("overflow", o @ ("hidden" | "visible")) => Some(("overflow", o.into())),
         ("text", a @ ("center" | "left")) => Some(("text-align", a.into())),
         ("min", r) | ("max", r) => {

@@ -24,7 +24,10 @@ pub struct BoxInstance {
     pub border_color: [f32; 4],
     /// `[x, y, width, height]` of a rounded clip rect; width 0 means no clip.
     pub clip: [f32; 4],
-    /// `[border width, clip corner radius, unused, unused]`.
+    /// `[border width, clip corner radius, arc start, arc length]`, the arc in
+    /// turns, clockwise from the top: only that part of the border is drawn.
+    /// Length 0 is all of it. In a layout's boxes, the start is how much the
+    /// box is faded instead, which a picture's box keeps when drawn.
     pub extra: [f32; 4],
 }
 

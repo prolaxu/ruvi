@@ -58,6 +58,14 @@ impl Gen {
     /// can't clash) whose items are re-exported here.
     pub(super) fn scripts(&mut self, ui: &Ui) {
         for (k, sc) in ui.scripts.iter().enumerate() {
+            // An app needn't use every component of a kit section.
+            let file = match sc {
+                Script::Linked(p) => p.file_name().and_then(|n| n.to_str()),
+                Script::Inline { name, .. } => Some(name.as_ref()),
+            };
+            if file.is_some_and(|n| n.starts_with("rui_kit_")) {
+                self.line("#[allow(dead_code)]");
+            }
             match sc {
                 // A file of its own: a real module, so `//!` docs and `use`s work.
                 Script::Linked(p) => {

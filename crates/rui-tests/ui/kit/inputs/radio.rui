@@ -4,6 +4,7 @@
 #[derive(rui::Store)]
 pub struct Page {
     pub size: String,
+    pub off: String,
 }
 </rscript>
 
@@ -12,5 +13,6 @@ pub struct Page {
         <radio v-model="page.size" val="s" label="Small" />
         <radio v-model="page.size" val="l" label="Large" />
         <radio id="red" v-model="page.size" val="r" label="Red" color="negative" />
+        <radio v-model="page.off" val="x" label="Off" disable />
     </col>
 </template>

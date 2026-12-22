@@ -17,5 +17,6 @@ pub struct Page {
         <btn-dropdown label="Red" color="negative" text-color="warning"><text>R</text></btn-dropdown>
         <btn-dropdown label="Flat" flat><text>F</text></btn-dropdown>
         <btn-dropdown label="Line" outline><text>L</text></btn-dropdown>
+        <btn-dropdown label="Off" disable><text>Opened</text></btn-dropdown>
     </col>
 </template>

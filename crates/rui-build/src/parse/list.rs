@@ -172,7 +172,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             };
             list
         };
-        if self.lists[list].members.is_empty() {
+        let l = &self.lists[list];
+        if l.members.is_empty() && l.subs.is_empty() {
             return Err(self.err(node, format!("v-for: the items of '{path}' have no pub fields; make the item struct and its fields pub, in an <rscript>")));
         }
         if node.has_tag_name("slot") {
@@ -249,6 +250,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             for j in b0..b1 {
                 let mut b = self.boxes[j].clone();
                 b.copy = true;
+                let ((x0, x1), (t0, t1)) = b.subtree;
+                b.subtree = ((x0 + i * sb, x1 + i * sb), (t0 + i * st, t1 + i * st));
                 if let Some(it) = &mut b.interact {
                     it.boxes = (it.boxes.0 + i * sb, it.boxes.1 + i * sb);
                     it.texts = (it.texts.0 + i * st, it.texts.1 + i * st);

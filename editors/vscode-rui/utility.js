@@ -124,6 +124,8 @@ function expand(u, t) {
     if (key === 'max-width' && MAX_WIDTHS[v] !== undefined) return one(key, num(MAX_WIDTHS[v]));
     return sp(key, v);
   }
+  if (head === 'opacity') return rest !== '' && +rest >= 0 && +rest <= 100 ? one('opacity', num(+rest / 100)) : undefined;
+  if (head === 'animate' && ['spin', 'pulse', 'none'].includes(rest)) return one('animate', rest);
   if (body === 'flex-wrap') return one('wrap', 'true');
   if (head === 'justify' && ['start', 'center', 'end', 'between'].includes(rest)) return one('justify', rest);
   if (head === 'items' && ['start', 'center', 'end'].includes(rest)) return one('align', rest);
@@ -200,7 +202,7 @@ function names(variant, t) {
   [...t.gradients].forEach((g) => out.push(`bg-${g}`));
   out.push('bg-white', 'bg-black', 'bg-transparent', 'text-white', 'border', 'border-2');
   [...t.shadows].forEach((s) => out.push(`shadow-${s}`));
-  out.push('shadow-none', 'transition', 'duration-300', 'ripple-none');
+  out.push('shadow-none', 'transition', 'duration-300', 'ripple-none', 'opacity-50', 'animate-spin', 'animate-pulse', 'animate-none');
   return out;
 }
 

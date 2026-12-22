@@ -80,7 +80,9 @@ impl Gen {
 
     /// Keys for the focused input: editing, Tab between inputs, Enter to submit.
     pub(super) fn key(&mut self, ui: &Ui) {
-        let closing: Vec<&Overlay> = ui.overlays.iter().filter(|o| o.close.is_some()).collect();
+        let mut closing: Vec<&Overlay> = ui.overlays.iter().filter(|o| o.close.is_some()).collect();
+        // The topmost comes last, but a toast only after what waits for an answer.
+        closing.sort_by_key(|o| !o.passive);
         if ui.inputs.is_empty() && closing.is_empty() {
             return;
         }
@@ -188,13 +190,13 @@ impl Gen {
         );
         if !ui.inputs.is_empty() {
             self.line("        // A click anywhere but an input takes the keyboard away from it.");
-            self.line("        self.rui_focus = ::std::option::Option::None;");
+            self.line("        let had = self.rui_focus.take();");
         }
         self.line("        match id {");
         let mut seen = std::collections::HashSet::new();
         for (k, i) in ui.inputs.iter().enumerate() {
             self.line(format!(
-                "            {:?} => {{ self.rui_focus = ::std::option::Option::Some({k}); true }}",
+                "            {:?} => {{ self.rui_focus = ::std::option::Option::Some({k}); if had != self.rui_focus {{ self.rui_sel_of = ::std::option::Option::None; }} true }}",
                 i.id
             ));
         }
@@ -213,6 +215,73 @@ impl Gen {
         self.line("            _ => { let _ = item; false }");
         self.line("        }");
         self.line("    }");
+    }
+
+    /// `@keydown` and `@contextmenu` dispatch, closing overlays by layer,
+    /// and which boxes are disabled.
+    pub(super) fn listeners(&mut self, ui: &Ui) {
+        // The slots of a list share slot 0's id; the row tells them apart.
+        let first = || ui.boxes.iter().filter(|b| !b.copy);
+        let keys: Vec<_> = first().filter_map(|b| b.keys.clone()).collect();
+        if !keys.is_empty() {
+            self.line("    #[allow(unused_braces, unused_parens)]");
+            self.line("    fn keydown(&mut self, id: &str, key: &str, item: ::std::option::Option<usize>) -> bool {");
+            self.line("        let _ = item;");
+            self.line("        match (id, key) {");
+            for (id, handlers) in &keys {
+                for (key, a) in handlers {
+                    self.line(format!(
+                        "            ({id:?}, {key:?}) => {{ {} true }}",
+                        self.with_item(a)
+                    ));
+                }
+            }
+            self.line("            _ => false,");
+            self.line("        }");
+            self.line("    }");
+        }
+        let menus: Vec<_> = first().filter_map(|b| b.context.clone()).collect();
+        if !menus.is_empty() {
+            self.line("    #[allow(unused_braces, unused_parens)]");
+            self.line(
+                "    fn context(&mut self, id: &str, item: ::std::option::Option<usize>) -> bool {",
+            );
+            self.line("        let _ = item;");
+            self.line("        match id {");
+            for (id, a) in &menus {
+                self.line(format!(
+                    "            {id:?} => {{ {} true }}",
+                    self.with_item(a)
+                ));
+            }
+            self.line("            _ => false,");
+            self.line("        }");
+            self.line("    }");
+        }
+        if ui.at_pointer() {
+            self.line("    fn set_pointer(&mut self, at: [f32; 2]) {");
+            self.line("        self.rui_pointer = at;");
+            self.line("    }");
+        }
+        if ui.overlays.iter().any(|o| o.timeout > 0.0) {
+            self.line("    #[allow(unused_braces, unused_parens)]");
+            self.line("    fn close(&mut self, layer: usize) -> bool {");
+            self.line("        match layer {");
+            for (k, o) in ui.overlays.iter().enumerate() {
+                let Some(close) = o.close.as_ref().filter(|_| o.timeout > 0.0) else {
+                    continue;
+                };
+                self.line(format!("            {k} => {{ {} true }}", self.run(close)));
+            }
+            self.line("            _ => false,");
+            self.line("        }");
+            self.line("    }");
+        }
+        if ui.any_off() {
+            self.line("    fn off(&self) -> &[bool] {");
+            self.line("        &self.rui_off");
+            self.line("    }");
+        }
     }
 
     /// `run`, given the row `item` from the runtime: `i` (and in a nested

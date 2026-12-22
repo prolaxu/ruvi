@@ -1,0 +1,22 @@
+<!-- Anything in a panel under its parent, which must be a <box>:
+     <box class="w-fit"><btn label="Filter" @click="ui.filter = true"/>
+     <popover v-model="ui.filter">...</popover></box>.
+     Unlike a <menu>, clicks inside leave it open; one outside or Esc closes it. -->
+
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub model: bool,
+    pub above: bool,
+    #[rui(default = "280")]
+    pub width: String,
+}
+</rscript>
+
+<template>
+    <overlay v-if="model" :position="above ? 'anchor-top' : 'anchor'" @close="model = false">
+        <scroll class="max-h-96 p-4 gap-3 rounded-xl bg-surface-2 border border-line shadow-lift" :width="width"><slot /></scroll>
+    </overlay>
+</template>

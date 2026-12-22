@@ -427,7 +427,7 @@ impl Images {
             rect,
             uv,
             clip: b.clip,
-            style: [b.style[0], b.extra[1], 1.0, 0.0],
+            style: [b.style[0], b.extra[1], 1.0 - b.extra[2], 0.0],
         });
         self.order.push(key.clone());
         Some(self.instances.len() - 1)

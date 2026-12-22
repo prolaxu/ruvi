@@ -15,6 +15,6 @@ pub struct Page {
         <box class="w-40" @click="page.clicks += 1"><text>Page</text></box>
         <box class="h-20 w-full" @click="page.under += 1" />
         <notify v-model="page.saved" message="Saved" caption="Just now" />
-        <notify v-model="page.lost" message="Offline" icon="warning" color="negative" position="bottom" />
+        <notify v-model="page.lost" message="Offline" icon="warning" color="negative" position="bottom" timeout="0" />
     </col>
 </template>

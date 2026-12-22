@@ -5,3 +5,4 @@
 <import src="rui:kit/buttons/btn-group" />
 <import src="rui:kit/buttons/btn-toggle" />
 <import src="rui:kit/buttons/btn-option" />
+<import src="rui:kit/buttons/fab" />

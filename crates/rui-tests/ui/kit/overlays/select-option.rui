@@ -11,5 +11,6 @@ pub struct Page {
     <col class="gap-4">
         <select-option v-model="page.size" value="s" label="Small" />
         <select-option v-model="page.size" value="l" label="Large" />
+        <select-option v-model="page.size" value="x" label="Off" disable />
     </col>
 </template>

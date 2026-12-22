@@ -176,8 +176,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 Some(Expr::Bool(true)) => show = None,
                 _ => {}
             }
+            let before = self.overlays.len();
             let mut n = self.node(c, clip, flow)?;
             if let Some(s) = show {
+                self.show_overlays(before, &s);
                 n.show = Some(match n.show.take() {
                     Some(inner) => and(s, inner),
                     None => s,
@@ -301,7 +303,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let mut allowed = ELEMENT_ATTRS.to_vec();
         allowed.extend_from_slice(STYLE_ATTRS);
         allowed.extend_from_slice(INPUT_ATTRS);
-        allowed.extend(["@click", "@drag", "disabled", "key"]);
+        allowed.extend(["@click", "@drag", "@contextmenu", "disabled", "key"]);
         if tag == "img" {
             allowed.extend(["src", "fit", "alt"]);
         }
@@ -332,6 +334,37 @@ impl<'a, 'input> Ctx<'a, 'input> {
         };
         let action = self.unless_disabled(node, action)?;
         let drag = self.unless_disabled(node, drag)?;
+        let off = match self.has(node, "disabled") {
+            true => Some(self.disabled(node)?).filter(|e| *e != Expr::Bool(false)),
+            false => None,
+        };
+        let keys = self.key_handlers(node)?;
+        let context = match self.raw(node, "@contextmenu") {
+            Some(a) => {
+                let a = self.event(node, "@contextmenu", &a)?;
+                self.unless_disabled(node, Some(a))?
+                    .map(|a| (self.handler_id(), a))
+            }
+            None => None,
+        };
+        let listens = keys.is_some() || context.is_some();
+        let opacity = self
+            .share(node, "opacity")?
+            .filter(|e| *e != Expr::Num(1.0));
+        let arc = self.share(node, "arc")?;
+        let animate =
+            match self.attr(node, "animate").as_deref() {
+                None | Some("none") => None,
+                Some("spin") if arc.is_some() => Some("Spin"),
+                Some("spin") => return Err(self.err(
+                    node,
+                    "animate-spin turns an arc: the box needs one, like arc=\"0.25\" and a border",
+                )),
+                Some("pulse") => Some("Pulse"),
+                Some(v) => {
+                    return Err(self.err(node, format!("animate is spin, pulse or none, not '{v}'")))
+                }
+            };
         let input = self.input(node, id.as_deref(), action.is_some())?;
         let (image, natural) = if tag == "img" {
             let (i, n) = self.img(node)?;
@@ -373,6 +406,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
             || shadow.is_some()
             || border.is_some()
             || id.is_some()
+            || opacity.is_some()
+            || animate.is_some()
+            || arc.is_some()
+            || listens
             || interactive;
 
         let mut box_index = None;
@@ -413,7 +450,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 None if interactive => DEFAULT_TRANSITION_MS / 1000.0,
                 None => 0.0,
             };
-            let interact = if interactive {
+            let interact = if interactive || listens {
                 Some(self.interact(node, id.is_some() || action.is_some() || input.is_some())?)
             } else {
                 None
@@ -439,6 +476,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 input: input.map(|k| (k, self.inputs[k].id.clone())),
                 in_list: false,
                 copy: false,
+                opacity,
+                animate,
+                subtree: Default::default(),
+                arc,
+                off,
+                keys,
+                context,
             });
         } else if let Some(attr) = ["radius", "transition"]
             .into_iter()
@@ -490,6 +534,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let boxes = (boxes_start, self.boxes.len());
         let texts = (texts_start, self.texts.len());
         if let Some(i) = box_index {
+            self.boxes[i].subtree = (boxes, texts);
             if let Some(it) = &mut self.boxes[i].interact {
                 it.boxes = boxes;
                 it.texts = texts;
@@ -660,6 +705,45 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ))
             }
         })
+    }
+
+    /// `opacity` or `arc`: a number from 0 to 1, or one that follows state.
+    fn share(&self, node: XNode, key: &str) -> Result<Option<Expr>, Error> {
+        let Some(v) = self.attr(node, key) else {
+            return Ok(None);
+        };
+        let e = match binding(&v) {
+            Some(_) => self.expr_of(node, key, &v, VarType::F32)?,
+            None => Expr::Num(self.attr_number(node, key)?.unwrap_or(1.0)),
+        };
+        match e {
+            Expr::Num(n) if !(0.0..=1.0).contains(&n) => {
+                Err(self.err(node, format!("{key} is from 0 to 1, not {n}")))
+            }
+            e => Ok(Some(e)),
+        }
+    }
+
+    /// The element's `@keydown.<key>` handlers.
+    #[allow(clippy::type_complexity)]
+    fn key_handlers(&self, node: XNode) -> Result<Option<(String, Vec<(String, Action)>)>, Error> {
+        let mut out: Vec<(String, Action)> = Vec::new();
+        // The use site's come last and win over the component's own.
+        for a in self.attrs(node).into_iter().rev() {
+            let Some(key) = a.name.strip_prefix("@keydown.") else {
+                continue;
+            };
+            let key = key_name(key).map_err(|m| self.err(node, format!("{}: {m}", a.name)))?;
+            if out.iter().any(|(k, _)| *k == key) {
+                continue;
+            }
+            let src = self.raw(node, &a.name).unwrap_or_default();
+            let action = self.event(node, &a.name, &src)?;
+            if let Some(action) = self.unless_disabled(node, Some(action))? {
+                out.push((key, action));
+            }
+        }
+        Ok((!out.is_empty()).then(|| (self.handler_id(), out)))
     }
 
     pub(super) fn interact(&self, node: XNode, clickable: bool) -> Result<Interact, Error> {

@@ -9,6 +9,7 @@ pub struct Page {
     pub city: String,
     pub zip: String,
     pub what: String,
+    pub off: String,
 }
 </rscript>
 
@@ -18,5 +19,6 @@ pub struct Page {
         <input v-model="page.secret" label="Password" password />
         <input id="dense" v-model="page.city" label="City" dense />
         <input id="bound" v-model="page.zip" :label="page.what" />
+        <input v-model="page.off" placeholder="Off" disable />
     </col>
 </template>

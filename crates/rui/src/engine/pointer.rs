@@ -76,6 +76,26 @@ impl<V: View> Engine<V> {
         })
     }
 
+    /// The right button went down: runs the `@contextmenu` of what is there,
+    /// the innermost that has one. Returns true if something did.
+    pub fn context_pressed(&mut self) -> bool {
+        let meta = self.view.meta();
+        let toast = self.toast_at(self.cursor);
+        let found = meta.interactive.iter().rev().find(|it| {
+            it.context.is_some()
+                && self.hit(it.index, self.cursor)
+                && toast.map_or_else(|| self.reachable(it.index), |l| l.has_box(it.index))
+        });
+        let Some((id, index)) = found.and_then(|it| Some((it.context?, it.index))) else {
+            return false;
+        };
+        self.view.set_pointer([self.cursor.0, self.cursor.1]);
+        self.replace = true;
+        let ran = self.view.context(id, self.item_of(index));
+        self.sync();
+        ran
+    }
+
     /// The wheel turned by `dy` logical pixels: scrolls the area under the
     /// pointer, or the page unless a dialog is over it.
     pub fn wheel(&mut self, dy: f32) {

@@ -22,6 +22,26 @@ pub struct Meta {
     pub scrolls: &'static [ScrollArea],
     /// `overflow-hidden` boxes.
     pub clips: &'static [ClipBox],
+    /// Boxes with an opacity or an animation.
+    pub effects: &'static [Effect],
+}
+
+/// A box that fades or moves with everything in it.
+#[derive(Clone, Debug)]
+pub struct Effect {
+    pub index: usize,
+    /// Its subtree, itself included.
+    pub boxes: (usize, usize),
+    pub texts: (usize, usize),
+    pub animate: Option<Animate>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Animate {
+    /// Turns its `arc`.
+    Spin,
+    /// Fades out and in.
+    Pulse,
 }
 
 /// An `overflow-hidden` box: the boxes after it, up to `end`, are cut off at
@@ -62,6 +82,8 @@ pub struct Layer {
     pub passive: bool,
     /// A menu: a click anywhere inside it closes it, like one on the backdrop.
     pub auto_close: bool,
+    /// Closes by itself after this many seconds; 0 stays open.
+    pub timeout: f32,
 }
 
 impl Layer {
@@ -180,4 +202,23 @@ pub struct Interactive {
     pub drag: bool,
     /// A `v-model` text box: pressing it places the caret.
     pub edit: bool,
+    /// Id of its `@keydown` handlers: keys pressed on it or on what is in it.
+    pub keys: Option<&'static str>,
+    /// Id of its `@contextmenu` handler: a right click on it.
+    pub context: Option<&'static str>,
+}
+
+impl Interactive {
+    /// It only listens (`@keydown`, `@contextmenu`): it doesn't take the
+    /// pointer from what is under it.
+    pub(crate) fn listens(&self) -> bool {
+        (self.keys.is_some() || self.context.is_some())
+            && self.id.is_none()
+            && self.hover_bg.is_none()
+            && self.press_bg.is_none()
+            && self.hover_shadow.is_none()
+            && self.hover_border.is_none()
+            && self.ripple.is_none()
+            && (self.hover_scale, self.press_scale, self.hover_lift) == (1.0, 1.0, 0.0)
+    }
 }

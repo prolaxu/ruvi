@@ -4,11 +4,13 @@
 #[derive(rui::Store)]
 pub struct Page {
     pub body: String,
+    pub off: String,
 }
 </rscript>
 
 <template title="textarea">
     <col class="gap-4">
         <textarea id="area" v-model="page.body" label="Message" placeholder="Say hi" rows="4" />
+        <textarea v-model="page.off" placeholder="Off" disable />
     </col>
 </template>

@@ -307,7 +307,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     a.value.clone()
                 };
                 let action = match (&a.action, a.name.starts_with('@')) {
-                    (Some(act), _) => Some(act.clone()),
+                    (Some(act), _) => Some(self.after_own(node, &a.name, act.clone())?),
                     (None, true) => Some(self.action(node, &a.name, &value)?),
                     (None, false) => None,
                 };
@@ -419,12 +419,18 @@ impl<'a, 'input> Ctx<'a, 'input> {
         self.frames.push(Frame {
             props,
             site: node,
-            root,
+            // Nothing is drawn for an <overlay> itself: @click, class, ...
+            // go on what it shows.
+            root: match root.has_tag_name("overlay") {
+                true => root.children().find(XNode::is_element).unwrap_or(root),
+                false => root,
+            },
             fallthrough,
             local,
             emits,
             events,
         });
+        let before = self.overlays.len();
         let r = self.node(root, clip, flow).and_then(|mut n| {
             // The root's own v-if / v-show, with this use's props.
             for key in ["v-if", "v-show"] {
@@ -434,6 +440,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 let c = self.cond(root, key)?;
                 if c.fold() == Some(Expr::Bool(true)) {
                     continue;
+                }
+                if !root.has_tag_name("overlay") {
+                    self.show_overlays(before, &c);
                 }
                 n.show = Some(match n.show.take() {
                     Some(inner) => and(c, inner),

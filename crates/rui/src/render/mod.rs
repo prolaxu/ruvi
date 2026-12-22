@@ -554,3 +554,28 @@ fn to_color(c: [f32; 4]) -> Color {
     let b = c.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
     Color::rgba(b[0], b[1], b[2], b[3])
 }
+
+#[cfg(test)]
+mod tests {
+    /// A GPU needs only pass on 31 numbers between shader stages, and `wgpu`
+    /// refuses a shader with more, when an app starts.
+    #[test]
+    fn shaders_keep_to_the_limits() {
+        for shader in [
+            include_str!("shaders/box.wgsl"),
+            include_str!("shaders/image.wgsl"),
+        ] {
+            let (_, out) = shader.split_once("struct VertexOut {").expect("outputs");
+            let (out, _) = out.split_once('}').expect("its end");
+            let fields = out.lines().filter(|l| l.contains("@location"));
+            let numbers: usize = fields
+                .map(|l| {
+                    let (_, ty) = l.split_once(": ").expect("a type");
+                    let vector = ty.strip_prefix("vec").and_then(|n| n.get(..1));
+                    vector.map_or(1, |n| n.parse().expect("vec2 to vec4"))
+                })
+                .sum();
+            assert!((1..=31).contains(&numbers), "{numbers}");
+        }
+    }
+}

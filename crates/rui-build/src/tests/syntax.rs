@@ -262,3 +262,66 @@ fn rejects_malformed_xml() {
         Err(Error::Xml { .. })
     ));
 }
+
+#[test]
+fn keys_effects_and_timeouts_are_checked() {
+    let cases = [
+        (r#"<box @keydown="sys.reset" />"#, "say which key"),
+        (r#"<box @keydown.foo="sys.reset" />"#, "'foo' is not a key"),
+        (
+            r#"<box @keydown.meta.s="sys.reset" />"#,
+            "'meta' is not one of ctrl, alt and shift",
+        ),
+        (
+            r#"<text @keydown.a="sys.reset">x</text>"#,
+            "unknown attribute",
+        ),
+        (r#"<box opacity="2" />"#, "opacity is from 0 to 1"),
+        (r#"<box class="animate-spin" />"#, "the box needs one"),
+        (r#"<box animate="bounce" />"#, "spin, pulse or none"),
+        (
+            r#"<overlay timeout="3"><box /></overlay>"#,
+            "timeout needs @close",
+        ),
+        (r#"<text class="opacity-50">x</text>"#, "opacity"),
+    ];
+    for (t, want) in cases {
+        let (msg, _) = fail(&app(&format!("<col>{t}</col>")));
+        assert!(msg.contains(want), "{t}\n  got:  {msg}\n  want: {want}");
+    }
+}
+
+#[test]
+fn what_is_not_used_costs_nothing() {
+    let src =
+        r#"<box class="opacity-100" :disabled="false" @click="sys.reset"><text>x</text></box>"#;
+    let out = code(&app(src));
+    for name in [
+        "fn keydown",
+        "fn context",
+        "fn close",
+        "rui_off",
+        "::rui::Effect",
+    ] {
+        assert!(!out.contains(name), "{name}");
+    }
+}
+
+/// As in Vue: the component's own handler, then the one it is given.
+#[test]
+fn handlers_add_up() {
+    let src = format!(
+        r#"{SYS}<component name="tick" props="model"><box @click="model = !model" /></component>
+        <rscript>
+        #[derive(rui::Store)]
+        pub struct Page {{ pub on: bool }}
+        </rscript>
+        <template><tick v-model="page.on" @click="sys.reset" /></template>"#
+    );
+    let ui = ui(&src);
+    let steps = &ui.boxes[0].action.as_ref().expect("clickable").steps;
+    assert!(
+        matches!(steps[..], [Step::Set { .. }, Step::Call(_)]),
+        "{steps:?}"
+    );
+}

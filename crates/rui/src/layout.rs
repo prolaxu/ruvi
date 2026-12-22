@@ -344,6 +344,8 @@ pub enum Place {
     /// Under the anchor (a menu); above it when there is no room below.
     Anchor,
     AnchorTop,
+    /// At the pointer, where it was right-clicked.
+    Pointer,
 }
 
 /// The top-left corner of an overlay of `size` in a `win` window. Anchored
@@ -365,10 +367,10 @@ pub fn place(
     let bottom = (wh - h - M).max(0.0);
     let ax = anchor[0].min(ww - w - 8.0).max(8.0);
     let anchored = |above: bool| {
-        const GAP: f32 = 6.0;
+        let gap = if p == Place::Pointer { 0.0 } else { 6.0 };
         const EDGE: f32 = 8.0;
         let (top, bottom) = (scrolled + EDGE, scrolled + wh - EDGE);
-        let (over, under) = (anchor[1] - GAP, anchor[1] + anchor[3] + GAP);
+        let (over, under) = (anchor[1] - gap, anchor[1] + anchor[3] + gap);
         let (room_over, room_under) = (over - top, bottom - under);
         let above = if above {
             room_over >= h || room_over >= room_under
@@ -386,7 +388,7 @@ pub fn place(
         Place::Right => ((ww - w).max(0.0), 0.0),
         Place::TopRight => (right, M),
         Place::BottomRight => (right, bottom),
-        Place::Anchor => anchored(false),
+        Place::Anchor | Place::Pointer => anchored(false),
         Place::AnchorTop => anchored(true),
     }
 }

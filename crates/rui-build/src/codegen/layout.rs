@@ -39,7 +39,7 @@ impl Gen {
             let show = self.overlay_open(ui, o, At::Layout);
             let room = match o.place {
                 Place::Left | Place::Right => "width",
-                Place::Anchor | Place::AnchorTop => "(width - 16.0)",
+                Place::Anchor | Place::AnchorTop | Place::Pointer => "(width - 16.0)",
                 _ => "(width - 32.0)",
             };
             let anchored = matches!(o.place, Place::Anchor | Place::AnchorTop);
@@ -48,7 +48,7 @@ impl Gen {
             let default_w = match (o.place, &o.node.width) {
                 (_, Width::Px(w)) => *w,
                 (Place::Left | Place::Right, _) => 300.0,
-                (Place::Anchor | Place::AnchorTop, _) => 220.0,
+                (Place::Anchor | Place::AnchorTop | Place::Pointer, _) => 220.0,
                 (Place::TopRight | Place::BottomRight, _) => 360.0,
                 _ => 560.0,
             };
@@ -63,6 +63,9 @@ impl Gen {
                 "        let anchor = {};",
                 match o.anchor {
                     Some(a) => format!("cx.boxes[{a}].rect"),
+                    None if o.place == Place::Pointer => {
+                        "[v.rui_pointer[0], v.rui_pointer[1], 0.0, 0.0]".into()
+                    }
                     None => "[0.0_f32; 4]".into(),
                 }
             ));

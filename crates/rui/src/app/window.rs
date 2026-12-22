@@ -10,8 +10,8 @@ use crate::Error;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::dpi::{LogicalPosition, LogicalSize};
+use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{CursorIcon, Window, WindowId};
 
@@ -40,6 +40,8 @@ where
         tick: None,
         next_tick: None,
         pointer: false,
+        typing: None,
+        wake: None,
         error: None,
     };
     event_loop.run_app(&mut shell).map_err(Error::EventLoop)?;
@@ -83,6 +85,10 @@ struct Shell<V, F> {
     next_tick: Option<Instant>,
     /// The hand cursor is shown.
     pointer: bool,
+    /// Where the caret is, while a text box takes text from an input method.
+    typing: Option<[f32; 4]>,
+    /// When an overlay closes by itself.
+    wake: Option<Instant>,
     error: Option<Error>,
 }
 
@@ -106,6 +112,15 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         if self.engine.redraw {
             r.window().request_redraw();
         }
+        let caret = self.engine.caret();
+        if caret.is_some() != self.typing.is_some() {
+            r.window().set_ime_allowed(caret.is_some());
+        }
+        if let Some([x, y, w, h]) = caret.filter(|_| caret != self.typing) {
+            let at = LogicalPosition::new(x, y);
+            r.window().set_ime_cursor_area(at, LogicalSize::new(w, h));
+        }
+        self.typing = caret;
         if self.engine.pointer != self.pointer {
             self.pointer = self.engine.pointer;
             r.window().set_cursor(if self.pointer {
@@ -176,21 +191,20 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
 
 impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> ApplicationHandler for Shell<V, F> {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        let Some(next) = self.next_tick else {
-            event_loop.set_control_flow(ControlFlow::Wait);
-            return;
-        };
         let now = Instant::now();
-        if now >= next {
+        self.wake = self.engine.timers(now);
+        if self.engine.redraw {
+            self.update_window();
+        }
+        if self.next_tick.is_some_and(|next| now >= next) {
             if let Some(every) = self.tick {
                 self.next_tick = Some(now + every);
             }
             self.deliver(event_loop, Some(Event::Tick));
             self.update_window();
         }
-        if let Some(next) = self.next_tick {
-            event_loop.set_control_flow(ControlFlow::WaitUntil(next));
-        }
+        let next = self.next_tick.into_iter().chain(self.wake).min();
+        event_loop.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
@@ -257,6 +271,22 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> ApplicationHandler for 
                 }
                 ElementState::Released => engine.pointer_released(),
             },
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Right,
+                ..
+            } => {
+                engine.context_pressed();
+                None
+            }
+            WindowEvent::Ime(Ime::Commit(text)) => {
+                engine.ime_commit(&text);
+                None
+            }
+            WindowEvent::Ime(Ime::Preedit(text, _)) => {
+                engine.ime_preedit(&text);
+                None
+            }
             WindowEvent::ModifiersChanged(m) => {
                 engine.modifiers = m.state();
                 None

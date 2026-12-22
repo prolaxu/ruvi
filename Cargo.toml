@@ -35,6 +35,15 @@ glyphon = "0.8"
 roxmltree = "0.20"
 rusqlite = { version = "0.32", features = ["bundled"] }
 
+# Every test program and app holds all of wgpu. With full debug info each is
+# 170 MB, and a change to rui writes all of them again. This keeps file and
+# line numbers in panics, for our own code. For a debugger, set `debug = true`.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = true
 codegen-units = 1

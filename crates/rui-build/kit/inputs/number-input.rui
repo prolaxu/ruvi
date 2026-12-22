@@ -1,4 +1,5 @@
-<!-- − 3 +, for a number: <number-input v-model="cart.qty" min="1" max="9"/> -->
+<!-- − 3 +, for a number: <number-input v-model="cart.qty" min="1" max="9"/>.
+     Up and Down change it too. -->
 <import src="rui:theme" />
 
 <rscript>
@@ -13,20 +14,22 @@ pub struct Props {
     pub max: f32,
     #[rui(default = "")]
     pub label: String,
+    pub disable: bool,
 }
 </rscript>
 
 <template>
-    <row class="w-fit gap-2 items-center">
+    <row class="w-fit gap-2 items-center" :opacity="disable ? 0.5 : 1"
+         @keydown.down="model = clamp(snap(model - step, step, model), min, max)" @keydown.up="model = clamp(snap(model + step, step, model), min, max)">
         <text v-if="label != ''" class="text-sm text-muted">{{ label }}</text>
         <row class="w-fit rounded-[10] border border-line bg-surface-2 items-center">
-            <box class="w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" @click="model = clamp(snap(model - step, step, model), min, max)">
+            <box class="w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" :disabled="disable" @click="model = clamp(snap(model - step, step, model), min, max)">
                 <text class="text-base text-text">−</text>
             </box>
             <box class="w-fit min-w-12 px-1 h-9 justify-center items-center">
                 <text class="text-sm font-semibold text-text whitespace-nowrap">{{ model }}</text>
             </box>
-            <box class="w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" @click="model = clamp(snap(model + step, step, model), min, max)">
+            <box class="w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" :disabled="disable" @click="model = clamp(snap(model + step, step, model), min, max)">
                 <text class="text-base text-text">+</text>
             </box>
         </row>

@@ -29,6 +29,8 @@ pub struct Screen<V: View, A: App<V> = ()> {
     app: A,
     clipboard: Copied,
     exited: bool,
+    /// The pretend clock, moved by [`Screen::wait`].
+    now: Instant,
 }
 
 impl<V: View> Screen<V> {
@@ -56,6 +58,7 @@ impl<V: View, A: App<V>> Screen<V, A> {
             app,
             clipboard: Copied::default(),
             exited: false,
+            now: Instant::now(),
         };
         s.deliver(Some(Event::Start));
         s
@@ -90,6 +93,12 @@ impl<V: View, A: App<V>> Screen<V, A> {
             if !self.engine.frame(0.5, &mut Estimate) {
                 break;
             }
+        }
+        // What was open for its whole timeout closes.
+        let before = self.engine.redraw;
+        self.engine.timers(self.now);
+        if self.engine.redraw && !before {
+            self.engine.frame(0.5, &mut Estimate);
         }
     }
 
@@ -149,6 +158,33 @@ impl<V: View, A: App<V>> Screen<V, A> {
     pub fn hover(&mut self, text: &str) {
         let (x, y) = self.scroll_to(text, 0);
         self.point_at(x, y);
+    }
+
+    /// Clicks the first label that shows `text` with the right button.
+    pub fn right_click(&mut self, text: &str) {
+        let (x, y) = self.scroll_to(text, 0);
+        self.point_at(x, y);
+        self.engine.context_pressed();
+        self.deliver(None);
+    }
+
+    /// Lets `seconds` go by: an `<overlay timeout>` closes when its are over.
+    pub fn wait(&mut self, seconds: f32) {
+        self.now += std::time::Duration::from_secs_f32(seconds);
+        self.update();
+    }
+
+    /// What an input method does while composing: `text` at the caret, not
+    /// part of the value until [`Screen::ime_commit`].
+    pub fn ime_preedit(&mut self, text: &str) {
+        self.engine.ime_preedit(text);
+        self.update();
+    }
+
+    /// An input method finished `text`.
+    pub fn ime_commit(&mut self, text: &str) {
+        self.engine.ime_commit(text);
+        self.update();
     }
 
     /// Moves the pointer to a point of the window.

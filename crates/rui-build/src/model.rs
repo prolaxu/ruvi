@@ -271,6 +271,8 @@ pub enum Place {
     /// Under its parent element (a menu), or above it.
     Anchor,
     AnchorTop,
+    /// Where the right click was that opened it (a context menu).
+    Pointer,
 }
 
 /// `<overlay v-if="..." position="center" @close="...">`: drawn above the
@@ -294,6 +296,8 @@ pub struct Overlay {
     pub passive: bool,
     /// Any click inside also closes it.
     pub auto_close: bool,
+    /// Closes by itself after this many seconds; 0 stays open.
+    pub timeout: f32,
 }
 
 /// What an event runs: `@click="todos.add"`, `@click="count += 1"`,
@@ -495,7 +499,7 @@ pub struct Img {
     pub fit: u8,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct GenBox {
     pub id: Option<String>,
     pub bg: ([f32; 4], [f32; 4]),
@@ -520,9 +524,28 @@ pub struct GenBox {
     pub in_list: bool,
     /// A list slot other than the first: built at run time by copying slot 0.
     pub copy: bool,
+    /// How solid it and all in it are drawn, 0 to 1.
+    pub opacity: Option<Expr>,
+    /// `animate="spin"` or `"pulse"`: the name of the `rui::Animate`.
+    pub animate: Option<&'static str>,
+    /// Its subtree's boxes and texts.
+    pub subtree: ((usize, usize), (usize, usize)),
+    /// The part of its border that is drawn, in turns.
+    pub arc: Option<Expr>,
+    /// `:disabled`: takes no input while this holds.
+    pub off: Option<Expr>,
+    /// `@keydown.left="..."`: an id of their own, and each key's handler.
+    pub keys: Option<(String, Vec<(String, Action)>)>,
+    /// `@contextmenu`.
+    pub context: Option<(String, Action)>,
 }
 
 impl GenBox {
+    /// Whether it fades or moves with what is in it.
+    pub fn has_effect(&self) -> bool {
+        self.opacity.is_some() || self.animate.is_some()
+    }
+
     /// The id clicks report: its own, else its action's path.
     pub fn click_id(&self) -> Option<String> {
         self.id
@@ -570,6 +593,9 @@ impl GenBox {
             .iter()
             .chain(self.bind_border.iter().flat_map(|(w, c)| [w, c]))
             .chain(&self.bind_radius)
+            .chain(&self.opacity)
+            .chain(&self.arc)
+            .chain(&self.off)
     }
 }
 
@@ -652,6 +678,16 @@ impl Ui {
     pub fn anchors(&self) -> bool {
         let mut all = self.overlays.iter();
         all.any(|o| matches!(o.place, Place::Anchor | Place::AnchorTop))
+    }
+
+    /// Whether an overlay opens where the right click was.
+    pub fn at_pointer(&self) -> bool {
+        self.overlays.iter().any(|o| o.place == Place::Pointer)
+    }
+
+    /// Whether anything can be disabled.
+    pub fn any_off(&self) -> bool {
+        self.boxes.iter().any(|b| b.off.is_some())
     }
 
     /// Whether overlay `o` stays put when the page scrolls: it is placed

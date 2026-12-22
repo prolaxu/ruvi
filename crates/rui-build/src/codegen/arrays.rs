@@ -26,6 +26,11 @@ impl Gen {
             "    let mut b = ::std::vec::Vec::with_capacity({});",
             ui.boxes.len()
         ));
+        // What state decides is written by `rui_apply`.
+        let fixed = |e: &Option<Expr>, none: f32| match e {
+            Some(Expr::Num(n)) => n.max(0.0001),
+            _ => none,
+        };
         for (i, bx) in ui.boxes.iter().enumerate() {
             if bx.copy {
                 // Made by a copy loop; an outer list's last row may end here.
@@ -33,13 +38,15 @@ impl Gen {
                 continue;
             }
             self.line(format!(
-                "    b.push(::rui::BoxInstance {{ rect: [0.0; 4], bg_color_start: {}, bg_color_end: {}, shadow_color: {}, style: {}, border_color: {}, clip: [0.0; 4], extra: [{:?}, 0.0, 0.0, 0.0] }});",
+                "    b.push(::rui::BoxInstance {{ rect: [0.0; 4], bg_color_start: {}, bg_color_end: {}, shadow_color: {}, style: {}, border_color: {}, clip: [0.0; 4], extra: [{:?}, 0.0, {:?}, {:?}] }});",
                 arr(bx.bg.0),
                 arr(bx.bg.1),
                 arr(bx.shadow.color),
                 arr([bx.radius, bx.shadow.blur, bx.shadow.x, bx.shadow.y]),
                 arr(bx.border.1),
                 bx.border.0,
+                1.0 - fixed(&bx.opacity, 1.0),
+                fixed(&bx.arc, 0.0),
             ));
             self.copy_slots(i, false, "b");
         }
@@ -91,6 +98,18 @@ impl Gen {
         ));
         self.line("    #[allow(unused_mut)]");
         self.line("    let mut interactive: ::std::vec::Vec<::rui::Interactive> = ::std::vec::Vec::new();");
+        let effects = ui.boxes.iter().enumerate().filter(|(_, b)| b.has_effect());
+        let effects: Vec<String> = effects
+            .map(|(i, b)| {
+                format!(
+                    "::rui::Effect {{ index: {i}, boxes: {:?}, texts: {:?}, animate: {} }}",
+                    b.subtree.0,
+                    b.subtree.1,
+                    b.animate
+                        .map_or("None".into(), |a| format!("Some(::rui::Animate::{a})"))
+                )
+            })
+            .collect();
         // Interactive entries of slot 0 of each list, to copy into the other slots.
         let mut started = std::collections::HashSet::new();
         for (i, b) in ui.boxes.iter().enumerate() {
@@ -143,6 +162,15 @@ impl Gen {
                     self.line(format!("        transition: {:?},", b.transition));
                     self.line(format!("        drag: {},", b.drag.is_some()));
                     self.line(format!("        edit: {},", b.input.is_some()));
+                    let id = |id: Option<&String>| format!("{id:?}");
+                    self.line(format!(
+                        "        keys: {},",
+                        id(b.keys.as_ref().map(|k| &k.0))
+                    ));
+                    self.line(format!(
+                        "        context: {},",
+                        id(b.context.as_ref().map(|c| &c.0))
+                    ));
                     self.line("    });");
                 }
             }
@@ -199,14 +227,15 @@ impl Gen {
             .iter()
             .map(|o| {
                 format!(
-                    "::rui::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, anchored: {}, hover: {:?}, passive: {}, auto_close: {} }}",
+                    "::rui::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, anchored: {}, hover: {:?}, passive: {}, auto_close: {}, timeout: {:?} }}",
                     o.boxes,
                     o.texts,
                     ui.overlay_fixed(o),
                     matches!(o.place, Place::Anchor | Place::AnchorTop),
                     o.anchor.filter(|_| o.hover),
                     o.passive,
-                    o.auto_close
+                    o.auto_close,
+                    o.timeout
                 )
             })
             .collect();
@@ -245,6 +274,7 @@ impl Gen {
             })
             .collect();
         self.line(format!("        scrolls: &[{}],", scrolls.join(", ")));
+        self.line(format!("        effects: &[{}],", effects.join(", ")));
         self.line("    }");
         self.line("});");
         self.line("");

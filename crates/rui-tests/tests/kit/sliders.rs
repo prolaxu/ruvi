@@ -1,4 +1,4 @@
-use rui::View;
+use rui::{NamedKey, View};
 
 page!(slider, "slider");
 page!(range, "range");
@@ -58,7 +58,7 @@ fn knobs_centered<V: View>(s: &rui::testing::Screen<V>, n: usize) {
     let mid = |b: &rui::BoxInstance| b.rect[1] + b.rect[3] / 2.0;
     let tracks = boxes.iter().filter(|b| b.rect[2..] == [1000.0, 6.0]);
     let tracks: Vec<f32> = tracks.map(mid).collect();
-    assert_eq!(tracks.len(), 2, "two sliders on the page");
+    assert_eq!(tracks.len(), 3, "three sliders on the page");
     let knobs = boxes.iter().filter(|b| b.rect[2..] == [16.0, 16.0]);
     let knobs: Vec<f32> = knobs.map(mid).collect();
     let want: Vec<f32> = tracks.iter().flat_map(|t| vec![*t; n]).collect();
@@ -118,4 +118,49 @@ fn a_drag_keeps_the_knob_it_started_with() {
     assert_eq!((s.ui().page.lo, s.ui().page.hi), (60.0, 60.0));
     s.drag_from("Price", 0.5, 0.1);
     assert_eq!((s.ui().page.lo, s.ui().page.hi), (10.0, 60.0));
+}
+
+#[test]
+fn arrows_move_the_knob() {
+    let mut s = slider::screen();
+    s.drag("Volume", 0.5);
+    for (key, volume) in [
+        (NamedKey::ArrowRight, 30),
+        (NamedKey::ArrowUp, 35),
+        (NamedKey::ArrowLeft, 30),
+        (NamedKey::ArrowDown, 25),
+        (NamedKey::PageUp, 30),
+        (NamedKey::PageDown, 25),
+        (NamedKey::End, 50),
+        (NamedKey::ArrowRight, 50),
+        (NamedKey::Home, 0),
+    ] {
+        s.press(key);
+        assert_eq!(s.ui().page.volume, volume, "{key:?}");
+    }
+    let mut s = range::screen();
+    s.ui_mut().page.hi = 50.0;
+    s.update();
+    s.drag("Price", 0.8);
+    s.press(NamedKey::ArrowLeft);
+    assert_eq!((s.ui().page.lo, s.ui().page.hi), (0.0, 79.0));
+    s.drag("Price", 0.1);
+    s.press(NamedKey::ArrowRight);
+    assert_eq!((s.ui().page.lo, s.ui().page.hi), (11.0, 79.0));
+}
+
+#[test]
+fn disabled_sliders() {
+    let mut s = slider::screen();
+    let below = |at: rui::Rect| (500.0, at.y + at.h + 18.0);
+    let (x, y) = below(s.place_of("Off").expect("shown"));
+    s.click_at(x, y);
+    s.press(NamedKey::ArrowRight);
+    assert_eq!(s.ui().page.off, 0.0);
+    let mut s = range::screen();
+    s.ui_mut().page.hi = 50.0;
+    s.update();
+    let (x, y) = below(s.place_of("Off").expect("shown"));
+    s.click_at(x, y);
+    assert_eq!((s.ui().page.off, s.ui().page.hi), (0.0, 50.0));
 }

@@ -8,6 +8,8 @@ pub struct DisplayPage {
     #[rui(default = concat!(env!("CARGO_MANIFEST_DIR"), "/ui/assets/photo.jpg"))]
     pub photo: String,
     pub removed: i32,
+    #[rui(default = 0.7)]
+    pub done: f32,
 }
 </rscript>
 
@@ -32,6 +34,12 @@ pub struct DisplayPage {
         <row class="gap-6">
             <stat label="Users" value="1,204" />
             <stat label="Errors" value="3" color="negative" />
+        </row>
+        <row class="gap-6 items-center">
+            <spinner />
+            <spinner size="36" thickness="4" color="positive" />
+            <circular-progress :value="done" size="56"><text class="text-xs text-text">{{ done * 100 }}%</text></circular-progress>
+            <circular-progress indeterminate color="warning" />
         </row>
         <banner text="Saved a moment ago" icon="check_circle" color="positive">
             <template #action><btn flat dense label="Undo" color="positive" /></template>

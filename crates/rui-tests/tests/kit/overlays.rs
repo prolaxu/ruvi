@@ -11,6 +11,9 @@ page!(select_option, "select-option");
 page!(notify, "notify");
 page!(confirm, "confirm");
 page!(tooltip, "tooltip");
+page!(popover, "popover");
+page!(context_menu, "context-menu");
+page!(autocomplete, "autocomplete");
 
 #[test]
 fn dialog() {
@@ -72,7 +75,7 @@ fn menu() {
 fn menu_item() {
     let mut s = menu_item::screen();
     assert!(s.shows("F2"));
-    assert_eq!(s.texts().len(), 4, "an icon too: {:?}", s.texts());
+    assert_eq!(s.texts().len(), 5, "an icon too: {:?}", s.texts());
     assert_eq!(label(&s, "Delete").color, menu_item::colors::NEGATIVE);
     s.click("Rename");
     assert_eq!(s.ui().page.renamed, 1);
@@ -110,7 +113,7 @@ fn select_option() {
     s.click("Small");
     assert_eq!(s.ui().page.size, "s");
     assert_eq!(label(&s, "Small").color, select_option::colors::PRIMARY);
-    assert_eq!(s.texts().len(), 3, "one check mark");
+    assert_eq!(s.texts().len(), 4, "one check mark");
 }
 
 #[test]
@@ -130,7 +133,15 @@ fn notify() {
     assert!(!s.ui().page.saved, "its close button");
 
     s.ui_mut().page.lost = true;
+    s.ui_mut().page.saved = true;
     s.update();
+    s.point_at(10.0, 400.0);
+    s.wait(4.0);
+    assert!(s.ui().page.saved);
+    s.wait(2.0);
+    assert!(!s.ui().page.saved, "it closes by itself");
+    s.wait(1000.0);
+    assert!(s.ui().page.lost, "not with timeout 0");
     let [x, y, w, h] = around(&s, "Offline").rect;
     assert!(
         near(x + w / 2.0, 500.0) && near(y + h, 784.0),
@@ -164,4 +175,87 @@ fn tooltip() {
     assert!(label(&s, "Ctrl+O").y < label(&s, "Open").y, "above");
     s.hover("Close");
     assert!(label(&s, "Ctrl+W").y > label(&s, "Close").y, "above=false");
+}
+
+#[test]
+fn popover() {
+    let mut s = popover::screen();
+    s.click("Filter");
+    let panel = around(&s, "Inside");
+    assert!(label(&s, "Inside").y > label(&s, "Filter").y);
+    s.click("Inside");
+    assert_eq!((s.ui().page.hits, s.ui().page.open), (1, true));
+    assert!(near(panel.rect[2], 200.0 - 32.0), "width: {:?}", panel.rect);
+    s.click_at(900.0, 700.0);
+    assert!(!s.ui().page.open);
+    s.click("Above");
+    assert!(label(&s, "Over it").y < label(&s, "Above").y);
+    s.press(NamedKey::Escape);
+    assert!(!s.ui().page.over);
+}
+
+#[test]
+fn context_menu() {
+    let mut s = context_menu::screen();
+    s.right_click("File");
+    assert!(s.shows("Copy"));
+    s.click("Copy");
+    assert_eq!((s.ui().page.copied, s.ui().page.menu), (1, false));
+    s.right_click("File");
+    s.press(NamedKey::ArrowDown);
+    s.press(NamedKey::ArrowDown);
+    s.press(NamedKey::Enter);
+    assert_eq!((s.ui().page.cut, s.ui().page.menu), (1, false));
+}
+
+#[test]
+fn autocomplete() {
+    let mut s = autocomplete::screen();
+    s.click("Where to");
+    s.type_text("ber");
+    assert!(s.shows("Berlin") && s.shows("Bern") && !s.shows("Oslo"));
+    s.type_text("l");
+    assert!(!s.shows("Bern"), "it goes on typing with the list open");
+    s.press(NamedKey::Backspace);
+    s.press(NamedKey::ArrowDown);
+    s.press(NamedKey::ArrowDown);
+    s.press(NamedKey::Enter);
+    assert_eq!(s.ui().page.city, "Bern");
+    assert!(!s.shows("Berlin"), "closed");
+    s.type_text("x");
+    assert_eq!(s.ui().page.city, "Bernx", "and it has the keyboard again");
+    let boxes = s.ui().boxes().iter().filter(|b| b.rect[2] > 0.0);
+    assert!(boxes.count() < 12, "no list when nothing matches");
+    s.click("Off");
+    s.type_text("a");
+    assert_eq!(s.ui().page.off, "");
+}
+
+#[test]
+fn select_with_the_keyboard() {
+    let mut s = select::screen();
+    s.press(NamedKey::Tab);
+    s.press(NamedKey::ArrowDown);
+    s.press(NamedKey::ArrowDown);
+    s.press(NamedKey::ArrowDown);
+    s.press(NamedKey::Enter);
+    assert_eq!(s.ui().page.size, "l");
+    s.press(NamedKey::ArrowDown);
+    assert!(s.shows("Small"), "the focus is back on the field");
+}
+
+#[test]
+fn disabled_overlays_stay_shut() {
+    let mut s = select::screen();
+    s.click("Off");
+    assert!(!s.shows("Opened"));
+    let mut s = btn_dropdown::screen();
+    s.click("Off");
+    assert!(!s.shows("Opened"));
+    let mut s = menu_item::screen();
+    s.click("Off");
+    assert_eq!(s.ui().page.renamed, 0);
+    let mut s = select_option::screen();
+    s.click("Off");
+    assert_eq!(s.ui().page.size, "");
 }

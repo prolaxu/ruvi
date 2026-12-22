@@ -6,6 +6,7 @@ pub struct Page {
     pub saved: u32,
     pub sending: bool,
     pub hot: bool,
+    pub off: bool,
 }
 </rscript>
 
@@ -23,5 +24,6 @@ pub struct Page {
         <btn label="Tight" dense />
         <btn label="Hot" outline :color="page.hot ? $negative : $positive" :rounded="page.hot"
              :icon="page.hot ? 'check' : 'close'" />
+        <btn label="Off" disable @click="page.off = true" />
     </col>
 </template>

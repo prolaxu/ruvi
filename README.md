@@ -167,7 +167,7 @@ cargo build --release -p rui-build --bin rui-check                  # for live e
 
 These are deliberate, for now:
 
-- The tree is fixed at build time. Lists vary only in length, up to their `max` (or without limit when `virtual`), and nest two deep. A component's own `<rscript>` state inside `v-for` belongs to the row slot, not the item, and its store can't hold a list.
+- The tree is fixed at build time. Lists vary only in length, up to their `max` (or without limit when `virtual`), and nest two deep. A component's own `<rscript>` state inside `v-for` belongs to the row slot, not the item, and its store can't hold a list (so `<date>` can't be in one).
 - A `<scroll>` can't be inside `v-for`.
 - No screen reader support yet.
 - Padding, gap and shadow can't be bound to state (they can change with window width, through `md:` utilities); `bg`, `border`, `radius`, text `color`, sizes and `v-if` can. Ids are static.

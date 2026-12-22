@@ -17,8 +17,14 @@ First version.
 - `overflow-hidden`, `*:rounded-none` for a box's children, `text-center`, and `max-h-80` / `max-h-screen` on a `<scroll>`, which can now hold other `<scroll>`s. `$event.start` in `@drag`.
 - Elements: `row`, `col`, `box`, `text`, `icon` (874 names), `img` (PNG, JPEG), `scroll`, `overlay`.
 
+- `@keydown.<key>` with modifiers, `@contextmenu`, `opacity`, `arc`, `animate-spin` and `animate-pulse`; `<overlay timeout>` and `position="pointer"`.
+- `:disabled` also stops keys, focus and hover. A handler given to a component runs after the component's own instead of replacing it, as in Vue.
+- An overlay closes with the `v-if` around it; before, a dialog stayed on screen when its page was hidden.
+
 ### Runtime
 
+- Input methods (IME), for Chinese, Japanese and other languages.
+- Up and down move in open menus, and a menu or dialog that closes gives the focus back.
 - GPU drawing with `wgpu`: rounded boxes, gradients, shadows, text, images.
 - Text editing with a caret, selection, the clipboard and multi-line fields.
 - Keyboard focus, eased transitions, ripples, page and area scrolling.
@@ -28,12 +34,16 @@ First version.
 
 ### Kit
 
-- 63 Quasar-style components in `rui:kit`: buttons, inputs, lists, cards, tabs, dialogs, drawers, menus, selects, sliders and more.
+- 71 Quasar-style components in `rui:kit`: buttons, inputs, lists, cards, tabs, dialogs, drawers, menus, selects, sliders and more.
 
 - One file per component, each with its own `Props` and `<template>`; import one alone with `<import src="rui:kit/buttons/btn" />`. Props are checked: `rows="many"` or a missing `v-model` is a build error.
 
+- New: `spinner`, `circular-progress`, `fab`, `popover`, `context-menu`, `autocomplete`, `date` and `time`. `notify` closes by itself, `skeleton` pulses, `btn loading` shows a spinner.
+- `disable` on every button and input; arrow keys for `slider`, `range`, `number-input` and `rating`.
+
 ### Testing
 
+- `Screen::right_click`, `wait`, `ime_preedit` and `ime_commit`.
 - `rui::testing::Screen`: drive a UI without a window by what it shows (`click("Save")`, `type_text`, `drag`, `shows`), like Vue Test Utils.
 - `place_of`, `drawn` and `drag_from` show and test what is on screen after scrolling.
 - `Screen` runs the same engine as a real window. New: `with_app`, `tick`, `hover`, `point_at`, `wheel`, `press_with`, `clipboard`.

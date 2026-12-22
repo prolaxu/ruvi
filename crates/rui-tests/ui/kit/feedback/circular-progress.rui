@@ -1,0 +1,15 @@
+<import src="rui:kit/feedback/circular-progress" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub done: f32,
+}
+</rscript>
+
+<template title="circular-progress">
+    <col class="gap-4">
+        <circular-progress id="job" :value="page.done" size="60" thickness="6" color="positive" track="surface"><text>{{ page.done * 100 }}</text></circular-progress>
+        <circular-progress id="busy" indeterminate />
+    </col>
+</template>

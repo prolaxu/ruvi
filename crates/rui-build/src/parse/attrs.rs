@@ -476,9 +476,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
         for a in self.attrs(node) {
             let name = a.name.as_str();
             let base = name.strip_prefix(':').unwrap_or(name);
-            let known = allowed.contains(&base);
+            let known = allowed.contains(&base)
+                || (base.starts_with("@keydown.") && allowed.contains(&"@click"));
             if !known {
                 let old = match base {
+                    "@keydown" => Some("say which key: @keydown.enter=\"store.action\""),
                     "on-click" => Some("write @click=\"store.action\""),
                     "on-submit" => Some("write @submit=\"store.action\""),
                     "on-change" => Some("write @change=\"store.action\""),
@@ -488,6 +490,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     _ => None,
                 };
                 let hint = match old {
+                    Some(h) if base == "@keydown" => h.to_string(),
                     Some(h) => format!("that's the old syntax; {h}"),
                     None if allowed.is_empty() => format!("<{tag}> takes no attributes"),
                     None => format!("expected one of: {}", allowed.join(", ")),
@@ -899,6 +902,30 @@ pub(super) fn is_element_attr(name: &str) -> bool {
         || ELEMENT_ATTRS.contains(&name)
         || INPUT_ATTRS.contains(&name)
         || INTERACTION_ATTRS.contains(&name)
+        || name.starts_with("@keydown.")
+}
+
+/// `shift.ctrl.s` as the runtime names it: `ctrl.shift.s`.
+pub(super) fn key_name(src: &str) -> Result<String, String> {
+    let mut parts: Vec<&str> = src.split('.').collect();
+    let base = parts.pop().unwrap_or_default();
+    let one = base.len() == 1 && base.bytes().all(|b| b.is_ascii_alphanumeric());
+    if !one && !KEYS.contains(&base) {
+        return Err(format!(
+            "'{base}' is not a key; the keys are a-z, 0-9, {}",
+            KEYS.join(", ")
+        ));
+    }
+    let known = ["ctrl", "alt", "shift"];
+    if let Some(m) = parts.iter().find(|m| !known.contains(m)) {
+        return Err(format!("'{m}' is not one of ctrl, alt and shift"));
+    }
+    let mut out = String::new();
+    for m in known.iter().filter(|m| parts.contains(m)) {
+        out.push_str(m);
+        out.push('.');
+    }
+    Ok(out + &base.to_lowercase())
 }
 
 /// snake_case: a-z, 0-9 and _.

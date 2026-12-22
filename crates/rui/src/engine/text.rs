@@ -79,6 +79,60 @@ impl<V: View> Engine<V> {
         true
     }
 
+    /// An input method finished `text`: types it.
+    pub fn ime_commit(&mut self, text: &str) {
+        self.preedit.clear();
+        let changed = match self.view.editing() {
+            Some(e) => edit::insert(e.text, e.sel, text, e.max, e.multiline),
+            None => false,
+        };
+        if changed {
+            self.view.edited();
+        }
+        self.sync();
+        self.redraw = true;
+    }
+
+    /// An input method is composing `text`: shown at the caret until it is
+    /// finished, but not part of the value.
+    pub fn ime_preedit(&mut self, text: &str) {
+        self.preedit = text.to_string();
+        self.redraw = true;
+    }
+
+    /// Where the caret is in the window while a text box has the keyboard:
+    /// an input method shows its choices there.
+    pub fn caret(&mut self) -> Option<[f32; 4]> {
+        self.view.editing()?;
+        self.frame.marks.last().map(|m| m.rect)
+    }
+
+    /// Puts what is being composed in the label of the focused text box, for
+    /// this frame. Returns the characters it takes up.
+    fn show_preedit(&mut self, label: usize, at: usize) -> usize {
+        if self.preedit.is_empty() {
+            return 0;
+        }
+        let empty = self.frame.texts[label].text.is_empty();
+        let t = &mut self.frame.texts[label];
+        let byte = t.text.char_indices().nth(at).map_or(t.text.len(), |c| c.0);
+        t.text.to_mut().insert_str(byte, &self.preedit);
+        if empty {
+            // The placeholder is where it goes.
+            let y = t.y;
+            let hit =
+                |it: &&crate::Interactive| it.edit && (it.texts.0..it.texts.1).contains(&label);
+            let field = self.view.meta().interactive.iter().find(hit);
+            for i in field.map_or(0..0, |it| it.texts.0..it.texts.1) {
+                let other = &mut self.frame.texts[i];
+                if i != label && (other.y - y).abs() < 1.0 {
+                    other.clip = Some(crate::Rect::default());
+                }
+            }
+        }
+        self.preedit.chars().count()
+    }
+
     /// Draws the focused text box's caret and selection, and scrolls a
     /// one-line text that is wider than its box to keep the caret in view.
     pub(super) fn place_caret(&mut self, fonts: &mut dyn Fonts) {
@@ -89,14 +143,16 @@ impl<V: View> Engine<V> {
             .and_then(|e| Some((e.label?, *e.sel, e.multiline)));
         let Some((l, sel, multiline)) = found.filter(|f| f.0 < self.frame.texts.len()) else {
             self.hscroll = (None, 0.0);
+            self.preedit.clear();
             return;
         };
+        let composing = self.show_preedit(l, sel.caret);
         if self.hscroll.0 != Some(l) {
             self.hscroll = (Some(l), 0.0);
         }
         let g = fonts.geometry(&self.frame.texts[l]);
         let t = &mut self.frame.texts[l];
-        let (cx, cy, ch) = g.caret(sel.caret);
+        let (cx, cy, ch) = g.caret(sel.caret + composing);
         if !multiline && t.wrap == 0.0 {
             if let Some(clip) = t.clip {
                 // As much room after the text as before it.

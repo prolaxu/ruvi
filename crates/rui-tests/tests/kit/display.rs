@@ -43,7 +43,7 @@ fn chip() {
     );
     assert_eq!(around(&s, "Picked").bg_color_start, chip::colors::PRIMARY);
     assert_eq!(around(&s, "Hot").bg_color_start, chip::colors::NEGATIVE);
-    assert_eq!(s.ui().texts().iter().filter(|t| t.weight == 0).count(), 2);
+    assert_eq!(s.ui().texts().iter().filter(|t| t.weight == 0).count(), 3);
     let (line, tight) = (around(&s, "Line"), around(&s, "Tight"));
     assert_eq!((line.bg_color_start, line.extra[0]), (CLEAR, 1.0));
     assert_eq!((line.rect[3], tight.rect[3]), (32.0, 24.0), "dense");
@@ -84,4 +84,12 @@ fn stat() {
 fn empty_state() {
     let s = empty_state::screen();
     assert_eq!(s.texts(), ["No notes", "Write one", "Nothing"]);
+}
+
+#[test]
+fn a_disabled_chip_stays() {
+    let mut s = chip::screen();
+    let [x, y, w, h] = around(&s, "Off").rect;
+    s.click_at(x + w - 20.0, y + h / 2.0);
+    assert!(!s.ui().page.off);
 }

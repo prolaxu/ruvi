@@ -128,6 +128,24 @@ impl<'a, 'input> Ctx<'a, 'input> {
         })
     }
 
+    /// An id no other handler has.
+    pub(super) fn handler_id(&self) -> String {
+        let n = self.handlers.get() + 1;
+        self.handlers.set(n);
+        format!("@{n}")
+    }
+
+    /// The element's `disabled`: `Expr::Bool` if no state changes it.
+    pub(super) fn disabled(&self, node: XNode) -> Result<Expr, Error> {
+        let src = self.raw(node, "disabled").unwrap_or_default();
+        let src = src.trim();
+        let off = match src.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+            _ if src.is_empty() => Expr::Bool(true),
+            bound => self.expr_src(node, "disabled", bound.unwrap_or(src), VarType::Bool)?,
+        };
+        Ok(off.fold().unwrap_or(off))
+    }
+
     /// `:disabled="saving"`: `action`, doing nothing while that holds;
     /// `None` when it always does.
     pub(super) fn unless_disabled(
@@ -138,27 +156,20 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if !self.has(node, "disabled") {
             return Ok(action);
         }
-        let src = self.raw(node, "disabled").unwrap_or_default();
-        let src = src.trim();
-        let off = match src.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
-            _ if src.is_empty() => Expr::Bool(true),
-            bound => self.expr_src(node, "disabled", bound.unwrap_or(src), VarType::Bool)?,
-        };
+        let off = self.disabled(node)?;
         let Some(mut a) = action else {
             return Ok(None);
         };
-        match off.fold() {
-            Some(Expr::Bool(true)) => return Ok(None),
-            Some(Expr::Bool(false)) => return Ok(Some(a)),
+        match off {
+            Expr::Bool(true) => return Ok(None),
+            Expr::Bool(false) => return Ok(Some(a)),
             _ => {}
         }
         a.steps.insert(0, Step::StopIf(off));
         a.row = self.per_row(&a.steps);
         a.list = a.list.or(self.alias.as_ref().map(|a| a.list));
         // Its own handler: the same call elsewhere isn't disabled.
-        let n = self.handlers.get() + 1;
-        self.handlers.set(n);
-        a.id = format!("@{n}");
+        a.id = self.handler_id();
         Ok(Some(a))
     }
 
@@ -172,9 +183,24 @@ impl<'a, 'input> Ctx<'a, 'input> {
             .find(|a| a.name == key)
             .and_then(|a| a.action);
         match given {
-            Some(a) => Ok(a),
+            Some(a) => self.after_own(node, key, a),
             None => self.action(node, key, src),
         }
+    }
+
+    /// As in Vue, a handler from the use site doesn't replace the one the
+    /// component's root has for the same event: it runs after it.
+    pub(super) fn after_own(&self, node: XNode, key: &str, given: Action) -> Result<Action, Error> {
+        let mut attrs = node.attributes();
+        let Some(own) = attrs.find(|a| decode(a.name()) == key) else {
+            return Ok(given);
+        };
+        let mut a = self.action(node, key, &self.sub(own.value()))?;
+        a.id = self.handler_id();
+        a.list = a.list.or(given.list);
+        a.row |= given.row;
+        a.steps.extend(given.steps);
+        Ok(a)
     }
 
     /// `count += 1`, `on = !on`, `draft = ''`: changes a store field.

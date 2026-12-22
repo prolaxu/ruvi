@@ -38,6 +38,30 @@ pub trait View {
         let _ = (id, x, y, start, item);
         false
     }
+    /// Runs the `@keydown` handler `id` has for `key` (`left`, `ctrl.s`).
+    /// Returns true if it has one.
+    fn keydown(&mut self, id: &str, key: &str, item: Option<usize>) -> bool {
+        let _ = (id, key, item);
+        false
+    }
+    /// Runs the `@contextmenu` handler `id`.
+    fn context(&mut self, id: &str, item: Option<usize>) -> bool {
+        let _ = (id, item);
+        false
+    }
+    /// Where the last right click was, for overlays placed at the pointer.
+    fn set_pointer(&mut self, at: [f32; 2]) {
+        let _ = at;
+    }
+    /// Runs the `@close` of overlay `layer` (`Meta::layers` index).
+    fn close(&mut self, layer: usize) -> bool {
+        let _ = layer;
+        false
+    }
+    /// Which boxes are disabled; empty if none can be.
+    fn off(&self) -> &[bool] {
+        &[]
+    }
     /// Gives a key to the focused `input` box, if any. Returns true if it
     /// used the key; then the app does not see it.
     fn key(&mut self, key: &crate::KeyPress) -> bool {

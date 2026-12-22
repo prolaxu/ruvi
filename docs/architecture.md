@@ -106,7 +106,7 @@ A frame:
 | --- | --- |
 | Compiler output and error messages | `crates/rui-build/src/tests/` |
 | What the UI does: clicks, keys, focus, scrolling, overlays | `crates/rui-tests`: a page in `ui/`, a file in `tests/` |
-| A kit component | `crates/rui-tests`: its page in `ui/kit/<section>/`, its test in `tests/kit/<section>.rs` |
+| A kit component | `crates/rui-tests`: its page in `ui/kit/<section>/`, its test in `tests/kit/<section>.rs` (all one program: a new file needs a `mod` line in `tests/main.rs`) |
 | One function of the runtime | `#[cfg(test)]` beside it |
 | A program (`rui-check`) | `crates/rui-build/tests/` |
 | An app or its components | The example's `tests/`, with component pages in `tests/ui/` (as in `examples/counter`) |

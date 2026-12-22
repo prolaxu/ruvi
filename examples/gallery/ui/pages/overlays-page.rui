@@ -9,6 +9,10 @@ pub struct OverlaysPage {
     pub menu: bool,
     pub saved: bool,
     pub ask: bool,
+    pub filter: bool,
+    pub context: bool,
+    pub fab: bool,
+    pub only_mine: bool,
     #[rui(default = "Medium")]
     pub fruit: String,
     pub deleted: i32,
@@ -35,6 +39,14 @@ pub struct OverlaysPage {
                 <btn label="Notify" color="positive" @click="saved = true" />
                 <tooltip text="Shows a message in the corner" />
             </box>
+            <box class="w-fit">
+                <btn label="Popover" outline @click="filter = true" />
+                <popover v-model="filter">
+                    <text class="h2">Filter</text>
+                    <checkbox v-model="only_mine" label="Only mine" />
+                </popover>
+            </box>
+            <btn label="Floating button" flat @click="fab = !fab" />
             <btn label="Confirm" color="negative" @click="ask = true" />
             <col class="w-[200]">
                 <select v-model="fruit" label="Size">
@@ -44,6 +56,14 @@ pub struct OverlaysPage {
                 </select>
             </col>
         </row>
+        <box class="h-20 rounded-xl border border-line justify-center items-center" @contextmenu="context = true">
+            <text class="sub">Right-click here</text>
+            <context-menu v-model="context">
+                <menu-item label="Copy" icon="copy" />
+                <menu-item label="Paste" icon="paste" />
+            </context-menu>
+        </box>
+        <fab v-if="fab" icon="add" @click="fab = false" />
         <dialog v-model="dialog">
             <card>
                 <card-section title="A dialog" caption="Click outside or press Esc to close">

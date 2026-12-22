@@ -14,6 +14,7 @@
 //! - `scrolling`: `<scroll>` areas and virtual lists
 //! - `text`: text fields, the caret and the clipboard
 //! - `motion`: transitions, hover and press states, ripples
+//! - `effects`: opacity, animations and timeouts
 //! - `scroll`: one scrolling thing: the page or an area
 
 use crate::render::Frame;
@@ -23,6 +24,7 @@ use scroll::Scroll;
 use std::time::Instant;
 use winit::keyboard::ModifiersState;
 
+mod effects;
 mod hit;
 mod keyboard;
 mod motion;
@@ -89,6 +91,14 @@ pub(crate) struct Engine<V> {
     tips: u64,
     /// Content moved: check again what is under the cursor.
     hover_dirty: bool,
+    /// Seconds of animation so far, starting over now and then.
+    clock: f64,
+    /// When each overlay with a `timeout` opened.
+    opened: Vec<Option<Instant>>,
+    /// The open dialogs and menus, and what had the focus before each.
+    modals: Vec<(usize, Option<usize>)>,
+    /// Text an input method is composing: shown at the caret, not yet typed.
+    preedit: String,
 }
 
 impl<V: View> Engine<V> {
@@ -104,6 +114,7 @@ impl<V: View> Engine<V> {
                 .map(|_| Scroll::new(reduced))
                 .collect(),
             regions: regions::Region::all(view.meta()),
+            opened: vec![None; view.meta().layers.len()],
             view,
             frame: Frame::default(),
             redraw: true,
@@ -122,6 +133,9 @@ impl<V: View> Engine<V> {
             hscroll: (None, 0.0),
             tips: 0,
             hover_dirty: false,
+            clock: 0.0,
+            modals: Vec::new(),
+            preedit: String::new(),
         }
     }
 
@@ -157,6 +171,16 @@ impl<V: View> Engine<V> {
         // A change of colors only is drawn without laying out again.
         self.redraw |= self.view.sync();
         self.redraw |= self.view.dirty();
+        // A text box that is disabled while typed in stops taking keys.
+        if self.view.off().contains(&true) {
+            let id = self.view.editing().map(|e| e.id);
+            let mut boxes = self.view.meta().interactive.iter();
+            let field = boxes.find(|it| it.edit && it.id == id);
+            if id.is_some() && field.is_some_and(|it| self.is_off(it.index)) {
+                self.view.action("", None);
+                self.redraw |= self.view.sync();
+            }
+        }
     }
 
     /// Runs the generated layout if the size or the state changed.
@@ -186,6 +210,7 @@ impl<V: View> Engine<V> {
         self.scroll.set_extent(h, content_h);
         self.motion.retarget(self.view.boxes(), snap);
         self.set_area_extents();
+        self.track_modals();
     }
 
     /// Lays out if needed, moves animations on by `dt` seconds and fills
@@ -216,6 +241,7 @@ impl<V: View> Engine<V> {
             meta.layers,
         );
         self.apply_regions();
+        moving |= self.apply_effects(dt);
         self.motion
             .decorate(meta, &self.frame.boxes, &mut self.frame.extras);
         self.frame.extras.sort_by_key(|e| e.after);

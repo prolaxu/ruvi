@@ -41,6 +41,9 @@ const style = {
   border: { doc: '`width color`, like `1 #334155` or `1 $line`; or `none`.', kind: 'border' },
   radius: { doc: 'Corner radius.', kind: 'number' },
   shadow: { doc: '`x y blur color`, `$shadow` or `none`.', values: values.shadow, kind: 'shadow' },
+  opacity: { doc: 'How solid the box and all in it are, 0 to 1. Bound: `:opacity="on ? 1 : 0.5"`.', kind: 'number' },
+  arc: { doc: 'Draws only this part of a ring as wide as the `border`: 0 to 1, clockwise from the top. Bound: `:arc="job.done"`.', kind: 'number' },
+  animate: { doc: '`pulse` fades it out and in, `spin` turns its `arc`.', values: ['spin', 'pulse', 'none'] },
   transition: { doc: 'Milliseconds. Bound colors ease instead of jumping.', kind: 'number' },
 };
 
@@ -82,7 +85,12 @@ const events = {
   '@click': { doc: 'Calls a store action when clicked: `@click="notes.save"`. Inside `v-for` an action may take the index: `@click="notes.open(i)"` for `pub fn open(&mut self, index: usize)`. An action may return a `Result`; errors go to the store\'s `on_error`.', kind: 'action' },
   '@submit': { doc: 'With `v-model`: the action to call on Enter.', kind: 'action' },
   '@change': { doc: 'With `v-model`: the action to call after each edit that changes the text.', kind: 'action' },
-  disabled: { doc: 'While true, `@click` and `@drag` do nothing: `:disabled="saving"`.', bare: true },
+  disabled: { doc: 'While true, it takes no clicks, drags, keys or focus: `:disabled="saving"`.', bare: true },
+  '@contextmenu': { doc: 'Runs on a right click. Open a `<context-menu>` with it.', kind: 'action' },
+  ...Object.fromEntries(['enter', 'esc', 'space', 'left', 'right', 'up', 'down', 'home', 'end', 'page-up', 'page-down', 'delete', 'ctrl.s'].map((k) => [
+    `@keydown.${k}`,
+    { doc: 'Runs when the key is pressed while this element, or one in it, has the focus. Letters, digits and `ctrl.`, `alt.`, `shift.` work too: `@keydown.ctrl.s`. On the outermost element, also when nothing has the focus.', kind: 'action' },
+  ])),
   '@drag': { doc: 'Runs while the pointer is pressed on the box and moves: `@drag="volume = $event.x * 100"`. `$event.x` and `$event.y` are 0 to 1 across the box.', kind: 'action' },
 };
 
@@ -179,7 +187,8 @@ const elements = {
     doc: 'Content drawn on top of the page: a dialog, drawer, menu or tooltip. `<overlay v-if="open" position="center" @close="open = false">`. Esc and a click on the backdrop run `@close`.',
     attrs: {
       'v-if': directives['v-if'],
-      position: { doc: 'Where it goes.', values: ['center', 'top', 'bottom', 'left', 'right', 'top-right', 'bottom-right', 'anchor', 'anchor-top'] },
+      position: { doc: 'Where it goes.', values: ['center', 'top', 'bottom', 'left', 'right', 'top-right', 'bottom-right', 'anchor', 'anchor-top', 'pointer'] },
+      timeout: { doc: 'Runs `@close` after this many seconds, not counting while the pointer is on it.', kind: 'number' },
       backdrop: { doc: 'Backdrop color, or `none`.', kind: 'color' },
       '@close': { doc: 'Runs on Esc or a click outside it.', kind: 'action' },
       'auto-close': { doc: 'Also closes after a click inside it (menus). Takes no value.', bare: true },

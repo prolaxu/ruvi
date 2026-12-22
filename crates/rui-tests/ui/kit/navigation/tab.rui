@@ -4,6 +4,7 @@
 #[derive(rui::Store)]
 pub struct Page {
     pub tab: String,
+    pub off: String,
 }
 </rscript>
 
@@ -12,5 +13,6 @@ pub struct Page {
         <tab v-model="page.tab" name="mail" label="Mail" />
         <tab v-model="page.tab" name="files" label="Files" />
         <tab v-model="page.tab" name="spam" label="Spam" color="negative" />
+        <tab v-model="page.off" name="x" label="Off" disable />
     </col>
 </template>

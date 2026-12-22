@@ -1,7 +1,7 @@
 <!-- <btn label="Save" @click="notes.save"/>, <btn icon="add" round/>.
      color, text-color; icon, icon-right; flat (no fill), outline, unelevated,
      rounded, round (a circle, for an icon), dense, size="sm" / "md" / "lg",
-     and `loading` to show it's busy and ignore clicks. -->
+     `disable`, and `loading` to show it's busy and ignore clicks. -->
 <import src="rui:theme" />
 
 <rscript>
@@ -26,6 +26,7 @@ pub struct Props {
     #[rui(default = "md")]
     pub size: String,
     pub loading: bool,
+    pub disable: bool,
 }
 </rscript>
 
@@ -41,13 +42,14 @@ pub struct Props {
              'hover:lift-0 hover:bg-white/6': flat || outline,
              'hover:lift-0': unelevated
          }"
-         :disabled="loading"
+         :disabled="loading || disable" :opacity="disable ? 0.5 : 1"
          :border="outline ? '1 ' + color : 'none'"
          :bg="flat || outline ? #00000000 : color">
-        <icon v-if="icon != ''" :name="loading ? 'spinner' : icon" class="text-base" :class="{ 'text-sm': size == 'sm', 'text-lg': size == 'lg' }"
+        <box v-if="loading" class="w-4 h-4 animate-spin" arc="0.7" :border="'2 ' + (flat || outline ? color : text_color)" />
+        <icon v-if="icon != '' && !loading" :name="icon" class="text-base" :class="{ 'text-sm': size == 'sm', 'text-lg': size == 'lg' }"
               :color="flat || outline ? color : text_color" />
         <text v-if="label != ''" class="text-sm font-semibold text-center" :class="{ 'text-xs': size == 'sm', 'text-base': size == 'lg' }"
-              :color="flat || outline ? color : text_color">{{ loading && icon == '' ? '…' : label }}</text>
+              :color="flat || outline ? color : text_color">{{ label }}</text>
         <icon v-if="icon_right != ''" :name="icon_right" class="text-sm" :color="flat || outline ? color : text_color" />
     </row>
 </template>

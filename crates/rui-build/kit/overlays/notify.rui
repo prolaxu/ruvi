@@ -1,5 +1,6 @@
-<!-- A message in a corner, over a page that stays usable, shown while `model` is true; set it back to
-     false (or let the user close it) to hide it:
+<!-- A message in a corner, over a page that stays usable, shown while `model` is true.
+     It closes after `timeout` seconds (0: only when the user or you close it),
+     but not while the pointer is on it:
      <notify v-model="ui.saved" message="Saved" color="positive"/> -->
 <import src="rui:theme" />
 
@@ -16,11 +17,13 @@ pub struct Props {
     pub color: rui::Color,
     #[rui(default = "top-right")]
     pub position: String,
+    #[rui(default = 5)]
+    pub timeout: f32,
 }
 </rscript>
 
 <template>
-    <overlay v-if="model" :position="position" passive>
+    <overlay v-if="model" :position="position" passive :timeout="timeout" @close="model = false">
         <row class="w-[340] px-4 py-3 gap-3 rounded-xl items-center bg-surface-2 border border-line shadow-lift">
             <icon :name="icon" class="text-lg" :color="color" />
             <col class="gap-0.5">

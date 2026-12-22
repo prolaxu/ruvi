@@ -77,6 +77,7 @@ mod tests {
             hover: None,
             passive: false,
             auto_close: false,
+            timeout: 0.0,
         }
     }
 

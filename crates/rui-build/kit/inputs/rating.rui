@@ -1,5 +1,5 @@
 <!-- 0 to 5 stars: <rating v-model="review.stars"/>. Clicking the last lit star
-     clears it. -->
+     clears it. Left and Right change it too. -->
 <import src="rui:theme" />
 
 <rscript>
@@ -8,15 +8,17 @@ pub struct Props {
     pub model: f32,
     #[rui(default = "$warning")]
     pub color: rui::Color,
+    pub disable: bool,
 }
 </rscript>
 
 <template>
-    <row class="w-fit gap-1">
-        <box class="w-fit press:scale-90" @click="model = model == 1 ? 0 : 1"><icon name="star" class="text-xl" :color="model >= 1 ? color : $track" /></box>
-        <box class="w-fit press:scale-90" @click="model = model == 2 ? 0 : 2"><icon name="star" class="text-xl" :color="model >= 2 ? color : $track" /></box>
-        <box class="w-fit press:scale-90" @click="model = model == 3 ? 0 : 3"><icon name="star" class="text-xl" :color="model >= 3 ? color : $track" /></box>
-        <box class="w-fit press:scale-90" @click="model = model == 4 ? 0 : 4"><icon name="star" class="text-xl" :color="model >= 4 ? color : $track" /></box>
-        <box class="w-fit press:scale-90" @click="model = model == 5 ? 0 : 5"><icon name="star" class="text-xl" :color="model >= 5 ? color : $track" /></box>
+    <row class="w-fit gap-1" :opacity="disable ? 0.5 : 1"
+         @keydown.left="model = clamp(model - 1, 0, 5)" @keydown.right="model = clamp(model + 1, 0, 5)">
+        <box class="w-fit press:scale-90" :disabled="disable" @click="model = model == 1 ? 0 : 1"><icon name="star" class="text-xl" :color="model >= 1 ? color : $track" /></box>
+        <box class="w-fit press:scale-90" :disabled="disable" @click="model = model == 2 ? 0 : 2"><icon name="star" class="text-xl" :color="model >= 2 ? color : $track" /></box>
+        <box class="w-fit press:scale-90" :disabled="disable" @click="model = model == 3 ? 0 : 3"><icon name="star" class="text-xl" :color="model >= 3 ? color : $track" /></box>
+        <box class="w-fit press:scale-90" :disabled="disable" @click="model = model == 4 ? 0 : 4"><icon name="star" class="text-xl" :color="model >= 4 ? color : $track" /></box>
+        <box class="w-fit press:scale-90" :disabled="disable" @click="model = model == 5 ? 0 : 5"><icon name="star" class="text-xl" :color="model >= 5 ? color : $track" /></box>
     </row>
 </template>

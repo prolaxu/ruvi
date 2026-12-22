@@ -5,6 +5,12 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish = false
+# One test program, not one per file: tests/main.rs.
+autotests = false
+
+[[test]]
+name = "pages"
+path = "tests/main.rs"
 
 [dependencies]
 rui.workspace = true

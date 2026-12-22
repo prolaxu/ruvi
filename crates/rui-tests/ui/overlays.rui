@@ -11,6 +11,10 @@ pub struct Page {
     pub deleted: u32,
     pub under: u32,
     pub picked: String,
+    #[rui(default = true)]
+    pub here: bool,
+    pub fab: bool,
+    pub inner: bool,
 }
 </rscript>
 
@@ -40,5 +44,10 @@ pub struct Page {
             </card>
         </dialog>
         <confirm v-model="page.ask" title="Sure?" ok="Delete" @ok="page.deleted += 1" />
+        <col v-if="page.here">
+            <text>Section</text>
+            <dialog v-model="page.inner"><card><text>Inner dialog</text></card></dialog>
+        </col>
+        <fab v-if="page.fab" icon="add" label="Floating" @click="page.fab = false" />
     </col>
 </template>

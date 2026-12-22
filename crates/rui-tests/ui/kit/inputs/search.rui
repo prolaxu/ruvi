@@ -4,11 +4,13 @@
 #[derive(rui::Store)]
 pub struct Page {
     pub query: String,
+    pub off: String,
 }
 </rscript>
 
 <template title="search">
     <col class="gap-4">
         <search v-model="page.query" placeholder="Find" />
+        <search v-model="page.off" placeholder="Off" disable />
     </col>
 </template>

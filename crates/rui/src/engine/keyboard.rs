@@ -10,8 +10,10 @@ impl<V: View> Engine<V> {
     /// gets the keyboard as soon as it gets the focus.
     fn move_focus(&mut self, back: bool) -> bool {
         let meta = self.view.meta();
+        let menu = self.open_menu();
         let focusable: Vec<usize> = (0..meta.interactive.len())
             .filter(|&k| meta.interactive[k].id.is_some() && self.usable(k))
+            .filter(|&k| menu.map_or(true, |l| l.has_box(meta.interactive[k].index)))
             .collect();
         if focusable.is_empty() {
             return false;
@@ -53,13 +55,87 @@ impl<V: View> Engine<V> {
         true
     }
 
+    /// The menu on top, if one is open: arrows move in it.
+    fn open_menu(&self) -> Option<&'static crate::Layer> {
+        let layers = self.view.meta().layers.iter().rev();
+        let mut open = layers.filter(|l| l.hover.is_none() && self.is_open(l));
+        // A list of suggestions leaves the page usable, but takes the arrows.
+        open.next().filter(|l| l.auto_close)
+    }
+
+    /// Keeps up with the dialogs and menus that open and close: one that
+    /// closes gives the focus back to what had it before.
+    pub(super) fn track_modals(&mut self) {
+        let layers = self.view.meta().layers.iter().enumerate();
+        let open: Vec<usize> = layers
+            .filter(|(_, l)| l.hover.is_none() && !l.passive && self.is_open(l))
+            .map(|(k, _)| k)
+            .collect();
+        while let Some(&(k, before)) = self.modals.last() {
+            if open.contains(&k) {
+                break;
+            }
+            self.modals.pop();
+            if self.motion.focus.map_or(true, |f| !self.usable(f)) {
+                self.motion.focus = before.filter(|&f| self.usable(f));
+                self.type_again();
+            }
+        }
+        for k in open {
+            if !self.modals.iter().any(|m| m.0 == k) {
+                self.modals.push((k, self.motion.focus));
+            }
+        }
+    }
+
+    /// Back in a text box, from its list of suggestions: it takes typing.
+    fn type_again(&mut self) {
+        let meta = self.view.meta();
+        let Some(it) = self.motion.focus.map(|f| &meta.interactive[f]) else {
+            return;
+        };
+        if let Some(id) = it.id.filter(|_| it.edit && self.view.editing().is_none()) {
+            self.view.action(id, self.item_of(it.index));
+            self.sync();
+        }
+    }
+
+    /// Gives a key to the `@keydown` handlers around the focused element,
+    /// innermost first.
+    fn keydown(&mut self, key: &Key) -> bool {
+        let meta = self.view.meta();
+        let Some(name) = name_of(key, self.modifiers) else {
+            return false;
+        };
+        let at = self.motion.focus.filter(|&k| self.usable(k));
+        // With the focus nowhere, the page's outermost element hears keys.
+        let at = at.map(|k| meta.interactive[k].index);
+        let at = at.or_else(|| self.reachable(0).then_some(0));
+        let around = meta.interactive.iter().rev().filter_map(|it| {
+            let i = at?;
+            let id = it.keys?;
+            (it.boxes.0 <= i && i < it.boxes.1).then_some((id, it.index))
+        });
+        for (id, index) in around {
+            if self.view.keydown(id, &name, self.item_of(index)) {
+                self.sync();
+                self.redraw = true;
+                return true;
+            }
+        }
+        false
+    }
+
     /// Whether interactive element `k` is shown and can get input now: not a
     /// hidden list slot, in a closed overlay or under an open one, or a backdrop.
     fn usable(&self, k: usize) -> bool {
         let i = self.view.meta().interactive[k].index;
         let shown = |b: &crate::BoxInstance| b.rect[2] > 0.0 && b.rect[3] > 0.0;
         let backdrop = self.view.meta().layers.iter().any(|l| l.boxes.0 == i);
-        self.view.boxes().get(i).is_some_and(shown) && self.reachable(i) && !backdrop
+        self.view.boxes().get(i).is_some_and(shown)
+            && self.reachable(i)
+            && !backdrop
+            && !self.is_off(i)
     }
 
     /// A key went down. Returns what the app gets: the key, if nothing here
@@ -93,11 +169,20 @@ impl<V: View> Engine<V> {
             self.redraw |= editing;
             return None;
         }
+        if self.keydown(key) {
+            return None;
+        }
         let plain = !self.modifiers.control_key()
             && !self.modifiers.alt_key()
             && !self.modifiers.super_key();
         match key {
             Key::Named(NamedKey::Tab) if plain && self.move_focus(self.modifiers.shift_key()) => {
+                return None;
+            }
+            Key::Named(k @ (NamedKey::ArrowDown | NamedKey::ArrowUp))
+                if plain && self.open_menu().is_some() =>
+            {
+                self.move_focus(*k == NamedKey::ArrowUp);
                 return None;
             }
             Key::Named(
@@ -142,4 +227,44 @@ impl<V: View> Engine<V> {
             modifiers: self.modifiers,
         })
     }
+}
+
+/// A key as `@keydown` names it: `left`, `ctrl.s`, `shift.enter`.
+fn name_of(key: &Key, m: ModifiersState) -> Option<String> {
+    let (base, shift) = match key {
+        Key::Named(k) => {
+            let name = match k {
+                NamedKey::ArrowLeft => "left",
+                NamedKey::ArrowRight => "right",
+                NamedKey::ArrowUp => "up",
+                NamedKey::ArrowDown => "down",
+                NamedKey::Home => "home",
+                NamedKey::End => "end",
+                NamedKey::PageUp => "page-up",
+                NamedKey::PageDown => "page-down",
+                NamedKey::Enter => "enter",
+                NamedKey::Space => "space",
+                NamedKey::Escape => "esc",
+                NamedKey::Delete => "delete",
+                NamedKey::Backspace => "backspace",
+                NamedKey::Insert => "insert",
+                _ => return None,
+            };
+            (name.to_string(), m.shift_key())
+        }
+        // The character already says whether Shift was held.
+        Key::Character(c) => (c.to_lowercase(), false),
+        _ => return None,
+    };
+    let mut out = String::new();
+    for (held, name) in [
+        (m.control_key(), "ctrl."),
+        (m.alt_key(), "alt."),
+        (shift, "shift."),
+    ] {
+        if held {
+            out.push_str(name);
+        }
+    }
+    Some(out + &base)
 }

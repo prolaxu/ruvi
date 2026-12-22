@@ -9,11 +9,12 @@ pub struct Props {
     pub label: String,
     #[rui(default = "$primary")]
     pub color: rui::Color,
+    pub disable: bool,
 }
 </rscript>
 
 <template>
-    <col class="w-fit gap-0 hover:bg-white/4 rounded-lg press:scale-97" @click="model = name">
+    <col class="w-fit gap-0 hover:bg-white/4 rounded-lg press:scale-97" @click="model = name" :disabled="disable" :opacity="disable ? 0.5 : 1">
         <box class="w-fit px-4 py-2.5">
             <text class="text-sm font-semibold" :color="model == name ? color : $muted">{{ label }}</text>
         </box>

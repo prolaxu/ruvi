@@ -107,3 +107,10 @@ fn step() {
     s.click("Red");
     assert_eq!(around(&s, "3").bg_color_start, step::colors::NEGATIVE);
 }
+
+#[test]
+fn a_disabled_tab_stays_shut() {
+    let mut s = tab::screen();
+    s.click("Off");
+    assert_eq!(s.ui().page.off, "");
+}

@@ -84,6 +84,11 @@ impl Motion {
         }
     }
 
+    /// No animations.
+    pub fn reduced(&self) -> bool {
+        self.reduced
+    }
+
     pub fn release(&mut self) {
         if self.tap_left <= 0.0 {
             self.pressed = None;
@@ -387,6 +392,8 @@ mod tests {
         transition: 0.15,
         drag: false,
         edit: false,
+        keys: None,
+        context: None,
     }];
     static META: Meta = Meta {
         box_ids: &[Some("go"), None],
@@ -398,6 +405,7 @@ mod tests {
         images: &[],
         scrolls: &[],
         clips: &[],
+        effects: &[],
     };
 
     fn boxes() -> Vec<BoxInstance> {

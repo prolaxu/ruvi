@@ -30,6 +30,9 @@ pub(super) const STYLE_ATTRS: &[&str] = &[
     "press-scale",
     "hover-lift",
     "ripple",
+    "opacity",
+    "animate",
+    "arc",
 ];
 pub(super) const TEXT_STYLE_ATTRS: &[&str] = &["size", "color", "weight", "wrap", "text-align"];
 /// Attributes every layout element takes besides its style.
@@ -104,6 +107,24 @@ pub(super) const INTERACTION_ATTRS: &[&str] = &[
     "ripple",
     "@click",
     "@drag",
+    "@contextmenu",
+];
+/// The keys of `@keydown.<key>`, besides letters and digits.
+pub(super) const KEYS: &[&str] = &[
+    "left",
+    "right",
+    "up",
+    "down",
+    "home",
+    "end",
+    "page-up",
+    "page-down",
+    "enter",
+    "space",
+    "esc",
+    "delete",
+    "backspace",
+    "insert",
 ];
 
 pub(super) const DEFAULT_TEXT_SIZE: f32 = 16.0;

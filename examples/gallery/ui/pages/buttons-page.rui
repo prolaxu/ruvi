@@ -20,6 +20,8 @@ pub struct ButtonsPage {
             <btn label="Rounded" rounded color="secondary" />
             <btn label="Small" size="sm" />
             <btn label="Large" size="lg" color="info" icon-right="arrow_forward" />
+            <btn label="Loading" loading />
+            <btn label="Disabled" disable />
             <btn icon="settings" round flat />
             <btn icon="favorite" round color="negative" />
             <btn-group>

@@ -1,0 +1,19 @@
+<!-- Something is going on: <spinner v-if="job.running"/>. -->
+
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    #[rui(default = 24)]
+    pub size: f32,
+    #[rui(default = 3)]
+    pub thickness: f32,
+    #[rui(default = "$primary")]
+    pub color: rui::Color,
+}
+</rscript>
+
+<template>
+    <box class="animate-spin" arc="0.7" :width="size" :height="size" :border="thickness + ' ' + color" />
+</template>

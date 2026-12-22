@@ -4,6 +4,7 @@ page!(btn, "btn");
 page!(btn_group, "btn-group");
 page!(btn_toggle, "btn-toggle");
 page!(btn_option, "btn-option");
+page!(fab, "fab");
 
 #[test]
 fn btn() {
@@ -18,12 +19,11 @@ fn btn() {
     assert_eq!(big.bg_color_start, btn::colors::POSITIVE);
     assert_eq!(flat.bg_color_start, CLEAR, "flat has no fill");
     assert_eq!((save.rect[3], big.rect[3]), (40.0, 48.0), "size");
-    assert!(s.shows("…") && !s.shows("Busy"), "loading");
-    s.click("…");
+    s.click("Busy");
     assert_eq!(s.ui().page.saved, 11, "busy: no clicks");
     s.click("Send");
     assert_eq!(s.ui().page.saved, 1011);
-    s.click_nth("…", 1);
+    s.click("Send");
     s.press(rui::NamedKey::Enter);
     assert_eq!(s.ui().page.saved, 1011, "sent once");
 }
@@ -127,4 +127,29 @@ fn btn_option() {
         btn_option::colors::NEGATIVE
     );
     assert_eq!(label(&s, "Map").color, btn_option::colors::WARNING);
+}
+
+#[test]
+fn fab() {
+    let mut s = fab::screen();
+    let help = label(&s, "Help");
+    assert!(help.x > 800.0 && help.y < 100.0, "its position");
+    assert_eq!(help.color, fab::colors::TEXT);
+    assert_eq!(around(&s, "Help").bg_color_start, fab::colors::NEGATIVE);
+    s.click("Help");
+    s.click_at(950.0, 750.0);
+    s.click("Page");
+    let page = &s.ui().page;
+    assert_eq!((page.asked, page.added, page.under), (1, 1, 1));
+}
+
+#[test]
+fn disabled_buttons() {
+    let mut s = btn::screen();
+    s.click("Off");
+    s.press(rui::NamedKey::Enter);
+    assert!(!s.ui().page.off);
+    let mut s = btn_option::screen();
+    s.click("Off");
+    assert_eq!(s.ui().page.off, "");
 }

@@ -10,11 +10,12 @@ pub struct Props {
     pub label: String,
     #[rui(default = "$primary")]
     pub color: rui::Color,
+    pub disable: bool,
 }
 </rscript>
 
 <template>
-    <row class="w-fit gap-2.5 py-1 items-center press:scale-97" @click="model = val">
+    <row class="w-fit gap-2.5 py-1 items-center press:scale-97" @click="model = val" :disabled="disable" :opacity="disable ? 0.5 : 1">
         <box class="w-[18] h-[18] rounded-full justify-center items-center"
              :border="'2 ' + color">
             <box v-if="model == val" class="w-2 h-2 rounded-full" :bg="color" />

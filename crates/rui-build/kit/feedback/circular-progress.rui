@@ -1,0 +1,28 @@
+<!-- A ring `value` full, from 0 to 1: <circular-progress :value="job.done"/>.
+     What it holds is shown in the middle; `indeterminate` just turns. -->
+
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    #[rui(default = 0)]
+    pub value: f32,
+    #[rui(default = 48)]
+    pub size: f32,
+    #[rui(default = 5)]
+    pub thickness: f32,
+    #[rui(default = "$primary")]
+    pub color: rui::Color,
+    #[rui(default = "$track")]
+    pub track: rui::Color,
+    pub indeterminate: bool,
+}
+</rscript>
+
+<template>
+    <box arc="1" :width="size" :height="size" :border="thickness + ' ' + track">
+        <box class="justify-center items-center transition" :class="{ 'animate-spin': indeterminate }" :height="size"
+             :arc="indeterminate ? 0.25 : value" :border="thickness + ' ' + color"><slot /></box>
+    </box>
+</template>

@@ -23,9 +23,32 @@ pub struct InputsPage {
     pub lo: f32,
     #[rui(default = 70.0)]
     pub hi: f32,
+    pub city: String,
+    #[rui(max = 8)]
+    pub cities: Vec<City>,
+    #[rui(default = "2026-03-09")]
+    pub day: String,
+    #[rui(default = "14:30")]
+    pub at: String,
+}
+
+#[derive(rui::Item)]
+pub struct City {
+    pub name: String,
 }
 
 impl InputsPage {
+    /// Fills in what the city field suggests.
+    pub fn search_city(&mut self) {
+        const ALL: [&str; 10] = [
+            "Athens", "Berlin", "Bern", "Bogota", "Kathmandu", "Lisbon", "London", "Oslo", "Paris",
+            "Tokyo",
+        ];
+        let typed = self.city.to_lowercase();
+        let found = ALL.iter().filter(|c| c.to_lowercase().contains(&typed));
+        self.cities = found.take(8).map(|c| City { name: c.to_string() }).collect();
+    }
+
     pub fn bad_name(&self) -> bool {
         !self.name.is_empty() && self.name.len() < 3
     }
@@ -42,10 +65,18 @@ impl InputsPage {
                 <input v-model="secret" label="Password" password />
                 <search v-model="query" />
                 <textarea v-model="bio" label="Bio" rows="3" />
+                <autocomplete v-model="city" label="City" placeholder="Type a letter" :empty="cities.len == 0" @change="search_city">
+                    <select-option v-for="c in cities" v-model="city" :value="c.name" :label="c.name" />
+                </autocomplete>
+                <row class="gap-3">
+                    <date v-model="day" label="Day" />
+                    <time v-model="at" label="At" />
+                </row>
             </col>
             <col class="gap-2">
                 <toggle id="dark" v-model="dark" label="Dark mode" />
                 <checkbox v-model="sync" label="Sync" />
+                <checkbox v-model="sync" label="Disabled" disable />
                 <row class="gap-4">
                     <radio v-model="size" val="s" label="Small" />
                     <radio v-model="size" val="m" label="Medium" />

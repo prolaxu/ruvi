@@ -13,3 +13,6 @@
 <import src="rui:kit/overlays/notify" />
 <import src="rui:kit/overlays/confirm" />
 <import src="rui:kit/overlays/tooltip" />
+<import src="rui:kit/overlays/popover" />
+<import src="rui:kit/overlays/context-menu" />
+<import src="rui:kit/overlays/autocomplete" />

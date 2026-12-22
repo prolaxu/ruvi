@@ -14,12 +14,13 @@ pub struct Props {
     pub placeholder: String,
     pub password: bool,
     pub dense: bool,
+    pub disable: bool,
 }
 </rscript>
 
 <template>
     <box v-model="model" class="px-3.5 rounded-[10] justify-center border border-line bg-surface-2 hover:border-[#3a4a75] press:scale-100 ripple-none focus:bg-surface"
-         :height="dense || label == '' ? 42 : 52">
+         :height="dense || label == '' ? 42 : 52" :disabled="disable" :opacity="disable ? 0.5 : 1">
         <box class="gap-0.5">
             <text v-if="label != ''" class="text-[11] font-semibold whitespace-nowrap" :color="focused ? $primary : $muted">{{ label }}</text>
             <row class="items-center">

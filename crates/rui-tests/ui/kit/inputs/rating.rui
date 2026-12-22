@@ -5,6 +5,7 @@
 pub struct Page {
     pub stars: i32,
     pub hearts: i32,
+    pub off: f32,
 }
 </rscript>
 
@@ -12,5 +13,6 @@ pub struct Page {
     <col class="gap-4">
         <rating v-model="page.stars" />
         <rating v-model="page.hearts" color="negative" />
+        <rating id="off" v-model="page.off" disable />
     </col>
 </template>

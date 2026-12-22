@@ -1,0 +1,196 @@
+//! What changes with time or fades as a whole: `opacity`, `animate-spin`,
+//! `animate-pulse`, and overlays that close by themselves.
+
+use super::*;
+use crate::Animate;
+use std::time::Duration;
+
+/// Seconds of a full turn, and of one fade out and in.
+const SPIN_SECONDS: f64 = 0.9;
+const PULSE_SECONDS: f64 = 1.6;
+/// Both start over together, so the clock can too.
+const CYCLE: f64 = SPIN_SECONDS * PULSE_SECONDS * 100.0;
+
+impl<V: View> Engine<V> {
+    /// Applies opacity and animation to this frame. Returns true while
+    /// something on screen is animated.
+    pub(super) fn apply_effects(&mut self, dt: f32) -> bool {
+        self.clock = (self.clock + dt as f64) % CYCLE;
+        let mut moving = false;
+        let window = crate::Rect::new(0.0, 0.0, self.size.0, self.size.1);
+        // Innermost first: each takes its own fade from its box, then leaves
+        // on what is in it how much that is faded in all, for pictures.
+        for e in self.view.meta().effects.iter().rev() {
+            let Some(b) = self.frame.boxes.get_mut(e.index) else {
+                continue;
+            };
+            // What the layout keeps the fade in is where an arc starts.
+            let mut show = 1.0 - std::mem::take(&mut b.extra[2]).clamp(0.0, 1.0);
+            let r = b.bounds().intersect(window);
+            if r.w <= 0.0 || r.h <= 0.0 {
+                continue;
+            }
+            let still = self.motion.reduced();
+            match e.animate {
+                Some(Animate::Spin) if !still => {
+                    b.extra[2] = (self.clock / SPIN_SECONDS).fract() as f32;
+                    moving = true;
+                }
+                Some(Animate::Pulse) if !still => {
+                    let t = self.clock / PULSE_SECONDS * std::f64::consts::TAU;
+                    show *= 0.7 + 0.3 * t.cos() as f32;
+                    moving = true;
+                }
+                _ => {}
+            }
+            if show >= 1.0 {
+                continue;
+            }
+            let boxes = self.frame.boxes.get_mut(e.boxes.0..e.boxes.1);
+            for b in boxes.into_iter().flatten() {
+                for c in [
+                    &mut b.bg_color_start,
+                    &mut b.bg_color_end,
+                    &mut b.shadow_color,
+                    &mut b.border_color,
+                ] {
+                    c[3] *= show;
+                }
+                if b.extra[3] == 0.0 {
+                    b.extra[2] = 1.0 - (1.0 - b.extra[2]) * show;
+                }
+            }
+            let texts = self.frame.texts.get_mut(e.texts.0..e.texts.1);
+            for t in texts.into_iter().flatten() {
+                t.color[3] *= show;
+            }
+        }
+        moving
+    }
+
+    /// Closes the overlays whose `timeout` is over. Returns when to look
+    /// again. The time stops while the pointer is on one.
+    pub fn timers(&mut self, now: Instant) -> Option<Instant> {
+        let mut next: Option<Instant> = None;
+        for (k, l) in self.view.meta().layers.iter().enumerate() {
+            if l.timeout <= 0.0 {
+                continue;
+            }
+            let held =
+                self.is_open(l) && (l.boxes.0 + 1..l.boxes.1).any(|i| self.hit(i, self.cursor));
+            if !self.is_open(l) {
+                self.opened[k] = None;
+                continue;
+            }
+            let since = self.opened[k].get_or_insert(now);
+            if held {
+                *since = now;
+            }
+            let end = *since + Duration::from_secs_f32(l.timeout);
+            if end <= now {
+                self.opened[k] = None;
+                if self.view.close(k) {
+                    self.sync();
+                }
+            } else {
+                next = Some(next.map_or(end, |n| n.min(end)));
+            }
+        }
+        next
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{BoxInstance, Effect, Meta, TextLabel};
+
+    /// Two boxes: one that turns, and one that pulses, off screen.
+    struct Page([BoxInstance; 2]);
+
+    static META: Meta = Meta {
+        box_ids: &[None, None],
+        transitions: &[0.0, 0.0],
+        interactive: &[],
+        lists: &[],
+        focus_color: [1.0; 4],
+        layers: &[],
+        scrolls: &[],
+        clips: &[],
+        images: &[],
+        effects: &[
+            Effect {
+                index: 0,
+                boxes: (0, 1),
+                texts: (0, 0),
+                animate: Some(Animate::Spin),
+            },
+            Effect {
+                index: 1,
+                boxes: (1, 2),
+                texts: (0, 0),
+                animate: Some(Animate::Pulse),
+            },
+        ],
+    };
+
+    impl View for Page {
+        fn layout(
+            &mut self,
+            _: f32,
+            height: f32,
+            _: &mut dyn FnMut(&str, f32, u16, f32) -> [f32; 2],
+        ) -> f32 {
+            height
+        }
+        fn boxes(&self) -> &[BoxInstance] {
+            &self.0
+        }
+        fn texts(&self) -> &[TextLabel] {
+            &[]
+        }
+        fn meta(&self) -> &'static Meta {
+            &META
+        }
+        fn dirty(&self) -> bool {
+            false
+        }
+        fn sync(&mut self) -> bool {
+            false
+        }
+        fn action(&mut self, _: &str, _: Option<usize>) -> bool {
+            false
+        }
+    }
+
+    fn page(reduced: bool, y: f32) -> Engine<Page> {
+        let at = |y| BoxInstance {
+            rect: [0.0, y, 10.0, 10.0],
+            bg_color_start: [1.0; 4],
+            extra: [2.0, 0.0, 0.0, 0.25],
+            ..Default::default()
+        };
+        let mut e = Engine::new(Page([at(y), at(900.0)]), (100.0, 100.0), reduced);
+        e.frame(0.0, &mut crate::testing::Estimate);
+        e
+    }
+
+    #[test]
+    fn only_what_shows_is_animated() {
+        let mut e = page(false, 0.0);
+        assert!(e.frame(0.09, &mut crate::testing::Estimate));
+        let turned = e.frame.boxes[0].extra[2];
+        assert!((turned - 0.1).abs() < 1e-3, "a tenth of a turn: {turned}");
+        assert_eq!(e.frame.boxes[1].bg_color_start[3], 1.0);
+        // Nothing to draw again for what is out of the window.
+        let mut e = page(false, 500.0);
+        assert!(!e.frame(0.09, &mut crate::testing::Estimate));
+    }
+
+    #[test]
+    fn reduced_motion_keeps_still() {
+        let mut e = page(true, 0.0);
+        assert!(!e.frame(0.09, &mut crate::testing::Estimate));
+        assert_eq!(e.frame.boxes[0].extra[2], 0.0);
+    }
+}
