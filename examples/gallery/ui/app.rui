@@ -1,8 +1,12 @@
 <import src="rui:kit" />
+<import src="nav-item.rui" />
 
 <rscript>
 #[derive(rui::Store)]
 pub struct Demo {
+    /// The section picked in the sidebar, or `all`.
+    #[rui(default = "all")]
+    pub at: String,
     pub name: String,
     /// A picture read at run time, from a path in state.
     #[rui(default = concat!(env!("CARGO_MANIFEST_DIR"), "/ui/assets/photo.jpg"))]
@@ -124,9 +128,17 @@ impl Demo {
         </template>
         <template #drawer>
             <item-label header label="COMPONENTS" />
-            <item clickable active><item-section><item-label label="Buttons" /></item-section></item>
-            <item clickable><item-section><item-label label="Inputs" /></item-section></item>
-            <item clickable><item-section><item-label label="Lists" /></item-section></item>
+            <nav-item v-model="demo.at" name="all" label="All" icon="home" />
+            <nav-item v-model="demo.at" name="buttons" label="Buttons" icon="add" />
+            <nav-item v-model="demo.at" name="inputs" label="Inputs" icon="edit" />
+            <nav-item v-model="demo.at" name="cards" label="Cards and lists" icon="list" />
+            <nav-item v-model="demo.at" name="nested" label="Nested lists" icon="folder" />
+            <nav-item v-model="demo.at" name="state" label="State in a list" icon="refresh" />
+            <nav-item v-model="demo.at" name="virtual" label="Virtual list" icon="file" />
+            <nav-item v-model="demo.at" name="display" label="Display" icon="star" />
+            <nav-item v-model="demo.at" name="navigation" label="Navigation" icon="arrow_forward" />
+            <nav-item v-model="demo.at" name="overlays" label="Overlays" icon="info" />
+            <nav-item v-model="demo.at" name="data" label="Data" icon="table" />
         </template>
 
         <page max="1000">
@@ -137,7 +149,7 @@ impl Demo {
             </breadcrumbs>
             <heading title="Components" sub="Every rui:kit component, Quasar style" />
 
-            <section title="Buttons">
+            <section v-if="demo.at == 'all' || demo.at == 'buttons'" title="Buttons">
                 <row class="gap-2 flex-wrap items-center">
                     <btn label="Primary" icon="add" />
                     <btn label="Positive" color="positive" />
@@ -160,7 +172,7 @@ impl Demo {
                 </row>
             </section>
 
-            <section title="Inputs">
+            <section v-if="demo.at == 'all' || demo.at == 'inputs'" title="Inputs">
                 <row class="gap-4 flex-col md:flex-row">
                     <col class="gap-3">
                         <field hint="At least 3 letters" :error="demo.bad_name" error-message="Too short">
@@ -185,7 +197,7 @@ impl Demo {
                 </row>
             </section>
 
-            <section title="Cards and lists">
+            <section v-if="demo.at == 'all' || demo.at == 'cards'" title="Cards and lists">
                 <row class="gap-4 flex-col md:flex-row">
                     <card>
                         <card-section title="Card" caption="With sections and actions">
@@ -222,7 +234,7 @@ impl Demo {
                 </expansion-item>
             </section>
 
-            <section title="Nested lists">
+            <section v-if="demo.at == 'all' || demo.at == 'nested'" title="Nested lists">
                 <card>
                     <col v-for="(g, gi) in demo.groups" class="gap-0.5">
                         <row class="h-9 px-3 gap-2 items-center rounded-lg hover:bg-white/5" @click="demo.fold(gi)">
@@ -240,7 +252,7 @@ impl Demo {
                 </card>
             </section>
 
-            <section title="Components with state in a list">
+            <section v-if="demo.at == 'all' || demo.at == 'state'" title="Components with state in a list">
                 <text class="text-sm text-muted">Each expansion item opens on its own: its state has a copy per row.</text>
                 <col class="gap-2">
                     <expansion-item v-for="g in demo.groups" :label="g.name" caption="Tasks">
@@ -249,7 +261,7 @@ impl Demo {
                 </col>
             </section>
 
-            <section title="Virtual list">
+            <section v-if="demo.at == 'all' || demo.at == 'virtual'" title="Virtual list">
                 <text class="text-sm text-muted">{{ demo.rows.len }} rows; only the ones on screen are laid out. Picked: {{ demo.chosen }}</text>
                 <card>
                     <scroll class="h-[320]">
@@ -263,7 +275,7 @@ impl Demo {
                     </scroll>
                 </card>
             </section>
-            <section title="Display">
+            <section v-if="demo.at == 'all' || demo.at == 'display'" title="Display">
                 <row class="gap-2 flex-wrap items-center">
                     <chip id="rust" label="Rust" removable @remove="demo.removed += 1" />
                     <chip label="Vue" icon="star" selected />
@@ -291,9 +303,10 @@ impl Demo {
                     <skeleton width="60%" />
                     <skeleton />
                 </col>
+                <card flat><empty-state title="No notes yet" note="Write one and it shows up here" /></card>
             </section>
 
-            <section title="Navigation">
+            <section v-if="demo.at == 'all' || demo.at == 'navigation'" title="Navigation">
                 <tabs>
                     <tab v-model="demo.tab" name="a" label="Overview" />
                     <tab id="tab_b" v-model="demo.tab" name="b" label="Details" />
@@ -308,7 +321,7 @@ impl Demo {
                 </steps>
             </section>
 
-            <section title="Overlays">
+            <section v-if="demo.at == 'all' || demo.at == 'overlays'" title="Overlays">
                 <row class="gap-2 flex-wrap items-center">
                     <btn id="open_dialog" label="Dialog" @click="demo.dialog = true" />
                     <btn label="Drawer" outline @click="demo.drawer = true" />
@@ -356,7 +369,7 @@ impl Demo {
                          color="negative" @ok="demo.deleted += 1" />
             </section>
 
-            <section title="Data">
+            <section v-if="demo.at == 'all' || demo.at == 'data'" title="Data">
                 <markup-table>
                     <tr header>
                         <td header label="Name" />

@@ -1,0 +1,20 @@
+<!-- A link in the sidebar: clicking it shows the section `name`, which
+     `model` holds. -->
+<import src="rui:kit" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub model: String,
+    pub name: String,
+    pub label: String,
+    pub icon: String,
+}
+</rscript>
+
+<template>
+    <item clickable dense :active="model == name" @click="model = name">
+        <icon :name="icon" class="text-sm" :color="model == name ? $primary : $muted" />
+        <text class="text-sm" :color="model == name ? $primary : $text">{{ label }}</text>
+    </item>
+</template>
