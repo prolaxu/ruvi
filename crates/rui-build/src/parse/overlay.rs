@@ -140,6 +140,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 press_bg: None,
                 hover_shadow: None,
                 hover_border: None,
+                hover_text: None,
+                hover_opacity: 1.0,
                 hover_scale: 1.0,
                 press_scale: 1.0,
                 hover_lift: 0.0,
@@ -158,11 +160,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             };
             self.auto_close.push(c.clone());
         }
-        let flow = Flow {
-            row: false,
-            gap: 0.0,
-            align: Align::Start,
-        };
+        let flow = Flow::PLAIN;
         // A menu in a joined group keeps its own corners.
         let joined = self.child_radius.take();
         let r = self.node(content, None, flow);

@@ -120,6 +120,7 @@ pub enum Func {
     Len,
     Upper,
     Lower,
+    Capitalize,
     /// `initials(name)`: `Ada Lovelace` -> `AL`.
     Initials,
     Hex,
@@ -150,6 +151,7 @@ const FUNCS: &[(&str, &[VarType], VarType)] = {
         ("mask", &[String], String),
         ("len", &[String], F32),
         ("upper", &[String], String),
+        ("capitalize", &[String], String),
         ("lower", &[String], String),
         ("initials", &[String], String),
         ("hex", &[Color], String),
@@ -586,6 +588,7 @@ impl Parser<'_> {
             "len" => Func::Len,
             "upper" => Func::Upper,
             "lower" => Func::Lower,
+            "capitalize" => Func::Capitalize,
             "initials" => Func::Initials,
             "hex" => Func::Hex,
             _ => Func::Mix,
@@ -937,6 +940,9 @@ impl Expr {
                     Func::Lower => format!("{OWNED}(({}).to_lowercase())", a[0]),
                     Func::Border => unreachable!("borders are split into width and color"),
                     Func::Hex => format!("{OWNED}(::rui::color::to_hex({}))", a[0]),
+                    Func::Capitalize => {
+                        format!("{OWNED}(::rui::fmt::capitalize(&{}))", a[0])
+                    }
                     Func::Initials => format!("{OWNED}(::rui::fmt::initials(&{}))", a[0]),
                 }
             }
@@ -958,4 +964,16 @@ impl Expr {
             }
         }
     }
+}
+
+/// The first letter of every word in upper case, as `rui::fmt::capitalize`.
+pub fn capitalize(s: &str) -> String {
+    let mut start = true;
+    let each = s.chars().flat_map(|c| {
+        let up = std::mem::replace(&mut start, c.is_whitespace());
+        let upper = up.then(|| c.to_uppercase());
+        let same = (!up).then_some(c);
+        upper.into_iter().flatten().chain(same)
+    });
+    each.collect()
 }

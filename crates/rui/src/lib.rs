@@ -62,7 +62,9 @@ pub use kit::{rows_changed as __rows_changed, see_rows as __see_rows};
 pub use meta::{
     Animate, ClipBox, Effect, Interactive, Layer, ListMeta, Meta, Raised, ScrollArea, Shadow,
 };
-pub use render::{BoxInstance, Highlight, ImageMeta, ImageSrc, Rect, TextLabel, MONO};
+pub use render::{
+    BoxInstance, Highlight, ImageMeta, ImageSrc, Look, Rect, TextLabel, ITALIC, LINE, MONO,
+};
 /// `#[derive(rui::Store)]`: a struct of state that `.rui` files show. See
 /// the crate docs; `#[derive(rui::Item)]` is for the items of its lists.
 pub use rui_macros::{Emits, Item, Props, Store};

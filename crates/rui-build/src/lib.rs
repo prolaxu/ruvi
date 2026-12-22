@@ -17,8 +17,10 @@ mod expr;
 mod icons;
 mod kit;
 mod model;
+mod palette;
 mod parse;
 mod rust;
+mod setup;
 mod utility;
 
 use std::fmt;

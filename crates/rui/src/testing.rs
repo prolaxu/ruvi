@@ -440,6 +440,11 @@ impl<V: View, A: App<V>> Screen<V, A> {
         &self.engine.frame.boxes
     }
 
+    /// The labels as they are drawn: hovered, faded, scrolled.
+    pub fn labels(&self) -> &[crate::TextLabel] {
+        &self.engine.frame.texts
+    }
+
     /// Drags the slider (any `@drag` element) labeled `text` to `x`, 0 to 1
     /// across it: the one under the label, or else the nearest one below it.
     pub fn drag(&mut self, text: &str, x: f32) {

@@ -325,6 +325,19 @@ pub mod fmt {
         out
     }
 
+    /// The first letter of every word in upper case: `ada lovelace` -> `Ada Lovelace`.
+    pub fn capitalize(s: &str) -> String {
+        let mut out = String::with_capacity(s.len());
+        let mut start = true;
+        for c in s.chars() {
+            match std::mem::replace(&mut start, c.is_whitespace()) {
+                true => out.extend(c.to_uppercase()),
+                false => out.push(c),
+            }
+        }
+        out
+    }
+
     /// The first letter of the first two words, upper case: `Ada Lovelace` -> `AL`.
     pub fn initials(name: &str) -> String {
         name.split_whitespace()

@@ -373,7 +373,7 @@ fn last(p: &syn::TypePath) -> Option<(String, Vec<&Type>)> {
     Some((seg.ident.to_string(), args))
 }
 
-fn classify(ty: &Type) -> RustTy {
+pub fn classify(ty: &Type) -> RustTy {
     match ty {
         Type::Paren(p) => classify(&p.elem),
         Type::Group(g) => classify(&g.elem),

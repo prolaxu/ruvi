@@ -17,10 +17,10 @@ fn rect(s: &Screen<ui::UiState>, i: usize) -> [f32; 4] {
 #[test]
 fn they_go_where_they_say_and_take_no_room() {
     let s = page();
-    // From where the content of the padded column starts.
-    assert_eq!(rect(&s, ui::BOX_MOVING), [120.0, 70.0, 80.0, 40.0]);
+    // From the corner of the column, padding or not.
+    assert_eq!(rect(&s, ui::BOX_MOVING), [100.0, 50.0, 80.0, 40.0]);
     let [x, y, w, _] = rect(&s, ui::BOX_CORNER);
-    assert_eq!((x, y), (20.0, 320.0));
+    assert_eq!((x, y), (0.0, 300.0));
     assert!(w < 60.0, "as wide as its content: {w}");
     let (first, second) = (s.place_of("First"), s.place_of("Second"));
     assert_eq!(
@@ -36,7 +36,7 @@ fn a_drag_tells_how_far_and_when_it_ends() {
     s.drag_at((130.0, 80.0), (190.0, 100.0));
     assert_eq!((s.ui().free.x, s.ui().free.y), (160.0, 70.0));
     assert_eq!(s.ui().free.dropped, 1);
-    assert_eq!(rect(&s, ui::BOX_MOVING)[..2], [180.0, 90.0]);
+    assert_eq!(rect(&s, ui::BOX_MOVING)[..2], [160.0, 70.0]);
     s.drag_at((330.0, 250.0), (340.0, 200.0));
     let two = &s.ui().free.notes[1];
     assert_eq!((two.x, two.y), (310.0, 170.0));
@@ -51,7 +51,7 @@ fn a_drag_tells_how_far_and_when_it_ends() {
 fn a_line_is_a_box_around_its_ends() {
     let mut s = page();
     // From 10,100 up to 100,50, with room for the stroke.
-    assert_eq!(rect(&s, ui::BOX_WIRE), [28.0, 68.0, 94.0, 54.0]);
+    assert_eq!(rect(&s, ui::BOX_WIRE), [8.0, 48.0, 94.0, 54.0]);
     assert_eq!(s.drawn()[ui::BOX_WIRE].extra[3], 5.0, "rising, curved");
     s.ui_mut().free.y = 180.0;
     s.update();
@@ -103,7 +103,7 @@ fn what_is_on_top_covers_labels_too() {
     let Some(before) = colors(&mut s) else { return };
     assert!(before > 1, "the label shows");
     // The second note is drawn later: put it over the label.
-    (s.ui_mut().free.notes[1].x, s.ui_mut().free.notes[1].y) = (-10.0, -5.0);
+    (s.ui_mut().free.notes[1].x, s.ui_mut().free.notes[1].y) = (10.0, 15.0);
     s.ui_mut().free.notes[1].name = String::new();
     s.update();
     assert_eq!(colors(&mut s), Some(1), "only the note's own color");

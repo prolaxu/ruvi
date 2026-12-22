@@ -46,7 +46,10 @@ impl Gen {
                 arr(bx.border.1),
                 bx.border.0,
                 1.0 - fixed(&bx.opacity, 1.0),
-                fixed(if bx.line.is_some() { &bx.line } else { &bx.arc }, 0.0),
+                match bx.way > 0.0 && bx.line.is_none() && bx.arc.is_none() {
+                    true => bx.way,
+                    false => fixed(if bx.line.is_some() { &bx.line } else { &bx.arc }, 0.0),
+                },
             ));
             self.copy_slots(i, false, "b");
         }
@@ -70,11 +73,15 @@ impl Gen {
                 tx.literal()
             };
             self.line(format!(
-                "    t.push(::rui::TextLabel {{ text: ::std::borrow::Cow::Borrowed({content:?}), x: 0.0, y: 0.0, size: {:?}, weight: {}, color: {}, clip: None, scale: 1.0, wrap: 0.0, center: {}, cut: {}, highlight: {} }});",
+                "    t.push(::rui::TextLabel {{ text: ::std::borrow::Cow::Borrowed({content:?}), x: 0.0, y: 0.0, size: {:?}, weight: {}, color: {}, clip: None, scale: 1.0, wrap: 0.0, look: ::rui::Look {{ align: {}, leading: {:?}, lines: {}, underline: {}, strike: {} }}, cut: {}, highlight: {} }});",
                 tx.size,
                 tx.weight,
                 arr(tx.color),
-                tx.center,
+                tx.look.align,
+                tx.look.leading,
+                tx.look.lines,
+                tx.look.underline,
+                tx.look.strike,
                 tx.cut,
                 match &tx.highlight {
                     Some(f) => format!("::std::option::Option::Some(::rui::Highlight({f}))"),
@@ -160,6 +167,8 @@ impl Gen {
                     self.line(format!("        press_bg: {},", opt_pair(it.press_bg)));
                     self.line(format!("        hover_shadow: {shadow},"));
                     self.line(format!("        hover_border: {},", opt(it.hover_border)));
+                    self.line(format!("        hover_text: {},", opt(it.hover_text)));
+                    self.line(format!("        hover_opacity: {:?},", it.hover_opacity));
                     self.line(format!("        hover_scale: {:?},", it.hover_scale));
                     self.line(format!("        press_scale: {:?},", it.press_scale));
                     self.line(format!("        hover_lift: {:?},", it.hover_lift));

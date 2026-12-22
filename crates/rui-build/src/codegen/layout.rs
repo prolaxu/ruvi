@@ -30,7 +30,7 @@ impl Gen {
         self.line("    let mut cx = ::rui::layout::Cx::new(&mut boxes, &mut texts, measure);");
         self.line("    cx.window = width;");
         self.line("    cx.height = height;");
-        self.line("    let root = ::rui::layout::Stack { rigid: false, row: false, wrap: false, gap: 0.0, justify: ::rui::layout::Justify::Start, align: ::rui::layout::Align::Start };");
+        self.line("    let root = ::rui::layout::Stack { rigid: false, row: false, wrap: false, gap: 0.0, line_gap: 0.0, cols: 0, justify: ::rui::layout::Justify::Start, align: ::rui::layout::Align::Start, padding: [0.0; 4] };");
         self.line(
             "    let size = ::rui::layout::stack(v, &mut cx, &root, ROOT_KIDS, width, Some(height));",
         );
@@ -161,9 +161,15 @@ impl Gen {
         for n in nodes {
             let k = self.node(n);
             items.push(format!(
-                "::rui::layout::Child {{ layout: n{k}, width: w{k}, fill: {}, free: {}, shrink: ::rui::layout::Shrink::{}, min_width: {:?}, boxes: {:?}, texts: {:?} }}",
+                "::rui::layout::Child {{ layout: n{k}, width: w{k}, fill: {}, free: {}, align: {}, span: {}, cells: {}, shrink: ::rui::layout::Shrink::{}, min_width: {:?}, boxes: {:?}, texts: {:?} }}",
                 n.height == Height::Fill,
                 n.free.is_some(),
+                match n.align_self {
+                    Some(a) => format!("Some(::rui::layout::Align::{a:?})"),
+                    None => "None".into(),
+                },
+                n.span,
+                matches!(&n.kind, NodeKind::List(l) if l.grid),
                 self.shrink(n),
                 n.min_width + n.margin.left + n.margin.right,
                 n.boxes,
@@ -187,9 +193,15 @@ impl Gen {
                 let wrap = self.text_wrap[*t];
                 self.line(format!("    let size = cx.text_size({t}, aw, {wrap});"));
                 self.line(format!("    let t = &mut cx.texts[{t} + cx.ot];"));
-                self.line("    t.x = 0.0;");
                 self.line("    t.y = 0.0;");
-                self.line("    size");
+                if n.wide {
+                    self.line("    let w = size[0].max(aw);");
+                    self.line("    t.x = (w - size[0]) * t.look.align as f32 / 2.0;");
+                    self.line("    [w, size[1]]");
+                } else {
+                    self.line("    t.x = 0.0;");
+                    self.line("    size");
+                }
                 self.line("}");
                 self.line("#[allow(unused_variables, clippy::all, unused_parens)]");
                 self.line(format!(
@@ -225,8 +237,9 @@ impl Gen {
                     .find(|sp| sp.boxes == l.slot_boxes && sp.texts == l.slot_texts)
                     .map_or(def.max, |sp| sp.max);
                 self.line(format!(
-                    "const LIST{k}: ::rui::layout::List<UiState> = ::rui::layout::List {{ item: n{item}, width: w{item}, row: {}, gap: {:?}, align: ::rui::layout::Align::{:?}, max: {max}, boxes: {:?}, texts: {:?} }};",
-                    l.row, l.gap, l.align, l.slot_boxes, l.slot_texts
+                    "const LIST{k}: ::rui::layout::List<UiState> = ::rui::layout::List {{ item: n{item}, width: w{item}, row: {}, wrap: {}, grid: {}, fill: {}, gap: {:?}, line_gap: {:?}, align: ::rui::layout::Align::{:?}, max: {max}, boxes: {:?}, texts: {:?} }};",
+                    l.row, l.wrap, l.grid, l.item.height == Height::Fill, l.gap, l.line_gap,
+                    l.item.align_self.unwrap_or(l.align), l.slot_boxes, l.slot_texts
                 ));
                 self.line("#[allow(unused_variables, clippy::all, unused_parens)]");
                 self.line(format!(
@@ -283,8 +296,9 @@ impl Gen {
                     };
                     let name = Self::stack_name(k, j);
                     self.line(format!(
-                        "const {name}: ::rui::layout::Stack = ::rui::layout::Stack {{ rigid: {}, row: {}, wrap: {}, gap: {:?}, justify: ::rui::layout::Justify::{:?}, align: ::rui::layout::Align::{:?} }};",
-                        matches!(v.height, Height::Px(_) | Height::Expr(_) | Height::Screen), vc.row, vc.wrap, vc.gap, vc.justify, vc.align
+                        "const {name}: ::rui::layout::Stack = ::rui::layout::Stack {{ rigid: {}, row: {}, wrap: {}, gap: {:?}, line_gap: {:?}, cols: {}, justify: ::rui::layout::Justify::{:?}, align: ::rui::layout::Align::{:?}, padding: [{:?}, {:?}, {:?}, {:?}] }};",
+                        matches!(v.height, Height::Px(_) | Height::Expr(_) | Height::Screen | Height::Aspect(_)), vc.row, vc.wrap, vc.gap, vc.line_gap, vc.cols, vc.justify, vc.align,
+                        vc.padding.top, vc.padding.right, vc.padding.bottom, vc.padding.left
                     ));
                 }
                 self.line("#[allow(unused_variables, clippy::all, unused_parens)]");
@@ -475,6 +489,7 @@ impl Gen {
                 Height::Px(h) => format!("{h:?}_f32"),
                 Height::Expr(e) => format!("{}.max(0.0)", self.code(e, At::Layout)),
                 Height::Screen => "cx.height".into(),
+                Height::Aspect(a) => format!("(w / {a:?})"),
                 _ => format!(
                     "ah.map_or(0.0, |ah| (ah - {:?}).max(0.0))",
                     m.top + m.bottom
@@ -497,6 +512,7 @@ impl Gen {
                 Height::Px(h) => Some(format!("{h:?}_f32")),
                 Height::Expr(e) => Some(format!("{}.max(0.0)", self.code(e, At::Layout))),
                 Height::Screen => Some("cx.height".into()),
+                Height::Aspect(a) => Some(format!("(w / {a:?})")),
                 Height::Fill => {
                     // Known only when the parent has a height to share out.
                     self.line(format!(
@@ -540,11 +556,16 @@ impl Gen {
         let (left, top) = match &n.free {
             None => (format!("{:?}", m.left), format!("{:?}", m.top)),
             Some((l, t)) => {
-                let (l, t) = (self.code(l, At::Layout), self.code(t, At::Layout));
-                self.line(format!(
-                    "    let (left, top): (f32, f32) = ({l} + {:?}, {t} + {:?});",
-                    m.left, m.top
-                ));
+                let at = |s: &Spot, all: &str, size: &str, near: f32, far: f32| {
+                    let e = self.code(s.expr(), At::Layout);
+                    match s {
+                        Spot::Start(_) => format!("{e} + {near:?}"),
+                        Spot::End(_) => format!("{all} - {size} - {far:?} - ({e})"),
+                    }
+                };
+                let l = at(l, "aw", "w", m.left, m.right);
+                let t = at(t, "ah.unwrap_or(0.0)", "h", m.top, m.bottom);
+                self.line(format!("    let (left, top): (f32, f32) = ({l}, {t});"));
                 ("left".into(), "top".into())
             }
         };

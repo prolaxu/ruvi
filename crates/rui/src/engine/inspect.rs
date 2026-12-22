@@ -27,12 +27,8 @@ impl<V: View> Engine<V> {
                 return Rect::default();
             }
             let [w, h] = fonts.measure(&t.text, t.size, t.weight, t.wrap);
-            let left = if t.center {
-                ((t.wrap - w) / 2.0).max(0.0)
-            } else {
-                0.0
-            };
-            let r = Rect::new(t.x + left, t.y, w, h);
+            let left = t.look.indent(t.wrap, w);
+            let r = Rect::new(t.x + left, t.y, w, h * t.look.leading / crate::LINE);
             t.clip.map_or(r, |c| r.intersect(c))
         })
         .collect()

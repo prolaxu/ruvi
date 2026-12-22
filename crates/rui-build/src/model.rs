@@ -65,6 +65,9 @@ pub struct Store {
     pub whole: bool,
     /// Its `pub fn init(&mut self)`, run by `UiState::new`.
     pub init: Option<Call>,
+    /// `pub fn rui_refresh(&mut self)`: run before what changed is looked
+    /// for. A script with `ref`s has one for its watchers and computed lists.
+    pub refresh: Option<Call>,
     /// `pub fn on_background(&mut self)`: run when background work is done.
     pub background: Option<Call>,
     /// A component's store inside `v-for`: one per row slot of this list,
@@ -123,6 +126,24 @@ pub enum Height {
     Fill,
     /// The window's.
     Screen,
+    /// The width divided by this.
+    Aspect(f32),
+}
+
+/// Where an element placed by itself goes on one axis: so far from the start
+/// (`left`, `top`) or the end (`right`, `bottom`) of what it is in.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Spot {
+    Start(Expr),
+    End(Expr),
+}
+
+impl Spot {
+    pub fn expr(&self) -> &Expr {
+        match self {
+            Spot::Start(e) | Spot::End(e) => e,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,6 +152,8 @@ pub enum Justify {
     Center,
     End,
     Between,
+    Around,
+    Evenly,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,9 +188,17 @@ pub struct Node {
     /// `md:...` variants: from this window width on, the element is laid
     /// out like this node instead (children not repeated; ascending).
     pub alts: Vec<(f32, Node)>,
-    /// `left` and `top`: out of the flow, this far from where the content
-    /// of what it is in starts.
-    pub free: Option<(Expr, Expr)>,
+    /// `left`, `top`, `right` and `bottom`: out of the flow.
+    pub free: Option<(Spot, Spot)>,
+    /// `flex-1`: takes what is left over, in a row or a column.
+    pub grow: bool,
+    /// A label with `text-center` or `text-right` in a column: it takes all
+    /// the width, and is placed in it.
+    pub wide: bool,
+    /// `self-center`: its place across what it is in.
+    pub align_self: Option<Align>,
+    /// `col-span-2`: the cells of a grid it takes.
+    pub span: usize,
     /// Box and label index ranges of this subtree.
     pub boxes: (usize, usize),
     pub texts: (usize, usize),
@@ -183,8 +214,9 @@ pub enum NodeKind {
 impl Container {
     /// Whether a height more than its content's changes where children go.
     pub fn uses_height(&self) -> bool {
-        self.children.iter().any(|c| c.height == Height::Fill)
-            || !self.children.is_empty()
+        self.cols == 0 && self.children.iter().any(|c| c.height == Height::Fill)
+            || self.cols == 0
+                && !self.children.is_empty()
                 && if self.row {
                     self.align != Align::Start
                 } else {
@@ -201,7 +233,12 @@ pub struct ListNode {
     pub list: usize,
     /// Items side by side (`dir="row"`).
     pub row: bool,
+    /// Side by side, in as many lines as it takes.
+    pub wrap: bool,
+    /// In the cells of a grid.
+    pub grid: bool,
     pub gap: f32,
+    pub line_gap: f32,
     pub align: Align,
     pub item: Box<Node>,
     /// Box and label ranges of slot 0.
@@ -242,6 +279,10 @@ pub struct Container {
     pub row: bool,
     pub wrap: bool,
     pub gap: f32,
+    /// Between lines, in a wrapping row or a grid.
+    pub line_gap: f32,
+    /// A grid's columns; 0 when it isn't one.
+    pub cols: usize,
     pub justify: Justify,
     pub align: Align,
     pub padding: Edges,
@@ -256,6 +297,8 @@ pub struct Interact {
     pub press_bg: Option<([f32; 4], [f32; 4])>,
     pub hover_shadow: Option<Shadow>,
     pub hover_border: Option<[f32; 4]>,
+    pub hover_text: Option<[f32; 4]>,
+    pub hover_opacity: f32,
     pub hover_scale: f32,
     pub press_scale: f32,
     pub hover_lift: f32,
@@ -531,10 +574,23 @@ pub struct Img {
     pub fit: u8,
 }
 
+/// As `rui::Look`.
+#[derive(Clone, Copy, Debug)]
+pub struct Look {
+    pub align: u8,
+    pub leading: f32,
+    pub lines: u8,
+    pub underline: bool,
+    pub strike: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct GenBox {
     pub id: Option<String>,
     pub bg: ([f32; 4], [f32; 4]),
+    /// Which way a gradient goes: 0 down, 6 right, 7 and 8 to the bottom
+    /// right and left.
+    pub way: f32,
     pub radius: f32,
     pub shadow: Shadow,
     pub border: (f32, [f32; 4]),
@@ -617,8 +673,8 @@ pub struct GenText {
     pub clip_box: Option<usize>,
     /// Wraps at the width it gets (the default); `whitespace-nowrap` turns it off.
     pub wrap: bool,
-    /// The lines of wrapped text are centered.
-    pub center: bool,
+    /// Alignment, line height, and lines drawn over it.
+    pub look: Look,
     /// `truncate`: one line, ending in "…" where it does not fit.
     pub cut: bool,
     /// The Rust function that colors parts of it.

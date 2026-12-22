@@ -48,17 +48,7 @@ impl<V: View> Engine<V> {
             }
             let boxes = self.frame.boxes.get_mut(e.boxes.0..e.boxes.1);
             for b in boxes.into_iter().flatten() {
-                for c in [
-                    &mut b.bg_color_start,
-                    &mut b.bg_color_end,
-                    &mut b.shadow_color,
-                    &mut b.border_color,
-                ] {
-                    c[3] *= show;
-                }
-                if b.extra[3] == 0.0 {
-                    b.extra[2] = 1.0 - (1.0 - b.extra[2]) * show;
-                }
+                b.fade(show);
             }
             let texts = self.frame.texts.get_mut(e.texts.0..e.texts.1);
             for t in texts.into_iter().flatten() {

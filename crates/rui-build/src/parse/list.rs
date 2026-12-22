@@ -196,6 +196,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 None
             };
             let mut item = self.node(node, clip, flow)?;
+            let aligned = self.aligned(&item);
+            flow.fit(&mut item, aligned);
+            if item.span > 1 {
+                return Err(self.err(
+                    node,
+                    "an element with v-for takes one cell of a grid; col-span is for the others",
+                ));
+            }
             if let Some(s) = show {
                 item.show = Some(match item.show.take() {
                     Some(inner) => and(s, inner),
@@ -211,6 +219,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let item = r?;
         let (b1, t1) = (self.boxes.len(), self.texts.len());
         let window = if self.has(node, "virtual") {
+            if flow.grid {
+                return Err(self.err(
+                    node,
+                    "a virtual list can't go in a grid; put the cells in its rows",
+                ));
+            }
             if flow.row {
                 return Err(self.err(node, "a virtual list goes top to bottom; put it in a <col>"));
             }
@@ -280,10 +294,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         Ok(Node {
             free,
+            grow: false,
+            wide: false,
+            align_self: None,
+            span: 1,
             kind: NodeKind::List(ListNode {
                 list,
                 row: flow.row,
+                wrap: flow.wrap,
+                grid: flow.grid,
                 gap: flow.gap,
+                line_gap: flow.line_gap,
                 align: flow.align,
                 item: Box::new(item),
                 slot_boxes: (b0, b1),

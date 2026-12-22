@@ -9,7 +9,7 @@
 //! its final position by its parent, using the subtree's box and text index
 //! ranges, which are known at build time.
 
-use crate::{BoxInstance, Rect, TextLabel};
+use crate::{BoxInstance, Rect, TextLabel, LINE};
 
 /// What a generated layout function works on.
 ///
@@ -34,11 +34,24 @@ pub struct Cx<'a> {
     pub natural: bool,
     /// With `natural`: how wide the longest word is, the least it can wrap to.
     pub words: bool,
+    /// In a grid: its cells, for the list in it to place its items in.
+    cells: Option<Cells>,
     /// Content height of each `<scroll>` area.
     pub extents: Vec<f32>,
     /// The children of every container being laid out, innermost last: one
     /// buffer for the whole pass, so containers don't allocate.
     kids: Vec<Kid>,
+}
+
+/// The cells of a grid.
+#[derive(Clone, Copy)]
+struct Cells {
+    cols: usize,
+    /// The width of one.
+    w: f32,
+    gap: f32,
+    line_gap: f32,
+    align: Align,
 }
 
 /// What a container knows of one child while placing it.
@@ -69,6 +82,7 @@ impl<'a> Cx<'a> {
             height: 0.0,
             natural: false,
             words: false,
+            cells: None,
             extents: Vec::new(),
             kids: Vec::with_capacity(64),
         }
@@ -116,29 +130,38 @@ impl Cx<'_> {
     pub fn text_size(&mut self, i: usize, aw: f32, wrap: bool) -> [f32; 2] {
         self.texts[i + self.ot].clip = None;
         let t = &self.texts[i + self.ot];
+        let look = t.look;
+        // What is measured has plain lines; these may be further apart.
+        let line = t.size * look.leading;
+        let tall = |h: f32| {
+            let n = (h / (t.size * LINE)).round().max(1.0);
+            let most = if look.lines > 0 { look.lines as f32 } else { n };
+            n.min(most) * line
+        };
         if t.text.is_empty() {
-            let h = t.size * 1.3;
+            let h = line;
             self.texts[i + self.ot].wrap = 0.0;
             return [0.0, h];
         }
         let one = (self.measure)(&t.text, t.size, t.weight, 0.0);
         let size = if t.cut && one[0] > aw + 0.5 {
-            let line = t.size * 1.3;
             self.texts[i + self.ot].wrap = -aw.max(1.0);
             [aw.max(0.0), line]
         } else if wrap && !t.cut && aw > 1.0 && one[0] > aw + 0.5 {
             let mut s = (self.measure)(&t.text, t.size, t.weight, aw);
-            if t.center {
-                // Its lines are centered in the width it wraps at.
+            if look.align > 0 {
+                // Its lines are placed in the width it wraps at.
                 s[0] = aw;
             }
+            s[1] = tall(s[1]);
             self.texts[i + self.ot].wrap = aw;
             s
         } else {
+            let h = tall(one[1]);
             self.texts[i + self.ot].wrap = 0.0;
-            one
+            [one[0], h]
         };
-        [size[0], size[1].max(self.texts[i + self.ot].size * 1.3)]
+        [size[0], size[1].max(line)]
     }
 
     /// Moves every box and label in the two (slot-relative) index ranges.
@@ -191,8 +214,16 @@ pub struct List<V: 'static> {
     pub width: WidthFn<V>,
     /// Items side by side instead of top to bottom.
     pub row: bool,
+    /// Side by side, going on in the next line where they don't fit.
+    pub wrap: bool,
+    /// In the cells of the grid it is in.
+    pub grid: bool,
+    /// The items take the height of their line.
+    pub fill: bool,
     pub gap: f32,
-    /// Cross-axis alignment of items in a row list.
+    /// Between the lines of `wrap` and `grid`.
+    pub line_gap: f32,
+    /// Cross-axis alignment of the items.
     pub align: Align,
     /// Number of slots.
     pub max: usize,
@@ -205,6 +236,12 @@ pub struct List<V: 'static> {
 /// Returns the content size.
 pub fn list<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, inner_w: f32) -> [f32; 2] {
     let len = len.min(l.max);
+    if let Some(cells) = cx.cells.take().filter(|_| l.grid) {
+        return list_lines(v, cx, l, len, inner_w, Some(cells));
+    }
+    if l.row && l.wrap {
+        return list_lines(v, cx, l, len, inner_w, None);
+    }
     let (sb, st) = (l.boxes.1 - l.boxes.0, l.texts.1 - l.texts.0);
     let (ob, ot, slot) = (cx.ob, cx.ot, cx.slot);
     let at = |cx: &mut Cx, i: usize| {
@@ -231,20 +268,24 @@ pub fn list<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, inner_w: f32) -> [f3
             cx.kids[base + i].size = size;
         } else {
             let size = (l.item)(v, cx, inner_w, None);
-            cx.shift(l.boxes, l.texts, 0.0, y);
+            cx.shift(l.boxes, l.texts, cross(l.align, inner_w - size[0]), y);
             y += size[1] + if i + 1 < len { l.gap } else { 0.0 };
         }
     }
     if l.row {
+        let mut x = 0.0;
         for i in 0..len {
-            let h = cx.kids[base + i].size[1];
-            let dy = match l.align {
-                Align::Start => 0.0,
-                Align::Center => (line_h - h) / 2.0,
-                Align::End => line_h - h,
-            };
+            let [w, h] = cx.kids[base + i].size;
             at(cx, i);
-            cx.shift(l.boxes, l.texts, 0.0, dy);
+            if l.fill && h < line_h && w > 0.0 {
+                // As tall as the line: laid out again in that height.
+                let w = (l.width)(v, cx, share).unwrap_or(share);
+                (l.item)(v, cx, w, Some(line_h));
+                cx.shift(l.boxes, l.texts, x, 0.0);
+            } else {
+                cx.shift(l.boxes, l.texts, 0.0, cross(l.align, line_h - h));
+            }
+            x += w + l.gap;
         }
         y = line_h;
     }
@@ -252,6 +293,84 @@ pub fn list<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, inner_w: f32) -> [f3
     (cx.ob, cx.ot, cx.slot) = (ob, ot, slot);
     hide_slots(cx, l, len);
     [if l.row { (x - l.gap).max(0.0) } else { inner_w }, y]
+}
+
+/// A list whose items go on in the next line: in the cells of a grid, or
+/// side by side as long as they fit.
+fn list_lines<V>(
+    v: &V,
+    cx: &mut Cx,
+    l: &List<V>,
+    len: usize,
+    inner_w: f32,
+    cells: Option<Cells>,
+) -> [f32; 2] {
+    let (sb, st) = (l.boxes.1 - l.boxes.0, l.texts.1 - l.texts.0);
+    let (ob, ot, slot) = (cx.ob, cx.ot, cx.slot);
+    let at = |cx: &mut Cx, i: usize| {
+        cx.ob = ob + i * sb;
+        cx.ot = ot + i * st;
+        cx.slot = i;
+    };
+    let (room, gap, line_gap, align) = match cells {
+        Some(c) => (c.w, c.gap, c.line_gap, c.align),
+        None => (inner_w, l.gap, l.line_gap, l.align),
+    };
+    let base = cx.take_kids(len);
+    let (mut y, mut start, mut widest) = (0.0f32, 0usize, 0.0f32);
+    while start < len {
+        // One line: as many as fit, not counting hidden ones.
+        let (mut x, mut line_h, mut n, mut end) = (0.0f32, 0.0f32, 0usize, start);
+        while end < len {
+            at(cx, end);
+            let want = (l.width)(v, cx, room);
+            let hidden = want == Some(0.0);
+            let w = match cells {
+                Some(_) => room,
+                None => want.unwrap_or(room).min(room),
+            };
+            let full = match cells {
+                Some(c) => n == c.cols,
+                None => n > 0 && x + w > inner_w + 0.5,
+            };
+            if full && !hidden {
+                break;
+            }
+            let size = (l.item)(v, cx, w, None);
+            cx.kids[base + end] = Kid {
+                pref: (!hidden).then_some(x),
+                room: Some(w),
+                size,
+            };
+            if !hidden {
+                x += if cells.is_some() { w } else { size[0] } + gap;
+                line_h = line_h.max(size[1]);
+                n += 1;
+            }
+            end += 1;
+        }
+        for i in start..end {
+            let Kid { pref, room, size } = cx.kids[base + i];
+            let Some(x) = pref else { continue };
+            at(cx, i);
+            let mut dy = cross(align, line_h - size[1]);
+            if l.fill && size[1] < line_h {
+                (l.item)(v, cx, room.unwrap_or(size[0]), Some(line_h));
+                dy = 0.0;
+            }
+            cx.shift(l.boxes, l.texts, x, y + dy);
+            widest = widest.max(x + size[0]);
+        }
+        y += line_h;
+        if n > 0 && end < len {
+            y += line_gap;
+        }
+        start = end;
+    }
+    cx.kids.truncate(base);
+    (cx.ob, cx.ot, cx.slot) = (ob, ot, slot);
+    hide_slots(cx, l, len);
+    [if cells.is_some() { inner_w } else { widest }, y]
 }
 
 /// Lays out the first `len` slots of a list whose items place themselves
@@ -433,6 +552,10 @@ pub enum Justify {
     Center,
     End,
     Between,
+    /// Half as much space at the ends as between.
+    Around,
+    /// As much space at the ends as between.
+    Evenly,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -449,8 +572,15 @@ pub struct Stack {
     pub row: bool,
     pub wrap: bool,
     pub gap: f32,
+    /// Between the lines of a wrapping row or a grid.
+    pub line_gap: f32,
+    /// A grid with so many columns, all as wide; 0: not one.
+    pub cols: usize,
     pub justify: Justify,
     pub align: Align,
+    /// Top, right, bottom, left: children placed by themselves go by the
+    /// whole box, padding too.
+    pub padding: [f32; 4],
 }
 
 /// Lays out one element at the origin: `(state, cx, available width, available height)`
@@ -477,6 +607,12 @@ pub struct Child<V: 'static> {
     pub fill: bool,
     /// `left` or `top`: placed by itself, taking no room.
     pub free: bool,
+    /// `self-center` and such: its own place across, whatever the others have.
+    pub align: Option<Align>,
+    /// `col-span-2`: how many cells of a grid it takes.
+    pub span: usize,
+    /// A `v-for` in a grid, whose items take the cells.
+    pub cells: bool,
     /// What gives way when a row's children don't fit side by side.
     pub shrink: Shrink,
     /// Smallest outer width, for flexible children in a wrapping row.
@@ -498,14 +634,98 @@ pub fn stack<V>(
     if kids.is_empty() {
         return [0.0, 0.0];
     }
-    for k in kids.iter().filter(|k| k.free) {
-        (k.layout)(v, cx, inner_w, inner_h);
-    }
-    if s.row {
+    let size = if s.cols > 0 {
+        grid(v, cx, s, kids, inner_w)
+    } else if s.row {
         row(v, cx, s, kids, inner_w, inner_h)
     } else {
         col(v, cx, s, kids, inner_w, inner_h)
+    };
+    // Placed by themselves, against all of the box: once its height is known.
+    let [top, right, bottom, left] = s.padding;
+    for k in kids.iter().filter(|k| k.free) {
+        let h = inner_h.unwrap_or(size[1]).max(size[1]);
+        (k.layout)(v, cx, inner_w + left + right, Some(h + top + bottom));
+        cx.shift(k.boxes, k.texts, -left, -top);
     }
+    size
+}
+
+/// Children in the cells of a grid, from left to right and then down. Those
+/// without a height of their own take that of the tallest in their line.
+fn grid<V>(v: &V, cx: &mut Cx, s: &Stack, kids: &[Child<V>], inner_w: f32) -> [f32; 2] {
+    let gaps = s.gap * (s.cols - 1) as f32;
+    let cell = ((inner_w - gaps) / s.cols as f32).max(0.0);
+    let base = cx.take_kids(kids.len());
+    let (mut y, mut first) = (0.0f32, true);
+    let mut start = 0;
+    while start < kids.len() {
+        let k = &kids[start];
+        if k.free {
+            start += 1;
+            continue;
+        }
+        let above = if first { 0.0 } else { s.line_gap };
+        if k.cells {
+            cx.cells = Some(Cells {
+                cols: s.cols,
+                w: cell,
+                gap: s.gap,
+                line_gap: s.line_gap,
+                align: s.align,
+            });
+            let size = (k.layout)(v, cx, inner_w, None);
+            cx.cells = None;
+            if size[1] > 0.0 {
+                cx.shift(k.boxes, k.texts, 0.0, y + above);
+                y += above + size[1];
+                first = false;
+            }
+            start += 1;
+            continue;
+        }
+        let (mut at, mut line_h, mut end) = (0usize, 0.0f32, start);
+        while end < kids.len() && !kids[end].cells {
+            let k = &kids[end];
+            let span = k.span.clamp(1, s.cols);
+            let w = cell * span as f32 + s.gap * (span - 1) as f32;
+            let hidden = k.free || (k.width)(v, cx, w) == Some(0.0);
+            if !hidden && at + span > s.cols {
+                break;
+            }
+            let mut kid = Kid::default();
+            if !k.free {
+                kid.size = (k.layout)(v, cx, w, None);
+            }
+            if !hidden {
+                kid.pref = Some(at as f32 * (cell + s.gap));
+                kid.room = Some(w);
+                line_h = line_h.max(kid.size[1]);
+                at += span;
+            }
+            cx.kids[base + end] = kid;
+            end += 1;
+        }
+        for (i, k) in kids.iter().enumerate().take(end).skip(start) {
+            let Kid { pref, room, size } = cx.kids[base + i];
+            let Some(x) = pref else {
+                continue;
+            };
+            let mut dy = cross(k.align.unwrap_or(s.align), line_h - size[1]);
+            if k.fill && size[1] < line_h {
+                (k.layout)(v, cx, room.unwrap_or(cell), Some(line_h));
+                dy = 0.0;
+            }
+            cx.shift(k.boxes, k.texts, x, y + above + dy);
+        }
+        if at > 0 {
+            y += above + line_h;
+            first = false;
+        }
+        start = end;
+    }
+    cx.kids.truncate(base);
+    [inner_w, y]
 }
 
 /// Content width of a container: its children side by side (row) or the
@@ -521,6 +741,9 @@ pub fn fit<V>(v: &V, cx: &mut Cx, s: &Stack, kids: &[Child<V>], aw: f32) -> f32 
         widest = widest.max(w);
     }
     cx.natural = outer;
+    if s.cols > 0 {
+        return widest * s.cols as f32 + s.gap * (s.cols - 1) as f32;
+    }
     // Wrapped, a row can be as narrow as its widest child.
     if s.row && !(s.wrap && cx.words) {
         sum + s.gap * shown.saturating_sub(1) as f32
@@ -589,6 +812,8 @@ fn distribute(justify: Justify, free: f32, n: usize) -> (f32, f32) {
         Justify::End => (free, 0.0),
         Justify::Between if n > 1 => (0.0, free / (n - 1) as f32),
         Justify::Between => (0.0, 0.0),
+        Justify::Around => (free / n.max(1) as f32 / 2.0, free / n.max(1) as f32),
+        Justify::Evenly => (free / (n + 1) as f32, free / (n + 1) as f32),
     }
 }
 
@@ -689,7 +914,7 @@ fn row<V>(
             let Kid { pref, size, .. } = cx.kids[base + i];
             let free = height - size[1];
             // A child taller than a fixed height sticks out evenly, as in CSS.
-            let dy = y + match s.align {
+            let dy = y + match kid.align.unwrap_or(s.align) {
                 Align::Center => free / 2.0,
                 a => cross(a, free),
             };
@@ -700,7 +925,7 @@ fn row<V>(
         }
         y += line_h;
         if end < n {
-            y += s.gap;
+            y += s.line_gap;
         }
         start = end;
     }
@@ -767,7 +992,7 @@ fn col<V>(
         if visible && !std::mem::take(&mut first) {
             y += s.gap + spread;
         }
-        let dx = cross(s.align, inner_w - size[0]);
+        let dx = cross(k.align.unwrap_or(s.align), inner_w - size[0]);
         cx.shift(k.boxes, k.texts, dx, y);
         if visible {
             y += size[1];
@@ -799,6 +1024,9 @@ mod tests {
     macro_rules! kid {
         ($i:literal) => {
             Child::<Vec<Leaf>> {
+                align: None,
+                span: 1,
+                cells: false,
                 layout: |v, cx, aw, ah| leaf_layout(v, cx, $i, aw, ah),
                 width: |v, _, _| v[$i].w,
                 fill: false,
@@ -832,6 +1060,9 @@ mod tests {
 
     fn stack_of(row: bool, wrap: bool, gap: f32, justify: Justify, align: Align) -> Stack {
         Stack {
+            line_gap: gap,
+            cols: 0,
+            padding: [0.0; 4],
             rigid: false,
             row,
             wrap,
@@ -1001,8 +1232,12 @@ mod tests {
             item,
             width,
             row: false,
+            wrap: false,
+            grid: false,
+            fill: false,
             gap: 2.0,
-            align: Align::End,
+            line_gap: 2.0,
+            align: Align::Start,
             max: 4,
             boxes: (0, 1),
             texts: (0, 1),
@@ -1017,7 +1252,7 @@ mod tests {
             clip: None,
             scale: 1.0,
             wrap: 0.0,
-            center: false,
+            look: crate::Look::PLAIN,
             cut: false,
             highlight: None,
         };
@@ -1041,6 +1276,7 @@ mod tests {
 
         // A row list shares the width and aligns items to the bottom.
         l.row = true;
+        l.align = Align::End;
         assert_eq!(list(&(), &mut cx, &l, 2, 102.0), [102.0, 20.0]);
         assert_eq!(cx.boxes[0].rect, [0.0, 10.0, 50.0, 10.0]);
         assert_eq!(cx.boxes[1].rect, [52.0, 0.0, 50.0, 20.0]);

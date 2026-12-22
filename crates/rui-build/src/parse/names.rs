@@ -5,6 +5,18 @@
 pub(super) const STYLE_ATTRS: &[&str] = &[
     "left",
     "top",
+    "right",
+    "bottom",
+    "position",
+    "align-self",
+    "grow",
+    "span",
+    "aspect",
+    "cols",
+    "border-top",
+    "border-right",
+    "border-bottom",
+    "border-left",
     "width",
     "height",
     "min-width",
@@ -16,6 +28,8 @@ pub(super) const STYLE_ATTRS: &[&str] = &[
     "padding",
     "margin",
     "gap",
+    "gap-x",
+    "gap-y",
     "radius",
     "bg",
     "shadow",
@@ -28,6 +42,8 @@ pub(super) const STYLE_ATTRS: &[&str] = &[
     "press-bg",
     "hover-shadow",
     "hover-border",
+    "hover-text",
+    "hover-opacity",
     "hover-scale",
     "press-scale",
     "hover-lift",
@@ -36,8 +52,22 @@ pub(super) const STYLE_ATTRS: &[&str] = &[
     "animate",
     "arc",
 ];
-pub(super) const TEXT_STYLE_ATTRS: &[&str] =
-    &["size", "color", "weight", "wrap", "text-align", "font"];
+pub(super) const TEXT_STYLE_ATTRS: &[&str] = &[
+    "size",
+    "color",
+    "weight",
+    "wrap",
+    "text-align",
+    "font",
+    "underline",
+    "strike",
+    "italic",
+    "case",
+    "lines",
+    "leading",
+    "align-self",
+    "span",
+];
 /// Attributes every layout element takes besides its style.
 pub(super) const ELEMENT_ATTRS: &[&str] = &[
     "id",
@@ -112,6 +142,8 @@ pub(super) const INTERACTION_ATTRS: &[&str] = &[
     "press-bg",
     "hover-shadow",
     "hover-border",
+    "hover-text",
+    "hover-opacity",
     "hover-scale",
     "press-scale",
     "hover-lift",
@@ -144,6 +176,8 @@ pub(super) const KEYS: &[&str] = &[
 pub(super) const CAPTURE: &str = "capture:";
 /// What the runtime adds to a weight for the monospace font (`rui::MONO`).
 pub(super) const MONO: u16 = 1000;
+/// And for slanted text (`rui::ITALIC`).
+pub(super) const ITALIC: u16 = 2000;
 
 pub(super) const DEFAULT_TEXT_SIZE: f32 = 16.0;
 pub(super) const DEFAULT_TEXT_COLOR: [f32; 4] = [0.973, 0.980, 0.988, 1.0];

@@ -12,7 +12,7 @@ categories.workspace = true
 
 [dependencies]
 roxmltree.workspace = true
-syn = { version = "2", features = ["full", "extra-traits"] }
+syn = { version = "2", features = ["full", "extra-traits", "visit"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 quote = "1"
 

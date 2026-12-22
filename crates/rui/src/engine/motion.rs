@@ -265,6 +265,19 @@ impl Motion {
                 b.border_color = mix4(b.border_color, c, h);
             }
 
+            if h > 0.0 && (it.hover_text.is_some() || it.hover_opacity != 1.0) {
+                let show = 1.0 + (it.hover_opacity - 1.0) * h;
+                for t in &mut out_texts[it.texts.0..it.texts.1] {
+                    if let Some(c) = it.hover_text {
+                        t.color = mix4(t.color, c, h);
+                    }
+                    t.color[3] *= show;
+                }
+                for b in &mut out_boxes[it.boxes.0..it.boxes.1] {
+                    b.fade(show);
+                }
+            }
+
             let (scale, lift) = match self.reduced {
                 true => (1.0, 0.0),
                 false => (
@@ -404,6 +417,8 @@ mod tests {
         press_bg: None,
         hover_shadow: None,
         hover_border: None,
+        hover_text: None,
+        hover_opacity: 1.0,
         hover_scale: 1.0,
         press_scale: 0.9,
         hover_lift: 4.0,
@@ -454,7 +469,7 @@ mod tests {
             clip: None,
             scale: 1.0,
             wrap: 0.0,
-            center: false,
+            look: crate::Look::PLAIN,
             cut: false,
             highlight: None,
         }]

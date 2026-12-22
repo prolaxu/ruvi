@@ -201,6 +201,10 @@ pub struct Interactive {
     pub press_bg: Option<([f32; 4], [f32; 4])>,
     pub hover_shadow: Option<Shadow>,
     pub hover_border: Option<[f32; 4]>,
+    /// The color its labels take.
+    pub hover_text: Option<[f32; 4]>,
+    /// How much of it all still shows, from 0 to 1.
+    pub hover_opacity: f32,
     pub hover_scale: f32,
     pub press_scale: f32,
     /// Pixels the subtree rises while hovered.
@@ -233,6 +237,8 @@ impl Interactive {
             && self.press_bg.is_none()
             && self.hover_shadow.is_none()
             && self.hover_border.is_none()
+            && self.hover_text.is_none()
+            && self.hover_opacity == 1.0
             && self.ripple.is_none()
             && (self.hover_scale, self.press_scale, self.hover_lift) == (1.0, 1.0, 0.0)
     }

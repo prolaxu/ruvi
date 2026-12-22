@@ -151,6 +151,18 @@ fn space(s: &str) -> Option<f32> {
     (n >= 0.0).then_some(n * UNIT)
 }
 
+/// How far from a side: `4` -> 16, `1/2` -> 50%, `full` -> 100%.
+fn place(s: &str) -> Option<String> {
+    if s == "full" {
+        return Some("100%".into());
+    }
+    if let Some((a, b)) = s.split_once('/').filter(|_| !s.starts_with('[')) {
+        let (a, b): (f32, f32) = (a.parse().ok()?, b.parse().ok()?);
+        return (b > 0.0).then(|| format!("{}%", num(a / b * 100.0)));
+    }
+    space(s).map(num)
+}
+
 /// The inside of `[...]`.
 fn arbitrary(s: &str) -> Option<&str> {
     s.strip_prefix('[')?.strip_suffix(']')
@@ -196,9 +208,10 @@ impl Tokens<'_> {
             "black" => Some([0.0, 0.0, 0.0, 1.0]),
             _ => None,
         };
-        if let Some(c) = builtin.as_ref().or_else(|| self.colors.get(name)) {
-            if builtin.is_some() && alpha.is_none() {
-                return Some(hex(*c));
+        let own = self.colors.get(name).copied();
+        if let Some(c) = own.or(builtin).or_else(|| crate::palette::get(name)) {
+            if own.is_none() && alpha.is_none() {
+                return Some(hex(c));
             }
             return Some(match alpha {
                 Some(a) => hex([c[0], c[1], c[2], c[3] * a / 100.0]),
@@ -212,6 +225,24 @@ impl Tokens<'_> {
     }
 }
 
+/// `shadow-md` and such, unless the app has a token of that name.
+pub fn builtin_shadow(name: &str) -> Option<crate::model::Shadow> {
+    let (y, blur, alpha) = match name {
+        "sm" => (1.0, 3.0, 0.3),
+        "md" => (3.0, 8.0, 0.35),
+        "lg" => (8.0, 18.0, 0.38),
+        "xl" => (14.0, 30.0, 0.42),
+        "2xl" => (22.0, 48.0, 0.5),
+        _ => return None,
+    };
+    Some(crate::model::Shadow {
+        x: 0.0,
+        y,
+        blur,
+        color: [0.0, 0.0, 0.0, alpha],
+    })
+}
+
 /// What a set of utilities sets, merged in order (later wins).
 #[derive(Default)]
 pub struct Expanded {
@@ -220,9 +251,17 @@ pub struct Expanded {
     margin: Sides,
     border_width: Option<f32>,
     border_color: Option<String>,
+    /// `border-t` ... `border-l`: a line on one side.
+    edges: [Option<f32>; 4],
+    /// `bg-gradient-to-r from-sky-500 to-indigo-500`.
+    way: Option<&'static str>,
+    ends: [Option<String>; 2],
     /// Which utility set each attribute, to report two that clash.
     by: HashMap<String, String>,
 }
+
+/// The attributes of `border-t`, `border-r`, `border-b` and `border-l`.
+pub const EDGES: [&str; 4] = ["border-top", "border-right", "border-bottom", "border-left"];
 
 impl Expanded {
     fn put(&mut self, key: &str, value: String, from: &str) -> Result<(), String> {
@@ -247,7 +286,22 @@ impl Expanded {
             let v = self.margin.value(base.get("margin").map(String::as_str));
             self.attrs.insert("margin".into(), v);
         }
-        if self.border_width.is_some() || self.border_color.is_some() {
+        let one_side = self.edges.iter().any(Option::is_some);
+        for (i, side) in EDGES.iter().enumerate() {
+            if let Some(w) = self.edges[i] {
+                let c = self.border_color.as_deref().unwrap_or("#ffffff1f");
+                self.attrs
+                    .insert(side.to_string(), format!("{} {c}", num(w)));
+            }
+        }
+        if let Some(way) = self.way {
+            let [from, to] = self.ends;
+            let clear = || "#00000000".to_string();
+            let (from, to) = (from.unwrap_or_else(clear), to.unwrap_or_else(clear));
+            self.attrs
+                .insert("bg".into(), format!("linear(to {way}, {from}, {to})"));
+        }
+        if self.border_width.is_some() || self.border_color.is_some() && !one_side {
             let (bw, bc) = match base.get("border").and_then(|b| b.split_once(' ')) {
                 Some((w, c)) => (w.parse().unwrap_or(1.0), Some(c.to_string())),
                 None => (1.0, None),
@@ -278,6 +332,10 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
                 ("hover-bg", t.color(c, true))
             } else if let Some(c) = body.strip_prefix("border-") {
                 ("hover-border", t.color(c, false))
+            } else if let Some(c) = body.strip_prefix("text-") {
+                ("hover-text", t.color(c, false))
+            } else if let Some(n) = body.strip_prefix("opacity-") {
+                ("hover-opacity", opacity(n))
             } else if let Some(s) = body.strip_prefix("shadow-") {
                 ("hover-shadow", shadow(s, t))
             } else if let Some(n) = body.strip_prefix("scale-") {
@@ -324,11 +382,26 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
         }
         Some(v) => {
             return Err(format!(
-                "'{u}': unknown variant '{v}:'; use hover:, press:, focus:, *:, or sm: md: lg: xl: 2xl:"
+                "'{u}': unknown variant '{v}:'; use hover:, press:, focus:, disabled:, *:, or sm: md: lg: xl: 2xl:{}",
+                instead(u).map(|h| format!(". {h}")).unwrap_or_default()
             ))
         }
     }
 
+    // `-mt-2`, `-left-1`.
+    if let Some(positive) = body.strip_prefix('-') {
+        let (head, n) = positive.split_once('-').unwrap_or((positive, ""));
+        let v = space(n).map(|v| -v);
+        return match (head, v) {
+            (_, Some(v)) if head.starts_with('m') && out.margin.set(&head[1..], v) => Ok(true),
+            ("left" | "right" | "top" | "bottom", Some(v)) => {
+                out.put(head, num(v), u).map(|_| true)
+            }
+            _ => Err(format!(
+                "'{u}': only margins and places can be negative, like -mt-2 or -top-1"
+            )),
+        };
+    }
     let (head, rest) = match body.split_once('-') {
         Some((h, r)) => (h, r),
         None => (body, ""),
@@ -336,7 +409,13 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
     // Padding and margin: p-4, px-2, mt-1, ...
     for (letter, is_pad) in [('p', true), ('m', false)] {
         if let Some(side) = head.strip_prefix(letter) {
+            if head == "m" && rest == "auto" || head == "mx" && rest == "auto" {
+                return out.put("align-self", "center".into(), u).map(|_| true);
+            }
             if side.len() <= 1 && !rest.is_empty() {
+                if rest == "auto" {
+                    return Err(format!("'{u}': {}", instead(u).unwrap_or_default()));
+                }
                 let Some(v) = space(rest) else {
                     return Err(format!("'{u}': expected a number like {letter}{side}-4"));
                 };
@@ -352,10 +431,81 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
         }
     }
     let value: Option<(&str, String)> = match (head, rest) {
+        ("size", n) => {
+            let v = match n {
+                "full" => Some("fill".to_string()),
+                n => space(n).map(num),
+            };
+            let Some(v) = v else {
+                return Err(format!("'{u}': expected a number like size-4"));
+            };
+            out.put("width", v.clone(), u)?;
+            Some(("height", v))
+        }
+        ("grid", "") => Some(("dir", "grid".into())),
+        ("grid", r) => {
+            let n = r.strip_prefix("cols-").and_then(|n| n.parse::<u32>().ok());
+            match n.filter(|n| (1..=24).contains(n)) {
+                Some(n) => Some(("cols", n.to_string())),
+                None => {
+                    return Err(format!(
+                    "'{u}': a grid has 1 to 24 columns, like grid-cols-3; rows come by themselves"
+                ))
+                }
+            }
+        }
+        ("col", r) => {
+            let n = r.strip_prefix("span-").and_then(|n| match n {
+                "full" => Some(99),
+                n => n.parse::<u32>().ok().filter(|n| *n > 0),
+            });
+            n.map(|n| ("span", n.to_string()))
+        }
+        ("self", a @ ("start" | "center" | "end")) => Some(("align-self", a.into())),
+        ("flex", "1" | "auto" | "grow") | ("grow", "") => Some(("grow", "true".into())),
+        ("flex", "nowrap") => Some(("wrap", "false".into())),
+        ("absolute", "") => Some(("position", "absolute".into())),
+        ("relative", "") => return Ok(true), // everything is
+        ("inset", n) => {
+            let (sides, n): (&[&str], _) = match n.split_once('-') {
+                Some(("x", n)) => (&["left", "right"], n),
+                Some(("y", n)) => (&["top", "bottom"], n),
+                _ => (&["left", "right", "top", "bottom"], n),
+            };
+            let Some(v) = space(n) else {
+                return Err(format!("'{u}': expected a number like inset-0"));
+            };
+            for s in sides {
+                out.put(s, num(v), u)?;
+            }
+            return Ok(true);
+        }
+        ("right", n) => place(n).map(|v| ("right", v)),
+        ("bottom", n) => place(n).map(|v| ("bottom", v)),
+        ("aspect", a) => match a {
+            "square" => Some(("aspect", "1".into())),
+            "video" => Some(("aspect", num(16.0 / 9.0))),
+            a => arbitrary(a)
+                .and_then(|v| match v.split_once('/') {
+                    Some((w, h)) => Some(w.parse::<f32>().ok()? / h.parse::<f32>().ok()?),
+                    None => v.parse::<f32>().ok(),
+                })
+                .filter(|r| r.is_finite() && *r > 0.0)
+                .map(|r| ("aspect", num(r))),
+        },
+        ("space", r) => r
+            .strip_prefix("x-")
+            .or_else(|| r.strip_prefix("y-"))
+            .and_then(space)
+            .map(|v| ("gap", num(v))),
+        ("gap", n) if n.starts_with("x-") => space(&n[2..]).map(|v| ("gap-x", num(v))),
+        ("gap", n) if n.starts_with("y-") => space(&n[2..]).map(|v| ("gap-y", num(v))),
         ("gap", n) => space(n).map(|v| ("gap", num(v))),
-        ("left", n) => space(n).map(|v| ("left", num(v))),
-        ("top", n) => space(n).map(|v| ("top", num(v))),
+        ("left", n) => place(n).map(|v| ("left", v)),
+        ("top", n) => place(n).map(|v| ("top", v)),
         ("w", "full") => Some(("width", "fill".into())),
+        ("w", "auto") => Some(("width", "auto".into())),
+        ("h", "auto") => Some(("height", "auto".into())),
         ("w", "fit") => Some(("width", "fit".into())),
         ("h", "full") => Some(("height", "fill".into())),
         ("h", "screen") => Some(("height", "screen".into())),
@@ -372,13 +522,26 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
         ("w", n) => space(n).map(|v| ("width", num(v))),
         ("h", n) => space(n).map(|v| ("height", num(v))),
         ("max", "h-screen") => Some(("max-height", "screen".into())),
-        ("opacity", n) => {
-            let pct = n.parse::<f32>().ok().filter(|p| (0.0..=100.0).contains(p));
-            pct.map(|p| ("opacity", num(p / 100.0)))
-        }
+        ("opacity", n) => opacity(n).map(|v| ("opacity", v)),
         ("animate", a @ ("spin" | "pulse" | "none")) => Some(("animate", a.into())),
         ("overflow", o @ ("hidden" | "visible")) => Some(("overflow", o.into())),
-        ("text", a @ ("center" | "left")) => Some(("text-align", a.into())),
+        ("text", a @ ("center" | "left" | "right")) => Some(("text-align", a.into())),
+        ("underline", "") => Some(("underline", "true".into())),
+        ("line", "through") => Some(("strike", "true".into())),
+        ("italic", "") => Some(("italic", "true".into())),
+        ("uppercase" | "lowercase" | "capitalize", "") => Some(("case", head.into())),
+        ("line", r) => {
+            let n = r.strip_prefix("clamp-").and_then(|n| n.parse::<u8>().ok());
+            n.filter(|n| *n > 0).map(|n| ("lines", n.to_string()))
+        }
+        ("leading", r) => {
+            let times = lookup(LEADINGS, r).map(num);
+            let times = times.or_else(|| arbitrary(r).map(str::to_string));
+            // `leading-6`: 24 px.
+            let px = || space(r).map(|v| format!("{}px", num(v)));
+            times.or_else(px).map(|v| ("leading", v))
+        }
+        ("min", "h-screen") => return Err(format!("'{u}': {}", instead(u).unwrap_or_default())),
         ("min", r) | ("max", r) => {
             let (axis, n) = r.split_once('-').unwrap_or((r, ""));
             let key = match (head, axis) {
@@ -396,15 +559,53 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
             v.map(|v| (key, num(v)))
         }
         ("flex", "wrap") => Some(("wrap", "true".into())),
-        ("justify", j @ ("start" | "center" | "end" | "between")) => Some(("justify", j.into())),
-        ("items", a @ ("start" | "center" | "end")) => Some(("align", a.into())),
+        ("justify", j @ ("start" | "center" | "end" | "between" | "around" | "evenly")) => {
+            Some(("justify", j.into()))
+        }
+        ("items", a @ ("start" | "center" | "end" | "stretch")) => Some(("align", a.into())),
         ("rounded", r) => lookup(RADII, r)
             .or_else(|| arbitrary(r).and_then(|v| v.parse().ok()))
             .map(|v| ("radius", num(v))),
+        ("bg", r) if r.starts_with("gradient-to-") => {
+            const WAYS: [&str; 8] = ["t", "b", "l", "r", "tl", "tr", "bl", "br"];
+            let to = &r["gradient-to-".len()..];
+            match WAYS.iter().find(|w| **w == to) {
+                Some(w) => out.way = Some(w),
+                None => return Err(format!("'{u}': a gradient goes to {}", WAYS.join(", "))),
+            }
+            return Ok(true);
+        }
+        ("from" | "to", c) => match t.color(c, false) {
+            Some(c) => {
+                out.ends[usize::from(head == "to")] = Some(c);
+                return Ok(true);
+            }
+            None => None,
+        },
         ("bg", c) => t.color(c, true).map(|v| ("bg", v)),
         ("shadow", s) => shadow(s, t).map(|v| ("shadow", v)),
         ("border", "") => {
             out.border_width = Some(1.0);
+            return Ok(true);
+        }
+        ("border", r) if matches!(r.split('-').next(), Some("t" | "r" | "b" | "l" | "x" | "y")) => {
+            let (side, w) = r.split_once('-').unwrap_or((r, "1"));
+            let Some(w) = arbitrary(w).unwrap_or(w).parse::<f32>().ok() else {
+                return Err(format!(
+                    "'{u}': a side's border takes a width, like border-b-2; its color is border-line"
+                ));
+            };
+            let sides: &[usize] = match side {
+                "t" => &[0],
+                "r" => &[1],
+                "b" => &[2],
+                "l" => &[3],
+                "x" => &[1, 3],
+                _ => &[0, 2],
+            };
+            for &i in sides {
+                out.edges[i] = Some(w);
+            }
             return Ok(true);
         }
         ("border", r) => {
@@ -448,7 +649,12 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
         ("flex", d @ ("row" | "col")) => Some(("dir", d.into())),
         ("hidden", "") => Some(("hidden", "true".into())),
         ("block" | "flex", "") => Some(("hidden", "false".into())),
-        _ => return Ok(false),
+        _ => {
+            return match instead(u) {
+                Some(h) => Err(format!("'{u}' is not a utility here: {h}")),
+                None => Ok(false),
+            }
+        }
     };
     match value {
         Some((k, v)) => out.put(k, v, u).map(|_| true),
@@ -460,8 +666,69 @@ fn shadow(s: &str, t: &Tokens) -> Option<String> {
     if s == "none" {
         return Some("none".into());
     }
-    let name = if s.is_empty() { "card" } else { s };
-    t.shadows.contains_key(name).then(|| format!("${name}"))
+    let name = match s {
+        "" if t.shadows.contains_key("card") => "card",
+        "" => "md",
+        s => s,
+    };
+    (t.shadows.contains_key(name) || builtin_shadow(name).is_some()).then(|| format!("${name}"))
+}
+
+/// `80` -> 0.8.
+fn opacity(n: &str) -> Option<String> {
+    let pct = n
+        .parse::<f32>()
+        .ok()
+        .filter(|p| (0.0..=100.0).contains(p))?;
+    Some(num(pct / 100.0))
+}
+
+const LEADINGS: &[(&str, f32)] = &[
+    ("none", 1.0),
+    ("tight", 1.25),
+    ("snug", 1.375),
+    ("normal", 1.5),
+    ("relaxed", 1.625),
+    ("loose", 2.0),
+];
+
+/// What to do instead of a Tailwind class that rui does otherwise.
+fn instead(u: &str) -> Option<&'static str> {
+    let body = u.rsplit_once(':').map_or(u, |(_, b)| b);
+    let first = body.split('-').next().unwrap_or(body);
+    Some(match u.split_once(':').map(|(v, _)| v) {
+        Some("dark") => "a theme is a set of color tokens; name them in <style>",
+        Some("group-hover" | "group") => {
+            "hover: on the parent already changes what is in it: hover:text-accent, hover:opacity-80"
+        }
+        Some("odd" | "even" | "first" | "last") => {
+            "write :class=\"{ 'bg-surface': i % 2 == 1 }\" with the v-for's index"
+        }
+        _ => match (first, body) {
+            ("cursor", _) => "the pointer's shape follows from @click and v-model",
+            ("select", _) => "only text fields can be selected in",
+            ("z", _) => "what comes later is drawn on top; use <overlay> for what covers the page",
+            ("fixed" | "sticky", _) => {
+                "put what moves in a <scroll>; what is outside it stays, and <overlay> covers the page"
+            }
+            ("static", _) => "leave it out; an element is only placed by left, top, right or bottom",
+            ("ml" | "mr" | "mt" | "mb" | "my", _) if body.ends_with("-auto") => {
+                "put a <space /> there: it takes the room that is left"
+            }
+            (_, "min-h-screen") => "use h-full on the page's outermost element, or h-screen",
+            ("w", "w-screen") => "use w-full",
+            ("overflow", _) => "to scroll, use <scroll>; overflow-hidden cuts off",
+            ("divide", _) => "put border-t on all but the first, or a <separator /> between",
+            ("ring" | "outline", _) => "use border-2 and a color, like border-2 border-accent",
+            ("via", _) => "a gradient has two colors, from- and to-",
+            ("tracking", _) => "letter spacing can't be changed yet",
+            ("rotate" | "skew" | "origin", _) => "elements can't be turned",
+            ("object", _) => "use fit=\"cover\", \"contain\" or \"fill\" on the <img>",
+            ("shrink" | "basis", _) => "give it a width; what has one keeps it",
+            ("inline" | "float" | "clear" | "table", _) => "use <row>, <col> or a grid",
+            _ => return None,
+        },
+    })
 }
 
 /// Names to suggest for a misspelled class: common utilities, plus the
@@ -514,6 +781,41 @@ pub fn suggestions(t: &Tokens) -> Vec<String> {
         "shadow-none",
         "ripple",
         "ripple-none",
+        "grid",
+        "grid-cols-2",
+        "grid-cols-3",
+        "col-span-2",
+        "flex-1",
+        "self-center",
+        "items-stretch",
+        "justify-around",
+        "justify-evenly",
+        "absolute",
+        "inset-0",
+        "aspect-square",
+        "aspect-video",
+        "underline",
+        "line-through",
+        "italic",
+        "uppercase",
+        "lowercase",
+        "capitalize",
+        "text-center",
+        "text-right",
+        "truncate",
+        "line-clamp-2",
+        "leading-tight",
+        "leading-relaxed",
+        "overflow-hidden",
+        "font-mono",
+        "border-t",
+        "border-b",
+        "border-l",
+        "border-r",
+        "shadow-sm",
+        "shadow-md",
+        "shadow-lg",
+        "bg-gradient-to-r",
     ] {
         v.push(x.into());
     }
@@ -521,6 +823,10 @@ pub fn suggestions(t: &Tokens) -> Vec<String> {
         for p in ["bg", "text", "border", "hover:bg"] {
             v.push(format!("{p}-{c}"));
         }
+    }
+    for c in crate::palette::names() {
+        v.push(format!("bg-{c}"));
+        v.push(format!("text-{c}"));
     }
     for s in t.shadows.keys() {
         v.push(format!("shadow-{s}"));

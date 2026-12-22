@@ -151,11 +151,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 Some(v) => self.expr_of(root, key, v, VarType::Bool),
             };
             no_effects = [off("no-ripple")?, off("no-animation")?];
-            let flow = Flow {
-                row: false,
-                gap: 0.0,
-                align: Align::Start,
-            };
+            let flow = Flow::PLAIN;
             nodes = self.children(root, None, flow)?;
             self.check_stray_text(root)?;
         } else {
@@ -218,6 +214,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let mut local: Vec<(String, usize, usize, String)> = Vec::new();
         // The file of each inline script in `self.scripts`.
         let mut inline_files: Vec<(usize, String)> = Vec::new();
+        // The window's own script has `ref`s.
+        let mut setup = false;
         for r in roots {
             let d = self.doc_of(*r);
             let file_component = (d != 0 || self.main_component)
@@ -286,6 +284,23 @@ impl<'a, 'input> Ctx<'a, 'input> {
                         code.push_str(&" ".repeat(raw.col - 1));
                         code.push_str(&raw.code);
                         code.push('\n');
+                        let (ty, store) = match &component {
+                            Some(c) => {
+                                (format!("{}Setup", camel(c)), crate::rust::snake(&camel(c)))
+                            }
+                            None => ("Setup".to_string(), "setup".to_string()),
+                        };
+                        let expanded = crate::setup::expand(&code, &ty, &store);
+                        let expanded = expanded.map_err(|(line, col, message)| Error::Schema {
+                            file: self.names[d].clone(),
+                            line: line as u32,
+                            col: col as u32,
+                            message,
+                        })?;
+                        if let Some(rust) = expanded {
+                            code = rust;
+                            setup = component.is_none() && d == 0;
+                        }
                         let base: String = self.names[d]
                             .chars()
                             .map(|c| {
@@ -326,7 +341,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
         // Most components only declare props: nothing is left to compile.
         self.scripts
             .retain(|s| !matches!(s, Script::Inline { code, .. } if code.trim().is_empty()));
-        self.stores_from(&structs, &local)
+        self.stores_from(&structs, &local)?;
+        if setup {
+            self.root_local = self.stores.iter().position(|s| s.ty == "Setup");
+        }
+        Ok(())
     }
 
     /// `#[derive(rui::Props)]` and `#[derive(rui::Emits)]` in a component's
@@ -514,6 +533,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
 /// `code` with lines `a..=b` (1-based) emptied, so the lines after keep
 /// their numbers.
+/// `todo-item` -> `TodoItem`.
+fn camel(name: &str) -> String {
+    let words = name.split(['-', '_', '.']);
+    let each = words.map(|w| {
+        let mut c = w.chars();
+        let first = c.next().map(|c| c.to_uppercase().to_string());
+        first.unwrap_or_default() + c.as_str()
+    });
+    each.collect()
+}
+
 fn blank_lines(code: &str, (a, b): (usize, usize)) -> String {
     code.split('\n')
         .enumerate()

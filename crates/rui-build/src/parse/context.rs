@@ -91,6 +91,42 @@ pub(super) struct Flow {
     pub(super) row: bool,
     pub(super) gap: f32,
     pub(super) align: Align,
+    pub(super) wrap: bool,
+    pub(super) line_gap: f32,
+    /// A grid, which has cells for them.
+    pub(super) grid: bool,
+    /// They take the height of their line.
+    pub(super) stretch: bool,
+}
+
+impl Flow {
+    /// One under the other, without a gap.
+    pub(super) const PLAIN: Flow = Flow {
+        row: false,
+        gap: 0.0,
+        align: Align::Start,
+        wrap: false,
+        line_gap: 0.0,
+        grid: false,
+        stretch: false,
+    };
+
+    /// What `flex-1` and `items-stretch` mean for a child in this parent.
+    pub(super) fn fit(&self, n: &mut Node, aligned: bool) {
+        let own = matches!(n.kind, NodeKind::Container(_));
+        let lines = self.row || self.grid;
+        let fills = n.grow && !lines || self.stretch && lines;
+        if n.free.is_none() && own && n.height == Height::Auto && fills {
+            n.height = Height::Fill;
+        }
+        if n.grow && self.row && n.width == Width::Fit {
+            n.width = Width::Auto;
+        }
+        n.wide = aligned && !self.row;
+        for (_, a) in &mut n.alts {
+            self.fit(a, aligned);
+        }
+    }
 }
 
 /// What an element's classes set, and which class or utility set each.
@@ -101,6 +137,12 @@ pub(super) struct Layout {
     pub(super) row: bool,
     pub(super) wrap: bool,
     pub(super) gap: f32,
+    pub(super) line_gap: f32,
+    pub(super) cols: usize,
+    pub(super) stretch: bool,
+    pub(super) grow: bool,
+    pub(super) align_self: Option<Align>,
+    pub(super) span: usize,
     pub(super) justify: Justify,
     pub(super) align: Align,
     pub(super) padding: Edges,
@@ -112,7 +154,7 @@ pub(super) struct Layout {
     pub(super) min_height: f32,
     pub(super) max_height: Option<MaxHeight>,
     pub(super) hidden: bool,
-    pub(super) free: Option<(Expr, Expr)>,
+    pub(super) free: Option<(Spot, Spot)>,
 }
 
 impl Layout {
@@ -128,6 +170,8 @@ impl Layout {
                 row: self.row,
                 wrap: self.wrap,
                 gap: self.gap,
+                line_gap: self.line_gap,
+                cols: self.cols,
                 justify: self.justify,
                 align: self.align,
                 padding: self.padding,
@@ -144,6 +188,10 @@ impl Layout {
             show: None,
             hidden: self.hidden,
             free: self.free,
+            grow: self.grow,
+            wide: false,
+            align_self: self.align_self,
+            span: self.span,
             alts: Vec::new(),
             boxes,
             texts,

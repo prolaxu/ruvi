@@ -21,9 +21,7 @@ pub(super) fn var_type(t: &RustTy) -> Option<(VarType, Access)> {
 impl Resolve for Scope<'_, '_, '_> {
     fn token(&self, name: &str) -> Result<[f32; 4], String> {
         self.cx
-            .colors
-            .get(name)
-            .copied()
+            .token_color(name)
             .ok_or_else(|| format!("undefined color token '${name}'"))
     }
 

@@ -26,16 +26,72 @@ pub struct BoxInstance {
     pub clip: [f32; 4],
     /// `[border width, clip corner radius, arc start, arc length]`, the arc in
     /// turns, clockwise from the top: only that part of the border is drawn.
-    /// Length 0 is all of it. In a layout's boxes, the start is how much the
+    /// Length 0 is all of it; 2 to 5 is a line across the box, and 6 to 8 a
+    /// gradient to the right, the bottom right and the bottom left. In a layout's boxes, the start is how much the
     /// box is faded instead, which a picture's box keeps when drawn.
     pub extra: [f32; 4],
 }
 
 impl BoxInstance {
+    /// Leaves `show` (0 to 1) of it.
+    pub(crate) fn fade(&mut self, show: f32) {
+        for c in [
+            &mut self.bg_color_start,
+            &mut self.bg_color_end,
+            &mut self.shadow_color,
+            &mut self.border_color,
+        ] {
+            c[3] *= show;
+        }
+        if self.extra[3] == 0.0 {
+            self.extra[2] = 1.0 - (1.0 - self.extra[2]) * show;
+        }
+    }
+
     pub fn bounds(&self) -> Rect {
         Rect::new(self.rect[0], self.rect[1], self.rect[2], self.rect[3])
     }
 }
+
+/// How the lines of a label are set.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    /// 0: at the left of the width it wraps at, 1: centered, 2: at the right.
+    pub align: u8,
+    /// The height of a line, in font sizes.
+    pub leading: f32,
+    /// `line-clamp`: the most lines shown, the last ending in "…". 0: all.
+    pub lines: u8,
+    pub underline: bool,
+    pub strike: bool,
+}
+
+impl Look {
+    pub const PLAIN: Look = Look {
+        align: 0,
+        leading: LINE,
+        lines: 0,
+        underline: false,
+        strike: false,
+    };
+
+    /// How far from the left a line `w` wide starts in a label that wraps at `wrap`.
+    pub(crate) fn indent(&self, wrap: f32, w: f32) -> f32 {
+        (wrap - w).max(0.0) * self.align as f32 / 2.0
+    }
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self::PLAIN
+    }
+}
+
+/// The height of a line of text, in font sizes, unless it says otherwise.
+pub const LINE: f32 = 1.3;
+
+/// Added to a weight for slanted text.
+pub const ITALIC: u16 = 2000;
 
 /// An axis-aligned rectangle in logical pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -113,8 +169,8 @@ pub struct TextLabel {
     /// Width it wraps at, in logical pixels; 0 for one line (still broken
     /// at `\n`). Set by layout.
     pub wrap: f32,
-    /// Its lines are centered in `wrap` instead of starting at the left.
-    pub center: bool,
+    /// Where its lines are in `wrap`, how far apart, and what is drawn over them.
+    pub look: Look,
     /// `truncate`: one line. Where it does not fit, `wrap` is what it gets,
     /// as a negative number, and it ends in "…".
     pub cut: bool,

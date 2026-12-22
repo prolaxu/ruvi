@@ -179,6 +179,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
             let before = self.overlays.len();
             let mut n = self.node(c, clip, flow)?;
+            let aligned = self.aligned(&n);
+            flow.fit(&mut n, aligned);
             if let Some(s) = show {
                 self.show_overlays(before, &s);
                 n.show = Some(match n.show.take() {
@@ -189,6 +191,98 @@ impl<'a, 'input> Ctx<'a, 'input> {
             out.push(n);
         }
         Ok(out)
+    }
+
+    /// A label with `text-center` or `text-right`.
+    pub(super) fn aligned(&self, n: &Node) -> bool {
+        matches!(n.kind, NodeKind::Text(t) if self.texts[t].look.align > 0)
+    }
+
+    /// `self-center` and the like.
+    fn align_self(&self, node: XNode) -> Result<Option<Align>, Error> {
+        Ok(match self.attr(node, "align-self").as_deref() {
+            None => None,
+            Some("start") => Some(Align::Start),
+            Some("center") => Some(Align::Center),
+            Some("end") => Some(Align::End),
+            Some(v) => {
+                return Err(self.err(
+                    node,
+                    format!("align-self is start, center or end, not '{v}'"),
+                ))
+            }
+        })
+    }
+
+    /// A whole number from 1 on.
+    fn count(&self, node: XNode, key: &str) -> Result<Option<usize>, Error> {
+        let n = self.attr_number(node, key)?;
+        match n {
+            Some(n) if n < 1.0 || n.fract() != 0.0 => {
+                Err(self.err(node, format!("{key} is a whole number from 1 on, not {n}")))
+            }
+            n => Ok(n.map(|n| n as usize)),
+        }
+    }
+
+    /// An attribute that is on or off.
+    fn flag(&self, node: XNode, key: &str) -> Result<bool, Error> {
+        match self.attr(node, key).as_deref() {
+            None | Some("false") => Ok(false),
+            Some("" | "true") => Ok(true),
+            Some(v) => Err(self.err(node, format!("{key} is true or false, not '{v}'"))),
+        }
+    }
+
+    /// `border-b`: a line along one side of what the element is.
+    fn edge(&mut self, side: usize, (w, color): (f32, [f32; 4])) -> Node {
+        let (b, t) = (self.boxes.len(), self.texts.len());
+        self.boxes.push(GenBox {
+            bg: (color, color),
+            subtree: ((b, b + 1), (t, t)),
+            origin: self.origin,
+            ..GenBox::default()
+        });
+        let all = |axis| Expr::Ref(Sym::Space(axis));
+        let zero = || Spot::Start(Expr::Num(0.0));
+        let end = || Spot::End(Expr::Num(0.0));
+        let (free, width, height) = match side {
+            0 => ((zero(), zero()), Width::Expr(all(0)), Height::Px(w)),
+            1 => ((end(), zero()), Width::Px(w), Height::Expr(all(1))),
+            2 => ((zero(), end()), Width::Expr(all(0)), Height::Px(w)),
+            _ => ((zero(), zero()), Width::Px(w), Height::Expr(all(1))),
+        };
+        Node {
+            free: Some(free),
+            grow: false,
+            wide: false,
+            align_self: None,
+            span: 1,
+            kind: NodeKind::Container(Container {
+                row: false,
+                wrap: false,
+                gap: 0.0,
+                line_gap: 0.0,
+                cols: 0,
+                justify: Justify::Start,
+                align: Align::Start,
+                padding: Edges::default(),
+                box_index: Some(b),
+                children: Vec::new(),
+            }),
+            margin: Edges::default(),
+            width,
+            height,
+            min_width: 0.0,
+            max_width: None,
+            min_height: 0.0,
+            max_height: None,
+            show: None,
+            hidden: false,
+            alts: Vec::new(),
+            boxes: (b, b + 1),
+            texts: (t, t),
+        }
     }
 
     /// A `v-if` / `v-show` / `v-else-if` condition.
@@ -268,10 +362,16 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 let (b, t) = (self.boxes.len(), self.texts.len());
                 Ok(Node {
                     free: None,
+                    grow: false,
+                    wide: false,
+                    align_self: None,
+                    span: 1,
                     kind: NodeKind::Container(Container {
                         row: false,
                         wrap: false,
                         gap: 0.0,
+                        line_gap: 0.0,
+                        cols: 0,
                         justify: Justify::Start,
                         align: Align::Start,
                         padding: Edges::default(),
@@ -309,6 +409,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
             let index = self.text(node, clip)?;
             let mut n = Node {
                 free: None,
+                grow: false,
+                wide: false,
+                align_self: self.align_self(node)?,
+                span: self.count(node, "span")?.unwrap_or(1),
                 kind: NodeKind::Text(index),
                 margin: Edges::default(),
                 width: Width::Auto,
@@ -378,6 +482,23 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let id = self.id(node)?;
         let base = self.layout(node)?;
         let (row, gap, align) = (base.row, base.gap, base.align);
+        // Shown in a grid from some width on, its children are made for one.
+        let mut grid = base.cols > 0;
+        for bp in self.breakpoints(node) {
+            self.bp.set(bp);
+            let cols = self.layout(node).map(|l| l.cols);
+            self.bp.set(0.0);
+            grid |= cols? > 0;
+        }
+        let flow = Flow {
+            row,
+            gap,
+            align,
+            wrap: base.wrap,
+            line_gap: base.line_gap,
+            grid,
+            stretch: base.stretch || grid && self.attr(node, "align").is_none(),
+        };
 
         let bg = self.attr(node, "bg");
         let shadow = self.attr(node, "shadow");
@@ -534,6 +655,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
             self.boxes.push(GenBox {
                 id,
                 bg: fill_pair(fill),
+                way: match bg.as_deref().map(str::trim) {
+                    Some(v) if v.starts_with("linear(") => gradient_way(v).0,
+                    _ => 0.0,
+                },
                 radius,
                 shadow: match &shadow {
                     Some(v) => self.shadow(node, v)?,
@@ -589,9 +714,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
         // or component they are.
         let own = self.attr_number(node, "child-radius")?;
         let given = std::mem::replace(&mut self.child_radius, own);
-        let children = self.children(node, child_clip, Flow { row, gap, align });
+        let children = self.children(node, child_clip, flow);
         self.child_radius = given;
-        let children = children?;
+        let mut children = children?;
+        for (i, side) in utility::EDGES.iter().enumerate() {
+            let Some(v) = self.attr(node, side) else {
+                continue;
+            };
+            if tag == "scroll" {
+                return Err(self.err(node, "a border on one side can't go on a <scroll>, it would scroll away; put the <scroll> in a <box> that has it"));
+            }
+            let line = self.border(node, &v)?;
+            children.push(self.edge(i, line));
+        }
         if let (Some(k), Some(b)) = (scroll, box_index) {
             self.scrolls[k].boxes = (b + 1, self.boxes.len());
             self.scrolls[k].texts = (texts_start, self.texts.len());
@@ -647,7 +782,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             let alt = self.layout(node);
             self.bp.set(0.0);
             let alt = alt?;
-            if has_list && (alt.row, alt.gap, alt.align) != (row, gap, align) {
+            if has_list && alt.cols == 0 && (alt.row, alt.gap, alt.align) != (row, gap, align) {
                 return Err(self.err(node, "a v-for list here lays out like this element's base direction, gap and align, which md: can't change; wrap the v-for in its own <row> or <col>"));
             }
             let mut alt = alt.node(box_index, Vec::new(), boxes, texts);
@@ -724,7 +859,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
     /// How a row, col or box is laid out (at the breakpoint in `self.bp`).
     pub(super) fn layout(&self, node: XNode) -> Result<Layout, Error> {
-        let row = match self.attr(node, "dir").as_deref() {
+        let dir = self.attr(node, "dir");
+        let cols = match (dir.as_deref(), self.count(node, "cols")?) {
+            (Some("row" | "col"), _) => 0,
+            (Some(_), n) => n.unwrap_or(1),
+            (None, n) => n.unwrap_or(0),
+        };
+        let row = match dir.as_deref() {
+            _ if cols > 0 => false,
             Some("row") => true,
             Some("col") => false,
             _ => node.tag_name().name() == "row",
@@ -732,6 +874,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let wrap = match self.attr(node, "wrap").as_deref() {
             None | Some("false") => false,
             Some("true") if row => true,
+            Some("true") if cols > 0 => false,
             Some("true") => return Err(self.err(node, "wrap only applies to <row>")),
             Some(v) => return Err(self.err(node, format!("wrap must be true or false, not '{v}'"))),
         };
@@ -740,10 +883,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Some("center") => Justify::Center,
             Some("end") => Justify::End,
             Some("between") => Justify::Between,
+            Some("around") => Justify::Around,
+            Some("evenly") => Justify::Evenly,
             Some(v) => {
                 return Err(self.err(
                     node,
-                    format!("justify must be start, center, end or between, not '{v}'"),
+                    format!(
+                        "justify must be start, center, end, between, around or evenly, not '{v}'"
+                    ),
                 ))
             }
         };
@@ -752,16 +899,81 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if max_width.is_some_and(|m| m < min_width) {
             return Err(self.err(node, "max-width is smaller than min-width"));
         }
+        let gap = self.attr_number(node, "gap")?.unwrap_or(0.0);
+        let across = self.attr_number(node, "gap-x")?.unwrap_or(gap);
+        let down = self.attr_number(node, "gap-y")?.unwrap_or(gap);
+        let lines = row || cols > 0;
+        // Placed by itself: from which sides, and how far.
+        let place = |key: &str| self.length(node, key);
+        let [left, right] = [place("left")?, place("right")?];
+        let [top, bottom] = [place("top")?, place("bottom")?];
+        let absolute = match self.attr(node, "position").as_deref() {
+            None => false,
+            Some("absolute") => true,
+            Some(v) => {
+                return Err(self.err(
+                    node,
+                    format!("position is absolute, or left out, not '{v}'"),
+                ))
+            }
+        };
+        let (mut width, mut height) = (self.width(node)?, self.height(node)?);
+        let aspect = match self.attr(node, "aspect") {
+            None => None,
+            Some(_) => self.attr_number(node, "aspect")?.filter(|a| *a > 0.0),
+        };
+        if let (Some(a), Height::Auto) = (aspect, &height) {
+            height = Height::Aspect(a);
+        }
+        let any = [&left, &right, &top, &bottom].iter().any(|p| p.is_some());
+        let free = (any || absolute).then(|| {
+            // Between two sides, unless it has a size: all that is left.
+            let between = |a: Expr, b: Expr, axis: u8| {
+                let take =
+                    |x: Expr, y: Expr| Expr::Bin(BinOp::Sub, Box::new(x), Box::new(y)).simplify();
+                take(take(Expr::Ref(Sym::Space(axis)), a), b)
+            };
+            let px = |p, axis| Self::pixels(p, axis);
+            let x = match (left, right) {
+                (Some(l), Some(r)) => {
+                    let (l, r) = (px(l, 0), px(r, 0));
+                    if width == Width::Auto {
+                        width = Width::Expr(between(l.clone(), r, 0));
+                    }
+                    Spot::Start(l)
+                }
+                (None, Some(r)) => Spot::End(px(r, 0)),
+                (l, None) => Spot::Start(l.map_or(Expr::Num(0.0), |l| px(l, 0))),
+            };
+            let y = match (top, bottom) {
+                (Some(t), Some(b)) => {
+                    let (t, b) = (px(t, 1), px(b, 1));
+                    if height == Height::Auto {
+                        height = Height::Expr(between(t.clone(), b, 1));
+                    }
+                    Spot::Start(t)
+                }
+                (None, Some(b)) => Spot::End(px(b, 1)),
+                (t, None) => Spot::Start(t.map_or(Expr::Num(0.0), |t| px(t, 1))),
+            };
+            (x, y)
+        });
         Ok(Layout {
             row,
             wrap,
-            gap: self.attr_number(node, "gap")?.unwrap_or(0.0),
+            cols,
+            stretch: self.attr(node, "align").as_deref() == Some("stretch"),
+            grow: self.flag(node, "grow")?,
+            align_self: self.align_self(node)?,
+            span: self.count(node, "span")?.unwrap_or(1),
+            gap: if lines { across } else { down },
+            line_gap: down,
             justify,
             align: self.align(node)?,
             padding: self.edges(node, "padding")?,
             margin: self.edges(node, "margin")?,
-            width: self.width(node)?,
-            height: self.height(node)?,
+            width,
+            height,
             min_width,
             max_width,
             min_height: self.attr_number(node, "min-height")?.unwrap_or(0.0),
@@ -777,16 +989,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 Some(_) => self.attr_number(node, "max-height")?.map(MaxHeight::Px),
             },
             hidden: self.hidden(node),
-            free: match (self.length(node, "left")?, self.length(node, "top")?) {
-                (None, None) => None,
-                (l, t) => {
-                    let zero = (Expr::Num(0.0), false);
-                    Some((
-                        Self::pixels(l.unwrap_or(zero.clone()), 0),
-                        Self::pixels(t.unwrap_or(zero), 1),
-                    ))
-                }
-            },
+            free,
         })
     }
 
@@ -878,6 +1081,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         self.boxes.push(GenBox {
             id,
             bg: ([0.0; 4], [0.0; 4]),
+            way: 0.0,
             radius: 0.0,
             shadow: Shadow::default(),
             border,
@@ -907,7 +1111,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let mut n = self
             .layout(node)?
             .node(Some(b), Vec::new(), (b, b + 1), (t, t));
-        n.free = Some((start(&at[0], &at[2]), start(&at[1], &at[3])));
+        n.free = Some((
+            Spot::Start(start(&at[0], &at[2])),
+            Spot::Start(start(&at[1], &at[3])),
+        ));
         n.width = Width::Expr(long(&at[0], &at[2]));
         n.height = Height::Expr(long(&at[1], &at[3]));
         Ok(n)
@@ -915,13 +1122,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
     pub(super) fn align(&self, node: XNode) -> Result<Align, Error> {
         Ok(match self.attr(node, "align").as_deref() {
-            None | Some("start") => Align::Start,
+            None | Some("start" | "stretch") => Align::Start,
             Some("center") => Align::Center,
             Some("end") => Align::End,
             Some(v) => {
                 return Err(self.err(
                     node,
-                    format!("align must be start, center or end, not '{v}'"),
+                    format!("align must be start, center, end or stretch, not '{v}'"),
                 ))
             }
         })
@@ -1001,6 +1208,16 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 .attr(node, "hover-border")
                 .map(|v| self.color(node, &v))
                 .transpose()?,
+            hover_text: self
+                .attr(node, "hover-text")
+                .map(|v| self.color(node, &v))
+                .transpose()?,
+            hover_opacity: match self.attr_number(node, "hover-opacity")? {
+                Some(n) if n > 1.0 => {
+                    return Err(self.err(node, "hover-opacity is from 0 to 1"));
+                }
+                n => n.unwrap_or(1.0),
+            },
             hover_scale: moves(self.attr_number(node, "hover-scale")?, 1.0),
             press_scale: moves(self.attr_number(node, "press-scale")?, 1.0),
             hover_lift: moves(self.signed_attr(node, "hover-lift")?, 0.0),
@@ -1060,6 +1277,36 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Some("mono") => weight + MONO,
             Some(v) => return Err(self.err(node, format!("font is sans or mono, not '{v}'"))),
         };
+        let weight = match self.flag(node, "italic")? {
+            true => weight + ITALIC,
+            false => weight,
+        };
+        let look = Look {
+            align: match self.attr(node, "text-align").as_deref() {
+                None | Some("left") => 0,
+                Some("center") => 1,
+                Some("right") => 2,
+                Some(v) => {
+                    return Err(self.err(
+                        node,
+                        format!("text-align is left, center or right, not '{v}'"),
+                    ))
+                }
+            },
+            leading: match self.attr(node, "leading") {
+                None => 1.3,
+                Some(v) => match v.trim().strip_suffix("px") {
+                    Some(px) => self.number(node, "leading", px)? / size,
+                    None => self.number(node, "leading", &v)?,
+                },
+            },
+            lines: self.count(node, "lines")?.unwrap_or(0).min(255) as u8,
+            underline: self.flag(node, "underline")?,
+            strike: self.flag(node, "strike")?,
+        };
+        if look.leading <= 0.0 {
+            return Err(self.err(node, "leading must be greater than 0"));
+        }
         let highlight = self.raw(node, "highlight");
         if let Some(f) = &highlight {
             if syn::parse_str::<syn::Path>(f).is_err() {
@@ -1090,7 +1337,20 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let (template, weight) = if icon {
             (self.icon_template(node)?, 0)
         } else {
-            (self.template(node)?, weight)
+            let t = self.template(node)?;
+            let t = match self.attr(node, "case").as_deref() {
+                None | Some("none") => t,
+                Some("uppercase") => in_case(t, Func::Upper),
+                Some("lowercase") => in_case(t, Func::Lower),
+                Some("capitalize") => in_case(t, Func::Capitalize),
+                Some(v) => {
+                    return Err(self.err(
+                        node,
+                        format!("case is uppercase, lowercase or capitalize, not '{v}'"),
+                    ))
+                }
+            };
+            (t, weight)
         };
         self.texts.push(GenText {
             id,
@@ -1099,13 +1359,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             color,
             clip_box: clip,
             wrap,
-            center: match self.attr(node, "text-align").as_deref() {
-                None | Some("left") => false,
-                Some("center") => true,
-                Some(v) => {
-                    return Err(self.err(node, format!("text-align is left or center, not '{v}'")))
-                }
-            },
+            look,
             highlight,
             cut,
             template,
@@ -1181,6 +1435,29 @@ impl<'a, 'input> Ctx<'a, 'input> {
         push_lit(&mut out, &mut lit);
         Ok(out)
     }
+}
+
+/// A text all in upper case, say: what is fixed now, the rest when shown.
+fn in_case(template: Vec<Segment>, case: Func) -> Vec<Segment> {
+    let change = |s: &str| match case {
+        Func::Upper => s.to_uppercase(),
+        Func::Lower => s.to_lowercase(),
+        _ => expr::capitalize(s),
+    };
+    let each = template.into_iter().map(|s| match s {
+        Segment::Lit(s) => Segment::Lit(change(&s)),
+        Segment::Expr {
+            expr,
+            ty: VarType::String,
+            precision,
+        } => Segment::Expr {
+            expr: Expr::Call(case, vec![expr]),
+            ty: VarType::String,
+            precision,
+        },
+        s => s,
+    });
+    each.collect()
 }
 
 /// `{expr}` -> `expr`: how `raw` hands back a bound attribute.

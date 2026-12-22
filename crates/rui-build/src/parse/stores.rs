@@ -98,6 +98,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             ty: st.name.clone(),
             whole: false,
             init: hook("init"),
+            refresh: hook("rui_refresh"),
             background: hook("on_background"),
             rows,
         });

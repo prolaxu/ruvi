@@ -20,3 +20,4 @@ mod overlays;
 mod repaint;
 mod scrolling;
 mod showing;
+mod utilities;

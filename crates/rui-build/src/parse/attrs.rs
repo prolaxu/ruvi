@@ -87,6 +87,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
             if let Some(u) = n.strip_prefix("focus:") {
                 entries.push((u.to_string(), "focused".into()));
             }
+            if let Some(u) = n.strip_prefix("disabled:") {
+                let off = plain
+                    .iter()
+                    .find(|a| a.name.trim_start_matches(':') == "disabled");
+                let off = off
+                    .ok_or_else(|| format!("'{n}' needs :disabled=\"...\" on the same element"))?;
+                let cond = match (off.name.starts_with(':'), off.outer) {
+                    (false, _) => "true".to_string(),
+                    (true, true) => off.value.clone(),
+                    (true, false) => self.sub(&off.value),
+                };
+                entries.push((u.to_string(), cond));
+            }
         }
         if let Some(a) = plain.iter().find(|a| a.name == ":class") {
             let src = if a.outer {
@@ -108,7 +121,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 &self
                     .class_names(node)
                     .into_iter()
-                    .filter(|n| !n.starts_with("focus:"))
+                    .filter(|n| !n.starts_with("focus:") && !n.starts_with("disabled:"))
                     .collect::<Vec<_>>(),
             )?
             .0;
@@ -136,8 +149,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     (_, "bg") => "bg",
                     (_, "border") => "border",
                     (_, "radius") => "radius",
+                    (_, "opacity") => "opacity",
                     _ => return Err(self.not_dynamic(utils, &k, cond)),
                 };
+                if v.starts_with("linear(") {
+                    return Err(format!(
+                        "'{utils}': a gradient can't change with state; pick between two elements with v-if"
+                    ));
+                }
                 match by_key.iter_mut().find(|(k2, _)| k2 == key) {
                     Some((_, v2)) => v2.push((cond.clone(), v)),
                     None => by_key.push((key.to_string(), vec![(cond.clone(), v)])),
@@ -158,6 +177,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     "color" => utility::hex_of(DEFAULT_TEXT_COLOR),
                     "border" => "none".into(),
                     "radius" => "0".into(),
+                    "opacity" => "1".into(),
                     _ => "transparent".into(),
                 });
             if base.starts_with('$') && self.grads.contains_key(&base[1..]) {
@@ -351,7 +371,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let mut tiers: Vec<(f32, Vec<&str>)> = vec![(0.0, Vec::new())];
         for n in names
             .iter()
-            .filter(|n| !self.classes.contains_key(*n) && !n.starts_with("focus:"))
+            .filter(|n| !self.classes.contains_key(*n))
+            .filter(|n| !n.starts_with("focus:") && !n.starts_with("disabled:"))
         {
             // A fixed `:class` entry: after the plain utilities of its breakpoint.
             let (extra, n) = match unmark(n) {
@@ -705,7 +726,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             .split_whitespace()
             .map(|v| self.number(node, key, v))
             .collect::<Result<Vec<_>, _>>()?;
-        if vals.iter().any(|v| *v < 0.0) {
+        // A negative margin pulls it over what is next to it.
+        if key != "margin" && vals.iter().any(|v| *v < 0.0) {
             return Err(self.err(node, format!("{key} cannot be negative")));
         }
         Ok(match vals.as_slice() {
@@ -751,13 +773,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
         })
     }
 
+    /// A color token, or one of Tailwind's colors.
+    pub(super) fn token_color(&self, name: &str) -> Option<[f32; 4]> {
+        let own = self.colors.get(name).copied();
+        own.or_else(|| crate::palette::get(name))
+    }
+
     /// A hex color or a `$color` token.
     pub(super) fn color(&self, node: XNode, s: &str) -> Result<[f32; 4], Error> {
         match s.trim().strip_prefix('$') {
             Some(name) => self
-                .colors
-                .get(name)
-                .copied()
+                .token_color(name)
                 .ok_or_else(|| self.err(node, format!("undefined color token '${name}'"))),
             None => self.hex(node, s),
         }
@@ -769,8 +795,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             return Ok(Fill::Solid([0.0; 4]));
         }
         if let Some(name) = v.strip_prefix('$') {
-            if let Some(c) = self.colors.get(name) {
-                return Ok(Fill::Solid(*c));
+            if let Some(c) = self.token_color(name) {
+                return Ok(Fill::Solid(c));
             }
             if let Some((a, b)) = self.grads.get(name) {
                 return Ok(Fill::Gradient(*a, *b));
@@ -778,13 +804,21 @@ impl<'a, 'input> Ctx<'a, 'input> {
             return Err(self.err(node, format!("undefined color or gradient token '${name}'")));
         }
         if let Some(inner) = v.strip_prefix("linear(").and_then(|r| r.strip_suffix(')')) {
-            let parts: Vec<&str> = inner.split(',').collect();
+            let mut parts: Vec<&str> = inner.split(',').collect();
+            let (_, back) = gradient_way(v);
+            if parts[0].trim().starts_with("to ") {
+                parts.remove(0);
+            }
             if let [a, b] = parts.as_slice() {
-                return Ok(Fill::Gradient(self.color(node, a)?, self.color(node, b)?));
+                let (a, b) = (self.color(node, a)?, self.color(node, b)?);
+                return Ok(match back {
+                    true => Fill::Gradient(b, a),
+                    false => Fill::Gradient(a, b),
+                });
             }
             return Err(self.err(
                 node,
-                format!("linear() takes two colors, like linear(#4f46e5, #7c3aed), not '{v}'"),
+                format!("linear() takes two colors, like linear(#4f46e5, #7c3aed) or linear(to right, $accent, $info), not '{v}'"),
             ));
         }
         Ok(Fill::Solid(self.hex(node, v)?))
@@ -800,6 +834,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 .shadows
                 .get(name)
                 .copied()
+                .or_else(|| utility::builtin_shadow(name))
                 .ok_or_else(|| self.err(node, format!("undefined shadow token '${name}'")));
         }
         match v.split_whitespace().collect::<Vec<_>>().as_slice() {
@@ -870,14 +905,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
     pub(super) fn must_be_fixed(&self, key: &str, src: &str) -> String {
         match self.bound_prop(src) {
             Some((tag, prop)) => fixed_prop(&tag, &prop),
-            None => format!("{key} can't follow state; only width, height, bg, border, radius, color, v-if and text can"),
+            None => format!("{key} can't follow state; only width, height, bg, border, radius, opacity, color, places, v-if and text can"),
         }
     }
 
     fn not_dynamic(&self, utils: &str, key: &str, cond: &str) -> String {
         match self.bound_prop(cond) {
             Some((tag, prop)) => fixed_prop(&tag, &prop),
-            None => format!("'{utils}' sets {key}, which can't change with state; only bg, border, radius and text color can (use v-if for the rest)"),
+            None => format!("'{utils}' sets {key}, which can't change with state; only bg, border, radius, opacity and text color can (use v-if for the rest)"),
         }
     }
 
@@ -905,6 +940,32 @@ impl<'a, 'input> Ctx<'a, 'input> {
 /// For a prop that decides the shape of a component, given a value that changes.
 fn fixed_prop(tag: &str, prop: &str) -> String {
     format!("<{tag}>'s '{prop}' can't change with state: it is settled when the app is built. Write a fixed value, or switch between two <{tag}>s with v-if and v-else")
+}
+
+/// Which way `linear(to right, a, b)` goes, as the renderer wants it, and
+/// whether that is from `b` to `a`.
+pub(super) fn gradient_way(fill: &str) -> (f32, bool) {
+    let inner = fill.trim().strip_prefix("linear(").unwrap_or("");
+    let to = inner.split(',').next().unwrap_or("").trim();
+    // `bottom right` or `br`.
+    let to = to.strip_prefix("to ").unwrap_or("b").trim();
+    let short: String = match to.len() {
+        1 | 2 => to.into(),
+        _ => to
+            .split_whitespace()
+            .filter_map(|w| w.chars().next())
+            .collect(),
+    };
+    match short.as_str() {
+        "t" => (0.0, true),
+        "r" => (6.0, false),
+        "l" => (6.0, true),
+        "br" => (7.0, false),
+        "tl" => (7.0, true),
+        "bl" => (8.0, false),
+        "tr" => (8.0, true),
+        _ => (0.0, false),
+    }
 }
 
 /// `!e`.

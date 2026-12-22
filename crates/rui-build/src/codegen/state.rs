@@ -214,6 +214,7 @@ impl Gen {
         self.line("            rui_texts: initial_texts(),");
         self.line("            rui_dirty: true,");
         self.line("        };");
+        self.refresh(ui, "s", "        ");
         for st in &ui.stores {
             let Some(a) = &st.init else { continue };
             match st.rows {
@@ -228,6 +229,9 @@ impl Gen {
                     ));
                 }
             }
+        }
+        if ui.stores.iter().any(|s| s.init.is_some()) {
+            self.refresh(ui, "s", "        ");
         }
         if let Some(k) = ui.autofocus {
             self.line(format!(
@@ -291,6 +295,7 @@ impl Gen {
         if ui.inputs.iter().any(|i| i.caret.is_some()) {
             self.line("        self.rui_follow();");
         }
+        self.refresh(ui, "self", "        ");
         let cmp: Vec<String> = (0..n)
             .map(|i| {
                 let p = self.slot_place(ui, i);
@@ -352,6 +357,22 @@ impl Gen {
             self.line("    }");
         }
         self.line("}");
+    }
+
+    /// Lets stores with watchers and computed lists bring those up to date.
+    fn refresh(&mut self, ui: &Ui, base: &str, indent: &str) {
+        for st in &ui.stores {
+            let Some(a) = &st.refresh else { continue };
+            let (name, each) = match st.rows {
+                None => (a.clone(), String::new()),
+                Some(_) => {
+                    let mut each = a.clone();
+                    each.store = format!("{}[r]", st.name);
+                    (each, format!("for r in 0..{base}.{}.len() ", st.name))
+                }
+            };
+            self.line(format!("{indent}{each}{}", name.call_on(base, "")));
+        }
     }
 
     /// Every write outside lists, with what it reads.

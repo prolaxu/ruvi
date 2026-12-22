@@ -34,7 +34,7 @@ mod types;
 pub(crate) use drivers::select_vulkan_drivers;
 pub(crate) use frame::{Extra, Frame, Paint};
 pub use image::{ImageMeta, ImageSrc};
-pub use types::{BoxInstance, Highlight, Rect, TextLabel, MONO};
+pub use types::{BoxInstance, Highlight, Look, Rect, TextLabel, ITALIC, LINE, MONO};
 
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
@@ -394,6 +394,34 @@ impl Renderer {
                 && t.x + s.width * t.scale > x
                 && t.y + s.height * t.scale > y
         };
+        // Lines under and through labels, drawn right after them.
+        let lines = |which: &[usize], out: &mut Vec<BoxInstance>| {
+            for t in which.iter().map(|&i| &texts[i]) {
+                if !(t.look.underline || t.look.strike) {
+                    continue;
+                }
+                let thick = (t.size / 14.0).max(1.0) * t.scale;
+                for run in shaped.get(t).buffer.layout_runs() {
+                    let from = run.glyphs.iter().map(|g| g.x).fold(f32::MAX, f32::min);
+                    if run.glyphs.is_empty() {
+                        continue;
+                    }
+                    let parts = [(t.look.underline, 0.12), (t.look.strike, -0.28)];
+                    for (_, off) in parts.iter().filter(|p| p.0) {
+                        let y = t.y + (run.line_y + t.size * off) * t.scale;
+                        let x = t.x + from * t.scale;
+                        let b = BoxInstance {
+                            rect: [x, y, run.line_w * t.scale, thick],
+                            bg_color_start: t.color,
+                            bg_color_end: t.color,
+                            clip: t.clip.map_or([0.0; 4], |c| [c.x, c.y, c.w.max(0.01), c.h]),
+                            ..Default::default()
+                        };
+                        out.push(convert(&b));
+                    }
+                }
+            }
+        };
         // When labels are drawn: (boxes before them, which).
         let mut writes: Vec<(usize, Vec<usize>)> = Vec::new();
         let mut raised = self.raised.iter().peekable();
@@ -411,7 +439,10 @@ impl Renderer {
                         let under = |l: &(usize, Option<usize>)| l.0 < first && l.1 == layer;
                         if labels.iter().any(|l| under(l) && covers(b, &texts[l.0])) {
                             let now = labels.iter().filter(|l| under(l)).map(|l| l.0);
-                            writes.push((scratch.len(), now.collect()));
+                            let now: Vec<usize> = now.collect();
+                            let at = scratch.len();
+                            lines(&now, scratch);
+                            writes.push((at, now));
                             labels.retain(|l| !under(l));
                         }
                     }
@@ -430,7 +461,9 @@ impl Renderer {
                     .collect();
                 labels.retain(|l| l.1 != layer);
                 if !now.is_empty() {
-                    writes.push((scratch.len(), now));
+                    let at = scratch.len();
+                    lines(&now, scratch);
+                    writes.push((at, now));
                 }
                 // The overlays start again among the boxes.
                 raised = self.raised.iter().peekable();

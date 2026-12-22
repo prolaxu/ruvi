@@ -351,7 +351,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 if v.is_empty() && matches!(default, Some("true" | "false")) {
                     // A bare flag, as in Quasar: <btn flat/>.
                     literal_prop("true")
-                } else if COLOR_PROPS.contains(&prop.as_str()) && self.colors.contains_key(v) {
+                } else if COLOR_PROPS.contains(&prop.as_str()) && self.token_color(v).is_some() {
                     // color="primary": the token, without the $.
                     literal_prop(&format!("${v}"))
                 } else {

@@ -2,7 +2,7 @@
 //! keeping shaped labels from frame to frame.
 
 use crate::edit::Geometry;
-use crate::{Highlight, TextLabel, MONO};
+use crate::{Highlight, Look, TextLabel, ITALIC, MONO};
 use glyphon::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Weight};
 use std::collections::HashMap;
 
@@ -14,6 +14,9 @@ struct Weights {
 
 impl Weights {
     fn snap(&self, want: u16) -> u16 {
+        if let Some(want) = want.checked_sub(ITALIC) {
+            return ITALIC + self.snap(want);
+        }
         match want.checked_sub(MONO) {
             Some(want) => MONO + snap_weight(&self.mono, want),
             None => snap_weight(&self.sans, want),
@@ -26,14 +29,18 @@ fn style(
     size: f32,
     weight: u16,
     wrap: f32,
-    center: bool,
+    look: Look,
     highlight: Option<Highlight>,
 ) -> Style {
     (
         size.to_bits(),
         weights.snap(weight),
         wrap.to_bits(),
-        center && wrap > 0.0,
+        if wrap > 0.0 { look.align } else { 0 },
+        (
+            look.leading.to_bits(),
+            if wrap > 0.0 { look.lines } else { 0 },
+        ),
         highlight.map_or(0, |f| f.0 as usize),
     )
 }
@@ -47,9 +54,9 @@ pub(super) struct Shaped {
     last_used: u64,
 }
 
-/// Font size (as bits), weight, wrap width (as bits), whether centered, and
-/// the address of what colors it.
-type Style = (u32, u16, u32, bool, usize);
+/// Font size (as bits), weight, wrap width (as bits), alignment, line height
+/// (as bits) and most lines, and the address of what colors it.
+type Style = (u32, u16, u32, u8, (u32, u8), usize);
 
 /// The fonts, and every text shaped with them lately.
 pub(super) struct Text {
@@ -102,10 +109,10 @@ impl Text {
         size: f32,
         weight: u16,
         wrap: f32,
-        center: bool,
+        look: Look,
         highlight: Option<Highlight>,
     ) -> &Shaped {
-        let style = style(&self.weights, size, weight, wrap, center, highlight);
+        let style = style(&self.weights, size, weight, wrap, look, highlight);
         let by_text = self.cache.entry(style).or_default();
         if !by_text.contains_key(text) {
             let mut shaped = shape(&mut self.system, text, size, style, highlight);
@@ -113,6 +120,19 @@ impl Text {
                 let dots = shape(&mut self.system, "…", size, style, None).width;
                 let short = cut(&shaped.buffer, text, -wrap - dots);
                 shaped = shape(&mut self.system, &short, size, style, highlight);
+            } else if let Some(end) = clamped(&shaped.buffer, text, style.4 .1) {
+                // Back from the end of the last line until "…" fits too.
+                let mut short = text[..end].trim_end();
+                loop {
+                    let cut = format!("{short}…");
+                    shaped = shape(&mut self.system, &cut, size, style, highlight);
+                    let lines = shaped.buffer.layout_runs().count();
+                    if lines <= style.4 .1 as usize || short.is_empty() {
+                        break;
+                    }
+                    let last = short.char_indices().last().map_or(0, |(i, _)| i);
+                    short = short[..last].trim_end();
+                }
             }
             by_text.insert(text.to_owned(), shaped);
         }
@@ -122,7 +142,7 @@ impl Text {
     }
 
     pub fn shape_label(&mut self, t: &TextLabel) -> &Shaped {
-        self.shape(&t.text, t.size, t.weight, t.wrap, t.center, t.highlight)
+        self.shape(&t.text, t.size, t.weight, t.wrap, t.look, t.highlight)
     }
 }
 
@@ -135,14 +155,7 @@ pub(super) struct ShapedLabels<'a> {
 
 impl<'a> ShapedLabels<'a> {
     pub fn get(&self, t: &TextLabel) -> &'a Shaped {
-        let style = style(
-            self.weights,
-            t.size,
-            t.weight,
-            t.wrap,
-            t.center,
-            t.highlight,
-        );
+        let style = style(self.weights, t.size, t.weight, t.wrap, t.look, t.highlight);
         &self.cache[&style][t.text.as_ref()]
     }
 }
@@ -161,7 +174,7 @@ impl Text {
 impl crate::engine::Fonts for Text {
     fn measure(&mut self, text: &str, size: f32, weight: u16, wrap: f32) -> [f32; 2] {
         self.measured = true;
-        let s = self.shape(text, size, weight, wrap, false, None);
+        let s = self.shape(text, size, weight, wrap, Look::PLAIN, None);
         [s.width, s.height]
     }
 
@@ -175,14 +188,18 @@ fn shape(
     fonts: &mut FontSystem,
     text: &str,
     size: f32,
-    (_, weight, wrap, center, _): Style,
+    (_, weight, wrap, align, (leading, _), _): Style,
     highlight: Option<Highlight>,
 ) -> Shaped {
     let wrap = f32::from_bits(wrap);
-    let mut buffer = Buffer::new(fonts, Metrics::new(size, size * 1.3));
+    let mut buffer = Buffer::new(fonts, Metrics::new(size, size * f32::from_bits(leading)));
     // A little slack so text measured at width w fits again in w.
     let width = (wrap > 0.0).then_some(wrap + 0.5);
     buffer.set_size(fonts, width, None);
+    let (weight, slant) = match weight.checked_sub(ITALIC) {
+        Some(w) => (w, glyphon::Style::Italic),
+        None => (weight, glyphon::Style::Normal),
+    };
     // Weight 0 is the icon font (`<icon>`).
     let attrs = if weight == 0 {
         Attrs::new().family(Family::Name(ICON_FAMILY))
@@ -195,6 +212,7 @@ fn shape(
             .family(Family::SansSerif)
             .weight(Weight(weight))
     };
+    let attrs = attrs.style(slant);
     match highlight.map(|f| spans(text, (f.0)(text))) {
         Some(spans) => {
             let spans = spans.into_iter().map(|(t, c)| match c {
@@ -205,23 +223,43 @@ fn shape(
         }
         None => buffer.set_text(fonts, text, attrs, Shaping::Advanced),
     }
-    if center {
-        for line in &mut buffer.lines {
-            line.set_align(Some(glyphon::cosmic_text::Align::Center));
-        }
+    let align = match align {
+        0 => None,
+        1 => Some(glyphon::cosmic_text::Align::Center),
+        _ => Some(glyphon::cosmic_text::Align::Right),
+    };
+    for line in buffer.lines.iter_mut().filter(|_| align.is_some()) {
+        line.set_align(align);
     }
     buffer.shape_until_scroll(fonts, false);
     let width = buffer.layout_runs().map(|r| r.line_w).fold(0.0, f32::max);
     let height = buffer
         .layout_runs()
         .last()
-        .map_or(size * 1.3, |r| r.line_top + r.line_height);
+        .map_or(size * f32::from_bits(leading), |r| {
+            r.line_top + r.line_height
+        });
     Shaped {
         buffer,
         width,
         height,
         last_used: 0,
     }
+}
+
+/// Where the `most`th line of `text` ends, if there are more; 0: no limit.
+fn clamped(buffer: &Buffer, text: &str, most: u8) -> Option<usize> {
+    let mut runs = buffer.layout_runs().skip((most as usize).checked_sub(1)?);
+    let last = runs.next()?;
+    runs.next()?;
+    // Glyphs count from the start of their paragraph.
+    let before: usize = text
+        .split('\n')
+        .take(last.line_i)
+        .map(|l| l.len() + 1)
+        .sum();
+    let end = last.glyphs.iter().map(|g| g.end).max().unwrap_or(0);
+    Some((before + end).min(text.len())).filter(|&e| text.is_char_boundary(e))
 }
 
 /// As much of the first line of `text` as fits in `room`, and "…".
@@ -395,6 +433,7 @@ fn snap_weight(weights: &[u16], want: u16) -> u16 {
 mod tests {
     use super::{snap_weight, spans, Text};
     use crate::engine::Fonts;
+    use crate::Look;
 
     #[test]
     fn snaps_weights_like_css() {
@@ -411,21 +450,41 @@ mod tests {
     fn a_long_line_ends_in_dots() {
         let mut t = Text::new();
         let full = t
-            .shape("a long line of words", 14.0, 400, 0.0, false, None)
+            .shape("a long line of words", 14.0, 400, 0.0, Look::PLAIN, None)
             .width;
-        let short = t.shape("a long line of words", 14.0, 400, -60.0, false, None);
+        let short = t.shape("a long line of words", 14.0, 400, -60.0, Look::PLAIN, None);
         assert!(short.width <= 60.5 && short.width > 30.0, "{}", short.width);
         assert_eq!(
-            t.shape("a", 14.0, 400, -60.0, false, None).buffer.lines[0].text(),
+            t.shape("a", 14.0, 400, -60.0, Look::PLAIN, None)
+                .buffer
+                .lines[0]
+                .text(),
             "a"
         );
-        let two = t.shape("one\ntwo", 14.0, 400, -full, false, None);
+        let two = t.shape("one\ntwo", 14.0, 400, -full, Look::PLAIN, None);
         assert_eq!(
             (two.buffer.lines.len(), two.buffer.lines[0].text()),
             (1, "one…")
         );
-        let tiny = t.shape("wide", 14.0, 400, -1.0, false, None);
+        let tiny = t.shape("wide", 14.0, 400, -1.0, Look::PLAIN, None);
         assert_eq!(tiny.buffer.lines[0].text(), "…");
+    }
+
+    #[test]
+    fn a_clamped_text_ends_in_dots_on_its_last_line() {
+        let mut t = Text::new();
+        let look = Look {
+            lines: 2,
+            ..Look::PLAIN
+        };
+        let long = "some words that go on for quite a few lines of this width";
+        let full = t.measure(long, 14.0, 400, 90.0)[1];
+        let two = t.shape(long, 14.0, 400, 90.0, look, None);
+        assert!(two.height < full, "{} {full}", two.height);
+        assert_eq!(two.buffer.layout_runs().count(), 2);
+        assert!(two.buffer.lines[0].text().ends_with('…'));
+        let short = t.shape("few", 14.0, 400, 90.0, look, None);
+        assert_eq!(short.buffer.lines[0].text(), "few");
     }
 
     #[test]

@@ -136,10 +136,11 @@ impl<V: View> Engine<V> {
         all.filter(|(i, t)| t.y > -1.0e6 && !t.text.trim().is_empty() && self.text_open(*i))
             .filter_map(|(index, t)| {
                 let [w, h] = fonts.measure(&t.text, t.size, t.weight, t.wrap);
-                let left = match t.center {
-                    true => ((t.wrap - w) / 2.0).max(0.0),
-                    false => 0.0,
-                };
+                let left = t.look.indent(t.wrap, w);
+                let mut h = h * t.look.leading / crate::LINE;
+                if t.look.lines > 0 {
+                    h = h.min(t.size * t.look.leading * t.look.lines as f32);
+                }
                 let rect = Rect::new(t.x + left, t.y, w, h);
                 let seen = t.clip.map_or(rect, |c| rect.intersect(c));
                 // All of it is cut off: hidden on purpose, or scrolled away.
