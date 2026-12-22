@@ -11,11 +11,11 @@ pub struct Props {
 
 <template>
     <row class="w-fit gap-2 items-center">
-        <box class="w-9 h-9 rounded-lg justify-center items-center border border-line hover:bg-white/5 press:scale-95" @click="model = clamp(model - 1, 1, max)">
+        <box class="w-9 h-9 rounded-lg justify-center items-center border border-line hover:bg-white/5 press:scale-95" @click="model = clamp((model > max ? max : model) - 1, 1, max < 1 ? 1 : max)">
             <icon name="chevron_left" class="text-xs" :color="model > 1 ? $text : $faint" />
         </box>
-        <box class="w-fit px-2"><text class="text-sm text-muted">Page {{ model }} of {{ max }}</text></box>
-        <box class="w-9 h-9 rounded-lg justify-center items-center border border-line hover:bg-white/5 press:scale-95" @click="model = clamp(model + 1, 1, max)">
+        <box class="w-fit px-2"><text class="text-sm text-muted">Page {{ model > max ? max : model }} of {{ max }}</text></box>
+        <box class="w-9 h-9 rounded-lg justify-center items-center border border-line hover:bg-white/5 press:scale-95" @click="model = clamp(model + 1, 1, max < 1 ? 1 : max)">
             <icon name="chevron_right" class="text-xs" :color="model < max ? $text : $faint" />
         </box>
     </row>

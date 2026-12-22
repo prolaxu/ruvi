@@ -25,8 +25,8 @@ pub enum Emits {
 </rscript>
 
 <template>
-    <row class="w-fit h-8 px-3.5 gap-1.5 rounded-full items-center border border-line"
-         :class="{ 'h-6 px-2.5': dense, 'hover:border-[#3a4a75] press:scale-95': clickable }"
+    <row class="w-fit min-h-8 px-3.5 py-1 gap-1.5 rounded-full items-center border border-line"
+         :class="{ 'min-h-6 px-2.5 py-0.5': dense, 'hover:border-[#3a4a75] press:scale-95': clickable }"
          :bg="selected ? color : outline ? #00000000 : $surface-2">
         <icon v-if="icon != ''" :name="icon" class="text-xs" :color="selected ? $on-primary : $muted" />
         <text class="text-[13] font-medium" :class="{ 'text-xs': dense }"

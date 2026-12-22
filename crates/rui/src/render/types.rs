@@ -92,4 +92,6 @@ pub struct TextLabel {
     /// Width it wraps at, in logical pixels; 0 for one line (still broken
     /// at `\n`). Set by layout.
     pub wrap: f32,
+    /// Its lines are centered in `wrap` instead of starting at the left.
+    pub center: bool,
 }

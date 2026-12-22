@@ -17,6 +17,12 @@ pub struct Props {
     #[rui(default = "$primary")]
     pub color: rui::Color,
 }
+
+/// Its own state: which knob is being dragged.
+#[derive(rui::Store)]
+pub struct RuiRange {
+    pub high: bool,
+}
 </rscript>
 
 <template>
@@ -26,11 +32,11 @@ pub struct Props {
             <box class="w-fit"><text class="text-sm font-semibold text-text">{{ lo }} – {{ hi }}</text></box>
         </row>
         <box class="h-7 justify-center press:scale-100 ripple-none"
-             @drag="lo = (min + $event.x * (max - min)) * 2 < lo + hi ? clamp(snap(min + $event.x * (max - min), step, min), min, hi) : lo; hi = (min + $event.x * (max - min)) * 2 >= lo + hi ? clamp(snap(min + $event.x * (max - min), step, min), lo, max) : hi">
+             @drag="high = $event.start ? (min + $event.x * (max - min)) * 2 >= lo + hi : high; lo = high ? lo : clamp(snap(min + $event.x * (max - min), step, min), min, hi); hi = high ? clamp(snap(min + $event.x * (max - min), step, min), lo, max) : hi">
             <row class="h-1.5 rounded-full bg-track">
-                <box class="h-1.5" :width="percent(lo - min, max - min) + '%'" />
+                <box class="h-1.5" :width="percent(clamp(lo, min, max) - min, max - min) + '%'" />
                 <row class="h-1.5 rounded-full items-center justify-between" :bg="color"
-                     :width="percent(hi - lo, max - min) + '%'">
+                     :width="percent(clamp(hi, min, max) - clamp(lo, min, max), max - min) + '%'">
                     <box class="w-4 h-4 rounded-full bg-text shadow-card" />
                     <box class="w-4 h-4 rounded-full bg-text shadow-card" />
                 </row>

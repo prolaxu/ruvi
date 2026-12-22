@@ -303,7 +303,15 @@ pub(super) fn prepare(src: &str) -> (String, Vec<RawScript>) {
         if i < c.len() {
             put!('>');
         }
-        if name == "rscript" && !self_closing {
+        if name == "rscript" && self_closing {
+            // `<rscript src="..." />`: no body, but it keeps its place among
+            // the file's scripts.
+            scripts.push(RawScript {
+                code: String::new(),
+                line,
+                col,
+            });
+        } else if name == "rscript" {
             let (l, k) = (line, col);
             let start = i;
             while i < c.len() && !at(i, "</rscript") {

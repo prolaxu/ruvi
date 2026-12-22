@@ -76,3 +76,46 @@ fn knobs_sit_on_the_track() {
     s.update();
     knobs_centered(&s, 2);
 }
+
+#[test]
+fn values_out_of_bounds_stay_on_the_track() {
+    let inside = |boxes: &[rui::BoxInstance]| {
+        let knobs = boxes.iter().filter(|b| b.rect[2..] == [16.0, 16.0]);
+        knobs.for_each(|b| {
+            assert!(
+                b.rect[0] >= -16.0 && b.rect[0] + 16.0 <= 1000.0,
+                "{:?}",
+                b.rect
+            )
+        });
+    };
+    for v in [-40, 500] {
+        let mut s = slider::screen();
+        s.ui_mut().page.volume = v;
+        s.update();
+        inside(s.ui().boxes());
+    }
+    let mut s = range::screen();
+    (s.ui_mut().page.lo, s.ui_mut().page.hi) = (-50.0, 900.0);
+    s.update();
+    inside(s.ui().boxes());
+}
+
+#[test]
+fn a_drag_keeps_the_knob_it_started_with() {
+    let mut s = range::screen();
+    (s.ui_mut().page.lo, s.ui_mut().page.hi) = (20.0, 60.0);
+    s.update();
+    s.drag_from("Price", 0.2, 0.55);
+    assert_eq!((s.ui().page.lo, s.ui().page.hi), (55.0, 60.0));
+    s.drag_from("Price", 0.55, 0.95);
+    assert_eq!(
+        (s.ui().page.lo, s.ui().page.hi),
+        (60.0, 60.0),
+        "to the other"
+    );
+    s.drag_from("Price", 0.7, 0.1);
+    assert_eq!((s.ui().page.lo, s.ui().page.hi), (60.0, 60.0));
+    s.drag_from("Price", 0.5, 0.1);
+    assert_eq!((s.ui().page.lo, s.ui().page.hi), (10.0, 60.0));
+}

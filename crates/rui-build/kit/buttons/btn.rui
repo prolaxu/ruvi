@@ -30,12 +30,12 @@ pub struct Props {
 </rscript>
 
 <template>
-    <row class="w-fit h-10 px-4 gap-2 rounded-[10] justify-center items-center hover:lift-1 press:scale-96"
+    <row class="w-fit min-h-10 px-4 py-1.5 gap-2 rounded-[10] justify-center items-center hover:lift-1 press:scale-96"
          :class="{
-             'h-8 px-3 gap-1.5': size == 'sm' || dense,
-             'h-12 px-6': size == 'lg',
+             'min-h-8 py-1 px-3 gap-1.5': size == 'sm' || dense,
+             'min-h-12 px-6': size == 'lg',
              'rounded-full': rounded || round,
-             'w-10 px-0': round,
+             'w-10 px-0 py-0': round,
              'w-8': round && (size == 'sm' || dense),
              'w-12': round && size == 'lg',
              'hover:lift-0 hover:bg-white/6': flat || outline,
@@ -46,7 +46,7 @@ pub struct Props {
          :bg="flat || outline ? #00000000 : color">
         <icon v-if="icon != ''" :name="loading ? 'spinner' : icon" class="text-base" :class="{ 'text-sm': size == 'sm', 'text-lg': size == 'lg' }"
               :color="flat || outline ? color : text_color" />
-        <text v-if="label != ''" class="text-sm font-semibold" :class="{ 'text-xs': size == 'sm', 'text-base': size == 'lg' }"
+        <text v-if="label != ''" class="text-sm font-semibold text-center" :class="{ 'text-xs': size == 'sm', 'text-base': size == 'lg' }"
               :color="flat || outline ? color : text_color">{{ loading && icon == '' ? '…' : label }}</text>
         <icon v-if="icon_right != ''" :name="icon_right" class="text-sm" :color="flat || outline ? color : text_color" />
     </row>

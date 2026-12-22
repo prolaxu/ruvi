@@ -10,11 +10,11 @@ Every element, attribute, event and key. The [guide](guide.md) explains how they
 | `<col>` | Stacks children top to bottom. |
 | `<row>` | Stacks children left to right. Children without a width share the space left over. With `wrap="true"`, children move to a new line when they no longer fit at their `min-width`. |
 | `<box>` | A column that draws itself: background, border, corner radius, shadow. A `row` or `col` also draws itself if it has `bg`, `shadow`, `border` or `id`. |
-| `<text>` | Text, with `{{ expr }}` for values. It wraps when it doesn't fit, unless `whitespace-nowrap`. |
+| `<text>` | Text, with `{{ expr }}` for values. It wraps when it doesn't fit, unless `whitespace-nowrap`; `text-center` centers the lines then. |
 | `<icon name="search">` | An icon from the built-in set (Font Awesome 4.7, plus Material names). |
 | `<img src="...">` | A PNG or JPEG picture. |
-| `<scroll>` | A column with a height whose content scrolls. |
-| `<overlay>` | Content on top of the page: dialogs, drawers, menus, tooltips. |
+| `<scroll>` | A column with a `height`, or a `max-height`, whose content scrolls. It can hold other `<scroll>`s. |
+| `<overlay>` | Content on top of the page: dialogs, drawers, menus, tooltips. Never wider than the window; `position="anchor"` opens above its parent when there is no room below. |
 | `<slot/>` | In a component: the children it was given. |
 | `<my-component>` | A component, with its props as attributes and its events as `@event`. |
 
@@ -37,10 +37,13 @@ These go on `row`, `col` and `box`, or in a `<class>`. Attributes on the element
 
 | Attribute | Values |
 | --- | --- |
-| `width` | `fill` (default: the available width; flexible in a row), `fit` (as wide as the content), a number, `50%`, or bound: `:width="x"`, `:width="x + '%'"`. |
+| `width` | `fill` (default: the available width; flexible in a row), `fit` (as wide as the content, but no wider than there is room for if it can wrap), a number, `50%`, or bound: `:width="x"`, `:width="x + '%'"`. |
 | `min-width`, `max-width` | Numbers. In a wrapping row, `min-width` is where the element wraps; it never pushes content past the window edge. |
 | `height` | Default: the content height. Also a number, `:height="x"`, or `fill`: a share of the parent's leftover height, and at least the content. |
-| `min-height` | Number. |
+| `min-height` | Number. Content shorter than it is lined up in it by `justify` / `align`. |
+| `max-height` | On a `<scroll>`: a number, or `screen`. |
+| `overflow` | `hidden` cuts everything inside off at the rounded edge. |
+| `child-radius` | The corner radius of its children, over their own: `*:rounded-none`. |
 | `padding`, `margin` | 1–4 numbers, as in CSS. |
 | `gap` | Space between children. |
 | `justify` | Main axis: `start`, `center`, `end`, `between`. |

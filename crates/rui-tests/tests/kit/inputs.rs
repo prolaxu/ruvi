@@ -174,8 +174,10 @@ fn rating() {
     assert_eq!(lit, 4);
     s.click_nth(&star, 0);
     assert_eq!(s.ui().page.stars, 1);
+    s.click_nth(&star, 0);
+    assert_eq!(s.ui().page.stars, 0, "clicking the last lit one clears it");
     s.click_nth(&star, 6);
-    assert_eq!((s.ui().page.stars, s.ui().page.hearts), (1, 2));
+    assert_eq!((s.ui().page.stars, s.ui().page.hearts), (0, 2));
     let red = s.ui().texts().iter();
     let red = red.filter(|t| t.color == rating::colors::NEGATIVE).count();
     assert_eq!(red, 2, "color");

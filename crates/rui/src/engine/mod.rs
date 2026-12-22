@@ -10,6 +10,7 @@
 //! - `hit`: what is at a point
 //! - `pointer`: hover, presses, dragging and the wheel
 //! - `keyboard`: focus and keys
+//! - `regions`: what scrolls and clips which boxes
 //! - `scrolling`: `<scroll>` areas and virtual lists
 //! - `text`: text fields, the caret and the clipboard
 //! - `motion`: transitions, hover and press states, ripples
@@ -26,6 +27,7 @@ mod hit;
 mod keyboard;
 mod motion;
 mod pointer;
+mod regions;
 mod scroll;
 mod scrolling;
 mod text;
@@ -62,11 +64,15 @@ pub(crate) struct Engine<V> {
     size: (f32, f32),
     /// The window size changed since the last layout: relayout and skip transitions.
     resized: bool,
+    /// Lay out again: a menu or tooltip may need another place.
+    replace: bool,
     motion: Motion,
     /// The page's scrolling.
     scroll: Scroll,
     /// Each `<scroll>` area's own scrolling.
     areas: Vec<Scroll>,
+    /// What scrolls and clips which boxes.
+    regions: Vec<regions::Region>,
     cursor: (f32, f32),
     hover: Target,
     press_target: Target,
@@ -97,6 +103,7 @@ impl<V: View> Engine<V> {
                 .iter()
                 .map(|_| Scroll::new(reduced))
                 .collect(),
+            regions: regions::Region::all(view.meta()),
             view,
             frame: Frame::default(),
             redraw: true,
@@ -104,6 +111,7 @@ impl<V: View> Engine<V> {
             modifiers: ModifiersState::empty(),
             size,
             resized: true,
+            replace: false,
             cursor: (-1.0, -1.0),
             hover: None,
             press_target: None,
@@ -154,13 +162,14 @@ impl<V: View> Engine<V> {
     /// Runs the generated layout if the size or the state changed.
     pub fn layout(&mut self, fonts: &mut dyn Fonts) {
         let mut snap = self.resized;
-        if !self.resized && !self.view.dirty() {
+        if !self.resized && !self.replace && !self.view.dirty() {
             if !self.update_windows() {
                 return;
             }
             snap = true;
         }
         self.resized = false;
+        self.replace = false;
         self.place(fonts, snap);
         // Rows came into view that the window does not cover yet.
         if self.update_windows() {
@@ -170,6 +179,7 @@ impl<V: View> Engine<V> {
 
     fn place(&mut self, fonts: &mut dyn Fonts, snap: bool) {
         let (w, h) = self.size;
+        self.set_scrolled();
         let content_h = self.view.layout(w, h, &mut |text, size, weight, wrap| {
             fonts.measure(text, size, weight, wrap)
         });
@@ -205,7 +215,7 @@ impl<V: View> Engine<V> {
             &mut self.frame.texts,
             meta.layers,
         );
-        self.apply_areas();
+        self.apply_regions();
         self.motion
             .decorate(meta, &self.frame.boxes, &mut self.frame.extras);
         self.frame.extras.sort_by_key(|e| e.after);
@@ -245,6 +255,7 @@ impl<V: View> Engine<V> {
                 a.scroll_to(y); // shows the scrollbar
             }
         }
+        self.replace = true;
     }
 
     /// Puts the pointer at a point without telling the app.

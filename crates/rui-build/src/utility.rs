@@ -307,9 +307,24 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
                 None => Err(format!("'{u}': unknown value")),
             };
         }
+        Some("*") => {
+            let radius = match body.strip_prefix("rounded") {
+                Some("") => lookup(RADII, ""),
+                Some(r) => r.strip_prefix('-').and_then(|r| {
+                    lookup(RADII, r).or_else(|| arbitrary(r).and_then(|v| v.parse().ok()))
+                }),
+                None => None,
+            };
+            return match radius {
+                Some(v) => out.put("child-radius", num(v), u).map(|_| true),
+                None => Err(format!(
+                    "'{u}': of an element's children, only the corners can be set: *:rounded-none"
+                )),
+            };
+        }
         Some(v) => {
             return Err(format!(
-                "'{u}': unknown variant '{v}:'; use hover:, press:, focus:, or sm: md: lg: xl: 2xl:"
+                "'{u}': unknown variant '{v}:'; use hover:, press:, focus:, *:, or sm: md: lg: xl: 2xl:"
             ))
         }
     }
@@ -353,12 +368,16 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
         }
         ("w", n) => space(n).map(|v| ("width", num(v))),
         ("h", n) => space(n).map(|v| ("height", num(v))),
+        ("max", "h-screen") => Some(("max-height", "screen".into())),
+        ("overflow", o @ ("hidden" | "visible")) => Some(("overflow", o.into())),
+        ("text", a @ ("center" | "left")) => Some(("text-align", a.into())),
         ("min", r) | ("max", r) => {
             let (axis, n) = r.split_once('-').unwrap_or((r, ""));
             let key = match (head, axis) {
                 ("min", "w") => "min-width",
                 ("max", "w") => "max-width",
                 ("min", "h") => "min-height",
+                ("max", "h") => "max-height",
                 _ => return bad(),
             };
             let v = if key == "max-width" {

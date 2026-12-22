@@ -2,7 +2,6 @@
 //! whose rows follow what is on screen.
 
 use super::*;
-use crate::render::Extra;
 
 impl<V: View> Engine<V> {
     /// Sizes each area's scrolling from the last layout.
@@ -11,32 +10,6 @@ impl<V: View> Engine<V> {
         for (k, a) in meta.scrolls.iter().enumerate() {
             let h = self.view.boxes().get(a.index).map_or(0.0, |b| b.rect[3]);
             self.areas[k].set_extent(h, self.view.extent(k));
-        }
-    }
-
-    /// Scrolls and clips each area's content in this frame.
-    pub(super) fn apply_areas(&mut self) {
-        let meta = self.view.meta();
-        for (k, a) in meta.scrolls.iter().enumerate() {
-            let Some(b) = self.frame.boxes.get(a.index) else {
-                continue;
-            };
-            if b.rect[2] <= 0.0 || b.rect[3] <= 0.0 {
-                continue;
-            }
-            let (rect, radius) = (b.rect, b.style[0]);
-            let bar = self.areas[k].apply_area(
-                rect,
-                radius,
-                &mut self.frame.boxes,
-                &mut self.frame.texts,
-                a,
-            );
-            if let Some(instance) = bar {
-                // Above the area's content.
-                let after = a.boxes.1.max(a.index + 1) - 1;
-                self.frame.extras.push(Extra { after, instance });
-            }
         }
     }
 
@@ -79,11 +52,12 @@ impl<V: View> Engine<V> {
             }
             let top = b.rect[1] - first as f32 * l.pitch;
             // What is visible: the window, or the scroll area it is in.
-            let (vis_top, vis_h) = match self.area_of(l.first_box) {
+            let (vis_top, vis_h) = match self.areas_of(l.first_box).next() {
                 Some(a) => {
                     let r = self.view.boxes()[meta.scrolls[a].index].rect;
                     (r[1] + self.areas.get(a).map_or(0.0, |s| s.offset), r[3])
                 }
+                None if self.is_fixed(l.first_box) => (0.0, wh),
                 None => (self.scroll.offset, wh),
             };
             let seen = ((vis_top - top) / l.pitch).floor().max(0.0) as usize;
@@ -101,10 +75,10 @@ impl<V: View> Engine<V> {
         moved
     }
 
-    /// Scrolls just enough to show box `i`, laid out at `rect`: the page, and
-    /// the area it is in.
+    /// Scrolls just enough to show box `i`, laid out at `rect`: the areas it
+    /// is in, and the page.
     pub fn reveal_box(&mut self, i: usize, [_, y, _, h]: [f32; 4]) {
-        self.reveal(y, y + h, self.area_of(i), self.is_fixed(i));
+        self.reveal(y, y + h, self.areas_of(i).collect(), self.is_fixed(i));
     }
 
     /// Scrolls just enough to show label `i`.
@@ -114,15 +88,22 @@ impl<V: View> Engine<V> {
             return;
         };
         let (top, bottom) = (t.y, t.y + t.size * 1.3);
-        let within = |r: (usize, usize)| (r.0..r.1).contains(&i);
-        let area = meta.scrolls.iter().position(|a| within(a.texts));
-        let fixed = meta.layers.iter().any(|l| l.fixed && l.has_text(i));
-        self.reveal(top, bottom, area, fixed);
+        // The innermost overlay it is in, and the areas inside that.
+        let layer = meta.layers.iter().rev().find(|l| l.has_text(i));
+        let mut areas: Vec<usize> = (0..meta.scrolls.len())
+            .filter(|&k| {
+                let a = &meta.scrolls[k];
+                (a.texts.0..a.texts.1).contains(&i) && layer.map_or(true, |l| l.has_box(a.index))
+            })
+            .collect();
+        areas.sort_by_key(|&k| std::cmp::Reverse(meta.scrolls[k].index));
+        self.reveal(top, bottom, areas, layer.is_some_and(|l| l.fixed));
     }
 
-    fn reveal(&mut self, top: f32, bottom: f32, area: Option<usize>, fixed: bool) {
+    /// `areas`: innermost first.
+    fn reveal(&mut self, top: f32, bottom: f32, areas: Vec<usize>, fixed: bool) {
         let (mut top, mut bottom) = (top, bottom);
-        if let Some(a) = area {
+        for a in areas {
             let r = self.view.boxes()[self.view.meta().scrolls[a].index].rect;
             self.areas[a].reveal(top - r[1], bottom - r[1]);
             (top, bottom) = (r[1], r[1] + r[3]);

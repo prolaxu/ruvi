@@ -110,6 +110,7 @@ pub(super) struct Layout {
     pub(super) min_width: f32,
     pub(super) max_width: Option<f32>,
     pub(super) min_height: f32,
+    pub(super) max_height: Option<MaxHeight>,
     pub(super) hidden: bool,
 }
 
@@ -138,6 +139,7 @@ impl Layout {
             min_width: self.min_width,
             max_width: self.max_width,
             min_height: self.min_height,
+            max_height: self.max_height,
             show: None,
             hidden: self.hidden,
             alts: Vec::new(),
@@ -207,8 +209,10 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) windows: usize,
     /// `<scroll>` areas so far.
     pub(super) scrolls: Vec<ScrollArea>,
-    /// Inside a `<scroll>`.
-    pub(super) in_scroll: bool,
+    /// `overflow-hidden` boxes: each one's index and where its subtree ends.
+    pub(super) clips: Vec<(usize, usize)>,
+    /// The corner radius the element being parsed has from its parent's `*:rounded-…`.
+    pub(super) child_radius: Option<f32>,
     /// Parsing a `@drag` handler, where `$event.x` and `$event.y` work.
     pub(super) in_drag: std::cell::Cell<bool>,
     /// Parsing the handler of an event with a value: what `$event` is.
@@ -264,7 +268,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             payload: std::cell::Cell::new(None),
             windows: 0,
             scrolls: Vec::new(),
-            in_scroll: false,
+            clips: Vec::new(),
+            child_radius: None,
             overlays: Vec::new(),
             auto_close: Vec::new(),
             structs: Vec::new(),

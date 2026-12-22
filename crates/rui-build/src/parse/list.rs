@@ -281,6 +281,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             min_width: 0.0,
             max_width: None,
             min_height: 0.0,
+            max_height: None,
             show: None,
             hidden: false,
             alts: Vec::new(),

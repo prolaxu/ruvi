@@ -7,5 +7,5 @@ pub struct Props {}
 </rscript>
 
 <template>
-    <row class="w-fit gap-px rounded-[10] bg-line"><slot /></row>
+    <row class="w-fit gap-px rounded-[10] bg-line overflow-hidden *:rounded-none"><slot /></row>
 </template>

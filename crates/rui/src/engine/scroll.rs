@@ -89,43 +89,8 @@ impl Scroll {
         self.offset != self.target || self.bar_left > 0.0
     }
 
-    /// For a `<scroll>` area drawn at `area` (window coordinates, after the
-    /// page scrolled): moves its content up by the offset, clips it to the
-    /// area. Returns the area's scrollbar, if it can scroll.
-    pub fn apply_area(
-        &self,
-        area: [f32; 4],
-        radius: f32,
-        boxes: &mut [BoxInstance],
-        texts: &mut [TextLabel],
-        content: &crate::ScrollArea,
-    ) -> Option<BoxInstance> {
-        let [ax, ay, aw, ah] = area;
-        let clip = crate::Rect::new(ax, ay, aw, ah);
-        let end = content.boxes.1.min(boxes.len());
-        for b in &mut boxes[content.boxes.0.min(end)..end] {
-            b.rect[1] -= self.offset;
-            if b.clip[2] > 0.0 {
-                b.clip[1] -= self.offset;
-                let c =
-                    crate::Rect::new(b.clip[0], b.clip[1], b.clip[2], b.clip[3]).intersect(clip);
-                b.clip = [c.x, c.y, c.w.max(0.01), c.h.max(0.01)];
-            } else {
-                b.clip = area;
-                b.extra[1] = radius;
-            }
-        }
-        let end = content.texts.1.min(texts.len());
-        for t in &mut texts[content.texts.0.min(end)..end] {
-            t.y -= self.offset;
-            t.clip = Some(match t.clip {
-                Some(mut c) => {
-                    c.y -= self.offset;
-                    c.intersect(clip)
-                }
-                None => clip,
-            });
-        }
+    /// The scrollbar of a `<scroll>` area drawn at `area`, if it can scroll.
+    pub fn bar(&self, [ax, ay, aw, ah]: [f32; 4]) -> Option<BoxInstance> {
         if !self.can_scroll() {
             return None;
         }
@@ -152,8 +117,11 @@ impl Scroll {
         layers: &[crate::Layer],
     ) {
         if self.offset != 0.0 {
-            // Fixed overlays stay where they are.
-            let fixed_box = |i: usize| layers.iter().any(|l| l.fixed && l.has_box(i));
+            // Fixed overlays and every backdrop stay where they are.
+            let fixed_box = |i: usize| {
+                let mut layers = layers.iter();
+                layers.any(|l| l.fixed && l.has_box(i) || l.boxes.0 == i)
+            };
             let fixed_text = |i: usize| layers.iter().any(|l| l.fixed && l.has_text(i));
             for (i, b) in boxes.iter_mut().enumerate() {
                 if fixed_box(i) {

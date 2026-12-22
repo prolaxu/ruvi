@@ -63,10 +63,11 @@ impl Gen {
                 tx.literal()
             };
             self.line(format!(
-                "    t.push(::rui::TextLabel {{ text: ::std::borrow::Cow::Borrowed({content:?}), x: 0.0, y: 0.0, size: {:?}, weight: {}, color: {}, clip: None, scale: 1.0, wrap: 0.0 }});",
+                "    t.push(::rui::TextLabel {{ text: ::std::borrow::Cow::Borrowed({content:?}), x: 0.0, y: 0.0, size: {:?}, weight: {}, color: {}, clip: None, scale: 1.0, wrap: 0.0, center: {} }});",
                 tx.size,
                 tx.weight,
-                arr(tx.color)
+                arr(tx.color),
+                tx.center
             ));
             self.copy_slots(i, true, "t");
         }
@@ -198,10 +199,11 @@ impl Gen {
             .iter()
             .map(|o| {
                 format!(
-                    "::rui::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, hover: {:?}, passive: {}, auto_close: {} }}",
+                    "::rui::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, anchored: {}, hover: {:?}, passive: {}, auto_close: {} }}",
                     o.boxes,
                     o.texts,
                     ui.overlay_fixed(o),
+                    matches!(o.place, Place::Anchor | Place::AnchorTop),
                     o.anchor.filter(|_| o.hover),
                     o.passive,
                     o.auto_close
@@ -209,6 +211,15 @@ impl Gen {
             })
             .collect();
         self.line(format!("        layers: &[{}],", layers.join(", ")));
+        let clips: Vec<String> = ui
+            .clips
+            .iter()
+            .map(|&(i, end)| {
+                let list = self.innermost(i, false);
+                format!("::rui::ClipBox {{ index: {i}, end: {end}, list: {list:?} }}")
+            })
+            .collect();
+        self.line(format!("        clips: &[{}],", clips.join(", ")));
         let images: Vec<String> = ui
             .boxes
             .iter()
@@ -228,8 +239,8 @@ impl Gen {
             .iter()
             .map(|a| {
                 format!(
-                    "::rui::ScrollArea {{ index: {}, boxes: {:?}, texts: {:?} }}",
-                    a.index, a.boxes, a.texts
+                    "::rui::ScrollArea {{ index: {}, boxes: {:?}, texts: {:?}, hugs: {} }}",
+                    a.index, a.boxes, a.texts, a.hugs
                 )
             })
             .collect();

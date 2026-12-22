@@ -9,10 +9,12 @@ First version.
 - Vue-style `.rui` files: `<template>`, `<rscript>` (Rust, inline or `src=`), `<style>`, imports and components with props, slots, events and their own state.
 - Component files like Vue SFCs: `#[derive(rui::Props)]` and `#[derive(rui::Emits)]` in `<rscript>`, like `defineProps` / `defineEmits`, checked at build time (types, required props, unknown events).
 - Events with a value, `Picked(i32)`: `$emit('picked', id)`, read as `$event` or passed to a method. `v-model:title="..."` binds the prop `title`, for components with several models.
+- A store in its own file, `<rscript src="stores/todos.rs" />`, is shared by every page and component that names it; one written in a component is its own state.
 - Pinia-style stores in Rust: `#[derive(rui::Store)]` fields, getters and actions; `#[derive(rui::Item)]` list items.
 - `v-if` / `v-else-if` / `v-else`, `v-for` (nested two deep, `virtual` for long lists), `v-model`, `@click`, `@drag`, inline handlers.
 - `:border`, `:radius`, and `:class` entries with `border-…` and `rounded-…` can follow state. Binding a prop that is settled at build time is an error that names the prop.
 - Tailwind-style utility classes with `hover:`, `press:`, `focus:` and `md:` variants.
+- `overflow-hidden`, `*:rounded-none` for a box's children, `text-center`, and `max-h-80` / `max-h-screen` on a `<scroll>`, which can now hold other `<scroll>`s. `$event.start` in `@drag`.
 - Elements: `row`, `col`, `box`, `text`, `icon` (874 names), `img` (PNG, JPEG), `scroll`, `overlay`.
 
 ### Runtime
@@ -33,15 +35,24 @@ First version.
 ### Testing
 
 - `rui::testing::Screen`: drive a UI without a window by what it shows (`click("Save")`, `type_text`, `drag`, `shows`), like Vue Test Utils.
+- `place_of`, `drawn` and `drag_from` show and test what is on screen after scrolling.
 - `Screen` runs the same engine as a real window. New: `with_app`, `tick`, `hover`, `point_at`, `wheel`, `press_with`, `clipboard`.
 - `rui_build::compile_dir("tests/ui")`: a test page per component, to test each one on its own.
 
 ### Tools
 
-- `rui-check` and `rui-new` (a new app comes with a component and its tests), and a VS Code / Cursor extension.
+- `rui-check` and `rui-new` (a new app comes with folders for pages, components, stores and tests), and a VS Code / Cursor extension.
 
 ### Fixed
 
+- A `v-for` inside a `dialog`, `drawer`, `menu`, `select` or any `<overlay>` no longer crashes the app.
+- Long labels wrap instead of vanishing or running out of the window: `checkbox`, `toggle`, `radio`, `btn`, `chip`, `badge` and anything else `w-fit`. In a row that is too narrow, labels wrap first, down to their longest word; then `w-fit` boxes shrink. `tabs`, `breadcrumbs` and `card-actions` go on to a new line.
+- Menus and tooltips open on the other side when there is no room, and stay in the window. Dialogs, drawers and menus taller than the window scroll, and none is wider than it.
+- The page no longer scrolls under a dialog.
+- Dragging a `range` moves the knob it started on. `slider` and `range` keep a value out of bounds on the track.
+- `btn-group` and `<list separator>` are round at the ends only.
+- `rating` goes back to 0: click its last lit star. `pagination` copes with 0 pages, or fewer than the page it is on.
+- `input`, `select` and `search` keep long text inside their padding, and `empty-state` centers text that wraps.
 - `<list>` without `bordered` or `separator` compiles.
 - `notify` no longer blocks (or, at the bottom, dims) the page while it shows. For your own toasts: `<overlay passive>`.
 - A `loading` button ignores clicks. For your own elements: `:disabled="..."`.
@@ -58,4 +69,7 @@ First version.
 - A click on a dialog's empty space no longer closes it.
 - Enter no longer presses a button again after its dialog closed, and Tab skips the backdrop.
 - A click's ripple no longer disturbs scroll areas, overlays and pictures while it plays; the focus ring shows in dialogs and follows scroll areas.
+- A component file can have an `<rscript src="..." />` and an `<rscript>` of its own.
+- `rui-check` and the editor check a page with its own state on its own.
+- Rows in the process manager can be selected, so processes can be ended.
 - `rui-check` reports a missing file as `file:line:col`.

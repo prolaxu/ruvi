@@ -8,6 +8,9 @@ pub(super) const STYLE_ATTRS: &[&str] = &[
     "min-width",
     "max-width",
     "min-height",
+    "max-height",
+    "overflow",
+    "child-radius",
     "padding",
     "margin",
     "gap",
@@ -28,7 +31,7 @@ pub(super) const STYLE_ATTRS: &[&str] = &[
     "hover-lift",
     "ripple",
 ];
-pub(super) const TEXT_STYLE_ATTRS: &[&str] = &["size", "color", "weight", "wrap"];
+pub(super) const TEXT_STYLE_ATTRS: &[&str] = &["size", "color", "weight", "wrap", "text-align"];
 /// Attributes every layout element takes besides its style.
 pub(super) const ELEMENT_ATTRS: &[&str] = &[
     "id",

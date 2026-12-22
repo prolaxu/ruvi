@@ -1,0 +1,8 @@
+<!-- The look of the app. rui:kit brings a dark theme; a color or class
+     declared here with the same name replaces the kit's everywhere. -->
+<import src="rui:kit" />
+
+<style>
+    <color name="accent" value="#8b9bff" />
+    <class name="done-box" apply="w-5 h-5 rounded-md border border-line" />
+</style>

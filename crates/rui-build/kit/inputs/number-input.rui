@@ -23,8 +23,8 @@ pub struct Props {
             <box class="w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" @click="model = clamp(snap(model - step, step, model), min, max)">
                 <text class="text-base text-text">−</text>
             </box>
-            <box class="w-12 h-9 justify-center items-center">
-                <text class="text-sm font-semibold text-text">{{ model }}</text>
+            <box class="w-fit min-w-12 px-1 h-9 justify-center items-center">
+                <text class="text-sm font-semibold text-text whitespace-nowrap">{{ model }}</text>
             </box>
             <box class="w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" @click="model = clamp(snap(model + step, step, model), min, max)">
                 <text class="text-base text-text">+</text>

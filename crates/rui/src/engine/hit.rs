@@ -54,35 +54,6 @@ impl<V: View> Engine<V> {
             .any(|l| l.fixed && l.has_box(i))
     }
 
-    /// The `<scroll>` area box `i` scrolls in.
-    pub(super) fn area_of(&self, i: usize) -> Option<usize> {
-        self.view
-            .meta()
-            .scrolls
-            .iter()
-            .position(|a| (a.boxes.0..a.boxes.1).contains(&i))
-    }
-
-    /// Whether box `i` is drawn at window point (x, y), after page and area
-    /// scrolling; inside a scroll area, only where the area shows it.
-    pub(super) fn hit(&self, i: usize, (x, y): (f32, f32)) -> bool {
-        let boxes = self.view.boxes();
-        let Some(b) = boxes.get(i) else { return false };
-        let y = if self.is_fixed(i) {
-            y
-        } else {
-            y + self.scroll.offset
-        };
-        match self.area_of(i) {
-            None => b.bounds().contains(x, y),
-            Some(k) => {
-                let area = boxes[self.view.meta().scrolls[k].index].bounds();
-                let offset = self.areas.get(k).map_or(0.0, |a| a.offset);
-                area.contains(x, y) && b.bounds().contains(x, y + offset)
-            }
-        }
-    }
-
     /// The topmost box with an id at window point `at`, which is what a click
     /// there reports. The content of an open overlay covers its backdrop, so a
     /// click on a dialog's empty space is not one on the backdrop (which

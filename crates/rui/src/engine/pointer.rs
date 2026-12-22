@@ -12,7 +12,7 @@ impl<V: View> Engine<V> {
         fonts: &mut dyn Fonts,
     ) -> Option<Event<'static>> {
         self.cursor = at;
-        self.drag_to();
+        self.drag_to(false);
         if self.selecting && self.pressing {
             if let Some(c) = self.text_hit(fonts) {
                 if let Some(e) = self.view.editing() {
@@ -47,7 +47,7 @@ impl<V: View> Engine<V> {
         }
         if it.drag {
             self.dragging = Some(k);
-            self.drag_to();
+            self.drag_to(true);
         }
         if it.edit {
             self.press_text(k, now, fonts);
@@ -77,11 +77,11 @@ impl<V: View> Engine<V> {
     }
 
     /// The wheel turned by `dy` logical pixels: scrolls the area under the
-    /// pointer, or the page.
+    /// pointer, or the page unless a dialog is over it.
     pub fn wheel(&mut self, dy: f32) {
         if let Some(k) = self.area_for_wheel(dy) {
             self.areas[k].scroll_by(dy);
-        } else if self.scroll.can_scroll() {
+        } else if self.top_layer().map_or(true, |l| !l.fixed) && self.scroll.can_scroll() {
             self.scroll.scroll_by(dy);
         } else {
             return;
@@ -105,12 +105,12 @@ impl<V: View> Engine<V> {
     }
 
     /// Reports the pointer's place across the box being dragged.
-    fn drag_to(&mut self) {
+    fn drag_to(&mut self, start: bool) {
         let Some(k) = self.dragging else { return };
         let it = &self.view.meta().interactive[k];
         let Some(id) = it.id else { return };
         let (x, y) = self.across(it.index);
-        if self.view.drag(id, x, y, self.item_of(it.index)) {
+        if self.view.drag(id, x, y, start, self.item_of(it.index)) {
             self.sync();
         }
     }
@@ -141,6 +141,8 @@ impl<V: View> Engine<V> {
             .filter(|l| l.hover.is_some())
             .fold(0u64, |bits, l| bits << 1 | u64::from(self.tooltip_shown(l)));
         let hovered = self.interactive_at(self.cursor);
+        // One that opens goes where there is room now.
+        self.replace |= tips != self.tips;
         self.redraw |= tips != self.tips || hovered != self.motion.hovered;
         self.tips = tips;
         self.motion.hovered = hovered;

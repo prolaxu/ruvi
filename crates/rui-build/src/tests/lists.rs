@@ -42,10 +42,12 @@ fn lists_fill_on_start() {
 fn scroll_areas_and_virtual_lists() {
     let (m, _) = fail(&app(r#"<scroll><text>x</text></scroll>"#));
     assert!(m.contains("needs a height"), "{m}");
-    let (m, _) = fail(&app(
-        r#"<scroll class="h-20"><scroll class="h-10"><text>x</text></scroll></scroll>"#,
+    let c = code(&app(
+        r#"<scroll class="h-20"><scroll class="max-h-10"><text>x</text></scroll></scroll>"#,
     ));
-    assert!(m.contains("inside another one"), "{m}");
+    assert!(c.contains("cx.extent(1, "), "one inside another");
+    let (m, _) = fail(&app(r#"<col class="max-h-10"><text>x</text></col>"#));
+    assert!(m.contains("max-height is for a <scroll>"), "{m}");
     let (m, _) = fail(&app(
         r#"<col><text v-for="p in sys.procs" virtual>{{ p.name }}</text></col>"#,
     ));

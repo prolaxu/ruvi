@@ -9,7 +9,7 @@ const RADII = { none: 0, sm: 2, '': 4, md: 6, lg: 8, xl: 12, '2xl': 16, '3xl': 2
 const TEXT_SIZES = { xs: 12, sm: 14, base: 16, lg: 18, xl: 20, '2xl': 24, '3xl': 30, '4xl': 36, '5xl': 48, '6xl': 60, '7xl': 72 };
 const WEIGHTS = { thin: '100', extralight: '200', light: '300', normal: 'normal', medium: 'medium', semibold: 'semibold', bold: 'bold', extrabold: '800', black: '900' };
 const MAX_WIDTHS = { xs: 320, sm: 384, md: 448, lg: 512, xl: 576, '2xl': 672, '3xl': 768, '4xl': 896, '5xl': 1024, '6xl': 1152, '7xl': 1280 };
-const VARIANTS = ['hover', 'press', 'active', 'focus', ...Object.keys(BREAKPOINTS)];
+const VARIANTS = ['hover', 'press', 'active', 'focus', '*', ...Object.keys(BREAKPOINTS)];
 
 const num = (v) => String(Math.round(v * 1000) / 1000);
 const arbitrary = (s) => (/^\[.*\]$/.test(s) ? s.slice(1, -1) : undefined);
@@ -89,6 +89,10 @@ function expand(u, t) {
     const c = m && color(m[1], t, true);
     return c && { attrs: [['bg', c]], note: ' while its text field has the keyboard' };
   }
+  if (variant === '*') {
+    const r = /^rounded(?:-|$)/.test(body) && expand(body, t);
+    return r ? { attrs: [['child-radius', r.attrs[0][1]]], note: '' } : undefined;
+  }
   if (variant !== undefined) return undefined;
 
   const dash = body.indexOf('-');
@@ -114,8 +118,9 @@ function expand(u, t) {
   if (head === 'min' || head === 'max') {
     const [axis, ...n] = rest.split('-');
     const v = n.join('-');
-    const key = { 'min-w': 'min-width', 'max-w': 'max-width', 'min-h': 'min-height' }[`${head}-${axis}`];
+    const key = { 'min-w': 'min-width', 'max-w': 'max-width', 'min-h': 'min-height', 'max-h': 'max-height' }[`${head}-${axis}`];
     if (!key) return undefined;
+    if (key === 'max-height' && v === 'screen') return one(key, 'screen');
     if (key === 'max-width' && MAX_WIDTHS[v] !== undefined) return one(key, num(MAX_WIDTHS[v]));
     return sp(key, v);
   }
@@ -135,6 +140,9 @@ function expand(u, t) {
     const c = color(rest, t, false);
     return c && { attrs: [['border', `${c} (color)`]], note };
   }
+  if (head === 'overflow') return ['hidden', 'visible'].includes(rest) ? one('overflow', rest) : undefined;
+  if (head === 'whitespace') return rest === 'nowrap' ? one('wrap', 'false') : rest === 'normal' ? one('wrap', 'true') : undefined;
+  if (body === 'text-center' || body === 'text-left') return one('text-align', rest);
   if (head === 'text') {
     if (TEXT_SIZES[rest] !== undefined) return one('size', num(TEXT_SIZES[rest]));
     const a = arbitrary(rest);
@@ -175,11 +183,13 @@ function names(variant, t) {
     return out;
   }
   if (variant === 'focus') return colors.map((c) => `bg-${c}`);
+  if (variant === '*') return Object.keys(RADII).map((r) => (r ? `rounded-${r}` : 'rounded'));
   for (const p of ['p', 'px', 'py', 'pt', 'pr', 'pb', 'pl', 'm', 'mx', 'my', 'mt', 'mr', 'mb', 'ml', 'gap', 'w', 'h', 'min-w', 'min-h']) {
     for (const n of ['0', '0.5', '1', '1.5', '2', '3', '4', '5', '6', '8', '10', '12', '16']) out.push(`${p}-${n}`);
   }
   out.push('w-full', 'w-fit', 'h-full', 'w-1/2', 'w-1/3', 'w-2/3', 'w-1/4');
   Object.keys(MAX_WIDTHS).forEach((w) => out.push(`max-w-${w}`));
+  out.push('max-h-40', 'max-h-60', 'max-h-80', 'max-h-96', 'max-h-screen', 'overflow-hidden', 'text-center', 'whitespace-nowrap');
   out.push('flex-row', 'flex-col', 'flex-wrap', 'hidden', 'block');
   ['start', 'center', 'end', 'between'].forEach((j) => out.push(`justify-${j}`));
   ['start', 'center', 'end'].forEach((a) => out.push(`items-${a}`));

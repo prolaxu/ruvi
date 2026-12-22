@@ -96,6 +96,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
             self.tokens(node)?;
         }
         self.scripts(&roots)?;
+        // Checking a page on its own: its store is its own state, by bare
+        // name, as it is in the app. (The app's window has a title or size.)
+        if module_ok && window.is_some_and(|w| w.attributes().len() == 0) {
+            let own = |s: &rust::Struct| {
+                matches!(s.kind, rust::Kind::Store(_)) && s.file == self.names[0]
+            };
+            let own = self.structs.iter().find(|s| own(s));
+            self.root_local = own.and_then(|st| self.stores.iter().position(|s| s.ty == st.name));
+        }
         for node in decls("style") {
             self.styles(node)?;
         }
@@ -181,14 +190,22 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 overlays
             },
             scrolls: std::mem::take(&mut self.scrolls),
+            clips: {
+                // Around before inside.
+                let mut clips = std::mem::take(&mut self.clips);
+                clips.sort_unstable();
+                clips
+            },
         })
     }
 
     /// Reads every `<rscript>`, then makes stores of its `#[derive(rui::Store)]` structs.
     pub(super) fn scripts(&mut self, roots: &[XNode<'a, 'input>]) -> Result<(), Error> {
-        let mut codes: Vec<(String, String, usize)> = Vec::new(); // code, file, first line
-                                                                  // Scripts of components (file, first and last line, component): their
-                                                                  // store is that component's own state, made once per use.
+        // Code, file, first line.
+        let mut codes: Vec<(String, String, usize)> = Vec::new();
+        // Scripts written in components (file, first and last line,
+        // component): their store is that component's own state, made once
+        // per use.
         let mut local: Vec<(String, usize, usize, String)> = Vec::new();
         // The file of each inline script in `self.scripts`.
         let mut inline_files: Vec<(usize, String)> = Vec::new();
@@ -238,12 +255,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                             .unwrap_or_default();
                         let path = normalize(&dir.join(src));
                         let path = std::path::absolute(&path).unwrap_or(path);
+                        // A store in its own file is shared, like a Pinia
+                        // store: one, however many files use it.
+                        if self.linked.contains(&path) {
+                            continue;
+                        }
                         let code = (self.load)(&path).map_err(|e| {
                             self.err(node, format!("cannot read '{}': {e}", path.display()))
                         })?;
-                        if let Some(c) = &component {
-                            local.push((path.display().to_string(), 0, usize::MAX, c.clone()));
-                        }
                         codes.push((code, path.display().to_string(), 1));
                         self.scripts.push(Script::Linked(path.clone()));
                         self.linked.push(path);
@@ -321,7 +340,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 .find(|(f, a, b, _)| *f == st.file && (*a..=*b).contains(&st.line))
                 .map(|l| l.3.clone())
             else {
-                return Err(Self::rust_err(&st.file, st.line, format!("#[derive(rui::{what})] goes in a component's <rscript>: in a file whose <template> is a component, or in a <component>")));
+                return Err(Self::rust_err(&st.file, st.line, format!("#[derive(rui::{what})] goes in a component's own <rscript>: written in a file whose <template> is a component, or in a <component>")));
             };
             let d = self.declared.entry(component.clone()).or_default();
             let twice = match &st.kind {

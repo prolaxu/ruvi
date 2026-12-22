@@ -26,7 +26,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                         &st.file,
                         st.line,
                         format!(
-                        "a component has one store, its own state; {} is already this component's",
+                        "a component has one store, its own state; {} is already this component's. A store the app shares goes in its own file: <rscript src=\"stores/name.rs\" />",
                         prev.name
                     ),
                     ));
@@ -189,12 +189,20 @@ impl<'a, 'input> Ctx<'a, 'input> {
         Ok(s)
     }
 
+    /// The store that is the current component's own state.
+    fn own_store(&self) -> Option<usize> {
+        match self.frames.last() {
+            Some(f) => f.local,
+            None => self.root_local,
+        }
+    }
+
     /// An expression written in the current component, to be read in
     /// another (a prop, or an attribute falling through to a child's root):
     /// its own members get the instance's name in front (`!open` ->
     /// `!dropdown_1.open`), so they still mean this instance.
     pub(super) fn localize(&self, src: &str) -> String {
-        let Some(s) = self.frames.last().and_then(|f| f.local) else {
+        let Some(s) = self.own_store() else {
             return src.to_string();
         };
         let st = &self.stores[s].name;
@@ -227,11 +235,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// name in front when it starts with one of its members (`on` ->
     /// `toggle_1.on`), as `this` works in Vue.
     pub(super) fn local(&self, path: &str) -> String {
-        let here = match self.frames.last() {
-            Some(f) => f.local,
-            None => self.root_local,
-        };
-        let Some(s) = here else {
+        let Some(s) = self.own_store() else {
             return path.to_string();
         };
         let head = path.split(['.', '(']).next().unwrap_or("").trim();

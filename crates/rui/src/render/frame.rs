@@ -73,6 +73,7 @@ mod tests {
             boxes,
             texts: (0, 0),
             fixed: true,
+            anchored: false,
             hover: None,
             passive: false,
             auto_close: false,

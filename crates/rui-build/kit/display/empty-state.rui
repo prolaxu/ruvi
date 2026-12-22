@@ -12,7 +12,7 @@ pub struct Props {
 
 <template>
     <col class="py-10 gap-1.5 items-center">
-        <text class="text-base font-semibold text-text">{{ title }}</text>
-        <text class="sub" v-if="note != ''">{{ note }}</text>
+        <text class="text-base font-semibold text-text text-center">{{ title }}</text>
+        <text class="sub text-center" v-if="note != ''">{{ note }}</text>
     </col>
 </template>

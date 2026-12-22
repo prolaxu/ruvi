@@ -22,8 +22,8 @@ jobs:
       - run: cargo test --workspace
       - name: every .rui file checks
         run: cargo run -q -p rui-build --bin rui-check -- $(git ls-files '*.rui')
-      - name: rui-new makes an app that builds
+      - name: rui-new makes an app that builds and passes its tests
         run: |
           cargo run -q -p rui-build --bin rui-new -- "$RUNNER_TEMP/new-app"
-          cd "$RUNNER_TEMP/new-app" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build
+          cd "$RUNNER_TEMP/new-app" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo test
       - run: node editors/vscode-rui/test/run.js

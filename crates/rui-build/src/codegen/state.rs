@@ -92,6 +92,10 @@ impl Gen {
             self.line("    /// Content height of each scroll area, from the last layout.");
             self.line("    rui_extents: ::std::vec::Vec<f32>,");
         }
+        if ui.anchors() {
+            self.line("    /// How far each overlay's anchor has been scrolled.");
+            self.line(format!("    rui_scrolled: [f32; {}],", ui.overlays.len()));
+        }
         if nw > 0 {
             self.line("    /// First row shown by each virtual list.");
             self.line(format!("    rui_win: [usize; {nw}],"));
@@ -118,6 +122,12 @@ impl Gen {
             self.line(format!("            {focus}"));
             self.line("            rui_sel: ::rui::Sel::at(0),");
             self.line("            rui_sel_of: None,");
+        }
+        if ui.anchors() {
+            self.line(format!(
+                "            rui_scrolled: [0.0; {}],",
+                ui.overlays.len()
+            ));
         }
         if nw > 0 {
             self.line(format!("            rui_win: [0; {nw}],"));
@@ -252,6 +262,11 @@ impl Gen {
         if !ui.scrolls.is_empty() {
             self.line("    fn extent(&self, area: usize) -> f32 {");
             self.line("        self.rui_extents.get(area).copied().unwrap_or(0.0)");
+            self.line("    }");
+        }
+        if ui.anchors() {
+            self.line("    fn set_scrolled(&mut self, layer: usize, y: f32) {");
+            self.line("        self.rui_scrolled[layer] = y;");
             self.line("    }");
         }
         self.key(ui);

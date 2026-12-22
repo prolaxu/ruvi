@@ -1,0 +1,17 @@
+<!-- The window: a header with tabs, and the page they pick. -->
+<import src="theme.rui" />
+<import src="pages/todos-page.rui" />
+<import src="pages/about-page.rui" />
+<rscript src="stores/nav.rs" />
+
+<template title="__TITLE__" width="720" height="640" min-width="420" min-height="420" bg="$bg">
+    <page max="720">
+        <tabs>
+            <tab v-model="nav.page" name="todos" label="Todos" />
+            <tab v-model="nav.page" name="about" label="About" />
+        </tabs>
+
+        <todos-page v-if="nav.page == 'todos'" />
+        <about-page v-else />
+    </page>
+</template>

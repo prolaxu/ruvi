@@ -356,7 +356,8 @@ fn props_declared_twice_or_outside_a_component() {
         .map(|_| ())
         .expect_err("an error");
     assert!(
-        e.to_string().contains("goes in a component's <rscript>"),
+        e.to_string()
+            .contains("goes in a component's own <rscript>"),
         "{e}"
     );
 }
@@ -519,4 +520,54 @@ fn a_fixed_prop_given_state_is_named() {
     assert!(m.contains("can't be joined to a color"), "{m}");
     let (m, _) = fail(&app(r#"<box :border="sys.status" />"#));
     assert!(m.contains("pick between those"), "{m}");
+}
+
+/// A store in its own file is shared, like a Pinia store; one written in a
+/// component is that component's own.
+#[test]
+fn a_store_in_its_own_file_is_shared() {
+    let store = "#[derive(rui::Store)]\npub struct Nav { pub at: i32 }";
+    let page = |own: &str| {
+        format!(
+            "<rscript src=\"../stores/nav.rs\" />{own}<template><text>{{{{ nav.at }}}}</text></template>"
+        )
+    };
+    let (home, about) = (page(""), page(OWN));
+    const OWN: &str =
+        "<rscript>\n#[derive(rui::Store)]\npub struct Mine { pub n: i32 }\n</rscript>";
+    let files = [
+        ("app/stores/nav.rs", store),
+        ("app/pages/home.rui", home.as_str()),
+        ("app/pages/about.rui", about.as_str()),
+    ];
+    let main = "<import src=\"pages/home.rui\" /><import src=\"pages/about.rui\" />\
+        <template><col><home /><about /><about /></col></template>";
+    let ui = with_files(main, &files).unwrap_or_else(|e| panic!("{e}"));
+    let names: Vec<&str> = ui.stores.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(
+        names.iter().filter(|n| **n == "nav").count(),
+        1,
+        "{names:?}"
+    );
+    assert_eq!(names.len(), 3, "and one of its own per <about>: {names:?}");
+    assert_eq!(ui.scripts.len(), 2, "the file is compiled once");
+}
+
+/// An editor checks a page's file alone; its own state has bare names there
+/// too, also in what it passes to components.
+#[test]
+fn a_page_checks_on_its_own() {
+    let page = |body: &str| {
+        format!(
+            "<import src=\"rui:kit\" /><rscript>\n#[derive(rui::Store)]\npub struct Home {{ pub on: bool, pub n: i32 }}\n</rscript>\n{body}"
+        )
+    };
+    let good = "<template><col><text>{{ n }}</text><toggle v-model=\"on\" label=\"On\" /><btn label=\"Add\" @click=\"n += 1\" /></col></template>";
+    crate::check_str(&page(good), "home.rui").unwrap_or_else(|e| panic!("{e}"));
+    let typo = good.replace("{{ n }}", "{{ m }}");
+    let e = crate::check_str(&page(&typo), "home.rui").expect_err("a typo");
+    assert!(e.to_string().contains("undefined name 'm'"), "{e}");
+    // The app's window uses its stores by name.
+    let window = good.replacen("<template>", "<template title=\"App\">", 1);
+    assert!(crate::check_str(&page(&window), "app.rui").is_err());
 }

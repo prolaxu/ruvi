@@ -13,6 +13,6 @@ pub struct Props {
 
 <template>
     <overlay v-if="model" :position="above ? 'anchor-top' : 'anchor'" auto-close @close="model = false">
-        <col class="w-fit min-w-[180] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift"><slot /></col>
+        <scroll class="max-h-96 w-fit min-w-[180] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift"><slot /></scroll>
     </overlay>
 </template>

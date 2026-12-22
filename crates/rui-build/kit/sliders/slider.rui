@@ -28,7 +28,7 @@ pub struct Props {
              @drag="model = clamp(snap(min + $event.x * (max - min), step, min), min, max)">
             <box class="h-1.5 rounded-full bg-track">
                 <row class="h-1.5 rounded-full items-center justify-end" :bg="color"
-                     :width="percent(model - min, max - min) + '%'">
+                     :width="clamp(percent(model - min, max - min), 0, 100) + '%'">
                     <box class="w-4 h-4 rounded-full bg-text shadow-card" />
                 </row>
             </box>

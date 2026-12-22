@@ -6,7 +6,18 @@ use super::*;
 impl Gen {
     pub(super) fn layout(&mut self, ui: &Ui) {
         let kids = self.children(&ui.root);
-        let overlay_fns: Vec<usize> = ui.overlays.iter().map(|o| self.node(&o.node)).collect();
+        let overlay_fns: Vec<usize> = ui
+            .overlays
+            .iter()
+            .map(|o| {
+                let mut n = o.node.clone();
+                if let Width::Px(_) = n.width {
+                    // Given below, no wider than the window.
+                    n.width = Width::Auto;
+                }
+                self.node(&n)
+            })
+            .collect();
         self.line(format!(
             "const ROOT_KIDS: &[::rui::layout::Child<UiState>] = &[{kids}];"
         ));
@@ -18,31 +29,34 @@ impl Gen {
         self.line("    let v: &UiState = s;");
         self.line("    let mut cx = ::rui::layout::Cx::new(&mut boxes, &mut texts, measure);");
         self.line("    cx.window = width;");
+        self.line("    cx.height = height;");
         self.line("    let root = ::rui::layout::Stack { rigid: false, row: false, wrap: false, gap: 0.0, justify: ::rui::layout::Justify::Start, align: ::rui::layout::Align::Start };");
         self.line(
             "    let size = ::rui::layout::stack(v, &mut cx, &root, ROOT_KIDS, width, Some(height));",
         );
         // Overlays, against the window, after the page and the overlay they are in.
-        for (o, k) in ui.overlays.iter().zip(overlay_fns) {
+        for (at, (o, k)) in ui.overlays.iter().zip(overlay_fns).enumerate() {
             let show = self.overlay_open(ui, o, At::Layout);
+            let room = match o.place {
+                Place::Left | Place::Right => "width",
+                Place::Anchor | Place::AnchorTop => "(width - 16.0)",
+                _ => "(width - 32.0)",
+            };
             let anchored = matches!(o.place, Place::Anchor | Place::AnchorTop);
             let side = matches!(o.place, Place::Left | Place::Right);
-            let default_w = match o.place {
-                Place::Left | Place::Right => "300.0_f32.min(width)",
-                Place::Anchor | Place::AnchorTop => "220.0_f32.min(width - 16.0)",
-                Place::TopRight | Place::BottomRight => "360.0_f32.min(width - 32.0)",
-                _ => "560.0_f32.min(width - 32.0)",
+            // Its own width, but never wider than the window.
+            let default_w = match (o.place, &o.node.width) {
+                (_, Width::Px(w)) => *w,
+                (Place::Left | Place::Right, _) => 300.0,
+                (Place::Anchor | Place::AnchorTop, _) => 220.0,
+                (Place::TopRight | Place::BottomRight, _) => 360.0,
+                _ => 560.0,
             };
             self.line(format!("    if {show} {{"));
             if !o.hover {
                 self.line(format!(
                     "        cx.boxes[{}].rect = [0.0, 0.0, width, {}];",
-                    o.backdrop,
-                    if anchored {
-                        "height.max(size[1])"
-                    } else {
-                        "height"
-                    }
+                    o.backdrop, "height"
                 ));
             }
             self.line(format!(
@@ -53,15 +67,20 @@ impl Gen {
                 }
             ));
             self.line(format!(
-                "        let ow = w{k}(v, &mut cx, width).unwrap_or({default_w});"
+                "        let ow = w{k}(v, &mut cx, {room}).unwrap_or({default_w:?}_f32.min({room}));"
             ));
             self.line(format!(
                 "        let osz = n{k}(v, &mut cx, ow, {});",
                 if side { "Some(height)" } else { "None" }
             ));
             self.line(format!(
-                "        let (ox, oy) = ::rui::layout::place(::rui::layout::Place::{:?}, osz, [width, height], anchor);",
-                o.place
+                "        let (ox, oy) = ::rui::layout::place(::rui::layout::Place::{:?}, osz, [width, height], anchor, {});",
+                o.place,
+                if anchored {
+                    format!("v.rui_scrolled[{at}]")
+                } else {
+                    "0.0".into()
+                }
             ));
             self.line(format!(
                 "        cx.shift({:?}, {:?}, ox, oy);",
@@ -76,32 +95,14 @@ impl Gen {
             if t.copy {
                 continue;
             }
-            match self.innermost(i, true).map(|k| self.spans[k]) {
-                Some(sp) => {
-                    let (sb, st) = sp.stride();
-                    let mut bx = if (sp.boxes.0..sp.boxes.1).contains(&b) {
-                        format!("{b} + i * {sb}")
-                    } else {
-                        b.to_string()
-                    };
-                    match sp.parent.map(|p| self.spans[p]) {
-                        None => self.line(format!(
-                            "    for i in 0..{} {{ cx.clip_text({i} + i * {st}, {bx}); }}",
-                            sp.max
-                        )),
-                        Some(o) => {
-                            let (osb, ost) = o.stride();
-                            if (o.boxes.0..o.boxes.1).contains(&b) {
-                                bx = format!("{bx} + o * {osb}");
-                            }
-                            self.line(format!(
-                                "    for o in 0..{} {{ for i in 0..{} {{ cx.clip_text({i} + o * {ost} + i * {st}, {bx}); }} }}",
-                                o.max, sp.max
-                            ));
-                        }
-                    }
+            self.clip_label(i, b, "clip_text");
+            // And to the `overflow-hidden` boxes around that one.
+            for &(c, end) in &ui.clips {
+                let mut layers = ui.overlays.iter();
+                let above = layers.any(|o| c < o.backdrop && (o.boxes.0..o.boxes.1).contains(&b));
+                if c < b && b < end && !above {
+                    self.clip_label(i, c, "clip_text_more");
                 }
-                None => self.line(format!("    cx.clip_text({i}, {b});")),
             }
         }
         if !ui.scrolls.is_empty() {
@@ -118,14 +119,45 @@ impl Gen {
         self.line("");
     }
 
+    /// Clips label `i`, in every row if it is in a list, to box `b`.
+    fn clip_label(&mut self, i: usize, b: usize, clip: &str) {
+        let Some(sp) = self.innermost(i, true).map(|k| self.spans[k]) else {
+            self.line(format!("    cx.{clip}({i}, {b});"));
+            return;
+        };
+        let (sb, st) = sp.stride();
+        let mut bx = if (sp.boxes.0..sp.boxes.1).contains(&b) {
+            format!("{b} + i * {sb}")
+        } else {
+            b.to_string()
+        };
+        match sp.parent.map(|p| self.spans[p]) {
+            None => self.line(format!(
+                "    for i in 0..{} {{ cx.{clip}({i} + i * {st}, {bx}); }}",
+                sp.max
+            )),
+            Some(o) => {
+                let (osb, ost) = o.stride();
+                if (o.boxes.0..o.boxes.1).contains(&b) {
+                    bx = format!("{bx} + o * {osb}");
+                }
+                self.line(format!(
+                    "    for o in 0..{} {{ for i in 0..{} {{ cx.{clip}({i} + o * {ost} + i * {st}, {bx}); }} }}",
+                    o.max, sp.max
+                ));
+            }
+        }
+    }
+
     /// Emits the functions for `nodes` and returns their `Child` descriptors.
     pub(super) fn children(&mut self, nodes: &[Node]) -> String {
         let mut items = Vec::new();
         for n in nodes {
             let k = self.node(n);
             items.push(format!(
-                "::rui::layout::Child {{ layout: n{k}, width: w{k}, fill: {}, min_width: {:?}, boxes: {:?}, texts: {:?} }}",
+                "::rui::layout::Child {{ layout: n{k}, width: w{k}, fill: {}, shrink: ::rui::layout::Shrink::{}, min_width: {:?}, boxes: {:?}, texts: {:?} }}",
                 n.height == Height::Fill,
+                self.shrink(n),
                 n.min_width + n.margin.left + n.margin.right,
                 n.boxes,
                 n.texts,
@@ -160,10 +192,10 @@ impl Gen {
                 self.hidden_check(n, true);
                 if self.text_wrap[*t] {
                     // Too long for the line: take what is left, and wrap.
-                    self.line(format!("    let w = cx.measure_text({t});"));
-                    self.line("    if w > aw + 0.5 { None } else { Some(w) }");
+                    self.line(format!("    let w = cx.measure_text({t}, true);"));
+                    self.line("    if w > aw + 0.5 && !cx.natural { None } else { Some(w) }");
                 } else {
-                    self.line(format!("    Some(cx.measure_text({t}))"));
+                    self.line(format!("    Some(cx.measure_text({t}, false))"));
                 }
                 self.line("}");
             }
@@ -213,7 +245,17 @@ impl Gen {
                     "fn w{k}(v: &UiState, cx: &mut ::rui::layout::Cx, aw: f32) -> Option<f32> {{"
                 ));
                 self.hide_unless(n, true);
-                self.line("    None");
+                self.line("    if !cx.natural { return None; }");
+                if l.window.is_some() {
+                    self.line("    Some(f32::MIN_POSITIVE)");
+                } else {
+                    if def.parent.is_some() {
+                        self.line("    cx.outer = cx.slot;");
+                    }
+                    self.line(format!(
+                        "    Some(::rui::layout::list_width(v, cx, &LIST{k}, v.{name}.len(), aw))"
+                    ));
+                }
                 self.line("}");
             }
             NodeKind::Container(c) => {
@@ -249,12 +291,28 @@ impl Gen {
                 self.hide_unless(n, true);
                 self.hidden_check(n, true);
                 self.by_window(&variants, |g, j, v| {
+                    let NodeKind::Container(vc) = &v.kind else {
+                        unreachable!()
+                    };
+                    // Its width depends on its container's, which is asking
+                    // how wide its content is: then so does this one.
+                    let by_parent = matches!(
+                        v.width,
+                        Width::Auto | Width::Percent(_) | Width::ExprPercent(_)
+                    );
+                    if by_parent {
+                        let pad = vc.padding.left + vc.padding.right;
+                        let max = v.max_width.map_or(String::new(), |x| format!(".min({x:?})"));
+                        g.line(format!(
+                            "    if cx.natural {{ return Some((::rui::layout::fit(v, cx, &{}, KIDS{k}, aw) + {pad:?}).max({:?}){max}.max(f32::MIN_POSITIVE) + {:?}); }}",
+                            Self::stack_name(k, j),
+                            v.min_width,
+                            v.margin.left + v.margin.right
+                        ));
+                    }
                     if v.width == Width::Auto {
                         g.line("    None");
                     } else {
-                        let NodeKind::Container(vc) = &v.kind else {
-                            unreachable!()
-                        };
                         let width = g.width_expr(
                             v,
                             k,
@@ -271,6 +329,32 @@ impl Gen {
             }
         }
         k
+    }
+
+    /// Whether `n` can be narrower than its content, in one line: a
+    /// `::rui::layout::Shrink`.
+    pub(super) fn shrink(&self, n: &Node) -> &'static str {
+        match &n.kind {
+            NodeKind::Text(t) if self.text_wrap[*t] => "Text",
+            NodeKind::Container(c)
+                if n.width == Width::Fit
+                    && (c.row && c.wrap || c.children.iter().any(|k| self.gives_way(k))) =>
+            {
+                "Content"
+            }
+            _ => "No",
+        }
+    }
+
+    /// Whether something in `n` wraps when `n` gets narrower.
+    fn gives_way(&self, n: &Node) -> bool {
+        match &n.kind {
+            NodeKind::Container(c) if n.width == Width::Auto => {
+                c.row && c.wrap || c.children.iter().any(|k| self.gives_way(k))
+            }
+            NodeKind::List(l) => self.gives_way(&l.item),
+            _ => self.shrink(n) != "No",
+        }
     }
 
     /// The element and its `md:` variants, with the window width each starts at.
@@ -358,6 +442,15 @@ impl Gen {
         if let Some(&area) = c.box_index.and_then(|b| self.scroll_of.get(&b)) {
             // A scroll area: its own height, and content as tall as it is.
             let h = match &n.height {
+                Height::Auto => {
+                    // As tall as its content, up to its max-height.
+                    self.line(format!("    let inner = {stack}, None);"));
+                    let max = match n.max_height {
+                        Some(MaxHeight::Px(h)) => format!("{h:?}_f32.min(cx.height - 32.0)"),
+                        _ => "(cx.height - 32.0)".into(),
+                    };
+                    format!("(inner[1] + {ph:?}).min({max})")
+                }
                 Height::Px(h) => format!("{h:?}_f32"),
                 Height::Expr(e) => format!("{}.max(0.0)", self.code(e, At::Layout)),
                 _ => format!(
@@ -366,7 +459,15 @@ impl Gen {
                 ),
             };
             self.line(format!("    let h = ({h}).max({:?});", n.min_height));
-            self.line(format!("    let inner = {stack}, None);"));
+            if n.height != Height::Auto {
+                self.line(format!("    let inner = {stack}, None);"));
+                if c.uses_height() {
+                    // Shorter than the area: lined up in its height.
+                    self.line(format!(
+                        "    let inner = if inner[1] + {ph:?} < h {{ {stack}, Some(h - {ph:?})) }} else {{ inner }};"
+                    ));
+                }
+            }
             self.line(format!("    cx.extent({area}, inner[1] + {ph:?});"));
         } else {
             let fixed = match &n.height {
@@ -397,6 +498,14 @@ impl Gen {
                 }
                 (_, None) => {
                     self.line(format!("    let inner = {stack}, None);"));
+                    if n.min_height > ph && c.uses_height() {
+                        // Taller than its content: lined up in that height.
+                        self.line(format!(
+                            "    let inner = if inner[1] + {ph:?} < {:?} {{ {stack}, Some({:?})) }} else {{ inner }};",
+                            n.min_height,
+                            n.min_height - ph
+                        ));
+                    }
                     self.line(format!(
                         "    let h = (inner[1] + {ph:?}).max({:?});",
                         n.min_height
@@ -444,7 +553,13 @@ impl Gen {
         let base = match &n.width {
             Width::Auto => format!("(aw - {m:?})"),
             Width::Fit => {
-                format!("(::rui::layout::fit(v, cx, &{stack}, KIDS{k}, aw) + {padding:?})")
+                let fit =
+                    format!("(::rui::layout::fit(v, cx, &{stack}, KIDS{k}, aw) + {padding:?})");
+                if self.shrink(n) == "No" {
+                    fit
+                } else {
+                    format!("{fit}.min(aw - {m:?})")
+                }
             }
             Width::Px(w) => format!("{w:?}_f32"),
             Width::Percent(p) => format!("(aw * {:?})", p / 100.0),

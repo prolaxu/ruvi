@@ -597,7 +597,7 @@ function classItems(ctx, idx, pos) {
   if (!variant) {
     for (const v of utility.VARIANTS) {
       if (prefix.includes(v)) continue;
-      const doc = utility.BREAKPOINTS[v] ? `When the window is at least ${utility.BREAKPOINTS[v]} px wide.` : v === 'focus' ? 'While the text field (`v-model` box) has the keyboard.' : `While ${v === 'hover' ? 'hovered' : 'pressed'}.`;
+      const doc = utility.BREAKPOINTS[v] ? `When the window is at least ${utility.BREAKPOINTS[v]} px wide.` : v === '*' ? 'The corners of its children: `*:rounded-none`.' : v === 'focus' ? 'While the text field (`v-model` box) has the keyboard.' : `While ${v === 'hover' ? 'hovered' : 'pressed'}.`;
       const it = item(`${lead}${v}:`, vscode.CompletionItemKind.Keyword, doc, 'variant');
       it.range = range;
       it.filterText = it.label;

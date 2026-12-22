@@ -20,6 +20,18 @@ pub struct Meta {
     pub images: &'static [crate::ImageMeta],
     /// `<scroll>` areas.
     pub scrolls: &'static [ScrollArea],
+    /// `overflow-hidden` boxes.
+    pub clips: &'static [ClipBox],
+}
+
+/// An `overflow-hidden` box: the boxes after it, up to `end`, are cut off at
+/// its rounded edge.
+#[derive(Debug)]
+pub struct ClipBox {
+    pub index: usize,
+    pub end: usize,
+    /// The list it is in the first row of: every row has a copy.
+    pub list: Option<usize>,
 }
 
 /// A `<scroll>` box and the boxes and labels that scroll inside it.
@@ -28,6 +40,9 @@ pub struct ScrollArea {
     pub index: usize,
     pub boxes: (usize, usize),
     pub texts: (usize, usize),
+    /// As tall as its content up to a limit (`max-h-…`): nothing to cut off
+    /// until that is reached, so shadows at its edge show.
+    pub hugs: bool,
 }
 
 /// An `<overlay>`'s boxes and labels. Its first box is the backdrop; while
@@ -39,6 +54,8 @@ pub struct Layer {
     pub texts: (usize, usize),
     /// Placed against the window, so page scrolling doesn't move it.
     pub fixed: bool,
+    /// Placed against its parent (a menu or tooltip), which it moves with.
+    pub anchored: bool,
     /// A tooltip: shown only while the pointer is over this box.
     pub hover: Option<usize>,
     /// A toast: the page and overlays under it stay usable.

@@ -69,6 +69,18 @@ fn pagination() {
         s.click(&back);
     }
     assert_eq!(s.ui().page.at, 1);
+    // The list got shorter while on its last page.
+    (s.ui_mut().page.at, s.ui_mut().page.pages) = (9, 3);
+    s.update();
+    assert!(s.shows("Page 3 of 3"), "{:?}", s.texts());
+    s.click(&back);
+    assert_eq!(s.ui().page.at, 2, "back from the one shown");
+    s.ui_mut().page.pages = 0;
+    s.update();
+    assert!(s.shows("Page 0 of 0"), "{:?}", s.texts());
+    s.click(&next);
+    s.click(&back);
+    assert_eq!(s.ui().page.at, 1);
 }
 
 #[test]

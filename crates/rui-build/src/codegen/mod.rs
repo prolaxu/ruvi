@@ -29,6 +29,9 @@ mod view;
 pub fn generate(ui: &Ui) -> String {
     let mut spans = Vec::new();
     collect_lists(&ui.root, &mut spans, None);
+    for o in &ui.overlays {
+        collect_lists(std::slice::from_ref(&o.node), &mut spans, None);
+    }
     let mut g = Gen {
         out: String::new(),
         next: 0,

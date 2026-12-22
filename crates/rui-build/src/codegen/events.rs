@@ -152,7 +152,8 @@ impl Gen {
     }
 
     /// `@drag` dispatch: the dragged box's id to its handler, with the
-    /// pointer at `ex`, `ey` (0 to 1 across the box).
+    /// pointer at `ex`, `ey` (0 to 1 across the box); `start` when it was
+    /// just pressed.
     pub(super) fn drag(&mut self, ui: &Ui) {
         let drags: Vec<(String, Action)> = ui
             .boxes
@@ -162,8 +163,8 @@ impl Gen {
         if drags.is_empty() {
             return;
         }
-        self.line("    #[allow(unused_braces, unused_parens)]\n    fn drag(&mut self, id: &str, ex: f32, ey: f32, item: ::std::option::Option<usize>) -> bool {");
-        self.line("        let _ = (ex, ey);");
+        self.line("    #[allow(unused_braces, unused_parens)]\n    fn drag(&mut self, id: &str, ex: f32, ey: f32, start: bool, item: ::std::option::Option<usize>) -> bool {");
+        self.line("        let _ = (ex, ey, start);");
         self.line("        match id {");
         let mut seen = std::collections::HashSet::new();
         for (id, a) in drags {

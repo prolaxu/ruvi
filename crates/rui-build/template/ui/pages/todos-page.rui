@@ -1,0 +1,29 @@
+<!-- The list, and a field to add to it. -->
+<import src="../theme.rui" />
+<import src="../components/todo-item.rui" />
+<rscript src="../stores/todos.rs" />
+
+<template>
+    <col class="gap-4">
+        <heading title="__TITLE__" :sub="todos.left + ' left of ' + todos.items.len" />
+
+        <card>
+            <card-section>
+                <row class="gap-2 items-center">
+                    <input v-model="todos.draft" placeholder="What needs doing?"
+                           @submit="todos.add" maxlength="80" autofocus />
+                    <btn label="Add" @click="todos.add" />
+                </row>
+
+                <col class="gap-0.5">
+                    <todo-item v-for="(todo, i) in todos.items" :text="todo.text" :done="todo.done"
+                               @toggle="todos.toggle(i)" />
+                </col>
+                <empty-state v-if="todos.items.len == 0" title="Nothing to do" note="Type above and press Enter." />
+            </card-section>
+            <card-actions v-if="todos.any_done">
+                <btn flat label="Clear done" @click="todos.clear_done" />
+            </card-actions>
+        </card>
+    </col>
+</template>

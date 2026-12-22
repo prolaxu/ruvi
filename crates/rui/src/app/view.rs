@@ -32,9 +32,10 @@ pub trait View {
         false
     }
     /// Runs the `@drag` handler of the element with this id, with the
-    /// pointer at `x`, `y` across it (0 to 1). Returns true if it has one.
-    fn drag(&mut self, id: &str, x: f32, y: f32, item: Option<usize>) -> bool {
-        let _ = (id, x, y, item);
+    /// pointer at `x`, `y` across it (0 to 1); `start` when it was just
+    /// pressed. Returns true if it has one.
+    fn drag(&mut self, id: &str, x: f32, y: f32, start: bool, item: Option<usize>) -> bool {
+        let _ = (id, x, y, start, item);
         false
     }
     /// Gives a key to the focused `input` box, if any. Returns true if it
@@ -64,6 +65,11 @@ pub trait View {
     fn extent(&self, area: usize) -> f32 {
         let _ = area;
         0.0
+    }
+    /// How far the anchor of overlay `layer` (`Meta::layers` index) has been
+    /// scrolled, for the next layout.
+    fn set_scrolled(&mut self, layer: usize, y: f32) {
+        let _ = (layer, y);
     }
     /// What `<img>` box `index` shows.
     fn image(&self, index: usize) -> Option<crate::ImageSrc<'_>> {

@@ -25,10 +25,10 @@ pub struct RuiSelect {
     <box class="w-full">
         <row class="px-3.5 gap-2 rounded-[10] items-center border border-line bg-surface-2 hover:border-[#3a4a75]"
              :height="label == '' ? 42 : 52" @click="open = !open">
-            <col class="gap-0.5">
-                <text v-if="label != ''" class="text-[11] font-semibold" :color="open ? $primary : $muted">{{ label }}</text>
-                <text class="text-sm text-text">{{ display != '' ? display : model }}</text>
-            </col>
+            <box class="gap-0.5">
+                <text v-if="label != ''" class="text-[11] font-semibold whitespace-nowrap" :color="open ? $primary : $muted">{{ label }}</text>
+                <text class="text-sm text-text whitespace-nowrap">{{ display != '' ? display : model }}</text>
+            </box>
             <icon :name="open ? 'expand_less' : 'expand_more'" class="text-sm text-muted" />
         </row>
         <menu v-model="open"><slot /></menu>

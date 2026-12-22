@@ -92,6 +92,13 @@ fn btn_group() {
         near(a[0] + a[2] + 1.0, b[0]) && a[1] == b[1],
         "side by side"
     );
+    assert_eq!(
+        (around(&s, "A").style[0], around(&s, "B").style[0]),
+        (0.0, 0.0)
+    );
+    let drawn = s.drawn().iter();
+    let clipped = drawn.filter(|b| b.clip[2] > 0.0 && b.extra[1] == 10.0);
+    assert!(clipped.count() >= 2, "round only at the ends of the group");
     s.click("B");
     assert_eq!(s.ui().page.picked, "b");
 }

@@ -1,4 +1,5 @@
-//! Creates a new rui app: a working todo list to start from.
+//! Creates a new rui app: a working todo list to start from, with a folder
+//! each for pages, components, stores and tests.
 //!
 //! ```text
 //! cargo run -p rui-build --bin rui-new -- ~/code/my-app
@@ -10,6 +11,13 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+/// A file kept under its own name in `template/`.
+macro_rules! template {
+    ($file:literal) => {
+        ($file, include_str!(concat!("../../template/", $file)))
+    };
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [dir] = args.as_slice() else {
@@ -19,7 +27,7 @@ fn main() -> ExitCode {
     match create(Path::new(dir)) {
         Ok(name) => {
             println!("Created {name} in {dir}. Run it with:\n\n    cd {dir} && cargo run\n");
-            println!("The app is ui/app.rui: Rust in <rscript>, the page in <template>.");
+            println!("Start at ui/app.rui; README.md says what goes where.");
             ExitCode::SUCCESS
         }
         Err(e) => {
@@ -64,223 +72,72 @@ fn create(dir: &Path) -> Result<String, String> {
         .map_err(|e| e.to_string())?;
     let path = |c: &str| crates.join(c).display().to_string().replace('\\', "/");
 
-    let files: [(&str, String); 7] = [
-        (
-            "Cargo.toml",
-            format!(
-                r#"[package]
-name = "{name}"
-version = "0.1.0"
-edition = "2021"
-publish = false
-
-[dependencies]
-rui = {{ path = "{rui}" }}
-
-[build-dependencies]
-rui-build = {{ path = "{build}" }}
-
-# Its own workspace, so it builds wherever it is.
-[workspace]
-
-[profile.release]
-lto = true
-codegen-units = 1
-strip = true
-"#,
-                rui = path("rui"),
-                build = path("rui-build"),
-            ),
-        ),
-        ("build.rs", BUILD_RS.into()),
-        ("ui/app.rui", APP_RUI.replace("{TITLE}", &title)),
-        ("ui/components/todo-item.rui", TODO_ITEM_RUI.into()),
-        ("tests/ui/todo-item.rui", TODO_ITEM_TEST_RUI.into()),
-        ("tests/components.rs", COMPONENTS_RS.into()),
-        ("src/main.rs", MAIN_RS.into()),
-    ];
-    for (file, text) in files {
+    let fill = |text: &str| {
+        text.replace("__NAME__", &name)
+            .replace("__CRATE__", &name.replace('-', "_"))
+            .replace("__TITLE__", &title)
+            .replace("__RUI__", &path("rui"))
+            .replace("__RUI_BUILD__", &path("rui-build"))
+    };
+    for (file, text) in TEMPLATE {
         let p: PathBuf = dir.join(file);
         if let Some(parent) = p.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
-        std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
+        std::fs::write(&p, fill(text)).map_err(|e| format!("{}: {e}", p.display()))?;
     }
-    std::fs::write(dir.join(".gitignore"), "/target\n").map_err(|e| e.to_string())?;
     Ok(name)
 }
 
-const APP_RUI: &str = r##"<!-- The whole app: its state and actions in <rscript>, its page in <template>.
-     rui:kit gives the theme and Quasar-style components like <btn> and <input>. -->
-<rscript>
-use rui::Items;
-
-#[derive(rui::Store)]
-pub struct Todos {
-    pub draft: String,
-    #[rui(max = 200)]
-    pub items: Vec<Todo>,
-}
-
-#[derive(rui::Item)]
-pub struct Todo {
-    pub text: String,
-    pub done: bool,
-}
-
-impl Todos {
-    // Getters: `&self` methods the page can show.
-    pub fn left(&self) -> usize {
-        self.items.iter().filter(|t| !t.done).count()
-    }
-
-    pub fn any_done(&self) -> bool {
-        self.items.iter().any(|t| t.done)
-    }
-
-    // Actions: `&mut self` methods the page calls with @click, @submit, ...
-    pub fn add(&mut self) {
-        let text = self.draft.trim();
-        if !text.is_empty() {
-            self.items.push(Todo { text: text.into(), done: false });
-            self.draft.clear();
-        }
-    }
-
-    /// Inside v-for, an action can take the clicked item's index.
-    pub fn toggle(&mut self, index: usize) {
-        self.items.edit(index, |t| t.done = !t.done);
-    }
-
-    pub fn clear_done(&mut self) {
-        self.items.retain(|t| !t.done);
-    }
-}
-</rscript>
-
-<import src="rui:kit" />
-<import src="components/todo-item.rui" />
-
-<template title="{TITLE}" width="720" height="640" min-width="420" min-height="420" bg="$bg">
-    <page max="720">
-        <heading title="{TITLE}" :sub="todos.left + ' left of ' + todos.items.len" />
-
-        <card>
-            <card-section>
-                <row gap="8" align="center">
-                    <input v-model="todos.draft" placeholder="What needs doing?"
-                           @submit="todos.add" maxlength="80" autofocus />
-                    <btn label="Add" @click="todos.add" />
-                </row>
-
-                <col gap="2">
-                    <todo-item v-for="(todo, i) in todos.items" :text="todo.text" :done="todo.done"
-                               @toggle="todos.toggle(i)" />
-                </col>
-                <empty-state v-if="todos.items.len == 0" title="Nothing to do" note="Type above and press Enter." />
-            </card-section>
-            <card-actions v-if="todos.any_done">
-                <btn flat label="Clear done" @click="todos.clear_done" />
-            </card-actions>
-        </card>
-    </page>
-</template>
-"##;
-
-const BUILD_RS: &str = r#"fn main() {
-    rui_build::compile("ui/app.rui");
-    // A page per component that tests mount it on (tests/components.rs).
-    rui_build::compile_dir("tests/ui");
-}
-"#;
-
-const TODO_ITEM_RUI: &str = r##"<!-- <todo-item :text="..." :done="..." @toggle="..."> : one row of the list.
-     A component file is like a Vue SFC: props and events in <rscript>, the
-     look in <template>. -->
-<import src="rui:kit" />
-
-<rscript>
-/// What the parent passes in, like Vue's `defineProps`.
-#[derive(rui::Props)]
-pub struct Props {
-    pub text: String,
-    pub done: bool,
-}
-
-/// What it tells the parent, like Vue's `defineEmits`.
-#[derive(rui::Emits)]
-pub enum Emits {
-    Toggle,
-}
-</rscript>
-
-<template>
-    <item clickable @click="$emit('toggle')">
-        <box width="20" height="20" radius="6" border="2 $line" :bg="done ? $primary : transparent" />
-        <text class="body" :color="done ? $faint : $text">{{ text }}</text>
-    </item>
-</template>
-"##;
-
-const TODO_ITEM_TEST_RUI: &str = r##"<!-- Mounts <todo-item> with props, and counts the events it sends. -->
-<import src="../../ui/components/todo-item.rui" />
-
-<rscript>
-#[derive(rui::Store)]
-pub struct Events {
-    pub toggled: u32,
-}
-</rscript>
-
-<template title="todo-item">
-    <col>
-        <todo-item text="Buy milk" @toggle="events.toggled += 1" />
-    </col>
-</template>
-"##;
-
-const COMPONENTS_RS: &str = r#"//! Each component on a test page of its own (tests/ui/<component>.rui),
-//! clicked and read the way a user would.
-
-use rui::testing::Screen;
-
-mod todo_item {
-    rui::include_ui!("todo-item");
-}
-
-#[test]
-fn todo_item_sends_toggle() {
-    let mut s = Screen::new(todo_item::UiState::new());
-    assert!(s.shows("Buy milk"));
-    s.click("Buy milk");
-    assert_eq!(s.ui().events.toggled, 1);
-}
-"#;
-
-const MAIN_RS: &str = r#"//! The app is ui/app.rui: state and actions in its <rscript>, the page in
-//! its <template>. This opens it.
-
-rui::main!("app");
+/// The new app's files, from `template/`. The first two have other names
+/// there, so Cargo and git don't take that folder for a project.
+const TEMPLATE: &[(&str, &str)] = &[
+    ("Cargo.toml", include_str!("../../template/Cargo.toml.in")),
+    (".gitignore", include_str!("../../template/gitignore")),
+    template!("README.md"),
+    template!("build.rs"),
+    template!("src/lib.rs"),
+    template!("src/main.rs"),
+    template!("ui/app.rui"),
+    template!("ui/theme.rui"),
+    template!("ui/pages/todos-page.rui"),
+    template!("ui/pages/about-page.rui"),
+    template!("ui/components/todo-item.rui"),
+    template!("ui/stores/nav.rs"),
+    template!("ui/stores/todos.rs"),
+    template!("tests/app.rs"),
+    template!("tests/components.rs"),
+    template!("tests/ui/todo-item.rui"),
+];
 
 #[cfg(test)]
 mod tests {
-    use rui::testing::Screen;
+    use super::*;
 
+    /// No file is forgotten, and every `.rui` in it checks.
     #[test]
-    fn adds_and_finishes_todos() {
-        let mut s = Screen::new(super::ui::UiState::new());
-        assert!(s.shows("Nothing to do"));
-
-        s.click("What needs doing?");
-        s.type_text("Write tests");
-        s.press(rui::NamedKey::Enter);
-        assert!(s.shows("Write tests"), "{:?}", s.texts());
-        assert!(!s.shows("Nothing to do"));
-
-        s.click("Write tests");
-        assert!(s.ui().todos.items[0].done);
-        s.click("Clear done");
-        assert!(s.ui().todos.items.is_empty());
+    fn the_template_is_whole() {
+        fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+            for e in std::fs::read_dir(dir).expect("a folder").flatten() {
+                match e.path() {
+                    p if p.is_dir() => walk(&p, out),
+                    p => out.push(p),
+                }
+            }
+        }
+        let mut files = Vec::new();
+        walk(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("template"),
+            &mut files,
+        );
+        assert_eq!(files.len(), TEMPLATE.len(), "{files:?}");
+        for f in files
+            .iter()
+            .filter(|f| f.extension().is_some_and(|x| x == "rui"))
+        {
+            let text = std::fs::read_to_string(f).expect("a file");
+            let name = f.display().to_string();
+            rui_build::check_str(&text, &name).unwrap_or_else(|e| panic!("{e}"));
+        }
     }
 }
-"#;

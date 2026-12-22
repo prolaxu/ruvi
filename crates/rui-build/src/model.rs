@@ -136,6 +136,13 @@ pub enum Align {
     End,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MaxHeight {
+    Px(f32),
+    /// The window's height, less a margin.
+    Screen,
+}
+
 #[derive(Clone, Debug)]
 pub struct Node {
     pub kind: NodeKind,
@@ -145,6 +152,8 @@ pub struct Node {
     pub min_width: f32,
     pub max_width: Option<f32>,
     pub min_height: f32,
+    /// How tall a `<scroll>` without a height gets.
+    pub max_height: Option<MaxHeight>,
     /// `v-if`: when false the element takes no space and draws nothing.
     pub show: Option<Expr>,
     /// The `hidden` utility: never shown (unless a variant shows it).
@@ -162,6 +171,19 @@ pub enum NodeKind {
     Container(Container),
     Text(usize),
     List(ListNode),
+}
+
+impl Container {
+    /// Whether a height more than its content's changes where children go.
+    pub fn uses_height(&self) -> bool {
+        self.children.iter().any(|c| c.height == Height::Fill)
+            || !self.children.is_empty()
+                && if self.row {
+                    self.align != Align::Start
+                } else {
+                    self.justify != Justify::Start
+                }
+    }
 }
 
 /// A `<list for="...">` element: `row` is the template for slot 0, repeated
@@ -453,6 +475,8 @@ pub struct ScrollArea {
     pub index: usize,
     pub boxes: (usize, usize),
     pub texts: (usize, usize),
+    /// No height of its own: as tall as its content, up to its max-height.
+    pub hugs: bool,
 }
 
 /// An `<img>`'s picture.
@@ -529,6 +553,8 @@ pub struct GenText {
     pub clip_box: Option<usize>,
     /// Wraps at the width it gets (the default); `whitespace-nowrap` turns it off.
     pub wrap: bool,
+    /// The lines of wrapped text are centered.
+    pub center: bool,
     pub template: Vec<Segment>,
     pub bind_color: Option<Expr>,
     /// Inside a list row (any slot).
@@ -608,6 +634,8 @@ pub struct Ui {
     pub overlays: Vec<Overlay>,
     /// `<scroll>` areas.
     pub scrolls: Vec<ScrollArea>,
+    /// `overflow-hidden` boxes: index, and where the subtree ends.
+    pub clips: Vec<(usize, usize)>,
 }
 
 impl Ui {
@@ -618,6 +646,12 @@ impl Ui {
             .iter()
             .rev()
             .find(|p| p.backdrop < o.backdrop && o.backdrop < p.boxes.1)
+    }
+
+    /// Whether any overlay is placed against its parent.
+    pub fn anchors(&self) -> bool {
+        let mut all = self.overlays.iter();
+        all.any(|o| matches!(o.place, Place::Anchor | Place::AnchorTop))
     }
 
     /// Whether overlay `o` stays put when the page scrolls: it is placed

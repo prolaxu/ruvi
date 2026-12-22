@@ -8,5 +8,5 @@ pub struct Props {}
 </rscript>
 
 <template>
-    <row class="gap-3 items-center"><slot /></row>
+    <row class="gap-3 items-center flex-wrap"><slot /></row>
 </template>

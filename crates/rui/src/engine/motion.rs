@@ -397,6 +397,7 @@ mod tests {
         layers: &[],
         images: &[],
         scrolls: &[],
+        clips: &[],
     };
 
     fn boxes() -> Vec<BoxInstance> {
@@ -424,6 +425,7 @@ mod tests {
             clip: None,
             scale: 1.0,
             wrap: 0.0,
+            center: false,
         }]
     }
 

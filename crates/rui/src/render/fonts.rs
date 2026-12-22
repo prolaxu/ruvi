@@ -6,6 +6,11 @@ use crate::TextLabel;
 use glyphon::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Weight};
 use std::collections::HashMap;
 
+fn style(weights: &[u16], size: f32, weight: u16, wrap: f32, center: bool) -> Style {
+    let weight = snap_weight(weights, weight);
+    (size.to_bits(), weight, wrap.to_bits(), center && wrap > 0.0)
+}
+
 /// One label's shape and size in logical pixels.
 pub(super) struct Shaped {
     pub buffer: Buffer,
@@ -15,8 +20,8 @@ pub(super) struct Shaped {
     last_used: u64,
 }
 
-/// Font size (as bits), weight and wrap width (as bits).
-type Style = (u32, u16, u32);
+/// Font size (as bits), weight, wrap width (as bits), and whether centered.
+type Style = (u32, u16, u32, bool);
 
 /// The fonts, and every text shaped with them lately.
 pub(super) struct Text {
@@ -59,20 +64,12 @@ impl Text {
         self.pass += 1;
     }
 
-    fn style(&self, size: f32, weight: u16, wrap: f32) -> Style {
-        (
-            size.to_bits(),
-            snap_weight(&self.weights, weight),
-            wrap.to_bits(),
-        )
-    }
-
     /// `text` shaped, from the cache if it was before.
-    pub fn shape(&mut self, text: &str, size: f32, weight: u16, wrap: f32) -> &Shaped {
-        let style = self.style(size, weight, wrap);
+    fn shape(&mut self, text: &str, size: f32, weight: u16, wrap: f32, center: bool) -> &Shaped {
+        let style = style(&self.weights, size, weight, wrap, center);
         let by_text = self.cache.entry(style).or_default();
         if !by_text.contains_key(text) {
-            let shaped = shape(&mut self.system, text, size, style.1, wrap);
+            let shaped = shape(&mut self.system, text, size, style);
             by_text.insert(text.to_owned(), shaped);
         }
         let shaped = by_text.get_mut(text).expect("just inserted");
@@ -81,7 +78,7 @@ impl Text {
     }
 
     pub fn shape_label(&mut self, t: &TextLabel) -> &Shaped {
-        self.shape(&t.text, t.size, t.weight, t.wrap)
+        self.shape(&t.text, t.size, t.weight, t.wrap, t.center)
     }
 }
 
@@ -94,11 +91,7 @@ pub(super) struct ShapedLabels<'a> {
 
 impl<'a> ShapedLabels<'a> {
     pub fn get(&self, t: &TextLabel) -> &'a Shaped {
-        let style = (
-            t.size.to_bits(),
-            snap_weight(self.weights, t.weight),
-            t.wrap.to_bits(),
-        );
+        let style = style(self.weights, t.size, t.weight, t.wrap, t.center);
         &self.cache[&style][t.text.as_ref()]
     }
 }
@@ -117,7 +110,7 @@ impl Text {
 impl crate::engine::Fonts for Text {
     fn measure(&mut self, text: &str, size: f32, weight: u16, wrap: f32) -> [f32; 2] {
         self.measured = true;
-        let s = self.shape(text, size, weight, wrap);
+        let s = self.shape(text, size, weight, wrap, false);
         [s.width, s.height]
     }
 
@@ -127,7 +120,13 @@ impl crate::engine::Fonts for Text {
 }
 
 /// `weight` is one the family has, or 0 for the icon font (`<icon>`).
-fn shape(fonts: &mut FontSystem, text: &str, size: f32, weight: u16, wrap: f32) -> Shaped {
+fn shape(
+    fonts: &mut FontSystem,
+    text: &str,
+    size: f32,
+    (_, weight, wrap, center): Style,
+) -> Shaped {
+    let wrap = f32::from_bits(wrap);
     let mut buffer = Buffer::new(fonts, Metrics::new(size, size * 1.3));
     // A little slack so text measured at width w fits again in w.
     let width = (wrap > 0.0).then_some(wrap + 0.5);
@@ -141,6 +140,11 @@ fn shape(fonts: &mut FontSystem, text: &str, size: f32, weight: u16, wrap: f32) 
             .weight(Weight(weight))
     };
     buffer.set_text(fonts, text, attrs, Shaping::Advanced);
+    if center {
+        for line in &mut buffer.lines {
+            line.set_align(Some(glyphon::cosmic_text::Align::Center));
+        }
+    }
     buffer.shape_until_scroll(fonts, false);
     let width = buffer.layout_runs().map(|r| r.line_w).fold(0.0, f32::max);
     let height = buffer

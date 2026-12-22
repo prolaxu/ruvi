@@ -23,12 +23,25 @@ cargo run -p rui-build --bin rui-new -- ~/code/my-app
 cd ~/code/my-app && cargo run
 ```
 
-You get a working todo app. All of it is `ui/app.rui`; `src/main.rs` is one line, `rui::main!("app");`.
+You get a working todo app with two pages, tests, and a folder for each kind of file:
 
-```html
-<rscript>
-use rui::Items;
+```text
+my-app/
+  build.rs             compiles ui/app.rui
+  src/main.rs          opens the window
+  src/lib.rs           the app: its UI, and your own Rust modules
+  ui/app.rui           the window, and which page is open
+  ui/pages/            one file per page
+  ui/components/       parts the pages use, one per file
+  ui/stores/           shared state, one Rust file per store
+  ui/theme.rui         colors and classes
+  tests/app.rs         tests of the whole app
+  tests/components.rs  tests of single components, on pages in tests/ui/
+```
 
+A store is plain Rust. `ui/stores/todos.rs`, shortened:
+
+```rust
 #[derive(rui::Store)]
 pub struct Todos {
     pub draft: String,
@@ -36,78 +49,44 @@ pub struct Todos {
     pub items: Vec<Todo>,
 }
 
-#[derive(rui::Item)]
-pub struct Todo {
-    pub text: String,
-    pub done: bool,
-}
-
 impl Todos {
-    // Getters: `&self` methods the page can show.
+    // Getters: `&self` methods a page can show.
     pub fn left(&self) -> usize {
         self.items.iter().filter(|t| !t.done).count()
     }
 
-    pub fn any_done(&self) -> bool {
-        self.items.iter().any(|t| t.done)
-    }
-
-    // Actions: `&mut self` methods the page calls with @click, @submit, ...
-    pub fn add(&mut self) {
-        let text = self.draft.trim();
-        if !text.is_empty() {
-            self.items.push(Todo { text: text.into(), done: false });
-            self.draft.clear();
-        }
-    }
-
-    /// Inside v-for, an action can take the clicked item's index.
+    // Actions: `&mut self` methods a page calls with @click, @submit, ...
     pub fn toggle(&mut self, index: usize) {
         self.items.edit(index, |t| t.done = !t.done);
     }
-
-    pub fn clear_done(&mut self) {
-        self.items.retain(|t| !t.done);
-    }
 }
-</rscript>
+```
 
-<import src="rui:kit" />
+A page uses it by name. `ui/pages/todos-page.rui`, shortened:
 
-<template title="My App" width="720" height="640" min-width="420" min-height="420" bg="$bg">
-    <page max="720">
-        <heading title="My App" :sub="todos.left + ' left of ' + todos.items.len" />
+```html
+<import src="../theme.rui" />
+<import src="../components/todo-item.rui" />
+<rscript src="../stores/todos.rs" />
 
-        <card>
-            <card-section>
-                <row gap="8" align="center">
-                    <input v-model="todos.draft" placeholder="What needs doing?"
-                           @submit="todos.add" maxlength="80" autofocus />
-                    <btn label="Add" @click="todos.add" />
-                </row>
-
-                <col gap="2">
-                    <item v-for="(todo, i) in todos.items" clickable @click="todos.toggle(i)">
-                        <box width="20" height="20" radius="6" border="2 $line"
-                             :bg="todo.done ? $primary : transparent" />
-                        <text class="body" :color="todo.done ? $faint : $text">{{ todo.text }}</text>
-                    </item>
-                </col>
-                <empty-state v-if="todos.items.len == 0" title="Nothing to do" note="Type above and press Enter." />
-            </card-section>
-            <card-actions v-if="todos.any_done">
-                <btn flat label="Clear done" @click="todos.clear_done" />
-            </card-actions>
-        </card>
-    </page>
+<template>
+    <card>
+        <card-section title="Todos" :caption="todos.left + ' left of ' + todos.items.len">
+            <input v-model="todos.draft" placeholder="What needs doing?" @submit="todos.add" autofocus />
+            <todo-item v-for="(todo, i) in todos.items" :text="todo.text" :done="todo.done"
+                       @toggle="todos.toggle(i)" />
+        </card-section>
+    </card>
 </template>
 ```
+
+A small app can be one file: `<rscript>` holds a store just as well.
 
 A mistake fails the build, at the line in the `.rui` file:
 
 ```text
-error: ui/app.rui:51:1: undefined color token '$surfac'
-error: ui/app.rui:60:21: @click: Todos has no method 'ad'; its actions are: add, clear_done, toggle
+error: ui/components/todo-item.rui:23:9: bg: undefined color token '$accnt' in '{todo.done ? $accnt : transparent}'
+error: ui/pages/todos-page.rui:15:21: @click: Todos has no method 'ad'; its actions are: add, clear_done, toggle
 ```
 
 Rust in `<rscript>` is compiled by rustc as it is. Inline code is copied to `target/` with its lines where they are in the `.rui` file, so rustc's line numbers match yours.
@@ -160,10 +139,10 @@ The process manager example uses about 100 MB of memory, mostly the NVIDIA drive
 | `crates/rui` | The runtime: the window and event loop (`src/app/`), layout helpers, animation, and drawing boxes (one instanced SDF shader), text (`glyphon`) and images. Also the helpers in the [guide](docs/guide.md#utilities). |
 | `crates/rui-tests` | Behavior tests, with a page and a test for every kit component. |
 | `crates/rui-macros` | `#[derive(rui::Store)]` and `#[derive(rui::Item)]`. |
-| `examples/gallery` | Every kit component; the sidebar switches between sections. |
-| `examples/counter` | A store in its own file, one component per file, getters, actions with an index. |
-| `examples/notes` | A SQLite notes app in one `.rui` file, built from `rui:kit`. |
-| `examples/rs-process-manager` | A Linux process manager: live charts and a sortable, filterable process table. |
+| `examples/gallery` | Every kit component, a page per kind; the sidebar switches between them. |
+| `examples/counter` | The smallest one: a store, getters, actions with an index, and components with their tests. |
+| `examples/notes` | A SQLite notes app: two components sharing a store, over a database module that a command line tool also uses. |
+| `examples/rs-process-manager` | A Linux process manager: live charts and a sortable, filterable process table, with event code of its own (`rui::App`). |
 | `editors/vscode-rui` | The VS Code / Cursor extension. |
 | `docs/` | The [guide](docs/guide.md), the [reference](docs/reference.md), the [component list](docs/components.md) and the [architecture](docs/architecture.md). |
 
@@ -189,9 +168,9 @@ cargo build --release -p rui-build --bin rui-check                  # for live e
 These are deliberate, for now:
 
 - The tree is fixed at build time. Lists vary only in length, up to their `max` (or without limit when `virtual`), and nest two deep. A component's own `<rscript>` state inside `v-for` belongs to the row slot, not the item, and its store can't hold a list.
-- A `<scroll>` can't be inside another one or inside `v-for`.
+- A `<scroll>` can't be inside `v-for`.
 - No screen reader support yet.
-- `border`, `radius`, padding, gap and shadow can't be bound to state (they can change with window width, through `md:` utilities); `bg`, text `color`, sizes and `v-if` can. Ids are static.
+- Padding, gap and shadow can't be bound to state (they can change with window width, through `md:` utilities); `bg`, `border`, `radius`, text `color`, sizes and `v-if` can. Ids are static.
 - A `<text>`'s size and color don't change with window width; only its visibility does (`md:hidden`).
 - Store fields must be plain values or `Vec`s of items; a store can't hold another store.
 - Linux only (Vulkan, with an OpenGL fallback).

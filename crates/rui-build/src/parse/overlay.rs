@@ -135,7 +135,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
             gap: 0.0,
             align: Align::Start,
         };
-        let r = self.node(content, Some(b0), flow);
+        // A menu in a joined group keeps its own corners.
+        let joined = self.child_radius.take();
+        let r = self.node(content, None, flow);
+        self.child_radius = joined;
         if auto {
             self.auto_close.pop();
         }

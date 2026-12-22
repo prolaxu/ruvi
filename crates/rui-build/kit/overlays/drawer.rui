@@ -14,6 +14,6 @@ pub struct Props {
 
 <template>
     <overlay v-if="model" :position="side" @close="model = false">
-        <col class="h-full p-4 gap-1 bg-surface border border-line" :width="width"><slot /></col>
+        <scroll class="h-full p-4 gap-1 bg-surface border border-line" :width="width"><slot /></scroll>
     </overlay>
 </template>

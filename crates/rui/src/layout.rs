@@ -27,6 +27,13 @@ pub struct Cx<'a> {
     pub outer: usize,
     /// The window's width, for `md:`-style variants.
     pub window: f32,
+    /// The window's height, for `max-h-screen`.
+    pub height: f32,
+    /// Asking elements how wide their content is (for a `w-fit` container),
+    /// not how much of the space offered they want.
+    pub natural: bool,
+    /// With `natural`: how wide the longest word is, the least it can wrap to.
+    pub words: bool,
     /// Content height of each `<scroll>` area.
     pub extents: Vec<f32>,
     /// The children of every container being laid out, innermost last: one
@@ -39,6 +46,8 @@ pub struct Cx<'a> {
 struct Kid {
     /// The width it wants; `None` if it is flexible.
     pref: Option<f32>,
+    /// The width it gets when the line is too long for all of them.
+    room: Option<f32>,
     size: [f32; 2],
 }
 
@@ -57,6 +66,9 @@ impl<'a> Cx<'a> {
             slot: 0,
             outer: 0,
             window: 0.0,
+            height: 0.0,
+            natural: false,
+            words: false,
             extents: Vec::new(),
             kids: Vec::with_capacity(64),
         }
@@ -80,9 +92,16 @@ impl Cx<'_> {
         self.extents[k] = h;
     }
 
-    /// Real width of text label `i` (slot-relative) in its font.
-    pub fn measure_text(&mut self, i: usize) -> f32 {
+    /// Real width of text label `i` (slot-relative) in its font; of its
+    /// longest word if it wraps and that is what is asked.
+    pub fn measure_text(&mut self, i: usize, wrap: bool) -> f32 {
         let t = &self.texts[i + self.ot];
+        if self.words && wrap {
+            let words = t.text.split_whitespace();
+            return words
+                .map(|w| (self.measure)(w, t.size, t.weight, 0.0)[0])
+                .fold(0.0, f32::max);
+        }
         if t.text.is_empty() {
             return 0.0;
         }
@@ -104,7 +123,11 @@ impl Cx<'_> {
         }
         let one = (self.measure)(&t.text, t.size, t.weight, 0.0);
         let size = if wrap && aw > 1.0 && one[0] > aw + 0.5 {
-            let s = (self.measure)(&t.text, t.size, t.weight, aw);
+            let mut s = (self.measure)(&t.text, t.size, t.weight, aw);
+            if t.center {
+                // Its lines are centered in the width it wraps at.
+                s[0] = aw;
+            }
             self.texts[i + self.ot].wrap = aw;
             s
         } else {
@@ -140,6 +163,14 @@ impl Cx<'_> {
             t.y = HIDDEN_Y;
             t.clip = Some(Rect::default());
         }
+    }
+
+    /// Clips label `text` to box `b` as well (both slot-relative).
+    pub fn clip_text_more(&mut self, text: usize, b: usize) {
+        let r = self.boxes[b + self.ob].rect;
+        let t = &mut self.texts[text + self.ot];
+        let to = Rect::new(r[0], r[1], r[2], r[3]);
+        t.clip = Some(t.clip.map_or(to, |c| c.intersect(to)));
     }
 
     /// Clips label `text` to the current rect of box `b` (both slot-relative).
@@ -229,6 +260,29 @@ pub fn list<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, inner_w: f32) -> [f3
     [if l.row { (x - l.gap).max(0.0) } else { inner_w }, y]
 }
 
+/// How wide the first `len` slots of a list are by their content: side by
+/// side, or the widest. Called with `cx.natural` set.
+pub fn list_width<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, aw: f32) -> f32 {
+    let (sb, st) = (l.boxes.1 - l.boxes.0, l.texts.1 - l.texts.0);
+    let (ob, ot, slot) = (cx.ob, cx.ot, cx.slot);
+    let len = len.min(l.max);
+    let (mut sum, mut widest) = (l.gap * len.saturating_sub(1) as f32, 0.0f32);
+    for i in 0..len {
+        cx.ob = ob + i * sb;
+        cx.ot = ot + i * st;
+        cx.slot = i;
+        let w = (l.width)(v, cx, aw).unwrap_or(0.0);
+        sum += w;
+        widest = widest.max(w);
+    }
+    (cx.ob, cx.ot, cx.slot) = (ob, ot, slot);
+    if l.row {
+        sum
+    } else {
+        widest
+    }
+}
+
 /// A virtual list: `l.max` slots show rows `first..` of `len`, each placed
 /// where it is in the whole list (rows are `pitch` apart), so the list is as
 /// tall as all its rows while only the shown ones are laid out. `cx.slot`
@@ -293,8 +347,16 @@ pub enum Place {
 }
 
 /// The top-left corner of an overlay of `size` in a `win` window. Anchored
-/// ones go against `anchor` (`[x, y, w, h]`), kept inside the window.
-pub fn place(p: Place, size: [f32; 2], win: [f32; 2], anchor: [f32; 4]) -> (f32, f32) {
+/// ones go against `anchor` (`[x, y, w, h]`), on the other side of it when
+/// only that one has room, and inside the window; `scrolled` is how far
+/// what `anchor` is in has been scrolled.
+pub fn place(
+    p: Place,
+    size: [f32; 2],
+    win: [f32; 2],
+    anchor: [f32; 4],
+    scrolled: f32,
+) -> (f32, f32) {
     const M: f32 = 16.0;
     let ([w, h], [ww, wh]) = (size, win);
     let mid_x = ((ww - w) / 2.0).max(0.0);
@@ -302,6 +364,20 @@ pub fn place(p: Place, size: [f32; 2], win: [f32; 2], anchor: [f32; 4]) -> (f32,
     let right = (ww - w - M).max(0.0);
     let bottom = (wh - h - M).max(0.0);
     let ax = anchor[0].min(ww - w - 8.0).max(8.0);
+    let anchored = |above: bool| {
+        const GAP: f32 = 6.0;
+        const EDGE: f32 = 8.0;
+        let (top, bottom) = (scrolled + EDGE, scrolled + wh - EDGE);
+        let (over, under) = (anchor[1] - GAP, anchor[1] + anchor[3] + GAP);
+        let (room_over, room_under) = (over - top, bottom - under);
+        let above = if above {
+            room_over >= h || room_over >= room_under
+        } else {
+            room_under < h && room_over > room_under
+        };
+        let y = if above { over - h } else { under };
+        (ax, y.min(bottom - h).max(top))
+    };
     match p {
         Place::Center => (mid_x, mid_y),
         Place::Top => (mid_x, M),
@@ -310,8 +386,8 @@ pub fn place(p: Place, size: [f32; 2], win: [f32; 2], anchor: [f32; 4]) -> (f32,
         Place::Right => ((ww - w).max(0.0), 0.0),
         Place::TopRight => (right, M),
         Place::BottomRight => (right, bottom),
-        Place::Anchor => (ax, anchor[1] + anchor[3] + 6.0),
-        Place::AnchorTop => (ax, (anchor[1] - h - 6.0).max(0.0)),
+        Place::Anchor => anchored(false),
+        Place::AnchorTop => anchored(true),
     }
 }
 
@@ -350,11 +426,24 @@ pub type LayoutFn<V> = fn(&V, &mut Cx, f32, Option<f32>) -> [f32; 2];
 /// The outer width an element wants, given the width available; `None` if it is flexible.
 pub type WidthFn<V> = fn(&V, &mut Cx, f32) -> Option<f32>;
 
+/// Whether an element can be narrower than it would like.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shrink {
+    /// Its width is given, or it holds nothing that wraps.
+    No,
+    /// As wide as its content (`w-fit`), and that can wrap.
+    Content,
+    /// A label that wraps: the first to give way.
+    Text,
+}
+
 pub struct Child<V: 'static> {
     pub layout: LayoutFn<V>,
     pub width: WidthFn<V>,
     /// `height="fill"`: takes a share of the height left over.
     pub fill: bool,
+    /// What gives way when a row's children don't fit side by side.
+    pub shrink: Shrink,
     /// Smallest outer width, for flexible children in a wrapping row.
     pub min_width: f32,
     pub boxes: (usize, usize),
@@ -381,16 +470,75 @@ pub fn stack<V>(
     }
 }
 
-/// Content width of a `width="fit"` container: its children side by side
-/// (row) or the widest child (column). Flexible children count at their minimum.
+/// Content width of a container: its children side by side (row) or the
+/// widest child (column), each as wide as its own content.
 pub fn fit<V>(v: &V, cx: &mut Cx, s: &Stack, kids: &[Child<V>], aw: f32) -> f32 {
-    let widths = kids
-        .iter()
-        .map(|k| (k.width)(v, cx, aw).unwrap_or(k.min_width));
-    if s.row {
-        widths.sum::<f32>() + s.gap * kids.len().saturating_sub(1) as f32
+    let outer = std::mem::replace(&mut cx.natural, true);
+    let (mut sum, mut widest, mut shown) = (0.0f32, 0.0f32, 0usize);
+    for k in kids {
+        // Hidden ones want no width and take no gap.
+        let w = (k.width)(v, cx, aw).unwrap_or(k.min_width);
+        shown += (w != 0.0) as usize;
+        sum += w;
+        widest = widest.max(w);
+    }
+    cx.natural = outer;
+    // Wrapped, a row can be as narrow as its widest child.
+    if s.row && !(s.wrap && cx.words) {
+        sum + s.gap * shown.saturating_sub(1) as f32
     } else {
-        widths.fold(0.0, f32::max)
+        widest
+    }
+}
+
+/// Makes room in a line of a row that is `over` too wide: what can wrap
+/// gets less than it wants, but no less than its longest word. Labels give
+/// way first, then containers as wide as their content. Only when that isn't
+/// enough do words break.
+fn squeeze<V>(v: &V, cx: &mut Cx, line: &[Child<V>], base: usize, inner_w: f32, over: f32) {
+    // What each kind wants, and the least it can do with.
+    let (mut texts, mut contents) = ((0.0, 0.0), (0.0, 0.0));
+    let modes = (cx.natural, cx.words);
+    (cx.natural, cx.words) = (true, true);
+    for (i, k) in line.iter().enumerate() {
+        let Some(w) = cx.kids[base + i].pref.filter(|&w| w > 0.0) else {
+            continue;
+        };
+        if k.shrink == Shrink::No {
+            continue;
+        }
+        let least = (k.width)(v, cx, inner_w).map_or(0.0, |l| l.min(w));
+        cx.kids[base + i].room = Some(least);
+        let sum = match k.shrink {
+            Shrink::Text => &mut texts,
+            _ => &mut contents,
+        };
+        *sum = (sum.0 + w, sum.1 + least);
+    }
+    (cx.natural, cx.words) = modes;
+    let spare = (texts.0 - texts.1, contents.0 - contents.1);
+    // The share each kind gives of what it has to spare.
+    let part = |over: f32, spare: f32| match spare > 0.0 {
+        true => (over / spare).clamp(0.0, 1.0),
+        false => 0.0,
+    };
+    let (text, content) = (part(over, spare.0), part(over - spare.0, spare.1));
+    let missing = over - spare.0 - spare.1;
+    let least = texts.1 + contents.1;
+    let broken = match missing > 0.0 && least > 0.0 {
+        true => (1.0 - missing / least).max(0.05),
+        false => 1.0,
+    };
+    for (i, k) in line.iter().enumerate() {
+        let kid = &mut cx.kids[base + i];
+        if let (Some(w), Some(least)) = (kid.pref, kid.room) {
+            let part = if k.shrink == Shrink::Text {
+                text
+            } else {
+                content
+            };
+            kid.room = Some((w - (w - least) * part) * broken);
+        }
     }
 }
 
@@ -448,6 +596,17 @@ fn row<V>(
             }
         }
         let gaps = s.gap * shown.saturating_sub(1) as f32;
+        // Flexible children that show text are left enough to read it.
+        const READABLE: f32 = 48.0;
+        let reads = (start..end)
+            .filter(|&i| cx.kids[base + i].pref.is_none() && kids[i].texts.0 < kids[i].texts.1)
+            .count();
+        let over = fixed + gaps + READABLE * reads as f32 - inner_w;
+        if over > 0.5 {
+            squeeze(v, cx, &kids[start..end], base + start, inner_w, over);
+            let line = cx.kids[base + start..base + end].iter();
+            fixed = line.filter_map(|k| k.room.or(k.pref)).sum();
+        }
         let share = if flex > 0 {
             ((inner_w - fixed - gaps) / flex as f32).max(0.0)
         } else {
@@ -456,9 +615,10 @@ fn row<V>(
         // What a child is laid out in: a flexible one, its share, never less
         // than its min-width unless the line itself is narrower; one that
         // sizes itself (px, %, fit), the whole line, as when it was asked its
-        // width (so `50%` stays half the row, not half of half).
+        // width (so `50%` stays half the row, not half of half), or less if
+        // the line is too long and it can wrap.
         let room = |cx: &Cx, i: usize| match cx.kids[base + i].pref {
-            Some(_) => inner_w,
+            Some(_) => cx.kids[base + i].room.unwrap_or(inner_w),
             None => share.max(kids[i].min_width.min(inner_w)),
         };
 
@@ -485,7 +645,7 @@ fn row<V>(
         let (mut x, spread) = distribute(s.justify, inner_w - used, shown);
         let height = inner_h.filter(|_| s.rigid && single).unwrap_or(line_h);
         for (i, kid) in kids.iter().enumerate().take(end).skip(start) {
-            let Kid { pref, size } = cx.kids[base + i];
+            let Kid { pref, size, .. } = cx.kids[base + i];
             let free = height - size[1];
             // A child taller than a fixed height sticks out evenly, as in CSS.
             let dy = y + match s.align {
@@ -561,7 +721,7 @@ fn col<V>(
     };
     let mut first = true;
     for (i, k) in kids.iter().enumerate() {
-        let Kid { pref, size } = cx.kids[base + i];
+        let Kid { pref, size, .. } = cx.kids[base + i];
         let visible = (k.fill && pref != Some(0.0)) || size[1] > 0.0;
         if visible && !std::mem::take(&mut first) {
             y += s.gap + spread;
@@ -601,6 +761,7 @@ mod tests {
                 layout: |v, cx, aw, ah| leaf_layout(v, cx, $i, aw, ah),
                 width: |v, _, _| v[$i].w,
                 fill: false,
+                shrink: Shrink::No,
                 min_width: 0.0,
                 boxes: ($i, $i + 1),
                 texts: (0, 0),
@@ -814,6 +975,7 @@ mod tests {
             clip: None,
             scale: 1.0,
             wrap: 0.0,
+            center: false,
         };
         let mut boxes = vec![
             BoxInstance {

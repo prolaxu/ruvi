@@ -41,13 +41,14 @@ impl Resolve for Scope<'_, '_, '_> {
                 };
             }
             if !cx.in_drag.get() {
-                return Err("$event only works in the handler of a component's event that carries a value, like Picked(i32); $event.x and $event.y in @drag=\"...\"".into());
+                return Err("$event only works in the handler of a component's event that carries a value, like Picked(i32); $event.x, $event.y and $event.start in @drag=\"...\"".into());
             }
             return match axis {
                 ".x" => Ok((Sym::Event(0), VarType::F32)),
                 ".y" => Ok((Sym::Event(1), VarType::F32)),
+                ".start" => Ok((Sym::Event(2), VarType::Bool)),
                 _ => Err(format!(
-                    "$event{axis}: a drag has $event.x and $event.y (0 to 1 across the box)"
+                    "$event{axis}: a drag has $event.x and $event.y (0 to 1 across the box), and $event.start (true when it begins)"
                 )),
             };
         }

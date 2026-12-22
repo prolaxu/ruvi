@@ -200,9 +200,29 @@ impl<V: View, A: App<V>> Screen<V, A> {
         self.clipboard.0.as_deref()
     }
 
+    /// Where the first label showing `text` is in the window now: as drawn,
+    /// after scrolling. Nothing is scrolled into view first.
+    pub fn place_of(&self, text: &str) -> Option<crate::Rect> {
+        let i = *self.shown(Some(text)).first()?;
+        let t = &self.engine.frame.texts[i];
+        let [w, h] = Estimate.measure(&t.text, t.size, t.weight, t.wrap);
+        Some(crate::Rect::new(t.x, t.y, w, h))
+    }
+
+    /// The boxes as drawn in the window: after scrolling, with what cuts
+    /// each one off in `clip`. The indexes are those of `ui().boxes()`.
+    pub fn drawn(&self) -> &[crate::BoxInstance] {
+        &self.engine.frame.boxes
+    }
+
     /// Drags the slider (any `@drag` element) labeled `text` to `x`, 0 to 1
     /// across it: the one under the label, or else the nearest one below it.
     pub fn drag(&mut self, text: &str, x: f32) {
+        self.drag_from(text, x, x);
+    }
+
+    /// Like [`Screen::drag`], pressing at `from` and moving to `to`.
+    pub fn drag_from(&mut self, text: &str, from: f32, to: f32) {
         let (px, py) = self.scroll_to(text, 0);
         let meta = self.engine.meta();
         let boxes = &self.engine.frame.boxes;
@@ -223,9 +243,9 @@ impl<V: View, A: App<V>> Screen<V, A> {
         self.update();
         let b = self.engine.frame.boxes[index].bounds();
         let y = b.y + b.h / 2.0;
-        self.point_at(b.x + b.w * x.clamp(0.001, 0.999), y);
+        self.point_at(b.x + b.w * from.clamp(0.001, 0.999), y);
         self.press_button();
-        self.point_at(b.x + b.w * x, y);
+        self.point_at(b.x + b.w * to, y);
         self.release_button();
     }
 

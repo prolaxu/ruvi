@@ -235,6 +235,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     min_width: 0.0,
                     max_width: None,
                     min_height: 0.0,
+                    max_height: None,
                     show: None,
                     hidden: true,
                     alts: Vec::new(),
@@ -265,6 +266,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 min_width: 0.0,
                 max_width: None,
                 min_height: 0.0,
+                max_height: None,
                 show: None,
                 hidden: self.hidden(node),
                 alts: Vec::new(),
@@ -346,9 +348,6 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 .iter()
                 .any(|a| self.attr(node, a).is_some());
         let scroll = if tag == "scroll" {
-            if self.in_scroll {
-                return Err(self.err(node, "a <scroll> can't be inside another one yet"));
-            }
             if self.alias.is_some() {
                 return Err(self.err(node, "a <scroll> can't be inside v-for"));
             }
@@ -356,7 +355,18 @@ impl<'a, 'input> Ctx<'a, 'input> {
         } else {
             None
         };
+        let clips = match self.attr(node, "overflow").as_deref() {
+            None | Some("visible") => false,
+            Some("hidden") => true,
+            Some(v) => {
+                return Err(self.err(
+                    node,
+                    format!("overflow is hidden or visible, not '{v}'; to scroll, use <scroll>"),
+                ))
+            }
+        };
         let draws = tag == "box"
+            || clips
             || scroll.is_some()
             || image.is_some()
             || bg.is_some()
@@ -389,6 +399,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 None => ((0.0, [0.0; 4]), None),
             };
             let (radius, bind_radius) = match self.attr(node, "radius") {
+                _ if self.child_radius.is_some() => (self.child_radius.unwrap_or(0.0), None),
                 Some(v) if binding(&v).is_some() => {
                     match self.expr_of(node, "radius", &v, VarType::F32)? {
                         Expr::Num(r) => (r, None),
@@ -436,23 +447,33 @@ impl<'a, 'input> Ctx<'a, 'input> {
             return Err(self.err(node, format!("{attr} only applies to elements that draw: a <box>, or one with bg, shadow, border or id")));
         }
 
-        let child_clip = box_index.or(clip);
+        // What a <scroll> shows is cut off at run time, where it has scrolled to.
+        let child_clip = match scroll {
+            Some(_) => None,
+            None => box_index.or(clip),
+        };
         if scroll.is_some() {
             // Reserved now so areas are numbered in document order.
             self.scrolls.push(ScrollArea {
                 index: box_index.unwrap_or(0),
                 boxes: (0, 0),
                 texts: (0, 0),
+                hugs: base.height == Height::Auto,
             });
         }
-        let outer_scroll = self.in_scroll;
-        self.in_scroll |= scroll.is_some();
+        // `*:rounded-none`: what this element's children get, whatever tag
+        // or component they are.
+        let own = self.attr_number(node, "child-radius")?;
+        let given = std::mem::replace(&mut self.child_radius, own);
         let children = self.children(node, child_clip, Flow { row, gap, align });
-        self.in_scroll = outer_scroll;
+        self.child_radius = given;
         let children = children?;
         if let (Some(k), Some(b)) = (scroll, box_index) {
             self.scrolls[k].boxes = (b + 1, self.boxes.len());
             self.scrolls[k].texts = (texts_start, self.texts.len());
+        }
+        if let (true, Some(b)) = (clips, box_index) {
+            self.clips.push((b, self.boxes.len()));
         }
         self.cur_input = outer_input;
         if let Some(k) = input {
@@ -477,10 +498,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
         let has_list = children.iter().any(|c| matches!(c.kind, NodeKind::List(_)));
         let mut n = base.node(box_index, children, boxes, texts);
-        if scroll.is_some() && matches!(n.height, Height::Auto) {
+        if scroll.is_some() && n.height == Height::Auto && n.max_height.is_none() {
             return Err(self.err(
                 node,
-                "a <scroll> needs a height, like class=\"h-80\" or h-full; its content scrolls inside it",
+                "a <scroll> needs a height, like class=\"h-80\", h-full or max-h-80; its content scrolls inside it",
             ));
         }
         if tag == "img" {
@@ -612,6 +633,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
             min_width,
             max_width,
             min_height: self.attr_number(node, "min-height")?.unwrap_or(0.0),
+            max_height: match self.attr(node, "max-height").as_deref() {
+                None => None,
+                Some(_) if !node.has_tag_name("scroll") => {
+                    return Err(self.err(
+                        node,
+                        "max-height is for a <scroll>, whose content scrolls past it",
+                    ))
+                }
+                Some("screen") => Some(MaxHeight::Screen),
+                Some(_) => self.attr_number(node, "max-height")?.map(MaxHeight::Px),
+            },
             hidden: self.hidden(node),
         })
     }
@@ -741,6 +773,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
             color,
             clip_box: clip,
             wrap,
+            center: match self.attr(node, "text-align").as_deref() {
+                None | Some("left") => false,
+                Some("center") => true,
+                Some(v) => {
+                    return Err(self.err(node, format!("text-align is left or center, not '{v}'")))
+                }
+            },
             template,
             bind_color,
             in_list: false,

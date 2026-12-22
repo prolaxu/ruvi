@@ -73,7 +73,7 @@ fn with_files(main: &str, files: &[(&str, &str)]) -> Result<Ui, Error> {
     let load = move |p: &std::path::Path| {
         files
             .iter()
-            .find(|(f, _)| f == p)
+            .find(|(f, _)| p.ends_with(f)) // linked Rust comes as a full path
             .map(|(_, s)| s.clone())
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no such file"))
     };

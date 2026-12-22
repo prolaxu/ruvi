@@ -112,7 +112,8 @@ impl Gen {
             }
             Sym::Focused(k) => format!("({base}.rui_focus == ::std::option::Option::Some({k}))"),
             Sym::Event(0) => "ex".into(),
-            Sym::Event(_) => "ey".into(),
+            Sym::Event(1) => "ey".into(),
+            Sym::Event(_) => "start".into(),
             Sym::Payload(n, VarType::F32) => format!("(ev{n} as f32)"),
             Sym::Payload(n, VarType::String) => format!("::rui::__text(&ev{n})"),
             Sym::Payload(n, _) => format!("ev{n}"),

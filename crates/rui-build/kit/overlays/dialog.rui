@@ -18,6 +18,6 @@ pub struct Props {
 
 <template>
     <overlay v-if="model" :position="position" @close="model = persistent && model">
-        <col :width="width"><slot /></col>
+        <scroll class="max-h-screen" :width="width"><slot /></scroll>
     </overlay>
 </template>

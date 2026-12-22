@@ -2,6 +2,30 @@
 
 How to write a rui app: the `.rui` file, its state, components, the kit and the helpers. For every element and attribute, see the [reference](reference.md).
 
+## Project layout
+
+`cargo run -p rui-build --bin rui-new -- ~/code/my-app` makes an app laid out like a Vue project. The examples are laid out the same way.
+
+```text
+my-app/
+  build.rs             compiles ui/app.rui
+  src/main.rs          opens the window
+  src/lib.rs           the app: its UI, and your own Rust modules
+  ui/app.rui           the window, and which page is open
+  ui/pages/            one file per page
+  ui/components/       parts the pages use, one per file
+  ui/stores/           shared state, one Rust file per store
+  ui/theme.rui         colors and classes
+  tests/app.rs         tests of the whole app
+  tests/components.rs  tests of single components, on pages in tests/ui/
+```
+
+- **Pages** are components that fill the window. `app.rui` imports each one and picks with `v-if="nav.page == 'about'"`. Naming them `<about-page>` keeps them apart from the kit's components, which a file of the same name would replace.
+- **A store in its own file is shared**, like a Pinia store. Every page or component that shows it says `<rscript src="../stores/todos.rs" />`, and all of them get the same one. Rust in `ui/stores/` can use the app's modules as `crate::...`.
+- **A store written in a component's `<rscript>`** is that component's own state; see [Files and components](#files-and-components).
+- **Everything that isn't UI** is plain Rust in `src/`, as `examples/notes` does with its database.
+- A small app can be a single `ui/app.rui` with its store in `<rscript>`.
+
 ## Add rui to a project
 
 `Cargo.toml`:
@@ -28,7 +52,7 @@ fn main() {
 rui::main!("app");
 ```
 
-`rui::main!` is short for:
+For an app in one file, that is all. `rui::main!` is short for:
 
 ```rust
 mod ui {
@@ -109,6 +133,8 @@ Static attributes are plain text (`bg="#fff"`, `width="50%"`); write `:` to bind
 | `gap-3` | `gap` |
 | `w-64`, `w-full`, `w-fit`, `w-1/2`, `h-10`, `h-full` | `width`, `height` |
 | `min-w-48`, `max-w-xl` (`xs` … `7xl`), `min-h-…` | `min-width`, `max-width`, `min-height` |
+| `max-h-80`, `max-h-screen` | `max-height`, on a `<scroll>` (`screen`: the window, less a margin) |
+| `overflow-hidden` | `overflow`: cuts what is inside off at the rounded edge |
 | `flex-row`, `flex-col`, `flex-wrap` | direction, `wrap` |
 | `justify-between`, `items-center` | `justify`, `align` |
 | `hidden`, `block` | not shown / shown |
@@ -116,6 +142,8 @@ Static attributes are plain text (`bg="#fff"`, `width="50%"`); write `:` to bind
 | `bg-surface`, `bg-accent/50`, `bg-[#1e293b]`, `bg-white/5`, `bg-transparent` | `bg`: any color or gradient token; `/50` is opacity |
 | `border`, `border-2`, `border-line` | `border` |
 | `shadow-card`, `shadow-none` | `shadow` (a shadow token) |
+| `text-center` | the lines of text that wraps are centered |
+| `whitespace-nowrap` | text stays on one line |
 | `text-sm` … `text-7xl`, `text-[13]`, `text-muted` | text `size`, `color` |
 | `font-medium`, `font-bold`, … `font-black` | `weight` |
 | `transition`, `duration-300` | `transition` |
@@ -128,6 +156,7 @@ Variants:
 | `hover:bg-…`, `hover:border-…`, `hover:shadow-…`, `hover:scale-105`, `hover:lift-2` | on hover |
 | `press:bg-…`, `press:scale-95` (also `active:`) | while pressed |
 | `focus:bg-…` | in a `v-model` box, while it has the keyboard |
+| `*:rounded-none` | the corners of its children, whatever they are: `<row class="rounded-lg overflow-hidden *:rounded-none">` joins buttons |
 | `sm:` `md:` `lg:` `xl:` `2xl:` | from a window width of 640 / 768 / 1024 / 1280 / 1536 px on, mobile first: `class="flex-col gap-3 md:flex-row md:gap-6"` |
 
 Colors, gradients and shadows are your tokens (`bg-danger` is `$danger`), so utilities follow your theme and the kit's.
@@ -244,7 +273,7 @@ pub struct ConfirmButton {
 - **Events.** Each variant of the `Emits` enum is an event, in kebab case (`ValueChanged` is `@value-changed`). `$emit('confirmed')` sends it; the use site handles it like `@click`. An event the component doesn't declare is an error at the use site.
 - **Events with a value.** Give the variant a type, `Picked(i32)`, and send it with `$emit('picked', id)`. As in Vue, the handler reads it as `$event` (`@picked="page.at = $event"`), and a method written alone gets it: `@picked="page.pick"` calls `fn pick(&mut self, id: i32)`. In `v-for`, the index comes first: `@picked="page.pick(i, $event)"`. The value is a number, `bool`, `String` or `rui::Color`.
 - **v-model.** A prop named `model` is what `v-model="store.field"` binds; setting it in the component (`model = !model`) changes the field. For more than one, name the prop: `v-model:title="store.title"` binds `title`. (There is no `update:title` event: set the prop.)
-- **State.** A `#[derive(rui::Store)]` in a component is its own state, used by bare name inside (`asking`). Every use gets its own copy, also in `v-for` rows.
+- **State.** A `#[derive(rui::Store)]` in a component is its own state, used by bare name inside (`asking`). Every use gets its own copy, also in `v-for` rows. A store in its own file (`<rscript src="..." />`) is shared by all of them instead.
 - **Fallthrough.** Attributes that aren't props (`@click`, `id`, `v-if`, `class`, ...) go on the component's root element, as in Vue.
 - `Props` and `Emits` exist only for the compiler: the props are filled in at build time and cost nothing at run time.
 - The short form, `<template props="label tone=$accent" emits="confirmed">`, still works for small components.
@@ -335,7 +364,7 @@ Only the rows on screen (64 slots) are laid out and drawn, however long the `Vec
 
 ### Scroll areas and images
 
-`<scroll class="h-80">` is a column whose content scrolls inside it, with its own scrollbar. It needs a height (`h-80`, `h-[320]`, `h-full`). The wheel scrolls the area under the pointer until it reaches its end, then the page.
+`<scroll class="h-80">` is a column whose content scrolls inside it, with its own scrollbar. It needs a height (`h-80`, `h-[320]`, `h-full`), or a `max-h-80` (or `max-h-screen`) to be as tall as its content until that. The wheel scrolls the area under the pointer until it reaches its end, then the one around it, then the page.
 
 `<img src="assets/logo.png" class="w-12 h-12 rounded-full">` shows a PNG or JPEG, embedded in the binary at build time. `:src="store.photo"` shows a `rui::ImageSrc` from a store (a file path or bytes), loaded once it is on screen. `fit="cover"` (default) fills the box and crops; `fit="contain"` shows the whole picture.
 

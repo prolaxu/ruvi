@@ -1,0 +1,15 @@
+<!-- Mounts <todo-item> with props, and counts the events it sends. -->
+<import src="../../ui/components/todo-item.rui" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Events {
+    pub toggled: u32,
+}
+</rscript>
+
+<template title="todo-item">
+    <col>
+        <todo-item text="Buy milk" @toggle="events.toggled += 1" />
+    </col>
+</template>

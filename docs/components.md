@@ -46,7 +46,7 @@ Conventions:
 | Overlay layer: `<overlay v-if position @close auto-close hover passive>`, drawn on top, modal (unless `passive`), Esc closes | ✅ | dialog, drawer, menu, select, notify, confirm, tooltip |
 | Handlers and props resolved where they're written (fallthrough `@click`, `$emit` through a child) | ✅ | btn-dropdown, confirm |
 | Hover snapshots (`RUI_SNAPSHOT_CURSOR=x,y`) | ✅ | testing tooltips |
-| Drag input: `@drag="..."` with `$event.x` / `$event.y` (0 to 1 across the box) | ✅ | slider, range |
+| Drag input: `@drag="..."` with `$event.x` / `$event.y` (0 to 1 across the box), and `$event.start` | ✅ | slider, range |
 | Percent widths inside a row (were applied twice) | ✅ fixed | range, any `w-1/2` in a row |
 | `#[rui(default = 20)]` for a float field (no Rust warning) | ✅ | |
 | Icons: `<icon name="search">`, 874 names (Font Awesome 4.7 built in, plus Material names like `close`, `settings`, `more_vert`); `:name="on ? 'check' : 'close'"`; unknown names are a build error with a suggestion | ✅ | icon, icons in btn, chip, avatar, banner, notify, menu-item |
@@ -69,7 +69,7 @@ Conventions:
 | heading, section | ✅ | |
 | card, card-section, card-actions | ✅ | `flat`, `bordered`, `align` |
 | splitter | 🟡 | drag works; needs a drag measured against the parent, not the handle |
-| scroll-area | ✅ | `<scroll>` with a height |
+| scroll-area | ✅ | `<scroll>` with a height or `max-h-…`; one can hold another |
 | drawer | ✅ | `v-model`, `side` left or right, over the page |
 
 ## Buttons
@@ -162,6 +162,6 @@ Conventions:
 2. ✅ Drag, slider and range. Still open: splitter and color picker (drag against the parent box; an `hsv()` function).
 3. ✅ Icons and images.
 4. ✅ Text editing, then textarea.
-5. ✅ Scroll areas and virtual lists, then scroll-area and virtual-scroll. Still open: a `<scroll>` inside another, or inside `v-for`.
+5. ✅ Scroll areas and virtual lists, then scroll-area and virtual-scroll. Still open: a `<scroll>` inside `v-for`.
 6. Animation, then spinner, circular-progress and the skeleton shimmer.
 7. ✅ Compiler: component state inside `v-for`, and nested `v-for`. Still open: tree and the data table (the compiler side is ready).

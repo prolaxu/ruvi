@@ -19,7 +19,7 @@ So a new feature usually means:
 
 | Crate | Job |
 | --- | --- |
-| `crates/rui-build` | The compiler. `compile("ui/app.rui")` from `build.rs`. Also `rui-check` (errors for editors and CI) and `rui-new` (a new app). |
+| `crates/rui-build` | The compiler. `compile("ui/app.rui")` from `build.rs`. Also `rui-check` (errors for editors and CI) and `rui-new` (a new app, from `template/`). |
 | `crates/rui` | The runtime: window, event loop, layout helpers, animation, drawing. |
 | `crates/rui-tests` | Behavior tests of the two together: a `.rui` page per feature in `ui/`, driven in `tests/`. |
 | `crates/rui-macros` | `#[derive(rui::Store)]` / `#[derive(rui::Item)]`: `Clone`, `PartialEq`, `Default`, field defaults and `FIELD_MAX` constants. |
@@ -75,7 +75,7 @@ The engine has no window, GPU, fonts or clipboard of its own: it gets text measu
 | Module | Job |
 | --- | --- |
 | `app/` | The public API (`run`, `launch`, `App`, `Event`, `Control`) in `mod.rs`; `view` is the `View` trait generated code implements; `window` is the real window; `snapshot` is `RUI_SNAPSHOT`. |
-| `engine/` | Everything between input and drawing. `hit` (what is at a point: the only place that knows about scrolling and overlays), `pointer`, `keyboard`, `scrolling` (areas and virtual lists), `text` (caret and clipboard), `motion` (hover, press, transitions, ripples) and `scroll` (one scrolling thing). |
+| `engine/` | Everything between input and drawing. `hit` (what is at a point), `regions` (what scrolls and clips which boxes; hit testing and drawing both go by it), `pointer`, `keyboard`, `scrolling` (areas and virtual lists), `text` (caret and clipboard), `motion` (hover, press, transitions, ripples) and `scroll` (one scrolling thing). |
 | `render/` | `wgpu`. `frame` is what to draw and in which order, `types` the boxes and labels, `fonts` fonts and shaped text, `image` pictures, `capture` screenshots, `drivers` which Vulkan drivers to load. |
 | `meta.rs` | `Meta`: the tables codegen writes. |
 | `layout.rs` | Helpers the generated layout calls: stacks, rows that wrap, lists, virtual windows, overlay placement. |
@@ -97,6 +97,7 @@ A frame:
 | A kit component | A file `crates/rui-build/kit/<section>/<component>.rui`, a line for it in `kit/<section>.rui` and `src/kit.rs`, its page and test in `crates/rui-tests` (`ui/kit/<section>/`, `tests/kit/<section>.rs`; a test fails while they are missing), `docs/components.md`, the gallery (`examples/gallery/ui/app.rui`). |
 | A utility class | `crates/rui-build/src/utility.rs`, and `editors/vscode-rui/utility.js` for completion. |
 | An attribute on elements | The attribute lists in `parse/mod.rs`, reading it in `parse/element.rs` or `parse/attrs.rs`, a field in `model.rs`, its code in `codegen/`, and `editors/vscode-rui/schema.js`. |
+| Something in a new app | A file in `crates/rui-build/template/`, and its line in `src/bin/rui-new.rs`. |
 | A runtime feature | A small function in `crates/rui`, called by generated code, with the data it needs in `Meta`. |
 
 ## Where tests go
