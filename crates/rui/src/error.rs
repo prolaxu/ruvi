@@ -1,3 +1,5 @@
+//! The runtime's error type.
+
 use std::fmt;
 
 /// Everything that can go wrong while opening a window or drawing to it.

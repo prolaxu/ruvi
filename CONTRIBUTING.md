@@ -1,0 +1,34 @@
+# Contributing
+
+## Set up
+
+You need Rust 1.80 or newer, a Linux desktop with Vulkan or OpenGL, and Node.js for the editor extension's tests.
+
+```sh
+cargo run -p gallery          # every component on one page
+```
+
+Read [docs/architecture.md](docs/architecture.md) first: it says where each part of the compiler and runtime lives and what to change for a new feature.
+
+## Before you commit
+
+The same checks as CI:
+
+```sh
+cargo fmt --all
+cargo clippy --workspace --all-targets
+RUSTFLAGS="-D warnings" cargo test --workspace
+cargo run -q -p rui-build --bin rui-check -- $(git ls-files '*.rui')
+node editors/vscode-rui/test/run.js
+```
+
+For a change you can see, look at it too: `RUI_SNAPSHOT=out.ppm cargo run -p gallery` renders one frame to a file (`RUI_SNAPSHOT_SCROLL=1200` scrolls first, `RUI_SNAPSHOT_CURSOR=x,y` hovers).
+
+## Conventions
+
+- **The compiler does the work.** The runtime draws; anything that can be decided at build time is decided in `rui-build`, and a mistake in a `.rui` file is a build error at its line, saying how to fix it.
+- **Vue first.** Syntax follows Vue (`v-if`, `:attr`, `@click`, slots, `$emit`); the kit follows Quasar's names and props.
+- **Small and cheap at run time.** No allocation per frame where it can be avoided, and nothing is redrawn that didn't change.
+- **Tests with every change.** Compiler output and error messages in `crates/rui-build/src/tests/`; behavior in an example's tests, which run the generated code without a window.
+- **Docs with every change.** New syntax goes in [docs/guide.md](docs/guide.md) and [docs/reference.md](docs/reference.md), new components in [docs/components.md](docs/components.md) and the gallery, new attributes in the editor's `schema.js`, and user-visible changes in [CHANGELOG.md](CHANGELOG.md).
+- **Commits** do one thing, with a subject in the imperative ("Add nested v-for") and a body that says why.

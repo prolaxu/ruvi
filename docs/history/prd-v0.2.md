@@ -1,3 +1,5 @@
+> **History.** This is the original plan for rui (v0.2), kept for reference. Much of its syntax has changed (`<tokens>`, `<state>`, `{var}` are now `<style>`, Rust stores and `{{ }}`). For how rui works today, see the [guide](../guide.md) and the [architecture](../architecture.md).
+
 # Product Requirements Document (PRD): AOT-Compiled Rust + `wgpu` UI Library
 
 **Document Status:** Draft v0.2  

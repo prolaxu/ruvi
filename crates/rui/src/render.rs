@@ -1,3 +1,7 @@
+//! Drawing with `wgpu`: boxes as instanced quads shaded by a signed distance
+//! field (`shaders/box.wgsl`), text with `glyphon`, clipping, and the images
+//! from `image.rs` in between, in document order.
+
 use crate::Error;
 use bytemuck::{Pod, Zeroable};
 use glyphon::{
@@ -997,7 +1001,10 @@ pub(crate) fn select_vulkan_drivers() {
     // SAFETY: called from `run` before the event loop or any rui thread
     // exists; apps that read the environment from other threads at startup
     // can opt out by setting any of the variables above themselves.
-    unsafe { std::env::set_var("VK_LOADER_DRIVERS_SELECT", drivers.join(",")) };
+    #[allow(unsafe_code)]
+    unsafe {
+        std::env::set_var("VK_LOADER_DRIVERS_SELECT", drivers.join(","))
+    };
 }
 
 fn nvidia_icd_installed() -> bool {

@@ -1,0 +1,372 @@
+# Guide
+
+How to write a rui app: the `.rui` file, its state, components, the kit and the helpers. For every element and attribute, see the [reference](reference.md).
+
+## Add rui to a project
+
+`Cargo.toml`:
+
+```toml
+[dependencies]
+rui = { path = "../rui/crates/rui" }
+
+[build-dependencies]
+rui-build = { path = "../rui/crates/rui-build" }
+```
+
+`build.rs` (imports and `<rscript src>` files are found and watched automatically):
+
+```rust
+fn main() {
+    rui_build::compile("ui/app.rui");
+}
+```
+
+`src/main.rs`:
+
+```rust
+rui::main!("app");
+```
+
+`rui::main!` is short for:
+
+```rust
+mod ui {
+    rui::include_ui!("app"); // WINDOW, UiState, your stores, colors::*, ...
+}
+
+fn main() -> Result<(), rui::Error> {
+    rui::launch(ui::WINDOW, ui::UiState::new(), ()) // `()`: no event code of its own
+}
+```
+
+Run the examples:
+
+```sh
+cargo run -p counter
+cargo run -p notes
+cargo run -p rs-process-manager
+```
+
+Environment variables:
+
+- `RUI_WINDOW_SIZE=800x600`: start at this size.
+- `RUI_SNAPSHOT=out.ppm`: render one frame to a file and exit.
+- `RUI_REDUCED_MOTION=1`: turn animations off.
+
+
+## A `.rui` file
+
+A file is a list of sections, like a Vue single-file component:
+
+| Section | What it holds |
+| --- | --- |
+| `<rscript>` ... `</rscript>` | Rust: stores, their items, helpers, `use`s. Or `<rscript src="store.rs"/>` to keep it in its own file. |
+| `<import src="..."/>` | Another `.rui` file: its tokens, classes, components and stores. `rui:kit` and `rui:theme` are built in. |
+| `<style>` | `<color>`, `<gradient>` and `<shadow>` tokens, and `<class>`es (which may `apply` utilities). |
+| `<template>` | The layout. In the app's main file it is the window, and takes `title`, `width`, `height`, `min-width`, `min-height`, `bg`, `resizable` and `focus-color`. In an imported file it is a component named after the file. |
+| `<component name="..." props="...">` | A component, for files that hold several. |
+
+```html
+<style>
+    <color name="surface" value="#1e293b" />
+    <gradient name="brand" from="#4f46e5" to="#7c3aed" />
+    <shadow name="card" x="0" y="10" blur="28" color="#00000066" />
+    <class name="card" apply="p-6 gap-3 rounded-2xl bg-surface shadow-card hover:lift-3" />
+</style>
+```
+
+### Template syntax
+
+| Vue | rui | |
+| --- | --- | --- |
+| `{{ expr }}` | `{{ expr }}` | In `<text>`: `<text>{{ notes.total }} notes</text>`. |
+| `:attr="expr"` | `:attr="expr"` | Binds `bg`, text `color`, `width`, `height`, and component props. |
+| `@click="fn"` | `@click="store.action"` | Also `@submit` and `@change` on inputs. Inside `v-for`, `store.action(i)` passes the index. |
+| `v-if` / `v-else-if` / `v-else` | same | A hidden element takes no space and no gap, draws nothing and can't be clicked. |
+| `v-for="(item, i) in list"` | `v-for="(p, i) in store.list"` | The element repeats; siblings' layout applies. `i` is a number in expressions. |
+| `v-model="field"` | `v-model="store.field"` | A text field editing a `String` field. |
+| props | props | Used by name in expressions: `{{ title }}`, `:bg="tone"`. |
+| `$attrs` fallthrough | same | Attributes that aren't props (`@click`, `id`, `class`, `v-if`, `width`...) go on the component's root. |
+
+Static attributes are plain text (`bg="#fff"`, `width="50%"`); write `:` to bind. Inside attributes and `{{ }}`, `<` and `&&` need no XML escaping.
+
+### Utility classes
+
+`class` takes Tailwind-style utilities as well as your own `<class>` names. Each utility becomes a plain attribute at build time, so they cost nothing at run time:
+
+```html
+<box class="p-5 gap-2 rounded-2xl bg-surface border border-line shadow-card hover:bg-surface-2 hover:lift-2">
+    <text class="text-xs font-semibold text-muted">CPU</text>
+    <text class="text-2xl font-bold text-text">{{ fixed(system.cpu, 0) }}%</text>
+</box>
+```
+
+| Utilities | Becomes |
+| --- | --- |
+| `p-4`, `px-2`, `py-1`, `pt-0`, `pr-`, `pb-`, `pl-`; `m-…` | `padding`, `margin` (×4 px; `0.5` steps, `px` = 1, `[13]` = 13) |
+| `gap-3` | `gap` |
+| `w-64`, `w-full`, `w-fit`, `w-1/2`, `h-10`, `h-full` | `width`, `height` |
+| `min-w-48`, `max-w-xl` (`xs` … `7xl`), `min-h-…` | `min-width`, `max-width`, `min-height` |
+| `flex-row`, `flex-col`, `flex-wrap` | direction, `wrap` |
+| `justify-between`, `items-center` | `justify`, `align` |
+| `hidden`, `block` | not shown / shown |
+| `rounded`, `rounded-lg`, `rounded-full`, `rounded-[10]` | `radius` |
+| `bg-surface`, `bg-accent/50`, `bg-[#1e293b]`, `bg-white/5`, `bg-transparent` | `bg`: any color or gradient token; `/50` is opacity |
+| `border`, `border-2`, `border-line` | `border` |
+| `shadow-card`, `shadow-none` | `shadow` (a shadow token) |
+| `text-sm` … `text-7xl`, `text-[13]`, `text-muted` | text `size`, `color` |
+| `font-medium`, `font-bold`, … `font-black` | `weight` |
+| `transition`, `duration-300` | `transition` |
+| `ripple-none`, `ripple-accent/20` | `ripple` |
+
+Variants:
+
+| Variant | |
+| --- | --- |
+| `hover:bg-…`, `hover:border-…`, `hover:shadow-…`, `hover:scale-105`, `hover:lift-2` | on hover |
+| `press:bg-…`, `press:scale-95` (also `active:`) | while pressed |
+| `focus:bg-…` | in a `v-model` box, while it has the keyboard |
+| `sm:` `md:` `lg:` `xl:` `2xl:` | from a window width of 640 / 768 / 1024 / 1280 / 1536 px on, mobile first: `class="flex-col gap-3 md:flex-row md:gap-6"` |
+
+Colors, gradients and shadows are your tokens (`bg-danger` is `$danger`), so utilities follow your theme and the kit's.
+
+- **Precedence:** an element's own attributes beat its utilities, which beat its named classes. `class="card pt-0"` keeps the card's other padding.
+- **Classes from utilities:** `<class name="card" apply="p-5 rounded-2xl bg-surface" radius="18"/>`. The class's own attributes beat its `apply`.
+- **Dynamic classes**, as in Vue: `:class="{ 'bg-accent': on, 'bg-danger': failed }"` compiles to `:bg="failed ? $danger : on ? $accent : <the static bg>"`. Only what can be bound changes this way: `bg` and text color.
+- **Breakpoints** change layout: direction, sizes, padding, margin, gap, wrap, justify, align and visibility. Each breakpoint compiles to its own constant layout, picked by one comparison with the window width.
+- **Checked at build time.** A typo suggests the right name (`unknown value 'xxl'; did you mean 'rounded-xl'?`), and two utilities setting the same thing (`rounded rounded-lg`) are an error.
+
+### Expressions
+
+Expressions are compiled to Rust and type-checked at build time:
+
+| | |
+| --- | --- |
+| Values | `12`, `0.5`, `'text'`, `true`, `#22c55e`, `$token`, `transparent` |
+| Names | `store.field`, `store.getter`, `store.list.len`, `item.field`, `i`, a prop |
+| Logic | `a && b`, `a \|\| b`, `!a`, `a ? b : c` (also `and`, `or`, `not`) |
+| Compare | `==`, `!=`, `>`, `>=`, `<`, `<=` |
+| Math | `+`, `-`, `*`, `/`, `%`; `+` also joins text: `'CPU ' + n` |
+| Cases | `match state { 'R' \| 'D': $ok, 'Z': $danger, _: $faint }` (the `_` arm is required, and last) |
+| Format | `bytes(n)` → `1.5 KB`, `thousands(n)` → `1,234`, `duration(secs)` → `3h 2m`, `fixed(n, 1)` → `12.3` |
+| Numbers | `percent(part, whole)`, `round`, `floor`, `ceil`, `abs`, `min(a, b)`, `max(a, b)`, `clamp(x, lo, hi)` |
+| Colors | `alpha(color, 0.5)`, `mix(a, b, t)` |
+
+Keep raw numbers in stores and format them in the template. Then Rust only copies plain facts, comparing numbers costs nothing, and text is formatted only when its value changed.
+
+### Stores are Rust
+
+```rust
+#[derive(rui::Store)]
+pub struct Notes {
+    pub query: String,              // state: any pub field
+    pub total: usize,
+    #[rui(max = 500)]               // how many rows the UI has room for (default 100)
+    pub all: Vec<Row>,              // a list, for v-for
+    #[rui(default = "Ready")]       // a starting value
+    pub status: String,
+    cache: Vec<Note>,               // private: not visible to the template
+}
+
+#[derive(rui::Item)]
+pub struct Row {
+    pub title: String,
+    pub selected: bool,
+}
+
+impl Notes {
+    pub fn init(&mut self) -> Result<(), Error> { /* runs once, before the window opens */ }
+    pub fn searching(&self) -> bool { !self.query.is_empty() }   // a getter
+    pub fn open(&mut self, index: usize) -> Result<(), Error> { /* an action */ }
+    pub fn on_error(&mut self, error: String) { self.status = error; }
+}
+```
+
+- **Names.** The store's name in templates is the struct's name in snake_case (`SystemStats` → `system_stats`), or `#[rui(name = "sys")]`. From Rust it is a field of `UiState`: `ui.notes.query`.
+- **Fields.** `f32` and every other number type (read as `f32`), `bool`, `String` / `&'static str` / `Cow<str>`, `rui::Color` / `[f32; 4]`, and `Vec<Item>` where `Item` has `#[derive(rui::Item)]`. Items can have `&self` getters too.
+- **Getters** are `pub fn x(&self) -> T`. rui reads their bodies to see which fields they use, through private helpers too, so `searching` is recomputed only when `query` changes. A getter that reads private fields is recomputed when anything in the store changes.
+- **Actions** are `pub fn x(&mut self)`, optionally taking `index: usize` (inside `v-for`). An action may return `Result`; use `?` freely, and errors go to `pub fn on_error(&mut self, error: String)` (or are printed, if there is none). An index from a click is checked against the list first, so a click on a row that just went away does nothing.
+- **Checked at build time:** a missing or private method, a getter used as an action, a field of the wrong type, an action outside `v-for` that needs an index. The error says what the store does have.
+- The derives write `Clone`, `PartialEq` and `Default` for you (rui needs them to see changes), and `Self::ALL_MAX` for each list.
+
+There are no setters and nothing to refresh by hand.
+
+### Files and components
+
+Each file is read once, however many files import it, so a file can import what it uses. Paths are relative to the importing file.
+
+A file with a `<template>` is a component named after the file, as in Vue. `components/stat-card.rui`:
+
+```html
+<import src="../theme.rui" />
+
+<template props="title tone=$accent">
+    <box class="card" :bg="tone">
+        <text class="label">{{ title }}</text>
+        <slot />
+    </box>
+</template>
+```
+
+```html
+<import src="components/stat-card.rui" />
+...
+<stat-card title="CPU"><text>{{ fixed(system.cpu, 0) }}%</text></stat-card>
+<stat-card :title="system.swap_label" tone="$warn" v-if="system.has_swap" id="swap" />
+```
+
+- `props` lists the prop names. `name=value` gives a default; a prop with no default must be given. An empty default (`sub=`) makes it optional.
+- A static prop (`title="CPU"`) is text, a token, a color or a number; a bound one (`:title="..."`) is an expression.
+- To keep several components in one file (a library, like the kit), use `<component name="..." props="...">` blocks.
+
+### The built-in kit
+
+`<import src="rui:kit"/>` brings in a dark theme and these components. `rui:theme` is just the theme.
+
+| Component | Props (`=` marks a default) |
+| --- | --- |
+| `page` | `max=1080`: a centered column, padded |
+| `heading` | `title sub=` |
+| `card`, `panel` | `width=fill`; `panel` adds a `title` |
+| `labeled` | `label`: a small label above its children |
+| `button`, `ghost-button` | `label width=fit`; `button` takes `tone=$accent fg=$on-accent`, `ghost-button` takes `fg=$text` |
+| `chip` | `label on`: filled while `on` is true |
+| `text-input` | `v-model placeholder= maxlength= width=fill`, `@submit`, `@change`, `autofocus` |
+| `list-row` | `selected=false`: a hoverable row, for `v-for` |
+| `stat`, `meter`, `badge`, `banner` | `label value`; `pct tone`; `text tone`; `text tone` |
+| `empty-state` | `title note=` |
+| `divider` | |
+
+Its tokens are `bg`, `surface`, `surface-2`, `line`, `track`, `text`, `muted`, `faint`, `accent`, `on-accent`, `ok`, `warn` and `danger`. Its classes include `h1`, `h2`, `body`, `label` and `sub` for text. Declare a token, class or component with the same name and yours replaces the kit's everywhere, inside its components too: `<style><color name="accent" value="#f472b6"/></style>` recolors every button. If something you pass to a kit component is wrong, the error points at your line.
+
+### Text input
+
+`v-model="store.field"` makes a box a text field editing that `String`:
+
+- Click it (or Tab to it) to focus it, then type. `autofocus` focuses it at start.
+- It has a caret and a selection: click or use the arrows to move, Shift to select, double-click for a word, Ctrl+A/C/X/V, Home/End, Ctrl+arrows and Ctrl+Backspace by word.
+- `multiline` makes a field that wraps and takes several lines: Enter adds a line, Ctrl+Enter submits. The kit's `<textarea>` is one.
+- Tab and Shift+Tab move between fields and buttons, and Esc leaves the field. A click anywhere else takes the focus away.
+- `@submit="store.action"` runs on Enter, and `@change` after each edit.
+- `maxlength="80"` limits the length.
+- Inside the box, `focused` is a bool, for the caret and focus styles: `<box v-if="focused" .../>`.
+
+From Rust, `ui.focus(Some("notes.title"))` moves the keyboard to a field, and `ui.focused_input()` tells you which field has it.
+
+### Lists
+
+```html
+<col gap="2">
+    <row v-for="(p, i) in table.procs" id="proc" :bg="p.tint" hover-bg="#ffffff0a">
+        <text>{{ i + 1 }}. {{ p.name }}</text>
+        <box :width="p.cpu + '%'" height="6" bg="$accent" />
+    </row>
+</col>
+```
+
+The template is compiled once. The runtime creates `max` copies of its boxes when the app starts; slots beyond the current items are hidden. After an event, only the rows that differ from what is shown are rewritten. In Rust the list is a plain `Vec`; `rui::assign` refills it in place, keeping its allocation:
+
+```rust
+rui::assign(&mut self.procs, rows.iter().take(Self::PROCS_MAX), |p| ProcRow { name: p.name.clone(), cpu: p.cpu });
+```
+
+- The repeated element is laid out like its siblings: put it in a `<row>` to lay items side by side.
+- A click on an element with an `id` in a row reports that `id`, with the row's index.
+
+A list's rows can have a list of their own: repeat a `Vec` field of the outer item. Inside, both items and both indexes can be read, and an action can take both indexes:
+
+```html
+<col v-for="(g, gi) in board.groups">
+    <text>{{ g.name }} ({{ g.tasks.len }})</text>
+    <row v-for="(t, ti) in g.tasks" v-if="g.open" @click="board.toggle(gi, ti)">
+        <text>{{ t.title }}</text>
+    </row>
+</col>
+```
+
+```rust
+#[derive(rui::Item)]
+pub struct Group {
+    pub name: String,
+    pub open: bool,
+    #[rui(max = 12)]
+    pub tasks: Vec<Task>,
+}
+
+impl Board {
+    pub fn toggle(&mut self, group: usize, task: usize) { /* ... */ }
+}
+```
+
+A component with its own `<rscript>` state can be repeated by `v-for` too: each row slot gets its own copy, so `<expansion-item v-for="g in s.groups" :label="g.name">` opens one row at a time. From Rust the store is a `Vec`, one per slot: `ui.expansion_item_1[2].open`. The state stays with the slot, not the item (as in Vue without `:key`), so it can't be in a `virtual` list.
+
+Every outer row has room for the inner list's `max` items, so keep both `max`es small (their product is at most 4,000). Lists go two deep; a nested list can't be `virtual`, nor inside a virtual one. A click event's `item` for an inner row is `outer * max + inner`.
+
+For long lists add `virtual` to rows of a fixed height, and put the list in a `<scroll>`:
+
+```html
+<scroll class="h-80">
+    <row v-for="r in files.rows" virtual class="h-10 px-4 items-center">
+        <text>{{ r.name }}</text>
+    </row>
+</scroll>
+```
+
+Only the rows on screen (64 slots) are laid out and drawn, however long the `Vec` is; `max` doesn't apply.
+
+### Scroll areas and images
+
+`<scroll class="h-80">` is a column whose content scrolls inside it, with its own scrollbar. It needs a height (`h-80`, `h-[320]`, `h-full`). The wheel scrolls the area under the pointer until it reaches its end, then the page.
+
+`<img src="assets/logo.png" class="w-12 h-12 rounded-full">` shows a PNG or JPEG, embedded in the binary at build time. `:src="store.photo"` shows a `rui::ImageSrc` from a store (a file path or bytes), loaded once it is on screen. `fit="cover"` (default) fills the box and crops; `fit="contain"` shows the whole picture.
+
+## Utilities
+
+For store code:
+
+| Helper | What it does |
+| --- | --- |
+| `rui::Query` | A search box's text, lowercased once: `q.matches(&title)`, `q.any([&*title, &*body])`. Empty matches everything. |
+| `rui::Items` | `Vec` methods that take an index and can't panic: `edit(i, f)`, `take(i)`, `move_up(i)`, `move_down(i)`; also `push_capped(x, max)`, `push_front_capped(x, max)` (a history), and `mark(\|r\| &mut r.selected, \|r\| r.id == open)`. |
+| `rui::assign` | Refills a list from an iterator, keeping its allocation. |
+| `rui::clip`, `rui::preview` | `clip(text, 40)` cuts to 40 characters with `…`; `preview` takes the first line too. |
+| `rui::fmt` | `bytes(1536)` → `1.5 KB`, `thousands(1234567)` → `1,234,567`, `duration(secs)` → `3h 2m`, `percent(part, whole)`. Same as the template functions. |
+| `rui::color` | `const RED: Color = color::hex("#ef4444")`, checked at compile time; `alpha`, `mix`, `steps`. |
+
+For apps with their own event code (timers, keys; see below):
+
+| Helper | What it does |
+| --- | --- |
+| `TextInput` | A text field's contents: typing, Backspace, Ctrl+Backspace, Ctrl+U and a length limit. |
+| `Selection<K>` | The selected item, kept by key so it survives re-sorting. `step` handles ↑ ↓, `toggle` handles clicks, `retain` drops a selection whose item is gone. |
+| `Sort<C>` | The sorted column and direction: `click`, `order`, `header`. |
+| `KeyPress` | `is(NamedKey::Enter)`, `ctrl_char('s')`, `typed()`. |
+
+### Apps with their own event code
+
+Some state doesn't belong in a store: system samples, open files, a socket. For an app like that, implement [`rui::App`](../crates/rui/src/app/mod.rs) and override only the handlers you need. The handlers change your own state; `view` copies it into the stores, writing everything every time. That is cheap, because only differences reach the screen.
+
+```rust
+impl rui::App<ui::UiState> for Monitor {
+    fn start(&mut self, ui: &mut ui::UiState, ctl: &mut Control) {
+        ctl.every(Duration::from_secs(1)); // calls tick() every second
+    }
+    fn tick(&mut self, ui: &mut ui::UiState, _: &mut Control) {
+        self.sample();
+    }
+    fn click(&mut self, _: &mut ui::UiState, click: Click, _: &mut Control) {
+        if click.id == "pause" { self.paused = !self.paused; }
+    }
+    fn view(&self, ui: &mut ui::UiState) {
+        ui.system.cpu = self.cpu;
+        ui.system.paused = self.paused;
+    }
+}
+
+fn main() -> Result<(), rui::Error> {
+    rui::launch(ui::WINDOW, ui::UiState::new(), Monitor::new())
+}
+```
+
+`examples/rs-process-manager` is built this way. `rui::run(window, state, |ui, event, control| ...)` is the lowest level: one closure gets every [`Event`](reference.md#events).

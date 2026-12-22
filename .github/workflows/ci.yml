@@ -20,7 +20,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets
       - run: cargo test --workspace
-      - run: cargo run -q -p rui-build --bin rui-check -- examples/rs-process-manager/ui/app.rui examples/counter/ui/app.rui examples/notes/ui/app.rui
+      - name: every .rui file checks
+        run: cargo run -q -p rui-build --bin rui-check -- $(git ls-files '*.rui')
       - name: rui-new makes an app that builds
         run: |
           cargo run -q -p rui-build --bin rui-new -- "$RUNNER_TEMP/new-app"

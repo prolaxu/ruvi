@@ -4,6 +4,9 @@ description = "Small GPU UI runtime: SDF boxes, text and generated reactive stat
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 rui-macros.workspace = true
@@ -19,3 +22,6 @@ arboard = { version = "3", default-features = false }
 # Pictures for <img>.
 png = "0.18"
 jpeg-decoder = { version = "0.3", default-features = false }
+
+[lints]
+workspace = true
