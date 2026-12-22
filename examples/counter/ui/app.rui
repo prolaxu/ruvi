@@ -5,6 +5,7 @@
 <import src="components/panel.rui" />
 <import src="components/action-button.rui" />
 <import src="components/stat.rui" />
+<import src="components/confirm-button.rui" />
 
 <template title="Counter" width="560" height="640" min-width="420" min-height="520" bg="#0b1020">
     <col class="h-full p-7 gap-4.5">
@@ -21,8 +22,8 @@
             <row class="gap-2.5 flex-wrap">
                 <action-button label="−" @click="counter.decrement" tone="#ffffff12" fg="$text" />
                 <action-button label="+" @click="counter.increment" />
-                <action-button label="Reset" @click="counter.reset" tone="#f8717126" fg="$danger"
-                               v-if="counter.count != 0 || counter.busy" />
+                <confirm-button label="Reset" @confirmed="counter.reset"
+                                v-if="counter.count != 0 || counter.busy" />
             </row>
         </panel>
 

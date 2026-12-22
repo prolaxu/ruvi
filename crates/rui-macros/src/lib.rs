@@ -30,6 +30,20 @@ pub fn item(input: TokenStream) -> TokenStream {
     derive(parse_macro_input!(input as DeriveInput)).into()
 }
 
+/// A component's props, like Vue's `defineProps`. The `.rui` compiler reads
+/// the struct and fills the props in at build time, so this generates nothing.
+#[proc_macro_derive(Props, attributes(rui))]
+pub fn props(_: TokenStream) -> TokenStream {
+    TokenStream::new()
+}
+
+/// A component's events, like Vue's `defineEmits`: one variant per event
+/// (`ValueChanged` is `@value-changed`). Read by the compiler; generates nothing.
+#[proc_macro_derive(Emits)]
+pub fn emits(_: TokenStream) -> TokenStream {
+    TokenStream::new()
+}
+
 const DEFAULT_MAX: usize = 100;
 
 fn derive(input: DeriveInput) -> Tokens {

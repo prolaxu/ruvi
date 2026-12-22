@@ -16,9 +16,20 @@ Every element, attribute, event and key. The [guide](guide.md) explains how they
 | `<scroll>` | A column with a height whose content scrolls. |
 | `<overlay>` | Content on top of the page: dialogs, drawers, menus, tooltips. |
 | `<slot/>` | In a component: the children it was given. |
-| `<my-component>` | A component, with its props as attributes. |
+| `<my-component>` | A component, with its props as attributes and its events as `@event`. |
 
 Every element also takes `v-if`, `v-else-if`, `v-else` and `v-for`.
+
+## Components
+
+| In a component's `<rscript>` | Means |
+| --- | --- |
+| `#[derive(rui::Props)] struct Props { ... }` | Its props, one per field. `String` is text, `f32` and other numbers a number, `bool` a flag (default `false`), `rui::Color` a color or token. |
+| `#[rui(default = "...")]` on a prop | Its default; without one (and not a `bool`), the prop must be given. |
+| `#[derive(rui::Emits)] enum Emits { ... }` | Its events, one per variant: `ValueChanged` is `@value-changed`, sent with `$emit('value-changed')`. |
+| `#[derive(rui::Store)] struct ...` | Its own state, used by bare name; a copy per use, and per `v-for` row. |
+
+The short forms, `props="label tone=$accent"` and `emits="confirmed"` on the `<template>` or `<component>`, mean the same; a component uses one form or the other.
 
 ## Layout attributes
 
@@ -85,6 +96,7 @@ A weight the font doesn't have falls back to the nearest one it does, as in CSS.
 | `<color>` tokens | `ui::colors::NAME`, as `[f32; 4]` |
 | an `id` | `ui::BOX_ID` / `ui::TEXT_ID` (outside lists) |
 | `v-model` fields | `ui.focus(Some("notes.title"))`, `ui.focused_input()` |
+| a component with its own state | a field per use: `ui.confirm_button_1`, a `Vec` when it is in a `v-for` |
 
 ## Events
 

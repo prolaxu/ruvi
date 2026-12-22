@@ -255,8 +255,19 @@ enum Fill {
 struct ComponentDef<'a, 'input> {
     root: XNode<'a, 'input>,
     props: Vec<(String, Option<String>)>,
+    /// The Rust type of each prop declared with `#[derive(rui::Props)]`,
+    /// to check values written at the use site.
+    types: HashMap<String, RustTy>,
     /// Events it sends with `$emit('name')`, handled at the use site.
     emits: Vec<String>,
+}
+
+/// A component's `#[derive(rui::Props)]` fields and `#[derive(rui::Emits)]`
+/// events, from its `<rscript>`, like Vue's `defineProps` and `defineEmits`.
+#[derive(Clone, Default)]
+struct Declared {
+    props: Option<Vec<rust::Field>>,
+    emits: Option<Vec<String>>,
 }
 
 /// A prop's value: expression source, and its text when given statically.
@@ -409,6 +420,11 @@ struct Ctx<'a, 'input> {
     structs: Vec<rust::Struct>,
     /// A component file's own store, by document: made once per use.
     local_stores: HashMap<String, rust::Struct>,
+    /// What components declare in their `<rscript>`: `Props` and `Emits`.
+    declared: HashMap<String, Declared>,
+    /// Checking one file on its own, and it is a component (its template
+    /// has props or emits, or its <rscript> declares them), not an app.
+    main_component: bool,
     /// How many instances of each component's state there are, for names.
     instances: HashMap<String, usize>,
     /// `<overlay>`s found so far.
@@ -505,6 +521,8 @@ pub fn parse_with(source: &str, file: &str, load: Loader, module_ok: bool) -> Re
         structs: Vec::new(),
         root_local: None,
         local_stores: HashMap::new(),
+        declared: HashMap::new(),
+        main_component: false,
         instances: HashMap::new(),
         cur_input: None,
         inputs: Vec::new(),

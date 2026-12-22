@@ -39,7 +39,7 @@ impl Notes { pub fn open(&mut self, index: usize) { /* ... */ } }
 
 ```sh
 python3 pack.py
-cursor --install-extension rui-lang-0.6.0.vsix   # or: code --install-extension rui-lang-0.6.0.vsix
+cursor --install-extension rui-lang-0.7.0.vsix   # or: code --install-extension rui-lang-0.7.0.vsix
 ```
 
 Live errors need `rui-check`. The extension looks for it in these places, in order:

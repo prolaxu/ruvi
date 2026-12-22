@@ -219,3 +219,109 @@ fn images() {
     assert!(c.contains("fn image(&self"), "an image dispatch");
     assert!(c.contains("::rui::ImageMeta { index: "));
 }
+
+#[test]
+fn component_files_with_their_own_state() {
+    let fold = r#"<rscript>
+#[derive(rui::Store)]
+pub struct Fold {
+    pub open: bool,
+}
+</rscript>
+<template props="label" emits="toggled">
+    <col>
+        <row @click="open = !open; $emit('toggled')"><text>{{ label }}</text></row>
+        <col v-if="open"><slot /></col>
+    </col>
+</template>"#;
+    let main = format!(
+        "{SYS}<import src=\"fold.rui\" /><template><col>\
+         <fold label=\"A\" @toggled=\"sys.reset\"><text>a</text></fold>\
+         <fold label=\"B\" /></col></template>"
+    );
+    let ui = with_files(&main, &[("app/fold.rui", fold)]).unwrap_or_else(|e| panic!("{e}"));
+    let names: Vec<&str> = ui.stores.iter().map(|s| s.name.as_str()).collect();
+    assert!(
+        names.contains(&"fold_1") && names.contains(&"fold_2"),
+        "a store per use: {names:?}"
+    );
+}
+
+/// A component file like a Vue SFC: props and events declared in Rust.
+const CHIP: &str = r#"<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub label: String,
+    #[rui(default = "2")]
+    pub size: f32,
+    pub dense: bool,
+}
+
+#[derive(rui::Emits)]
+pub enum Emits {
+    Removed,
+    ValueChanged,
+}
+</rscript>
+<template>
+    <row @click="$emit('removed')"><text :size="size">{{ label }}</text></row>
+</template>"#;
+
+fn chip_app(use_site: &str) -> Result<Ui, Error> {
+    let main =
+        format!("{SYS}<import src=\"chip.rui\" /><template><col>{use_site}</col></template>");
+    with_files(&main, &[("app/chip.rui", CHIP)])
+}
+
+#[test]
+fn props_and_emits_declared_in_rust() {
+    // Defaults: `size` from #[rui(default)], `dense` false as a bool.
+    let ui = chip_app(r#"<chip label="A" @removed="sys.reset" @value-changed="sys.reset" />"#)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(ui.texts.len(), 1);
+    // The declarations are taken out of the compiled Rust; the lines stay.
+    for s in &ui.scripts {
+        if let crate::model::Script::Inline { code, .. } = s {
+            assert!(
+                !code.contains("rui::Props") && !code.contains("enum Emits"),
+                "{code}"
+            );
+        }
+    }
+
+    let err = |use_site: &str| {
+        chip_app(use_site)
+            .map(|_| ())
+            .expect_err("an error")
+            .to_string()
+    };
+    assert!(err(r#"<chip />"#).contains("needs label="), "required prop");
+    assert!(err(r#"<chip label="A" size="big" />"#).contains("prop 'size' takes a number"));
+    assert!(err(r#"<chip label="A" dense="maybe" />"#).contains("takes true or false"));
+    assert!(err(r#"<chip label="A" colour="red" />"#).contains("has no prop 'colour'"));
+    assert!(err(r#"<chip label="A" @remove="sys.reset" />"#)
+        .contains("has no event 'remove'; its events are: removed, value-changed"));
+}
+
+#[test]
+fn props_declared_twice_or_outside_a_component() {
+    let both = CHIP.replace("<template>", "<template props=\"label\">");
+    let main = format!(
+        "{SYS}<import src=\"chip.rui\" /><template><col><chip label=\"A\" /></col></template>"
+    );
+    let e = with_files(&main, &[("app/chip.rui", &both)])
+        .map(|_| ())
+        .expect_err("an error");
+    assert!(e.to_string().contains("drop props="), "{e}");
+
+    let app = format!(
+        "{SYS}<rscript>\n#[derive(rui::Props)]\npub struct Props {{ pub a: f32 }}\n</rscript><template><col /></template>"
+    );
+    let e = parse::parse(&app, "app.rui")
+        .map(|_| ())
+        .expect_err("an error");
+    assert!(
+        e.to_string().contains("goes in a component's <rscript>"),
+        "{e}"
+    );
+}

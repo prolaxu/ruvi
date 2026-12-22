@@ -76,6 +76,29 @@ impl Sys {
 </style>
 `;
 const comp = '<component name="stat-card" props="label value=0"><box/></component>';
+// Props and events declared in Rust, like Vue's defineProps / defineEmits.
+const sfcScript = `<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub label: String,
+    #[rui(default = "2")]
+    pub size: f32,
+}
+
+#[derive(rui::Emits)]
+pub enum Emits {
+    Removed,
+    ValueChanged,
+}
+
+#[derive(rui::Store)]
+pub struct Chip {
+    pub open: bool,
+}
+</rscript>
+`;
+const sfc = `<component name="chip">${sfcScript}<row/></component>`;
+const sfcFile = sfcScript;
 const cases = [
   ['top-level sections', '|', (r) => labels(r).join() === '<import>,<rscript>,<style>,<component>,<template>'],
   ['no completion in Rust', base.replace('pub load', 'pub l|oad'), (r) => r.length === 0],
@@ -119,6 +142,8 @@ const cases = [
   ['apply on a class', '<style><color name="line" value="#fff"/><class name="c" apply="border-|', (r) => labels(r).includes('border-line') && !labels(r).includes('c')],
   ['kit tokens in utilities', '<import src="rui:kit"/><template><box class="bg-|', (r) => labels(r).includes('bg-accent') && labels(r).includes('bg-surface-2')],
   ['kit components', '<import src="rui:kit"/><template><col><|', (r) => ['input', 'btn', 'card', 'item', 'scroll', 'img'].every((l) => labels(r).includes(l))],
+  ['props and events from Rust', sfc + '<template><col><chip |', (r) => ['label', 'size', '@removed', '@value-changed'].every((l) => labels(r).includes(l))],
+  ['props and own state inside', sfcFile + '<template><text>{{ |', (r) => ['label', 'size', 'open'].every((l) => labels(r).includes(l)) && !labels(r).includes('chip')],
 ];
 let fail = 0;
 for (const [name, text, ok] of cases) {

@@ -1,7 +1,17 @@
 <!-- <stat label="Double" :value="..."> : a small labeled number. -->
 <import src="../theme.rui" />
 
-<template props="label value color=$text">
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub label: String,
+    pub value: f32,
+    #[rui(default = "$text")]
+    pub color: rui::Color,
+}
+</rscript>
+
+<template>
     <col class="w-fit min-w-[90] gap-0.5">
         <text class="label">{{ label }}</text>
         <text class="text-xl font-semibold" :color="color">{{ value }}</text>

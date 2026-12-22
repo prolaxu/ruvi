@@ -36,7 +36,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     if templates > 1 {
                         return Err(self.err(c, "a file has one <template>; put more parts in <component>s or other files"));
                     }
-                    if main && !(module_ok && c.attribute("props").is_some()) {
+                    let declares = c.attribute("props").is_some()
+                        || c.attribute("emits").is_some()
+                        || self.raw_scripts[0].iter().any(|s| declares_api(&s.code));
+                    if main && module_ok && declares {
+                        self.main_component = true;
+                    } else if main {
                         window = Some(c);
                     }
                 }
@@ -179,9 +184,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
                                                                   // Scripts of components (file, first and last line, component): their
                                                                   // store is that component's own state, made once per use.
         let mut local: Vec<(String, usize, usize, String)> = Vec::new();
+        // The file of each inline script in `self.scripts`.
+        let mut inline_files: Vec<(usize, String)> = Vec::new();
         for r in roots {
             let d = self.doc_of(*r);
-            let file_component = (d != 0)
+            let file_component = (d != 0 || self.main_component)
                 .then(|| r.children().find(|n| n.has_tag_name("template")))
                 .flatten()
                 .map(|t| self.file_component(t));
@@ -253,6 +260,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                             local.push((self.names[d].clone(), raw.line, end, c.clone()));
                         }
                         codes.push((code.clone(), self.names[d].clone(), 1));
+                        inline_files.push((self.scripts.len(), self.names[d].clone()));
                         self.scripts.push(Script::Inline { name, code });
                     }
                 }
@@ -272,7 +280,57 @@ impl<'a, 'input> Ctx<'a, 'input> {
             col: col as u32,
             message: format!("Rust syntax: {msg}"),
         })?;
+        self.declared_api(&structs, &local, &inline_files)?;
         self.stores_from(&structs, &local)
+    }
+
+    /// `#[derive(rui::Props)]` and `#[derive(rui::Emits)]` in a component's
+    /// `<rscript>`: kept for the component, and taken out of the Rust that is
+    /// compiled (line numbers stay), since props are filled in at build time.
+    fn declared_api(
+        &mut self,
+        structs: &[rust::Struct],
+        local: &[(String, usize, usize, String)],
+        inline_files: &[(usize, String)],
+    ) -> Result<(), Error> {
+        for st in structs {
+            let what = match st.kind {
+                rust::Kind::Props => "Props",
+                rust::Kind::Emits => "Emits",
+                _ => continue,
+            };
+            let Some(component) = local
+                .iter()
+                .find(|(f, a, b, _)| *f == st.file && (*a..=*b).contains(&st.line))
+                .map(|l| l.3.clone())
+            else {
+                return Err(Self::rust_err(&st.file, st.line, format!("#[derive(rui::{what})] goes in a component's <rscript>: in a file whose <template> is a component, or in a <component>")));
+            };
+            let d = self.declared.entry(component.clone()).or_default();
+            let twice = match st.kind {
+                rust::Kind::Props => d.props.replace(st.fields.clone()).is_some(),
+                _ => d
+                    .emits
+                    .replace(st.fields.iter().map(|f| f.name.clone()).collect())
+                    .is_some(),
+            };
+            if twice {
+                return Err(Self::rust_err(
+                    &st.file,
+                    st.line,
+                    format!("component '{component}' declares #[derive(rui::{what})] twice"),
+                ));
+            }
+            for (k, file) in inline_files {
+                if *file != st.file {
+                    continue;
+                }
+                if let Some(Script::Inline { code, .. }) = self.scripts.get_mut(*k) {
+                    *code = blank_lines(code, st.lines);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The `<color>`, `<gradient>` and `<shadow>` tokens of a `<style>`.
@@ -402,4 +460,26 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         Ok(())
     }
+}
+
+/// `code` with lines `a..=b` (1-based) emptied, so the lines after keep
+/// their numbers.
+fn blank_lines(code: &str, (a, b): (usize, usize)) -> String {
+    code.split('\n')
+        .enumerate()
+        .map(|(i, l)| if (a..=b).contains(&(i + 1)) { "" } else { l })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Whether Rust `code` derives `Props` or `Emits` (`rui::Props`, or `Props`
+/// after a `use`): then its file is a component.
+fn declares_api(code: &str) -> bool {
+    code.split("derive(").skip(1).any(|rest| {
+        rest.split(')')
+            .next()
+            .unwrap_or("")
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .any(|w| w == "Props" || w == "Emits")
+    })
 }

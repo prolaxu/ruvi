@@ -1,7 +1,8 @@
 //! Reads the Rust in `<rscript>` blocks: which structs are stores
 //! (`#[derive(rui::Store)]`) and list items, their fields, getters (`&self`
-//! methods) and actions (`&mut self` methods). Only the shape is read here;
-//! rustc compiles the code itself.
+//! methods) and actions (`&mut self` methods), and a component's
+//! `#[derive(rui::Props)]` struct and `#[derive(rui::Emits)]` enum. Only the
+//! shape is read here; rustc compiles the code itself.
 
 use proc_macro2::{TokenStream, TokenTree};
 use quote::ToTokens;
@@ -34,6 +35,9 @@ pub struct Field {
     pub ty: RustTy,
     /// `#[rui(max = N)]`.
     pub max: Option<usize>,
+    /// `#[rui(default = ...)]` on a prop, as `.rui` text: `"primary"` is
+    /// `primary`, `false` is `false`.
+    pub default: Option<String>,
 }
 
 /// What a method body reads from `self`.
@@ -63,6 +67,11 @@ pub enum Kind {
     /// A store, with the name `.rui` files use for it.
     Store(String),
     Item,
+    /// A component's props, like Vue's `defineProps`.
+    Props,
+    /// A component's events, like Vue's `defineEmits`: an enum, whose
+    /// variants are read as `fields` (`ValueChanged` is `value-changed`).
+    Emits,
     Other,
 }
 
@@ -77,6 +86,8 @@ pub struct Struct {
     /// Where it is declared: file and line.
     pub file: String,
     pub line: usize,
+    /// Its first line (with attributes and docs) and last line.
+    pub lines: (usize, usize),
 }
 
 /// One `<rscript>`: its code, and where the code starts in `file`.
@@ -108,6 +119,7 @@ pub fn read(sources: &[Source]) -> Result<Vec<Struct>, SyntaxError> {
         for item in file.items {
             match item {
                 Item::Struct(st) => structs.push(read_struct(&st, s)),
+                Item::Enum(en) if derives(&en.attrs, "Emits") => structs.push(read_emits(&en, s)),
                 Item::Impl(im) if im.trait_.is_none() => {
                     if let Type::Path(p) = &*im.self_ty {
                         if let Some(last) = p.path.segments.last() {
@@ -152,6 +164,7 @@ fn read_struct(st: &syn::ItemStruct, s: &Source) -> Struct {
                     .as_deref()
                 {
                     Some("Store") => kind = Kind::Store(String::new()),
+                    Some("Props") => kind = Kind::Props,
                     Some("Item") if kind == Kind::Other => kind = Kind::Item,
                     _ => {}
                 }
@@ -174,13 +187,17 @@ fn read_struct(st: &syn::ItemStruct, s: &Source) -> Struct {
     if let Fields::Named(f) = &st.fields {
         for f in &f.named {
             let mut max = None;
+            let mut default = None;
             for a in f.attrs.iter().filter(|a| a.path().is_ident("rui")) {
                 let _ = a.parse_nested_meta(|m| {
                     if m.path.is_ident("max") {
                         let v: syn::LitInt = m.value()?.parse()?;
                         max = v.base10_parse().ok();
                     } else if m.input.peek(syn::Token![=]) {
-                        let _: syn::Expr = m.value()?.parse()?;
+                        let e: syn::Expr = m.value()?.parse()?;
+                        if m.path.is_ident("default") {
+                            default = Some(rui_text(&e));
+                        }
                     }
                     Ok(())
                 });
@@ -190,6 +207,7 @@ fn read_struct(st: &syn::ItemStruct, s: &Source) -> Struct {
                 public: public(&f.vis),
                 ty: classify(&f.ty),
                 max,
+                default,
             });
         }
     }
@@ -202,6 +220,72 @@ fn read_struct(st: &syn::ItemStruct, s: &Source) -> Struct {
         methods: Vec::new(),
         file: s.file.to_string(),
         line: s.line + st.ident.span().start().line - 1,
+        lines: lines_of(st, s),
+    }
+}
+
+/// Whether `attrs` has `#[derive(..., name)]` (as `name` or `rui::name`).
+fn derives(attrs: &[syn::Attribute], name: &str) -> bool {
+    let mut found = false;
+    for a in attrs.iter().filter(|a| a.path().is_ident("derive")) {
+        let _ = a.parse_nested_meta(|m| {
+            found |= m.path.segments.last().is_some_and(|s| s.ident == name);
+            Ok(())
+        });
+    }
+    found
+}
+
+/// The first and last line of an item, its attributes included.
+fn lines_of(item: &impl ToTokens, s: &Source) -> (usize, usize) {
+    let toks = item.to_token_stream();
+    let (mut lo, mut hi) = (usize::MAX, 0);
+    for t in toks {
+        let span = t.span();
+        lo = lo.min(span.start().line);
+        hi = hi.max(span.end().line);
+    }
+    (s.line + lo - 1, s.line + hi - 1)
+}
+
+/// A `#[rui(default = ...)]` value as `.rui` text.
+fn rui_text(e: &syn::Expr) -> String {
+    match e {
+        syn::Expr::Lit(l) => match &l.lit {
+            syn::Lit::Str(v) => v.value(),
+            syn::Lit::Bool(b) => b.value.to_string(),
+            syn::Lit::Int(n) => n.base10_digits().to_string(),
+            syn::Lit::Float(n) => n.base10_digits().to_string(),
+            other => other.to_token_stream().to_string(),
+        },
+        syn::Expr::Unary(u) if matches!(u.op, syn::UnOp::Neg(_)) => {
+            format!("-{}", rui_text(&u.expr))
+        }
+        other => other.to_token_stream().to_string(),
+    }
+}
+
+fn read_emits(en: &syn::ItemEnum, s: &Source) -> Struct {
+    Struct {
+        name: en.ident.to_string(),
+        kind: Kind::Emits,
+        public: public(&en.vis),
+        generic: false,
+        fields: en
+            .variants
+            .iter()
+            .map(|v| Field {
+                name: snake(&v.ident.to_string()).replace('_', "-"),
+                public: true,
+                ty: RustTy::Other,
+                max: None,
+                default: None,
+            })
+            .collect(),
+        methods: Vec::new(),
+        file: s.file.to_string(),
+        line: s.line + en.ident.span().start().line - 1,
+        lines: lines_of(en, s),
     }
 }
 

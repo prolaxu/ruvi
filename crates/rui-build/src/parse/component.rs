@@ -67,7 +67,23 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if self.components.contains_key(&name) {
             return Err(self.err(node, format!("component '{name}' is declared twice")));
         }
+        let declared = self.declared.get(&name).cloned().unwrap_or_default();
         let mut props: Vec<(String, Option<String>)> = Vec::new();
+        let mut types = HashMap::new();
+        if let Some(fields) = &declared.props {
+            if node.attribute("props").is_some() {
+                return Err(self.err(node, format!("component '{name}' declares its props in #[derive(rui::Props)]; drop props=\"...\" here")));
+            }
+            for f in fields {
+                // As in Vue, a bool prop without a default is false.
+                let default = f
+                    .default
+                    .clone()
+                    .or_else(|| (f.ty == RustTy::Bool).then(|| "false".to_string()));
+                props.push((f.name.clone(), default));
+                types.insert(f.name.clone(), f.ty.clone());
+            }
+        }
         for p in node.attribute("props").unwrap_or("").split_whitespace() {
             let (n, d) = match p.split_once('=') {
                 Some((n, d)) => (n, Some(d.to_string())),
@@ -106,8 +122,18 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 }
             }
         }
+        if declared.emits.is_some() && node.attribute("emits").is_some() {
+            return Err(self.err(node, format!("component '{name}' declares its events in #[derive(rui::Emits)]; drop emits=\"...\" here")));
+        }
         let mut emits = Vec::new();
-        for e in node.attribute("emits").unwrap_or("").split_whitespace() {
+        let listed = declared.emits.clone().unwrap_or_else(|| {
+            node.attribute("emits")
+                .unwrap_or("")
+                .split_whitespace()
+                .map(str::to_string)
+                .collect()
+        });
+        for e in listed.iter().map(String::as_str) {
             if !e
                 .chars()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
@@ -127,9 +153,45 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
             emits.push(e.to_string());
         }
-        self.components
-            .insert(name, ComponentDef { root, props, emits });
+        self.components.insert(
+            name,
+            ComponentDef {
+                root,
+                props,
+                types,
+                emits,
+            },
+        );
         Ok(())
+    }
+
+    /// A value written as text for a typed prop: `size="12"` for a number,
+    /// `flat` / `flat="true"` for a bool.
+    fn check_prop_value(
+        &self,
+        node: XNode,
+        tag: &str,
+        attr: &str,
+        v: &str,
+        ty: &RustTy,
+    ) -> Result<(), Error> {
+        let ok = match ty {
+            RustTy::Num { .. } => v.parse::<f32>().is_ok(),
+            RustTy::Bool => ["", "true", "false"].contains(&v),
+            _ => true,
+        };
+        if ok {
+            return Ok(());
+        }
+        let want = if matches!(ty, RustTy::Bool) {
+            format!("true or false (or just `{attr}`)")
+        } else {
+            "a number".to_string()
+        };
+        Err(self.err(
+            node,
+            format!("<{tag}> prop '{attr}' takes {want}, not \"{v}\"; bind an expression with :{attr}=\"...\""),
+        ))
     }
 
     /// `<stat label="CPU" :value="sys.cpu" @click="sys.reset">children</stat>`
@@ -149,6 +211,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             return Err(self.err(node, hint));
         };
         let (root, declared, emits) = (def.root, def.props.clone(), def.emits.clone());
+        let types = def.types.clone();
         let mut events = HashMap::new();
         if self.frames.len() >= MAX_DEPTH {
             return Err(self.err(
@@ -197,6 +260,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
             };
             if !declared.iter().any(|(p, _)| *p == prop) {
                 // Not a prop: it goes on the component's root element, as in Vue.
+                if let Some(ev) = base.strip_prefix('@').filter(|_| !is_element_attr(base)) {
+                    let events = if emits.is_empty() {
+                        "it emits none".to_string()
+                    } else {
+                        format!("its events are: {}", emits.join(", "))
+                    };
+                    return Err(self.err(
+                        node,
+                        format!("component '{tag}' has no event '{ev}'; {events} (and @click goes on its root)"),
+                    ));
+                }
                 if !is_element_attr(base) {
                     let list: Vec<&str> = declared.iter().map(|(p, _)| p.as_str()).collect();
                     return Err(self.err(
@@ -247,6 +321,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     .find(|(p, _)| *p == prop)
                     .and_then(|(_, d)| d.as_deref());
                 let v = a.value.trim();
+                if let Some(ty) = types.get(&prop) {
+                    self.check_prop_value(node, tag, &a.name, v, ty)?;
+                }
                 if v.is_empty() && matches!(default, Some("true" | "false")) {
                     // A bare flag, as in Quasar: <btn flat/>.
                     literal_prop("true")

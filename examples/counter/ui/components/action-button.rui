@@ -1,6 +1,20 @@
 <!-- <action-button label="+" @click="..."> : @click and other attributes go on the box. -->
 <import src="../theme.rui" />
-<template props="label tone=$accent fg=#0b1020">
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub label: String,
+    /// Fill.
+    #[rui(default = "$accent")]
+    pub tone: rui::Color,
+    /// Text color.
+    #[rui(default = "#0b1020")]
+    pub fg: rui::Color,
+}
+</rscript>
+
+<template>
     <box class="w-fit h-11 px-5 rounded-xl justify-center hover:scale-103 press:scale-94" :bg="tone">
         <text class="text-lg font-bold" :color="fg">{{ label }}</text>
     </box>

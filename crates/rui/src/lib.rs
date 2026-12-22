@@ -66,7 +66,7 @@ pub use motion::{Interactive, Layer, ListMeta, Meta, ScrollArea, Shadow};
 pub use render::{BoxInstance, Rect, TextLabel};
 /// `#[derive(rui::Store)]`: a struct of state that `.rui` files show. See
 /// the crate docs; `#[derive(rui::Item)]` is for the items of its lists.
-pub use rui_macros::{Item, Store};
+pub use rui_macros::{Emits, Item, Props, Store};
 #[doc(hidden)]
 pub use util::report;
 pub use util::{clip, preview, Items, Query};

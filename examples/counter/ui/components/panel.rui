@@ -1,7 +1,14 @@
 <!-- <panel title="..."> : a card with a small title over its children. -->
 <import src="../theme.rui" />
 
-<template props="title">
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub title: String,
+}
+</rscript>
+
+<template>
     <box class="card">
         <text class="label">{{ title }}</text>
         <slot />

@@ -176,7 +176,7 @@ The process manager example uses about 100 MB of memory, mostly the NVIDIA drive
 
 ```sh
 python3 editors/vscode-rui/pack.py
-cursor --install-extension editors/vscode-rui/rui-lang-0.6.0.vsix   # or: code --install-extension ...
+cursor --install-extension editors/vscode-rui/rui-lang-0.7.0.vsix   # or: code --install-extension ...
 cargo build --release -p rui-build --bin rui-check                  # for live errors
 ```
 

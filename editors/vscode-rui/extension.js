@@ -161,10 +161,76 @@ function parseProps(p) {
   });
 }
 
+/** A component's `#[derive(rui::Props)]` struct and `#[derive(rui::Emits)]`
+ * enum in `code`, like Vue's defineProps / defineEmits; undefined if neither. */
+function declaredApi(code) {
+  let api;
+  const re = /\b(struct|enum)\s+(\w+)[^{;]*\{/g;
+  let m;
+  while ((m = re.exec(code))) {
+    const from = Math.max(code.lastIndexOf('}', m.index), code.lastIndexOf(';', m.index)) + 1;
+    const head = code.slice(from, m.index);
+    const open = m.index + m[0].length - 1;
+    const close = closeBrace(code, open);
+    const body = code.slice(open + 1, close);
+    re.lastIndex = close;
+    if (m[1] === 'struct' && /derive\s*\([^)]*\bProps\b/.test(head)) {
+      const props = [];
+      const fre = /((?:#\[[^\]]*\]\s*|\/\/\/[^\n]*\n\s*)*)\bpub(?:\([^)]*\))?\s+(\w+)\s*:\s*([^,]+?)\s*(?:,|$)/g;
+      let f;
+      while ((f = fre.exec(body))) {
+        const d = /\bdefault\s*=\s*(?:"([^"]*)"|([^,)\]]+))/.exec(f[1]);
+        const def = d ? (d[1] ?? d[2].trim()) : f[3].trim() === 'bool' ? 'false' : undefined;
+        props.push({ name: f[2], def, type: f[3].trim() });
+      }
+      (api ||= { props: [], emits: [] }).props = props;
+    } else if (m[1] === 'enum' && /derive\s*\([^)]*\bEmits\b/.test(head)) {
+      const emits = [...body.matchAll(/(?:^|[,{\s])([A-Z]\w*)\s*(?=,|$)/g)].map((v) => snake(v[1]).replace(/_/g, '-'));
+      (api ||= { props: [], emits: [] }).emits = emits;
+    }
+  }
+  return api;
+}
+
+/** The declared props and events of the file component in `raw` (its
+ * top-level `<rscript>`s), or of the `<component>` spanning `range`. */
+function apiOf(raw, bodies, range) {
+  const comps = [...raw.matchAll(/<component\b[\s\S]*?<\/component>/g)].map((c) => [c.index, c.index + c[0].length]);
+  const inside = (b, [a, z]) => b.start > a && b.end < z;
+  const mine = bodies.filter((b) => (range ? inside(b, range) : !comps.some((c) => inside(b, c))));
+  const apis = mine.map((b) => declaredApi(b.code)).filter(Boolean);
+  if (!apis.length) return undefined;
+  return {
+    props: apis.flatMap((x) => x.props),
+    emits: apis.flatMap((x) => x.emits),
+  };
+}
+
+/** The `<rscript>` bodies that belong to a component: inside a
+ * `<component>`, or at the top of a file whose `<template>` is a component
+ * (any imported file's; the main file's when it declares props or events). */
+function componentBodies(raw, bodies, main) {
+  const comps = [...raw.matchAll(/<component\b[\s\S]*?<\/component>/g)].map((c) => [c.index, c.index + c[0].length]);
+  const inComp = (b) => comps.some(([a, z]) => b.start > a && b.end < z);
+  const t = /<template\b((?:[^>"]|"[^"]*")*)>/.exec(raw.replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length)));
+  const fileComponent = !!t && (!main || attrOf(t[1], 'props') !== undefined || attrOf(t[1], 'emits') !== undefined || !!apiOf(raw, bodies));
+  return bodies.filter((b) => inComp(b) || fileComponent);
+}
+
+/** The own state of the component around the cursor, as bare names. */
+function ownState(code) {
+  const out = emptyIndex();
+  rustIndex(code, '', 0, out);
+  return out.vars.map((v) => ({ name: v.name, state: true, type: v.type }));
+}
+
 /** Declarations in one file, with their positions (offsets) and file. */
-function index(raw, file, out = emptyIndex()) {
+function index(raw, file, out = emptyIndex(), main = true) {
   const { text, bodies } = splitScripts(raw);
-  for (const b of bodies) rustIndex(b.code, file, b.start, out);
+  // A component's own store is its state, used by bare name inside it; it
+  // is not one of the app's stores.
+  const owned = componentBodies(raw, bodies, main);
+  for (const b of bodies) if (!owned.includes(b)) rustIndex(b.code, file, b.start, out);
   const tagRe = TAG_RE();
   const nameOffset = (m) => {
     const i = m[0].indexOf('name="');
@@ -188,10 +254,13 @@ function index(raw, file, out = emptyIndex()) {
       if (tag === 'shadow') out.shadows.push({ name, at, file, value: ['x', 'y', 'blur', 'color'].map((k) => attrOf(attrs, k) ?? '0').join(' ') });
       if (tag === 'class') out.classes.push({ name, at, file, value: attrs.replace(/\s*name\s*=\s*"[^"]*"/, '').trim().replace(/\s+/g, ' ') });
     } else if (!parent && tag === 'component' && name) {
-      out.components.push({ name, props: parseProps(attrOf(attrs, 'props')), at, file });
-    } else if (!parent && tag === 'template' && attrOf(attrs, 'props') !== undefined) {
+      const end = raw.indexOf('</component', m.index);
+      const api = apiOf(raw, bodies, [m.index, end < 0 ? raw.length : end]);
+      out.components.push({ name, props: api ? api.props : parseProps(attrOf(attrs, 'props')), emits: api ? api.emits : (attrOf(attrs, 'emits') || '').split(/\s+/).filter(Boolean), at, file });
+    } else if (!parent && tag === 'template' && (attrOf(attrs, 'props') !== undefined || apiOf(raw, bodies))) {
       // A file component: named after its file.
-      out.components.push({ name: path.basename(file, '.rui'), props: parseProps(attrOf(attrs, 'props')), at: m.index + 1, file });
+      const api = apiOf(raw, bodies);
+      out.components.push({ name: path.basename(file, '.rui'), props: api ? api.props : parseProps(attrOf(attrs, 'props')), emits: api ? api.emits : (attrOf(attrs, 'emits') || '').split(/\s+/).filter(Boolean), at: m.index + 1, file });
     } else if (!parent && tag === 'import') {
       const src = attrOf(attrs, 'src');
       if (src) out.imports.push({ src, at: m.index + m[0].indexOf(src), file });
@@ -237,7 +306,7 @@ function indexAll(doc) {
     const src = text ?? read(file);
     if (src === undefined) continue;
     const before = { imports: out.imports.length, links: out.links.length, ids: out.ids.length };
-    index(src, file, out);
+    index(src, file, out, file === path.resolve(main));
     if (file !== path.resolve(main)) out.ids.length = before.ids; // ids: this file's only
     for (const l of out.links.slice(before.links)) {
       const rs = path.resolve(path.dirname(file), l.src);
@@ -309,10 +378,21 @@ function context(raw, offset) {
   if (ctx.inTag && !ctx.closing) scope.push({ tag: ctx.tag, attrs: ctx.tagAttrs });
   ctx.aliases = scope.map((f) => parseFor(attrOf(f.attrs, 'v-for'))).filter(Boolean);
   // Props in scope: of the enclosing <component>, or of a file's <template props>.
-  const comp = frames.find((f) => f.tag === 'component') || frames.find((f, i) => i === 0 && f.tag === 'template' && attrOf(f.attrs, 'props') !== undefined);
+  const fileApi = apiOf(raw, bodies);
+  const comp = frames.find((f) => f.tag === 'component') || frames.find((f, i) => i === 0 && f.tag === 'template' && (attrOf(f.attrs, 'props') !== undefined || fileApi));
   if (comp) {
     ctx.component = attrOf(comp.attrs, 'name');
-    ctx.props = parseProps(attrOf(comp.attrs, 'props'));
+    let api = fileApi;
+    if (comp.tag === 'component') {
+      const at = before.lastIndexOf('<component');
+      const end = raw.indexOf('</component', at);
+      api = apiOf(raw, bodies, [at, end < 0 ? raw.length : end]);
+    }
+    ctx.props = api ? api.props : parseProps(attrOf(comp.attrs, 'props'));
+    // Its own store's fields, used by bare name too.
+    const range = comp.tag === 'component' ? [before.lastIndexOf('<component'), raw.indexOf('</component', before.lastIndexOf('<component'))] : undefined;
+    const mine = componentBodies(raw, bodies, true).filter((b) => (range ? b.start > range[0] && (range[1] < 0 || b.end < range[1]) : true));
+    ctx.props = [...ctx.props, ...mine.flatMap((b) => ownState(b.code))];
   }
   return ctx;
 }
@@ -338,7 +418,8 @@ function attrsOf(ctx, idx) {
   const comp = idx && idx.components.find((c) => c.name === ctx.tag);
   if (comp) {
     const props = Object.fromEntries(comp.props.map((p) => [p.name, { doc: `Prop of \`<${comp.name}>\`${p.def !== undefined ? `, default \`${p.def}\`` : ', required'}.`, prop: true }]));
-    return { ...props, ...schema.fallthrough };
+    const events = Object.fromEntries((comp.emits || []).map((e) => [`@${e}`, { doc: `Event of \`<${comp.name}>\`: sent with \`$emit('${e}')\`.` }]));
+    return { ...props, ...events, ...schema.fallthrough };
   }
   const el = schema.element(ctx.tag, ctx.parent);
   return el && el.attrs;
@@ -370,7 +451,7 @@ function bindingItems(idx, ctx, want) {
     for (const f of (l && l.fields) || []) add(`${a.item}.${f.name}`, vscode.CompletionItemKind.Field, `\`${f.type}\` of each \`${a.list}\` item`, f.type);
     if (a.index) add(a.index, vscode.CompletionItemKind.Variable, `Index of \`${a.item}\` in \`${a.list}\``, 'f32');
   }
-  for (const p of ctx.props || []) add(p.name, vscode.CompletionItemKind.Property, `Prop${p.def !== undefined ? `, default \`${p.def}\`` : ''}`, 'prop');
+  for (const p of ctx.props || []) add(p.name, vscode.CompletionItemKind.Property, p.state ? 'Its own state' : `Prop${p.def !== undefined ? `, default \`${p.def}\`` : ''}`, 'prop');
   for (const k of ['and', 'or', 'not', 'true', 'false', 'match', 'focused']) {
     const it = item(k, vscode.CompletionItemKind.Keyword, schema.keywords[k]);
     it.sortText = `2${k}`;

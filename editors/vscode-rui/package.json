@@ -2,7 +2,7 @@
   "name": "rui-lang",
   "displayName": "rui",
   "description": "Vue-style .rui files for rui: highlighting (with embedded Rust), completion from your Rust stores and Tailwind-style utilities, live errors, hover docs, go to definition and color pickers",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "rui",
   "license": "MIT",
   "engines": {
