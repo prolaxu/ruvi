@@ -1,0 +1,30 @@
+<!-- The window: the start screen, or the open connection with its tree and tabs. -->
+<import src="theme.rui" />
+<import src="components/start.rui" />
+<import src="components/tree.rui" />
+<import src="components/tab-strip.rui" />
+<import src="components/editor.rui" />
+<import src="components/table-bar.rui" />
+<import src="components/grid.rui" />
+<import src="components/dialogs.rui" />
+<rscript src="stores/client.rs" />
+
+<template title="Database client" width="1280" height="820" min-width="900" min-height="560" bg="$bg">
+    <col class="h-screen gap-0">
+        <start v-if="!client.connected" />
+        <row v-if="client.connected" height="fill" class="gap-0">
+            <tree />
+            <box class="w-1.5 h-full bg-line/40 hover:bg-primary/40" @drag="client.size_tree($event.dx)" />
+            <col class="h-full gap-0">
+                <tab-strip />
+                <editor v-if="client.tabs.len > 0 && !client.is_table" />
+                <table-bar v-if="client.is_table" />
+                <grid v-if="client.tabs.len > 0" />
+                <box v-if="client.tabs.len == 0" class="p-10">
+                    <empty-state title="Nothing is open" note="Choose a table on the left, or write a query." />
+                </box>
+            </col>
+        </row>
+        <dialogs />
+    </col>
+</template>

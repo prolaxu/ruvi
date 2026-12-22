@@ -16,7 +16,7 @@ fn avatar() {
     assert_eq!((ada.rect[2], more.rect[2]), (40.0, 56.0), "size");
     assert!(more.style[0] < ada.style[0], "square");
     assert_eq!(by_id(&s, "red")[0].bg_color_start, avatar::colors::NEGATIVE);
-    assert_eq!(label(&s, "R").color, avatar::colors::WARNING);
+    assert_eq!(label(&s, "R").color, avatar::colors::DARK);
 }
 
 #[test]

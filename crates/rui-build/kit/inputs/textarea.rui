@@ -18,7 +18,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <box v-model="model" multiline class="px-3.5 py-2.5 rounded-[10] border border-line bg-surface-2 hover:border-[#3a4a75] press:scale-100 ripple-none focus:bg-surface" :disabled="disable" :opacity="disable ? 0.5 : 1">
+    <box v-model="model" multiline class="px-3.5 py-2.5 rounded-[10] border border-line bg-surface-2 hover:border-[#3a4a75] transition-160 focus:bg-surface" :disabled="disable" :opacity="disable ? 0.5 : 1">
         <row>
             <!-- Holds the box at least `rows` lines tall. -->
             <col class="w-0" :height="rows * 20 + (label != '' ? 18 : 0)" />

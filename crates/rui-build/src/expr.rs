@@ -44,6 +44,9 @@ pub enum Sym {
     /// In `@drag`: where the pointer is across the box, 0 to 1 (`$event.x`
     /// is 0, `$event.y` is 1).
     Event(u8),
+    /// The width (0) or height (1) of what a freely placed element is in:
+    /// `left="50%"`.
+    Space(u8),
     /// `$event` in the handler of an event with a value: the local `ev<n>`,
     /// made by `Step::Let`.
     Payload(usize, VarType),

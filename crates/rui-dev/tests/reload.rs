@@ -32,7 +32,7 @@ fn runs_again_after_a_change() {
     save(&dir, "\"one\"");
     let log = std::fs::File::create(dir.join("log")).expect("a log");
     let mut dev = Command::new(env!("CARGO_BIN_EXE_rui-dev"))
-        .arg("--offline")
+        .args(["--no-window", "--offline"])
         .current_dir(&dir)
         .env("CARGO_TARGET_DIR", dir.join("target"))
         .stdout(Stdio::null())

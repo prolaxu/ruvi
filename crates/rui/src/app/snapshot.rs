@@ -2,10 +2,12 @@
 //! window or a desktop. [`shoot`] also takes the screenshots of tests.
 
 use super::{Control, Event, View, WindowConfig};
+use crate::background::Bell;
 use crate::engine::{Engine, Fonts};
 use crate::render::Renderer;
 use crate::Error;
 use std::ffi::OsString;
+use std::time::{Duration, Instant};
 
 /// What to draw, from the `RUI_SNAPSHOT*` variables.
 #[derive(Debug, Default)]
@@ -54,8 +56,18 @@ impl Snapshot {
     ) -> Result<(), Error> {
         let mut r = Renderer::offscreen(engine.size(), self.scale.unwrap_or(1.0))?;
         engine.deliver(Event::Start, handler);
+        wait_for_work(&mut engine);
         self.set_up(&mut engine, r.fonts());
         shoot(&mut r, config, &mut engine, self.path.as_ref())
+    }
+}
+
+/// Gives work begun at the start up to ten seconds, to show what it finds.
+pub(super) fn wait_for_work<V: View>(engine: &mut Engine<V>) {
+    let end = Instant::now() + Duration::from_secs(10);
+    let left = || end.saturating_duration_since(Instant::now());
+    while let Ok(true) = Bell::here().wait(left()) {
+        engine.background();
     }
 }
 
@@ -67,7 +79,7 @@ pub(crate) fn shoot<V: View>(
     path: &std::path::Path,
 ) -> Result<(), Error> {
     r.set_background(config.background);
-    r.set_layers(engine.meta().layers);
+    r.set_meta(engine.meta());
     make_frame(engine, r, 0.0);
     r.capture(&engine.frame)?.write(path)
 }

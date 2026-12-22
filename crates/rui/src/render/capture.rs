@@ -38,10 +38,10 @@ impl Image {
 }
 
 impl Renderer {
-    /// Draws one frame off-screen and reads it back, for screenshots and tests.
-    pub fn capture(&mut self, frame: &Frame) -> Result<Image, Error> {
+    /// Something to draw on when there is no window.
+    fn target(&self) -> wgpu::Texture {
         let (w, h) = (self.config.width, self.config.height);
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+        self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("rui capture"),
             size: wgpu::Extent3d {
                 width: w,
@@ -54,7 +54,22 @@ impl Renderer {
             format: self.config.format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
-        });
+        })
+    }
+
+    /// Draws `frame` off-screen and waits for the GPU to finish, for
+    /// measuring.
+    pub fn draw_and_wait(&mut self, frame: &Frame) -> Result<(), Error> {
+        let view = self.target().create_view(&Default::default());
+        self.draw(frame, &view)?;
+        self.device.poll(wgpu::Maintain::Wait);
+        Ok(())
+    }
+
+    /// Draws one frame off-screen and reads it back, for screenshots and tests.
+    pub fn capture(&mut self, frame: &Frame) -> Result<Image, Error> {
+        let (w, h) = (self.config.width, self.config.height);
+        let texture = self.target();
         let view = texture.create_view(&Default::default());
         self.draw(frame, &view)?;
 

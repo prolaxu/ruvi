@@ -22,6 +22,8 @@ So a new feature usually means:
 | `crates/rui-build` | The compiler. `compile("ui/app.rui")` from `build.rs`. Also `rui-check` (errors for editors and CI) and `rui-new` (a new app, from `template/`). |
 | `crates/rui` | The runtime: window, event loop, layout helpers, animation, drawing. |
 | `crates/rui-tests` | Behavior tests of the two together: a `.rui` page per feature in `ui/`, driven in `tests/`. |
+| `crates/rui-dev` | `rui-dev`: hot reload that keeps the state, and the tools window ([dev kit](devkit.md)). |
+| `crates/rui-net` | HTTP requests for apps, optional. |
 | `crates/rui-macros` | `#[derive(rui::Store)]` / `#[derive(rui::Item)]`: `Clone`, `PartialEq`, `Default`, field defaults and `FIELD_MAX` constants. |
 | `editors/vscode-rui` | The editor extension. `schema.js` lists elements and attributes; keep it in step with the compiler. |
 
@@ -76,6 +78,9 @@ The engine has no window, GPU, fonts or clipboard of its own: it gets text measu
 | --- | --- |
 | `app/` | The public API (`run`, `launch`, `App`, `Event`, `Control`) in `mod.rs`; `view` is the `View` trait generated code implements; `window` is the real window; `snapshot` is `RUI_SNAPSHOT`. |
 | `engine/` | Everything between input and drawing. `hit` (what is at a point), `regions` (what scrolls and clips which boxes; hit testing and drawing both go by it), `pointer`, `keyboard`, `scrolling` (areas and virtual lists), `text` (caret and clipboard), `motion` (hover, press, transitions, ripples) and `scroll` (one scrolling thing). |
+| `engine/audit.rs`, `engine/inspect.rs` | Debug builds: what is wrong with what is shown, and what is where. |
+| `dev/`, `app/link.rs` | Debug builds: the table of where elements were written, saving and loading state, and the line to `rui-dev`. |
+| `background.rs` | `rui::Background`: work off the UI thread. |
 | `render/` | `wgpu`. `frame` is what to draw and in which order, `types` the boxes and labels, `fonts` fonts and shaped text, `image` pictures, `capture` screenshots, `drivers` which Vulkan drivers to load. |
 | `meta.rs` | `Meta`: the tables codegen writes. |
 | `layout.rs` | Helpers the generated layout calls: stacks, rows that wrap, lists, virtual windows, overlay placement. |
@@ -106,6 +111,8 @@ A frame:
 | --- | --- |
 | Compiler output and error messages | `crates/rui-build/src/tests/` |
 | What the UI does: clicks, keys, focus, scrolling, overlays | `crates/rui-tests`: a page in `ui/`, a file in `tests/` |
+| What `rui-dev` finds wrong | `crates/rui-tests/ui/checks.rui`, `tests/checks.rs` |
+| The dev kit | `crates/rui-dev/tests/`: `window` (the tools, fed messages), `socket` and `state` (real apps, without a window) |
 | A kit component | `crates/rui-tests`: its page in `ui/kit/<section>/`, its test in `tests/kit/<section>.rs` (all one program: a new file needs a `mod` line in `tests/main.rs`) |
 | One function of the runtime | `#[cfg(test)]` beside it |
 | A program (`rui-check`) | `crates/rui-build/tests/` |

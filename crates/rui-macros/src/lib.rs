@@ -63,6 +63,8 @@ fn derive(input: DeriveInput) -> Tokens {
     let mut eqs = Vec::new();
     let mut defaults = Vec::new();
     let mut consts = Vec::new();
+    let mut saves = Vec::new();
+    let mut loads = Vec::new();
     for f in &fields.named {
         let id = f.ident.as_ref().expect("named");
         let mut default: Option<Expr> = None;
@@ -98,6 +100,13 @@ fn derive(input: DeriveInput) -> Tokens {
             clone_froms
                 .push(quote! { ::std::clone::Clone::clone_from(&mut self.#id, &source.#id); });
             eqs.push(quote! { self.#id == other.#id });
+            let key = id.to_string();
+            saves.push(quote! { fields.extend((&Field(&self.#id)).save_field(#key)); });
+            loads.push(quote! {
+                if let Some(v) = from.get(#key) {
+                    (&mut FieldMut(&mut self.#id)).load_field(v);
+                }
+            });
         }
         // A number for a number field is cast (`default = 20` for an f32);
         // anything else converts with Into (`default = "m"` for a String).
@@ -152,6 +161,21 @@ fn derive(input: DeriveInput) -> Tokens {
         impl #imp ::std::default::Default for #name #ty #wh {
             fn default() -> Self {
                 Self { #(#defaults,)* }
+            }
+        }
+        // For the dev tools. A field of a type they can't save is left out.
+        #[cfg(debug_assertions)]
+        #[allow(unused_imports, unused_mut, unused_variables, clippy::needless_borrow)]
+        impl #imp ::rui::dev::State for #name #ty #wh {
+            fn save(&self) -> ::rui::dev::Value {
+                use ::rui::dev::fields::{Field, Kept as _, Skipped as _};
+                let mut fields = ::std::vec::Vec::new();
+                #(#saves)*
+                ::rui::dev::Value::Map(fields)
+            }
+            fn load(&mut self, from: &::rui::dev::Value) {
+                use ::rui::dev::fields::{FieldMut, KeptMut as _, SkippedMut as _};
+                #(#loads)*
             }
         }
         #[allow(dead_code)]

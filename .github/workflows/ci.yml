@@ -11,6 +11,16 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: only-for-tests
+        ports: ["3306:3306"]
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 5s --health-retries 20
+    env:
+      # examples/db-client tests its MySQL driver on it.
+      DB_CLIENT_TEST_MYSQL: root:only-for-tests@127.0.0.1:3306
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -22,6 +32,8 @@ jobs:
       - run: cargo test --workspace
       - name: every .rui file checks
         run: cargo run -q -p rui-build --bin rui-check -- $(git ls-files '*.rui')
+      - name: the examples' first pages have no problems
+        run: for app in counter notes db-client gallery mission-control rs-process-manager; do cargo run -q -p rui-dev -- check -p $app || exit 1; done
       - name: rui-new makes an app that builds and passes its tests
         run: |
           cargo run -q -p rui-build --bin rui-new -- "$RUNNER_TEMP/new-app"

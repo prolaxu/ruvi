@@ -3,11 +3,15 @@
 //! `cargo test -p rui-tests kit::buttons` runs a part of it.
 
 mod app;
+mod background;
+mod checks;
 mod clipping;
 mod disabled;
 mod effects;
 mod events;
 mod fields;
+mod free;
+mod grid;
 mod keys;
 mod kit;
 mod layers;

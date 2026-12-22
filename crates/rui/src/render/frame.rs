@@ -13,8 +13,10 @@ pub(crate) struct Frame {
     pub extras: Vec<Extra>,
     /// The caret and selection.
     pub marks: Vec<BoxInstance>,
-    /// `marks` belong to an overlay, not the page.
-    pub marks_on_top: bool,
+    /// The overlay `marks` belong to, or the page.
+    pub marks_in: Option<usize>,
+    /// What the dev tools outline, above everything.
+    pub outlines: Vec<BoxInstance>,
 }
 
 /// A box the runtime adds, painted right after box `after`.
@@ -24,32 +26,39 @@ pub(crate) struct Extra {
     pub instance: BoxInstance,
 }
 
-/// Takes the boxes in painting order, with their index; `None` for what the
-/// runtime added.
-type Put<'p> = &'p mut dyn FnMut(Option<usize>, &BoxInstance);
+/// A step of painting a frame.
+pub(crate) enum Paint<'a> {
+    /// A box, with its index; `None` for what the runtime added.
+    Box(Option<usize>, &'a BoxInstance),
+    /// The labels of the page, or of an overlay.
+    Labels(Option<usize>),
+}
 
 impl Frame {
-    /// The page's boxes, bottom to top.
-    pub fn paint_page(&self, layers: &[Layer], put: Put) {
-        self.paint(0..self.boxes.len(), layers, put);
-        if !self.marks_on_top {
-            self.marks.iter().for_each(|m| put(None, m));
+    /// Everything, bottom to top: the page and its labels, then each overlay
+    /// and its labels.
+    pub fn paint<'a>(&'a self, layers: &[Layer], put: &mut dyn FnMut(Paint<'a>)) {
+        let page = (None, 0..self.boxes.len(), layers);
+        let over = layers.iter().enumerate();
+        let over = over.map(|(k, l)| (Some(k), l.boxes.0..l.boxes.1, &layers[k + 1..]));
+        for (layer, range, above) in std::iter::once(page).chain(over) {
+            self.paint_range(range, above, put);
+            if self.marks_in == layer {
+                self.marks.iter().for_each(|m| put(Paint::Box(None, m)));
+            }
+            put(Paint::Labels(layer));
         }
-    }
-
-    /// The overlays' boxes, in order, above the page's boxes and labels.
-    pub fn paint_overlays(&self, layers: &[Layer], put: Put) {
-        for (k, l) in layers.iter().enumerate() {
-            self.paint(l.boxes.0..l.boxes.1, &layers[k + 1..], put);
-        }
-        if self.marks_on_top {
-            self.marks.iter().for_each(|m| put(None, m));
-        }
+        self.outlines.iter().for_each(|m| put(Paint::Box(None, m)));
     }
 
     /// The boxes in `range` that are not in an overlay `above`, each followed
     /// by its extras.
-    fn paint(&self, range: std::ops::Range<usize>, above: &[Layer], put: Put) {
+    fn paint_range<'a>(
+        &'a self,
+        range: std::ops::Range<usize>,
+        above: &[Layer],
+        put: &mut dyn FnMut(Paint<'a>),
+    ) {
         let mut extras = &self.extras[self.extras.partition_point(|e| e.after < range.start)..];
         for i in range {
             let Some(b) = self.boxes.get(i) else { break };
@@ -58,8 +67,8 @@ impl Frame {
             if above.iter().any(|l| l.has_box(i)) {
                 continue;
             }
-            put(Some(i), b);
-            own.iter().for_each(|e| put(None, &e.instance));
+            put(Paint::Box(Some(i), b));
+            own.iter().for_each(|e| put(Paint::Box(None, &e.instance)));
         }
     }
 }
@@ -81,17 +90,18 @@ mod tests {
         }
     }
 
-    /// Boxes and extras in painting order; an extra is its tag, negative.
-    fn order(frame: &Frame, layers: &[Layer]) -> (Vec<i32>, Vec<i32>) {
-        let paint = |f: &dyn Fn(Put)| {
-            let mut out = Vec::new();
-            f(&mut |i, b| out.push(i.map_or(-(b.rect[0] as i32), |i| i as i32)));
-            out
-        };
-        (
-            paint(&|put| frame.paint_page(layers, put)),
-            paint(&|put| frame.paint_overlays(layers, put)),
-        )
+    /// Boxes, extras and labels in painting order: an extra is its tag,
+    /// negative; labels are 1000, and 1001 on for the overlays'.
+    fn order(frame: &Frame, layers: &[Layer]) -> Vec<i32> {
+        let mut out = Vec::new();
+        frame.paint(layers, &mut |p| {
+            out.push(match p {
+                Paint::Box(Some(i), _) => i as i32,
+                Paint::Box(None, b) => -(b.rect[0] as i32),
+                Paint::Labels(l) => 1000 + l.map_or(0, |l| l as i32 + 1),
+            })
+        });
+        out
     }
 
     fn tagged(tag: f32) -> BoxInstance {
@@ -115,12 +125,13 @@ mod tests {
         };
         // Boxes 2..6 are a dialog, and 4..6 a menu inside it.
         let layers = [layer((2, 6)), layer((4, 6))];
-        let (page, top) = order(&f, &layers);
-        assert_eq!(page, [0, -10, 1, 6, -16, -99]);
-        assert_eq!(top, [2, 3, -13, 4, 5], "the menu once, above the dialog");
+        assert_eq!(
+            order(&f, &layers),
+            [0, -10, 1, 6, -16, -99, 1000, 2, 3, -13, 1001, 4, 5, 1002],
+            "the menu once, above the dialog and its labels"
+        );
 
-        f.marks_on_top = true;
-        let (page, top) = order(&f, &layers);
-        assert!(!page.contains(&-99) && top.last() == Some(&-99));
+        f.marks_in = Some(1);
+        assert_eq!(order(&f, &layers)[11..], [5, -99, 1002]);
     }
 }

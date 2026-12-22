@@ -251,7 +251,9 @@ fn every_section_fits_a_narrow_window() {
     ] {
         let mut ui = ui::UiState::new();
         ui.nav.at = at.into();
-        let s = Screen::with_size(ui, 400.0, 2000.0);
+        let mut s = Screen::with_size(ui, 400.0, 2000.0);
+        s.check();
+        s.resize(400.0, 2000.0);
         let texts = s.texts();
         assert!(texts.len() > 5, "{at}: {texts:?}");
         for t in texts {
@@ -283,4 +285,33 @@ fn the_table_sorts_and_the_tree_opens() {
     s.ui_mut().files.toggle(1);
     s.update();
     assert!(!s.shows("home.rui") && !s.shows("app.rui") && s.shows("Cargo.toml"));
+}
+
+#[test]
+fn nothing_breaks_it() {
+    for (seed, at) in ["inputs", "overlays", "nested", "virtual"]
+        .iter()
+        .enumerate()
+    {
+        let mut ui = ui::UiState::new();
+        ui.nav.at = at.to_string();
+        Screen::new(ui).monkey(seed as u64, 60);
+    }
+}
+
+#[test]
+fn open_overlays_are_fine_too() {
+    type Open = fn(&mut ui::UiState);
+    let overlays: [Open; 4] = [
+        |s| s.overlays_page_1.dialog = true,
+        |s| s.overlays_page_1.menu = true,
+        |s| s.overlays_page_1.drawer = true,
+        |s| s.overlays_page_1.ask = true,
+    ];
+    for open in overlays {
+        let mut ui = ui::UiState::new();
+        ui.nav.at = "overlays".into();
+        open(&mut ui);
+        Screen::new(ui).check();
+    }
 }

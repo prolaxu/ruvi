@@ -1,0 +1,90 @@
+<!-- Everything that opens over the window. -->
+<import src="../theme.rui" />
+<rscript src="../stores/client.rs" />
+<template>
+    <col>
+        <dialog v-model="client.form" width="520">
+            <col class="card">
+                <text class="h2">New connection</text>
+                <row class="gap-2">
+                    <btn dense label="SQLite" :color="client.form_mysql ? $surface-2 : $primary" :text-color="client.form_mysql ? $text : $on-primary" @click="client.choose_kind(false)" />
+                    <btn dense label="MySQL" :color="client.form_mysql ? $primary : $surface-2" :text-color="client.form_mysql ? $on-primary : $text" @click="client.choose_kind(true)" />
+                </row>
+                <input v-if="!client.form_mysql" v-model="client.form_file" label="Database file" placeholder="~/data/shop.db" @submit="client.connect_form" />
+                <row v-if="client.form_mysql" class="gap-3">
+                    <input v-model="client.form_host" label="Host" />
+                    <input v-model="client.form_port" label="Port" width="110" />
+                </row>
+                <row v-if="client.form_mysql" class="gap-3">
+                    <input v-model="client.form_user" label="User" />
+                    <input v-model="client.form_password" label="Password" placeholder="Empty if there is none" password @submit="client.connect_form" />
+                </row>
+                <input v-if="client.form_mysql" v-model="client.form_database" label="Database" placeholder="All of them" @submit="client.connect_form" />
+                <col v-if="client.form_mysql" class="gap-1">
+                    <text class="label">To another machine</text>
+                    <radio v-model="client.form_security" val="checked" label="Encrypted, and check the server's certificate" />
+                    <radio v-model="client.form_security" val="any" label="Encrypted, with any certificate (a server that made its own)" />
+                    <radio v-model="client.form_security" val="plain" label="Not encrypted" />
+                </col>
+                <input v-model="client.form_name" label="Name" placeholder="Optional" @submit="client.connect_form" />
+                <text v-if="client.form_mysql" class="hint-text">A password is not saved; it is asked for each time. The host can also be the path of a socket, like /var/run/mysqld/mysqld.sock.</text>
+                <text v-if="client.form_note != ''" class="text-[13]" :color="client.form_error ? $negative : $positive">{{ client.form_note }}</text>
+                <row class="gap-2 justify-end">
+                    <btn flat label="Test" color="text" :disable="client.busy" @click="client.test_form" />
+                    <btn label="Connect" :disable="client.busy" @click="client.connect_form" />
+                </row>
+            </col>
+        </dialog>
+
+        <dialog v-model="client.asking" width="400">
+            <col class="card">
+                <text class="h2">Password</text>
+                <input v-model="client.password" label="Password" placeholder="Empty if there is none" password @submit="client.use_password" />
+                <row class="justify-end"><btn label="Connect" @click="client.use_password" /></row>
+            </col>
+        </dialog>
+
+        <dialog v-model="client.reviewing" width="760">
+            <col class="card">
+                <text class="h2">Save these changes?</text>
+                <text class="sub">They run together: if one fails, none is saved.</text>
+                <scroll class="max-h-[380] p-3 rounded-lg bg-bg"><text class="mono" highlight="crate::sql::colors">{{ client.review }}</text></scroll>
+                <row class="gap-2 justify-end">
+                    <btn flat label="Cancel" color="text" @click="client.reviewing = false" />
+                    <btn label="Save" @click="client.save_changes" />
+                </row>
+            </col>
+        </dialog>
+
+        <dialog v-model="client.history" width="760">
+            <col class="card">
+                <text class="h2">History</text>
+                <text v-if="client.past.len == 0" class="sub">Statements you run are listed here.</text>
+                <scroll class="h-[420]">
+                    <row v-for="(p, i) in client.past" virtual class="h-8 px-2 rounded items-center hover:bg-white/5" @click="client.use_past(i)">
+                        <text class="mono truncate">{{ p.sql }}</text>
+                    </row>
+                </scroll>
+            </col>
+        </dialog>
+
+        <dialog v-model="client.exporting" width="520">
+            <col class="card">
+                <text class="h2">Export</text>
+                <row class="gap-4">
+                    <radio v-model="client.format" val="csv" label="CSV" @click="client.use_format" />
+                    <radio v-model="client.format" val="json" label="JSON" @click="client.use_format" />
+                    <radio v-model="client.format" val="sql" label="SQL INSERTs" @click="client.use_format" />
+                </row>
+                <input v-model="client.export_file" label="File" @submit="client.export" />
+                <text class="hint-text">{{ client.is_table ? 'All rows that match the filter, without unsaved changes.' : 'The rows that are shown.' }}</text>
+                <text v-if="client.export_error != ''" class="text-[13] text-negative">{{ client.export_error }}</text>
+                <row class="justify-end"><btn label="Export" :disable="client.busy" @click="client.export" /></row>
+            </col>
+        </dialog>
+
+        <confirm v-model="client.sure" title="Change every row?" :message="client.sure_text" ok="Run it" color="negative" @ok="client.run_waiting" />
+        <confirm v-model="client.losing" title="Lose your changes?" message="They are not saved yet." ok="Lose them" cancel="Keep them" color="negative" @ok="client.lose_edits" />
+        <notify v-model="client.toast" position="bottom" :message="client.toast_text" />
+    </col>
+</template>

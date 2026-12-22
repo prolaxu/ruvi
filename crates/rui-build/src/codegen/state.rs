@@ -27,6 +27,37 @@ impl Gen {
         }
     }
 
+    /// The window of root list `li`, if all that shows it is one virtual list:
+    /// then only the rows in the window are compared, and only those are kept,
+    /// however long the list is.
+    pub(super) fn windowed(&self, ui: &Ui, li: usize) -> Option<usize> {
+        let mut spans = self.spans.iter().filter(|sp| sp.list == li);
+        let (w, _) = spans.next()?.window?;
+        let read = |g: &Getter| g.deps.contains(&Dep::List(li));
+        let alone = spans.next().is_none()
+            && !ui.stores[ui.lists[li].store].whole
+            && ui.stores[ui.lists[li].store].rows.is_none()
+            && !ui.getters.iter().any(read);
+        alone.then_some(w)
+    }
+
+    /// The window of the list compared in change slot `i`, see `windowed`.
+    fn windowed_slot(&self, ui: &Ui, i: usize) -> Option<usize> {
+        let mut roots = ui.roots().into_iter();
+        roots
+            .find(|&l| ui.list_slot(l) == i)
+            .and_then(|l| self.windowed(ui, l))
+    }
+
+    /// The statement that keeps what is shown in change slot `i`, of `s`.
+    fn keep(&self, ui: &Ui, i: usize, s: &str) -> String {
+        let p = self.slot_place(ui, i);
+        match self.windowed_slot(ui, i) {
+            Some(w) => format!("{s}.rui_seen[{w}] = ::rui::__see_rows(&{s}.{p}, {s}.rui_win[{w}], &mut {s}.rui_prev.{p});"),
+            None => format!("{s}.rui_prev.{p}.clone_from(&{s}.{p});"),
+        }
+    }
+
     /// `c[1] || c[4]` for the slots in `deps`, or `true` when there are none.
     pub(super) fn changed(deps: &[usize]) -> String {
         if deps.is_empty() {
@@ -86,6 +117,11 @@ impl Gen {
             self.line("    rui_sel: ::rui::Sel,");
             self.line("    /// The input `rui_sel` belongs to.");
             self.line("    rui_sel_of: ::std::option::Option<usize>,");
+            let carets = ui.inputs.iter().filter(|i| i.caret.is_some()).count();
+            if carets > 0 {
+                self.line("    /// What the stores' carets were last.");
+                self.line(format!("    rui_carets: [::rui::Sel; {carets}],"));
+            }
         }
         let nw = self.windows();
         if !ui.scrolls.is_empty() {
@@ -95,6 +131,10 @@ impl Gen {
         if ui.anchors() {
             self.line("    /// How far each overlay's anchor has been scrolled.");
             self.line(format!("    rui_scrolled: [f32; {}],", ui.overlays.len()));
+        }
+        if ui.at_caret() {
+            self.line("    /// Where the caret is in the window.");
+            self.line("    rui_caret: [f32; 4],");
         }
         if ui.at_pointer() {
             self.line("    /// Where the last right click was.");
@@ -107,6 +147,8 @@ impl Gen {
         if nw > 0 {
             self.line("    /// First row shown by each virtual list.");
             self.line(format!("    rui_win: [usize; {nw}],"));
+            self.line("    /// The first row and the length each was last compared with.");
+            self.line(format!("    rui_seen: [(usize, usize); {nw}],"));
         }
         self.line("    #[allow(dead_code)]");
         self.line("    rui_prev: RuiPrev,");
@@ -130,12 +172,21 @@ impl Gen {
             self.line(format!("            {focus}"));
             self.line("            rui_sel: ::rui::Sel::at(0),");
             self.line("            rui_sel_of: None,");
+            let carets = ui.inputs.iter().filter(|i| i.caret.is_some()).count();
+            if carets > 0 {
+                self.line(format!(
+                    "            rui_carets: [::rui::Sel::at(0); {carets}],"
+                ));
+            }
         }
         if ui.anchors() {
             self.line(format!(
                 "            rui_scrolled: [0.0; {}],",
                 ui.overlays.len()
             ));
+        }
+        if ui.at_caret() {
+            self.line("            rui_caret: [0.0; 4],");
         }
         if ui.at_pointer() {
             self.line("            rui_pointer: [0.0; 2],");
@@ -148,6 +199,7 @@ impl Gen {
         }
         if nw > 0 {
             self.line(format!("            rui_win: [0; {nw}],"));
+            self.line(format!("            rui_seen: [(0, 0); {nw}],"));
         }
         if !ui.scrolls.is_empty() {
             self.line("            rui_extents: ::std::vec::Vec::new(),");
@@ -193,14 +245,10 @@ impl Gen {
                 self.line(format!("        s.rui_fill_{li}(true);"));
             }
         }
-        for st in &ui.stores {
-            self.line(format!(
-                "        s.rui_prev.{0}.clone_from(&s.{0});",
-                st.name
-            ));
-        }
-        if !ui.inputs.is_empty() {
-            self.line("        s.rui_prev.rui_focus = s.rui_focus;");
+        let mut kept: Vec<String> = (0..n).map(|i| self.keep(ui, i, "s")).collect();
+        kept.dedup();
+        for keep in kept {
+            self.line(format!("        {keep}"));
         }
         self.line("        s");
         self.line("    }");
@@ -240,10 +288,16 @@ impl Gen {
         self.line("        self.rui_dirty");
         self.line("    }");
         self.line("    fn sync(&mut self) -> bool {");
+        if ui.inputs.iter().any(|i| i.caret.is_some()) {
+            self.line("        self.rui_follow();");
+        }
         let cmp: Vec<String> = (0..n)
             .map(|i| {
                 let p = self.slot_place(ui, i);
-                format!("self.{p} != self.rui_prev.{p}")
+                match self.windowed_slot(ui, i) {
+                    Some(w) => format!("::rui::__rows_changed(&self.{p}, self.rui_win[{w}], &self.rui_prev.{p}, self.rui_seen[{w}])"),
+                    None => format!("self.{p} != self.rui_prev.{p}"),
+                }
             })
             .collect();
         self.line(format!(
@@ -255,10 +309,8 @@ impl Gen {
         self.line("        }");
         self.line("        self.rui_apply(&c);");
         for i in 0..n {
-            let p = self.slot_place(ui, i);
-            self.line(format!(
-                "        if c[{i}] {{ self.rui_prev.{p}.clone_from(&self.{p}); }}"
-            ));
+            let keep = self.keep(ui, i, "self");
+            self.line(format!("        if c[{i}] {{ {keep} }}"));
         }
         let laid_out = self.layout_slots(ui);
         if laid_out.len() == n {
@@ -276,7 +328,10 @@ impl Gen {
         self.drag(ui);
         self.listeners(ui);
         self.image_fn(ui);
+        self.effects_fn(ui);
         self.window_fns(ui);
+        self.background(ui);
+        self.dev(ui);
         if !ui.scrolls.is_empty() {
             self.line("    fn extent(&self, area: usize) -> f32 {");
             self.line("        self.rui_extents.get(area).copied().unwrap_or(0.0)");
@@ -349,7 +404,9 @@ impl Gen {
         let laid_out = self.laid_out.borrow();
         for e in ui.texts.iter().flat_map(|t| t.reads()).chain(&*laid_out) {
             let deps = ui.deps(e, None);
-            if deps.is_empty() && !e.is_const() {
+            let mut reads = false;
+            e.each_sym(&mut |s| reads |= !matches!(s, crate::expr::Sym::Space(_)));
+            if deps.is_empty() && reads {
                 // A getter that reads no field: no telling when it changes.
                 return (0..ui.slot_count()).collect();
             }
@@ -478,28 +535,39 @@ impl Gen {
                         sp.max
                     ));
                     self.line("            let i = first + slot;");
+                    let was = match self.windowed(ui, li) {
+                        Some(w) => format!("i.wrapping_sub(self.rui_seen[{w}].0)"),
+                        None => "i".into(),
+                    };
                     self.line(format!(
-                        "            if !all && self.rui_prev.{path}.get(first + slot) == Some(it) {{ continue; }}"
+                        "            if !all && self.rui_prev.{path}.get({was}) == Some(it) {{ continue; }}"
                     ));
                     (String::new(), String::new())
                 }
                 Some(o) => {
                     let outer = format!("{store}.{}", ui.lists[o.list].name);
                     let (osb, ost) = o.stride();
+                    let first = o.first();
+                    self.line(format!("        let first = {first};"));
                     self.line(format!(
-                        "        for (i0, it0) in self.{outer}.iter().take({}).enumerate() {{",
+                        "        for (row, it0) in self.{outer}.iter().skip(first).take({}).enumerate() {{",
                         o.max
                     ));
+                    self.line("        let i0 = first + row;");
+                    let was = match self.windowed(ui, o.list) {
+                        Some(w) => format!("i0.wrapping_sub(self.rui_seen[{w}].0)"),
+                        None => "i0".into(),
+                    };
                     self.line(format!(
                         "        for (slot, it) in it0.{}.iter().take({}).enumerate() {{",
                         l.name, sp.max
                     ));
                     self.line("            let i = slot;");
                     self.line(format!(
-                        "            if !all && self.rui_prev.{outer}.get(i0).and_then(|p| p.{}.get(slot)) == Some(it) {{ continue; }}",
+                        "            if !all && self.rui_prev.{outer}.get({was}).and_then(|p| p.{}.get(slot)) == Some(it) {{ continue; }}",
                         l.name
                     ));
-                    (format!(" + i0 * {osb}"), format!(" + i0 * {ost}"))
+                    (format!(" + row * {osb}"), format!(" + row * {ost}"))
                 }
             };
             for i in sp.boxes.0..sp.boxes.1 {

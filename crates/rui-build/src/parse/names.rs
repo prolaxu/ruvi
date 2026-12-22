@@ -3,6 +3,8 @@
 //! in step.
 
 pub(super) const STYLE_ATTRS: &[&str] = &[
+    "left",
+    "top",
     "width",
     "height",
     "min-width",
@@ -34,7 +36,8 @@ pub(super) const STYLE_ATTRS: &[&str] = &[
     "animate",
     "arc",
 ];
-pub(super) const TEXT_STYLE_ATTRS: &[&str] = &["size", "color", "weight", "wrap", "text-align"];
+pub(super) const TEXT_STYLE_ATTRS: &[&str] =
+    &["size", "color", "weight", "wrap", "text-align", "font"];
 /// Attributes every layout element takes besides its style.
 pub(super) const ELEMENT_ATTRS: &[&str] = &[
     "id",
@@ -45,6 +48,8 @@ pub(super) const ELEMENT_ATTRS: &[&str] = &[
     "v-show",
     "v-for",
     "virtual",
+    "no-ripple",
+    "no-animation",
 ];
 /// What a box with `v-model` also takes.
 pub(super) const INPUT_ATTRS: &[&str] = &[
@@ -54,6 +59,7 @@ pub(super) const INPUT_ATTRS: &[&str] = &[
     "maxlength",
     "autofocus",
     "multiline",
+    "caret",
 ];
 pub(super) const UI_ATTRS: &[&str] = &[
     "title",
@@ -64,6 +70,8 @@ pub(super) const UI_ATTRS: &[&str] = &[
     "bg",
     "resizable",
     "focus-color",
+    "no-ripple",
+    "no-animation",
 ];
 pub(super) const BUILTIN_TAGS: &[&str] = &[
     "template",
@@ -79,6 +87,7 @@ pub(super) const BUILTIN_TAGS: &[&str] = &[
     "overlay",
     "icon",
     "img",
+    "line",
     "scroll",
     "row",
     "col",
@@ -92,6 +101,8 @@ pub(super) const MAX_LIST: usize = 10_000;
 /// The most row slots a list inside a list may have in all (outer max
 /// times inner max).
 pub(super) const MAX_NESTED: usize = 4000;
+/// The same for a list in a virtual list's rows: the cells of a table.
+pub(super) const MAX_CELLS: usize = 8000;
 /// Rows a virtual list keeps: enough to fill a tall window with short rows.
 pub(super) const VIRTUAL_SLOTS: usize = 64;
 /// Components nested deeper than this are taken to be recursive.
@@ -126,14 +137,18 @@ pub(super) const KEYS: &[&str] = &[
     "delete",
     "backspace",
     "insert",
+    "tab",
 ];
+
+/// Before a key's name for the runtime: its handler comes before typing.
+pub(super) const CAPTURE: &str = "capture:";
+/// What the runtime adds to a weight for the monospace font (`rui::MONO`).
+pub(super) const MONO: u16 = 1000;
 
 pub(super) const DEFAULT_TEXT_SIZE: f32 = 16.0;
 pub(super) const DEFAULT_TEXT_COLOR: [f32; 4] = [0.973, 0.980, 0.988, 1.0];
-/// Clickable elements get these unless they say otherwise.
-pub(super) const DEFAULT_PRESS_SCALE: f32 = 0.97;
+/// The color of a plain `ripple`.
 pub(super) const DEFAULT_RIPPLE: [f32; 4] = [1.0, 1.0, 1.0, 0.22];
-pub(super) const DEFAULT_TRANSITION_MS: f32 = 160.0;
 
 /// Names the generated `UiState` already uses, plus keywords.
 pub(super) const RESERVED: &[&str] = &[

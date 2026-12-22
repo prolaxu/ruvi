@@ -3,18 +3,22 @@
 //!
 //! - `view`: the interface between generated code and the runtime
 //! - `window`: the real window, driving the headless `engine`
+//! - `link`: the connection to `rui-dev`, in debug builds
+//! - `bench`: `RUI_BENCH`, how long frames take
 //! - `snapshot`: `RUI_SNAPSHOT`, one frame to a file
 
 use crate::Error;
 use std::time::Duration;
 use winit::keyboard::{Key, ModifiersState};
 
+mod bench;
+mod link;
 mod snapshot;
 pub(crate) use snapshot::shoot;
 mod view;
 mod window;
 
-pub use view::View;
+pub use view::{Drag, Effects, View};
 
 /// Window settings, generated from the `<ui>` element as `WINDOW`.
 #[derive(Clone, Copy, Debug, PartialEq)]

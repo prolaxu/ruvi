@@ -1,0 +1,36 @@
+<!-- Where SQL is written: colored, with hints at the caret. -->
+<import src="../theme.rui" />
+<rscript src="../stores/client.rs" />
+<template>
+    <col class="gap-0">
+        <row class="bar">
+            <btn dense icon="play_arrow" label="Run" :disable="client.busy" @click="client.run" />
+            <btn dense flat label="Run all" color="text" :disable="client.busy" @click="client.run_all" />
+            <btn v-if="client.busy" dense flat icon="stop" label="Stop" color="negative" @click="client.stop" />
+            <space />
+            <text class="hint-text whitespace-nowrap">Ctrl+Enter runs the statement at the caret</text>
+            <btn dense flat icon="history" label="History" color="text" @click="client.show_history" />
+        </row>
+        <box class="rule" />
+        <box :height="client.editor_height" @click="client.to_editor"><scroll class="h-full">
+            <box v-model="client.text" multiline caret="client.caret" class="px-4 py-3"
+                 @change="client.typed"
+                 @keydown.ctrl.enter.capture="client.run"
+                 @keydown.up.capture="client.move_hint(false)" @keydown.down.capture="client.move_hint(true)"
+                 @keydown.enter.capture="client.enter" @keydown.tab.capture="client.tab" @keydown.esc.capture="client.close_hints">
+                <text class="mono" highlight="crate::sql::colors">{{ client.text }}</text>
+                <text v-if="client.text == ''" class="font-mono text-[13] text-faint">SELECT …</text>
+            </box>
+        </scroll></box>
+        <box class="h-1.5 bg-line/40 hover:bg-primary/40" @drag="client.size_editor($event.dy)" />
+        <overlay v-if="client.hinting" position="caret">
+            <col class="w-[340] p-1 gap-0 rounded-lg bg-surface-2 border border-line shadow-lift">
+                <row v-for="(h, i) in client.hints" class="h-7 px-2 gap-3 rounded items-center justify-between hover:bg-white/6"
+                     :bg="i == client.hint ? alpha($primary, 0.22) : #00000000" @click="client.take_hint(i)">
+                    <text class="mono whitespace-nowrap">{{ h.text }}</text>
+                    <text class="text-[11] text-muted truncate">{{ h.note }}</text>
+                </row>
+            </col>
+        </overlay>
+    </col>
+</template>

@@ -1,0 +1,21 @@
+<!-- The open queries and tables. -->
+<import src="../theme.rui" />
+<rscript src="../stores/client.rs" />
+<template>
+    <col class="gap-0 bg-surface">
+        <scroll sideways class="h-10">
+            <row class="h-10 w-fit gap-0 items-center">
+                <row v-for="(t, i) in client.tabs" class="w-fit h-10 pl-3 pr-1.5 gap-2 items-center hover:bg-white/4" :bg="t.open ? $bg : #00000000" @click="client.show_tab(i)">
+                    <icon :name="t.query ? 'code' : 'table'" class="text-[11]" :color="t.open ? $primary : $muted" />
+                    <text class="text-[13] whitespace-nowrap" :color="t.open ? $text : $muted">{{ t.label }}</text>
+                    <box class="w-1.5 h-1.5 rounded-full" :bg="t.edited ? $warning : #00000000" />
+                    <box class="w-6 h-6 rounded items-center justify-center hover:bg-white/10" @click="client.close_tab(i)">
+                        <icon name="close" class="text-[10] text-muted" />
+                    </box>
+                </row>
+                <btn flat dense icon="add" label="New query" color="text" @click="client.new_query" />
+            </row>
+        </scroll>
+        <box class="rule" />
+    </col>
+</template>

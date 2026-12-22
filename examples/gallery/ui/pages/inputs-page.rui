@@ -70,7 +70,7 @@ impl InputsPage {
                 <autocomplete v-model="city" label="City" placeholder="Type a letter" :empty="cities.len == 0" @change="search_city">
                     <select-option v-for="c in cities" v-model="city" :value="c.name" :label="c.name" />
                 </autocomplete>
-                <row class="gap-3">
+                <row class="gap-3 flex-wrap">
                     <date v-model="day" label="Day" />
                     <time v-model="at" label="At" />
                 </row>

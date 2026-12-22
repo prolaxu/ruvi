@@ -24,6 +24,8 @@ node editors/vscode-rui/test/run.js
 
 Debug builds leave out most debug info, to keep them small: each test program holds all of `wgpu`. Set `debug = true` in `[profile.dev]` to step through one in a debugger.
 
+For a change that could cost speed, compare `RUI_BENCH=300 cargo run --release -p mission-control -- live` (or `traces`, `board`, `graph`) before and after.
+
 For a change you can see, look at it too: `RUI_SNAPSHOT=out.png cargo run -p gallery` renders one frame to a file, without opening a window (`RUI_SNAPSHOT_SCROLL=1200` scrolls first, `RUI_SNAPSHOT_CURSOR=x,y` hovers).
 
 ## Conventions
@@ -31,6 +33,6 @@ For a change you can see, look at it too: `RUI_SNAPSHOT=out.png cargo run -p gal
 - **The compiler does the work.** The runtime draws; anything that can be decided at build time is decided in `rui-build`, and a mistake in a `.rui` file is a build error at its line, saying how to fix it.
 - **Vue first.** Syntax follows Vue (`v-if`, `:attr`, `@click`, slots, `$emit`); the kit follows Quasar's names and props.
 - **Small and cheap at run time.** No allocation per frame where it can be avoided, and nothing is redrawn that didn't change.
-- **Tests with every change.** Compiler output and error messages in `crates/rui-build/src/tests/`; behavior in `crates/rui-tests`, a page per feature driven by `rui::testing::Screen`, which clicks and reads the UI by its text without a window. A component gets a test page of its own (`examples/counter/tests/`).
+- **Tests with every change.** Compiler output and error messages in `crates/rui-build/src/tests/`; behavior in `crates/rui-tests`, a page per feature driven by `rui::testing::Screen`, which clicks and reads the UI by its text without a window. End a test with `s.check()`: it finds text that is cut off, controls out of reach and the like. A component gets a test page of its own (`examples/counter/tests/`).
 - **Docs with every change.** New syntax goes in [docs/guide.md](docs/guide.md) and [docs/reference.md](docs/reference.md), new components in [docs/components.md](docs/components.md) and the gallery, new attributes in the editor's `schema.js`, and user-visible changes in [CHANGELOG.md](CHANGELOG.md).
 - **Commits** do one thing, with a subject in the imperative ("Add nested v-for") and a body that says why.

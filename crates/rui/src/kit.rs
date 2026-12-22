@@ -491,6 +491,31 @@ pub mod color {
     }
 }
 
+/// How many rows of a virtual list are kept in the layout.
+const WINDOW: usize = 64;
+
+/// Whether a virtual list shows something else than when `seen` (its first
+/// row and length) and `rows` were kept by [`see_rows`].
+pub fn rows_changed<T: PartialEq>(
+    all: &[T],
+    first: usize,
+    rows: &[T],
+    seen: (usize, usize),
+) -> bool {
+    seen != (first, all.len()) || window(all, first) != rows
+}
+
+/// Keeps the rows a virtual list shows in `rows`.
+pub fn see_rows<T: Clone>(all: &[T], first: usize, rows: &mut Vec<T>) -> (usize, usize) {
+    window(all, first).clone_into(rows);
+    (first, all.len())
+}
+
+fn window<T>(all: &[T], first: usize) -> &[T] {
+    let first = first.min(all.len());
+    &all[first..all.len().min(first + WINDOW)]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

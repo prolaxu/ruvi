@@ -17,7 +17,8 @@ struct BoxInstance {
     @location(5) border_color: vec4<f32>,
     // x, y, w, h; w == 0 means no clip
     @location(6) clip: vec4<f32>,
-    // border width, clip radius, arc start and length in turns (0: no arc)
+    // border width, clip radius, arc start and length in turns (0: no arc;
+    // 2 to 5: a line across the box, see `sd_line`)
     @location(7) extra: vec4<f32>,
 };
 
@@ -57,6 +58,31 @@ fn sd_arc(p: vec2<f32>, r: f32, width: f32, start: f32, turns: f32) -> f32 {
     return ends - width * 0.5;
 }
 
+// How far `p` is from the middle of a line across a box: from its top left
+// (`kind` 2, 4) or bottom left (3, 5) to the other end, straight or (4, 5)
+// curved, leaving and arriving level.
+fn sd_line(p: vec2<f32>, half: vec2<f32>, kind: f32) -> f32 {
+    let up = select(1.0, -1.0, kind == 3.0 || kind == 5.0);
+    let a = vec2<f32>(-half.x, -half.y * up);
+    if (kind < 3.5) {
+        let along = clamp(dot(p - a, -2.0 * a) / max(dot(2.0 * a, 2.0 * a), 0.0001), 0.0, 1.0);
+        return distance(p, a - 2.0 * a * along);
+    }
+    // A Bezier curve whose middle points are half way across, in short lines.
+    var best = 1e9;
+    var last = a;
+    for (var i = 1; i <= 24; i++) {
+        let t = f32(i) / 24.0;
+        let s = 1.0 - t;
+        let next = vec2<f32>(half.x * (t * t * t - s * s * s), a.y * (s * s * s + 3.0 * s * s * t - 3.0 * s * t * t - t * t * t));
+        let d = next - last;
+        let along = clamp(dot(p - last, d) / max(dot(d, d), 0.0001), 0.0, 1.0);
+        best = min(best, distance(p, last + d * along));
+        last = next;
+    }
+    return best;
+}
+
 fn premul(c: vec4<f32>) -> vec4<f32> {
     return vec4<f32>(c.rgb * c.a, c.a);
 }
@@ -92,13 +118,16 @@ fn vs_main(@builtin(vertex_index) v_idx: u32, inst: BoxInstance) -> VertexOut {
     out.border_color = inst.border_color;
     out.clip = vec4<f32>(inst.clip.xy + inst.clip.zw * 0.5 - (inst.rect.xy + size * 0.5), inst.clip.zw * 0.5);
     out.extra = inst.extra.xy;
-    out.arc = pack2x16unorm(inst.extra.zw);
+    // A line has no arc and no corners: its kind goes in the radius.
+    let line = inst.extra.w > 1.5;
+    out.arc = select(pack2x16unorm(inst.extra.zw), 0u, line);
+    out.style.x = select(inst.style.x, -inst.extra.w, line);
     return out;
 }
 
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
-    let radius = min(in.style.x, min(in.half_size.x, in.half_size.y));
+    let radius = min(max(in.style.x, 0.0), min(in.half_size.x, in.half_size.y));
     let blur = max(in.style.y, 0.001);
     let shadow_offset = in.style.zw;
     let border = in.extra.x;
@@ -112,7 +141,10 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let t = clamp((in.local_pos.y + in.half_size.y) / (in.half_size.y * 2.0), 0.0, 1.0);
     var fill = premul(mix(in.bg_start, in.bg_end, t));
     let arc = unpack2x16unorm(in.arc);
-    if (arc.y > 0.0) {
+    if (in.style.x < -1.5) {
+        let d_line = sd_line(in.local_pos, in.half_size - vec2<f32>(border), round(-in.style.x));
+        fill = premul(in.border_color) * (1.0 - smoothstep(-0.5, 0.5, d_line - border * 0.5));
+    } else if (arc.y > 0.0) {
         let r = min(in.half_size.x, in.half_size.y) - border * 0.5;
         let d_arc = sd_arc(in.local_pos, r, border, arc.x, arc.y);
         let drawn = select(1.0, 0.0, arc.y < 0.001);

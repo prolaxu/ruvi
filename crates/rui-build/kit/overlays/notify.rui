@@ -30,7 +30,7 @@ pub struct Props {
                 <text class="text-sm font-medium text-text">{{ message }}</text>
                 <text v-if="caption != ''" class="text-xs text-muted">{{ caption }}</text>
             </col>
-            <box class="w-6 h-6 rounded-full justify-center items-center hover:bg-white/8" @click="model = false">
+            <box class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-white/8" @click="model = false">
                 <icon name="close" class="text-xs text-muted" />
             </box>
         </row>

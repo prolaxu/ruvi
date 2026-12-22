@@ -16,6 +16,9 @@ pub struct Meta {
     pub lists: &'static [ListMeta],
     /// Overlays: drawn above the page and hit first, in order.
     pub layers: &'static [Layer],
+    /// Boxes placed by `left` and `top`, which can cover what comes before
+    /// them.
+    pub raised: &'static [Raised],
     /// `<img>` boxes.
     pub images: &'static [crate::ImageMeta],
     /// `<scroll>` areas.
@@ -44,6 +47,13 @@ pub enum Animate {
     Pulse,
 }
 
+/// A box placed by `left` and `top`: its subtree, itself first.
+#[derive(Debug)]
+pub struct Raised {
+    pub boxes: (usize, usize),
+    pub texts: (usize, usize),
+}
+
 /// An `overflow-hidden` box: the boxes after it, up to `end`, are cut off at
 /// its rounded edge.
 #[derive(Debug)]
@@ -63,6 +73,8 @@ pub struct ScrollArea {
     /// As tall as its content up to a limit (`max-h-…`): nothing to cut off
     /// until that is reached, so shadows at its edge show.
     pub hugs: bool,
+    /// It scrolls left and right instead of up and down.
+    pub sideways: bool,
 }
 
 /// An `<overlay>`'s boxes and labels. Its first box is the backdrop; while

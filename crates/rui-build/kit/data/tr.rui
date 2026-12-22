@@ -12,7 +12,7 @@ pub struct Props {
 
 <template>
     <row class="px-3 py-2.5 gap-4 items-center rounded-lg"
-         :class="{ 'py-2': header, 'hover:bg-white/4': clickable }"
+         :class="{ 'py-2': header, 'hover:bg-white/4 press:scale-97 ripple transition-160': clickable }"
          :bg="active ? alpha($primary, 0.12) : #00000000">
         <slot />
     </row>

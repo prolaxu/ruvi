@@ -1,0 +1,33 @@
+<!-- 100,000 rows that change while you sort and search them. -->
+<import src="rui:kit" />
+<rscript src="../stores/traces.rs" />
+
+<template>
+    <col class="p-6 gap-4" height="fill">
+        <row class="gap-4 items-center">
+            <search v-model="traces.query" placeholder="Search services and regions" @change="traces.arrange" class="w-[360]" />
+            <text class="text-sm text-muted">{{ thousands(traces.rows.len) }} of {{ thousands(traces.total) }} requests</text>
+            <space />
+            <text class="text-sm text-muted">{{ traces.picked }}</text>
+        </row>
+        <card height="fill">
+            <row class="px-5 h-11 gap-4 items-center">
+                <th label="Request" width="110" :sorted="traces.by == 'id'" :descending="traces.down" @click="traces.sort('id')" />
+                <th label="Service" :sorted="traces.by == 'service'" :descending="traces.down" @click="traces.sort('service')" />
+                <th label="Region" width="140" :sorted="traces.by == 'region'" :descending="traces.down" @click="traces.sort('region')" />
+                <th label="Status" width="90" :sorted="traces.by == 'status'" :descending="traces.down" @click="traces.sort('status')" />
+                <th label="Latency" width="120" align="right" :sorted="traces.by == 'latency'" :descending="traces.down" @click="traces.sort('latency')" />
+            </row>
+            <box class="h-px bg-line" />
+            <scroll height="fill">
+                <row v-for="(r, i) in traces.rows" virtual class="h-9 px-5 gap-4 items-center hover:bg-white/4" @click="traces.pick(i)">
+                    <box class="w-[110]"><text class="text-[13] text-faint">#{{ r.id }}</text></box>
+                    <box><text class="text-[13] text-text whitespace-nowrap">{{ r.service }}</text></box>
+                    <box class="w-[140]"><text class="text-[13] text-muted">{{ r.region }}</text></box>
+                    <box class="w-[90]"><text class="text-[13] font-semibold" :color="r.status >= 500 ? $negative : r.status >= 400 ? $warning : $positive">{{ r.status }}</text></box>
+                    <row class="w-[120] justify-end"><text class="text-[13] text-text whitespace-nowrap">{{ fixed(r.latency, 1) }} ms</text></row>
+                </row>
+            </scroll>
+        </card>
+    </col>
+</template>

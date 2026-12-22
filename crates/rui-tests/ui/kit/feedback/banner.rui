@@ -10,7 +10,7 @@ pub struct Page {
 <template title="banner">
     <col class="gap-4">
         <banner text="Saved" color="positive">
-            <template #action><box class="w-20" @click="page.undone += 1"><text>Undo</text></box></template>
+            <template #action><box class="w-20 py-1" @click="page.undone += 1"><text>Undo</text></box></template>
         </banner>
         <banner text="Slow" icon="warning" color="warning" dense />
     </col>

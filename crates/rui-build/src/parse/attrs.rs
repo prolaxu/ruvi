@@ -2,6 +2,7 @@
 //! values (numbers, sizes, edges, colors, fills, shadows, borders).
 
 use super::*;
+use crate::expr::BinOp;
 
 impl<'a, 'input> Ctx<'a, 'input> {
     /// Parses an expression whose props are already filled in.
@@ -13,7 +14,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
     ) -> Result<(Expr, VarType), Error> {
         let scope = Scope { cx: self };
         let e = expr::parse(src, &scope).map_err(|m| self.err(node, format!("{key}: {m}")))?;
-        if key != "border" && e.0.has_border() {
+        if !matches!(key, "border" | "stroke") && e.0.has_border() {
             return Err(self.err(
                 node,
                 format!("{key}: text can't be joined to a color in '{{{src}}}'; only :border=\"'1 ' + color\" can"),
@@ -579,6 +580,36 @@ impl<'a, 'input> Ctx<'a, 'input> {
         self.raw(node, key)
             .map(|s| self.number(node, key, &s))
             .transpose()
+    }
+
+    /// A place across what the element is in, which can follow state: a
+    /// number of pixels, or with `%`, part of its width or height. Gives the
+    /// number, and whether it is a percentage.
+    pub(super) fn length(&self, node: XNode, key: &str) -> Result<Option<(Expr, bool)>, Error> {
+        let Some(v) = self.attr(node, key) else {
+            return Ok(None);
+        };
+        let Some(src) = binding(&v) else {
+            let (n, percent) = match v.trim().strip_suffix('%') {
+                Some(n) => (n, true),
+                None => (v.trim(), false),
+            };
+            return Ok(Some((Expr::Num(self.number(node, key, n)?), percent)));
+        };
+        let percent = src.trim_end().strip_suffix("'%'");
+        let percent = percent.and_then(|s| s.trim_end().strip_suffix('+'));
+        let e = self.expr_src(node, key, percent.unwrap_or(src), VarType::F32)?;
+        Ok(Some((e, percent.is_some())))
+    }
+
+    /// `length` in pixels; `axis` 0 is across, 1 is down.
+    pub(super) fn pixels((e, percent): (Expr, bool), axis: u8) -> Expr {
+        if !percent {
+            return e;
+        }
+        let part = Expr::Bin(BinOp::Div, Box::new(e), Box::new(Expr::Num(100.0)));
+        let space = Expr::Ref(expr::Sym::Space(axis));
+        Expr::Bin(BinOp::Mul, Box::new(part.simplify()), Box::new(space))
     }
 
     /// A number from the node or its class, which may be negative.

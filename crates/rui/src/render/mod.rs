@@ -21,14 +21,20 @@ use winit::window::Window;
 mod capture;
 mod drivers;
 mod fonts;
+
+/// The system's fonts, to measure text without a GPU.
+pub(crate) fn fonts() -> impl crate::engine::Fonts {
+    fonts::Text::new()
+}
+
 mod frame;
 mod image;
 mod types;
 
 pub(crate) use drivers::select_vulkan_drivers;
-pub(crate) use frame::{Extra, Frame};
+pub(crate) use frame::{Extra, Frame, Paint};
 pub use image::{ImageMeta, ImageSrc};
-pub use types::{BoxInstance, Rect, TextLabel};
+pub use types::{BoxInstance, Highlight, Rect, TextLabel, MONO};
 
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
@@ -59,11 +65,13 @@ pub(crate) struct Renderer {
     swash: SwashCache,
     viewport: Viewport,
     atlas: TextAtlas,
-    text: TextRenderer,
-    /// Text of the layers above the page (overlays).
-    text_top: TextRenderer,
+    /// One for each time labels are drawn in a frame: those of the page, of
+    /// each open overlay, and those that something later covers.
+    text: Vec<TextRenderer>,
     /// Box and label ranges drawn after everything else, in order.
     layers: &'static [crate::Layer],
+    /// `Meta::raised`.
+    raised: &'static [crate::Raised],
     images: image::Images,
     /// The window it draws to; `None` for screenshots.
     shown: Option<Shown>,
@@ -211,10 +219,7 @@ impl Renderer {
         } else {
             ColorMode::Web
         };
-        let mut atlas = TextAtlas::with_color_mode(&device, &queue, &cache, format, color_mode);
-        let text = TextRenderer::new(&mut atlas, &device, wgpu::MultisampleState::default(), None);
-        let text_top =
-            TextRenderer::new(&mut atlas, &device, wgpu::MultisampleState::default(), None);
+        let atlas = TextAtlas::with_color_mode(&device, &queue, &cache, format, color_mode);
 
         Self {
             shown,
@@ -234,9 +239,9 @@ impl Renderer {
             swash: SwashCache::new(),
             viewport,
             atlas,
-            text,
-            text_top,
+            text: Vec::new(),
             layers: &[],
+            raised: &[],
             images,
         }
     }
@@ -315,9 +320,10 @@ impl Renderer {
         Ok(())
     }
 
-    /// The box and label ranges drawn above the rest (overlays), in order.
-    pub fn set_layers(&mut self, layers: &'static [crate::Layer]) {
-        self.layers = layers;
+    /// What is drawn above the rest: overlays, and elements placed freely.
+    pub fn set_meta(&mut self, meta: &crate::Meta) {
+        self.layers = meta.layers;
+        self.raised = meta.raised;
     }
 
     fn draw(&mut self, frame: &Frame, target: &wgpu::TextureView) -> Result<(), Error> {
@@ -325,6 +331,30 @@ impl Renderer {
         let scale = self.scale();
         let (pw, ph) = (self.config.width, self.config.height);
         let (lw, lh) = (pw as f32 / scale, ph as f32 / scale);
+
+        // Shape any text not seen before, then borrow the cached buffers for this frame.
+        let visible = |t: &&TextLabel| {
+            let clip = t.clip.unwrap_or(Rect::new(0.0, 0.0, lw, lh));
+            !t.text.is_empty() && clip.w > 0.0 && clip.h > 0.0 && t.y < lh.min(clip.y + clip.h)
+        };
+        for t in texts.iter().filter(visible) {
+            self.fonts.shape_label(t);
+        }
+        let (system, shaped) = self.fonts.split();
+        // Drop labels whose (now known) height is above the window.
+        let visible = |t: &&TextLabel| {
+            visible(t) && {
+                let h = shaped.get(t).height.max(t.size * 1.5);
+                t.y + h * t.scale > t.clip.map_or(0.0, |c| c.y.max(0.0))
+            }
+        };
+        // The labels to draw, each with the overlay it is in.
+        let mut labels: Vec<(usize, Option<usize>)> = texts
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| visible(t))
+            .map(|(i, _)| (i, self.layers.iter().rposition(|l| l.has_text(i))))
+            .collect();
 
         // Logical -> physical pixels, and sRGB -> linear when the surface needs it.
         self.scratch.clear();
@@ -357,21 +387,54 @@ impl Renderer {
         // Where pictures go between the boxes: (boxes before it, instance).
         let mut splits: Vec<(usize, usize)> = Vec::new();
         let (scratch, images) = (&mut self.scratch, &mut self.images);
-        let mut put = |index: Option<usize>, b: &BoxInstance| {
-            if !on_screen(b) {
-                return scratch.len();
-            }
-            let c = convert(b);
-            scratch.push(c);
-            if let Some(k) = index.and_then(|i| images.push(i, &c)) {
-                splits.push((scratch.len(), k));
-            }
-            scratch.len()
+        let covers = |b: &BoxInstance, t: &TextLabel| {
+            let ([x, y, w, h], s) = (b.rect, shaped.get(t));
+            t.x < x + w
+                && t.y < y + h
+                && t.x + s.width * t.scale > x
+                && t.y + s.height * t.scale > y
         };
-        let mut base_boxes = 0;
-        frame.paint_page(layers, &mut |i, b| base_boxes = put(i, b));
-        frame.paint_overlays(layers, &mut |i, b| {
-            put(i, b);
+        // When labels are drawn: (boxes before them, which).
+        let mut writes: Vec<(usize, Vec<usize>)> = Vec::new();
+        let mut raised = self.raised.iter().peekable();
+        frame.paint(layers, &mut |step| match step {
+            Paint::Box(index, b) => {
+                if !on_screen(b) {
+                    return;
+                }
+                if let Some(i) = index {
+                    while raised.next_if(|r| r.boxes.0 < i).is_some() {}
+                    // It covers labels that come before it: they go first.
+                    if let Some(up) = raised.peek().filter(|r| r.boxes.0 == i) {
+                        let first = up.texts.0;
+                        let layer = layers.iter().rposition(|l| l.has_box(i));
+                        let under = |l: &(usize, Option<usize>)| l.0 < first && l.1 == layer;
+                        if labels.iter().any(|l| under(l) && covers(b, &texts[l.0])) {
+                            let now = labels.iter().filter(|l| under(l)).map(|l| l.0);
+                            writes.push((scratch.len(), now.collect()));
+                            labels.retain(|l| !under(l));
+                        }
+                    }
+                }
+                let c = convert(b);
+                scratch.push(c);
+                if let Some(k) = index.and_then(|i| images.push(i, &c)) {
+                    splits.push((scratch.len(), k));
+                }
+            }
+            Paint::Labels(layer) => {
+                let now: Vec<usize> = labels
+                    .iter()
+                    .filter(|l| l.1 == layer)
+                    .map(|l| l.0)
+                    .collect();
+                labels.retain(|l| l.1 != layer);
+                if !now.is_empty() {
+                    writes.push((scratch.len(), now));
+                }
+                // The overlays start again among the boxes.
+                raised = self.raised.iter().peekable();
+            }
         });
         self.images.prepare(&self.device, &self.queue);
         if self.scratch.len() > self.instance_cap {
@@ -391,23 +454,6 @@ impl Renderer {
             }),
         );
 
-        // Shape any text not seen before, then borrow the cached buffers for this frame.
-        let visible = |t: &&TextLabel| {
-            let clip = t.clip.unwrap_or(Rect::new(0.0, 0.0, lw, lh));
-            !t.text.is_empty() && clip.w > 0.0 && clip.h > 0.0 && t.y < lh.min(clip.y + clip.h)
-        };
-        for t in texts.iter().filter(visible) {
-            self.fonts.shape_label(t);
-        }
-        let (system, shaped) = self.fonts.split();
-        // Drop labels whose (now known) height is above the window.
-        let visible = |t: &&TextLabel| {
-            visible(t) && {
-                let h = shaped.get(t).height.max(t.size * 1.5);
-                t.y + h * t.scale > t.clip.map_or(0.0, |c| c.y.max(0.0))
-            }
-        };
-        let text_in_layer = |i: usize| layers.iter().any(|l| l.has_text(i));
         let area = |t: &TextLabel| {
             let buffer = &shaped.get(t).buffer;
             let clip = t.clip.unwrap_or(Rect::new(0.0, 0.0, lw, lh));
@@ -426,16 +472,6 @@ impl Renderer {
                 custom_glyphs: &[],
             }
         };
-        let areas = texts
-            .iter()
-            .enumerate()
-            .filter(|&(i, t)| !text_in_layer(i) && visible(&t))
-            .map(|(_, t)| area(t));
-        let top_areas = texts
-            .iter()
-            .enumerate()
-            .filter(|&(i, t)| text_in_layer(i) && visible(&t))
-            .map(|(_, t)| area(t));
         self.viewport.update(
             &self.queue,
             Resolution {
@@ -443,28 +479,23 @@ impl Renderer {
                 height: ph,
             },
         );
-        self.text
-            .prepare(
+        while self.text.len() < writes.len() {
+            let sampling = wgpu::MultisampleState::default();
+            let one = TextRenderer::new(&mut self.atlas, &self.device, sampling, None);
+            self.text.push(one);
+        }
+        for ((_, which), text) in writes.iter().zip(&mut self.text) {
+            text.prepare(
                 &self.device,
                 &self.queue,
                 system,
                 &mut self.atlas,
                 &self.viewport,
-                areas,
+                which.iter().map(|&i| area(&texts[i])),
                 &mut self.swash,
             )
             .map_err(|e| Error::Text(e.to_string()))?;
-        self.text_top
-            .prepare(
-                &self.device,
-                &self.queue,
-                system,
-                &mut self.atlas,
-                &self.viewport,
-                top_areas,
-                &mut self.swash,
-            )
-            .map_err(|e| Error::Text(e.to_string()))?;
+        }
 
         let mut clear = self.background;
         if self.linearize {
@@ -513,16 +544,14 @@ impl Renderer {
                 }
                 draw_boxes(pass, at..range.end);
             };
-            draw_all(&mut pass, 0..base_boxes);
-            self.text
-                .render(&self.atlas, &self.viewport, &mut pass)
-                .map_err(|e| Error::Text(e.to_string()))?;
-            if base_boxes < self.scratch.len() {
-                draw_all(&mut pass, base_boxes..self.scratch.len());
-                self.text_top
-                    .render(&self.atlas, &self.viewport, &mut pass)
+            let mut at = 0;
+            for ((boxes, _), text) in writes.iter().zip(&self.text) {
+                draw_all(&mut pass, at..*boxes);
+                text.render(&self.atlas, &self.viewport, &mut pass)
                     .map_err(|e| Error::Text(e.to_string()))?;
+                at = *boxes;
             }
+            draw_all(&mut pass, at..self.scratch.len());
         }
         self.queue.submit(Some(encoder.finish()));
         self.images.end();

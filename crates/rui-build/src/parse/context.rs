@@ -112,6 +112,7 @@ pub(super) struct Layout {
     pub(super) min_height: f32,
     pub(super) max_height: Option<MaxHeight>,
     pub(super) hidden: bool,
+    pub(super) free: Option<(Expr, Expr)>,
 }
 
 impl Layout {
@@ -142,6 +143,7 @@ impl Layout {
             max_height: self.max_height,
             show: None,
             hidden: self.hidden,
+            free: self.free,
             alts: Vec::new(),
             boxes,
             texts,
@@ -155,6 +157,22 @@ pub(super) struct RawScript {
     pub(super) code: String,
     pub(super) line: usize,
     pub(super) col: usize,
+}
+
+/// What `no-ripple` and `no-animation` around an element leave it.
+#[derive(Clone, Copy)]
+pub(super) struct Effects {
+    pub(super) ripple: bool,
+    pub(super) animation: bool,
+}
+
+impl Default for Effects {
+    fn default() -> Self {
+        Self {
+            ripple: true,
+            animation: true,
+        }
+    }
 }
 
 pub(super) struct Ctx<'a, 'input> {
@@ -184,6 +202,8 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) outer: Option<Alias>,
     /// The element with that `v-for`, while it is parsed as the template.
     pub(super) for_node: Option<XNode<'a, 'input>>,
+    /// In a virtual list's rows, at any depth.
+    pub(super) in_virtual: bool,
     /// Tokens, classes and components the app declares itself: the built-in
     /// kit's ones with these names are skipped, so the app's win.
     pub(super) overrides: HashSet<(&'static str, String)>,
@@ -213,6 +233,8 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) clips: Vec<(usize, usize)>,
     /// The corner radius the element being parsed has from its parent's `*:rounded-…`.
     pub(super) child_radius: Option<f32>,
+    /// The effects the element being parsed may have.
+    pub(super) effects: Effects,
     /// The first box of the `v-for` row being parsed.
     pub(super) row_box: usize,
     /// Parsing a `@drag` handler, where `$event.x` and `$event.y` work.
@@ -230,6 +252,9 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) ids: HashSet<String>,
     pub(super) boxes: Vec<GenBox>,
     pub(super) texts: Vec<GenText>,
+    /// Where each element was written, and which one is being parsed.
+    pub(super) origins: Vec<Origin>,
+    pub(super) origin: Option<usize>,
 }
 
 impl<'a, 'input> Ctx<'a, 'input> {
@@ -263,6 +288,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             alias: None,
             outer: None,
             for_node: None,
+            in_virtual: false,
             overrides: HashSet::new(),
             bp: std::cell::Cell::new(0.0),
             handlers: std::cell::Cell::new(0),
@@ -273,6 +299,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             scrolls: Vec::new(),
             clips: Vec::new(),
             child_radius: None,
+            effects: Effects::default(),
             overlays: Vec::new(),
             auto_close: Vec::new(),
             structs: Vec::new(),
@@ -287,6 +314,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             ids: HashSet::new(),
             boxes: Vec::new(),
             texts: Vec::new(),
+            origins: Vec::new(),
+            origin: None,
         }
     }
 
@@ -337,6 +366,22 @@ impl<'a, 'input> Ctx<'a, 'input> {
     pub(super) fn overridden(&self, node: XNode, kind: &'static str, name: &str) -> bool {
         self.names[self.doc_of(node)].starts_with("rui:")
             && self.overrides.contains(&(kind, name.to_string()))
+    }
+
+    /// Notes where `node` was written, for the dev tools, and makes it the
+    /// element being parsed. Returns the one around it, to go back to.
+    pub(super) fn enter(&mut self, node: XNode) -> Option<usize> {
+        let i = self.doc_of(node);
+        let pos = self.docs[i].text_pos_at(node.range().start);
+        let (line, col) = place(pos.row, pos.col);
+        self.origins.push(Origin {
+            tag: node.tag_name().name().to_string(),
+            file: self.names[i].clone(),
+            line,
+            col,
+            parent: self.origin,
+        });
+        self.origin.replace(self.origins.len() - 1)
     }
 
     pub(super) fn err(&self, node: XNode, message: impl Into<String>) -> Error {

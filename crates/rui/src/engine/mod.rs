@@ -7,7 +7,9 @@
 //! through two small traits, [`Fonts`] and [`Clipboard`], and as arguments
 //! (the time, the window's size).
 //!
+//! - `audit`: finds problems in what is shown, for tests and the dev tools
 //! - `hit`: what is at a point
+//! - `inspect`: which element is where, for the dev tools
 //! - `pointer`: hover, presses, dragging and the wheel
 //! - `keyboard`: focus and keys
 //! - `regions`: what scrolls and clips which boxes
@@ -24,8 +26,10 @@ use scroll::Scroll;
 use std::time::Instant;
 use winit::keyboard::ModifiersState;
 
+mod audit;
 mod effects;
 mod hit;
+mod inspect;
 mod keyboard;
 mod motion;
 mod pointer;
@@ -33,6 +37,7 @@ mod regions;
 mod scroll;
 mod scrolling;
 mod text;
+mod undo;
 
 /// Measures text: the renderer with the real fonts, tests with an estimate.
 pub(crate) trait Fonts {
@@ -81,6 +86,8 @@ pub(crate) struct Engine<V> {
     pressing: bool,
     /// The interactive box being dragged (`@drag`), while the button is down.
     dragging: Option<usize>,
+    /// Where the pointer was at the last step of the drag.
+    drag_from: (f32, f32),
     /// Selecting text with the mouse in the focused text box.
     selecting: bool,
     /// When and where the last press was, for double-clicks.
@@ -97,6 +104,12 @@ pub(crate) struct Engine<V> {
     opened: Vec<Option<Instant>>,
     /// The open dialogs and menus, and what had the focus before each.
     modals: Vec<(usize, Option<usize>)>,
+    /// The elements the dev tools outline, by their origin.
+    outlined: Vec<usize>,
+    /// What the text box that has the keyboard had before.
+    undo: undo::Undo,
+    /// The caret moved: scroll it into view.
+    follow: bool,
     /// Text an input method is composing: shown at the caret, not yet typed.
     preedit: String,
 }
@@ -128,6 +141,7 @@ impl<V: View> Engine<V> {
             press_target: None,
             pressing: false,
             dragging: None,
+            drag_from: (0.0, 0.0),
             selecting: false,
             last_press: None,
             hscroll: (None, 0.0),
@@ -135,6 +149,9 @@ impl<V: View> Engine<V> {
             hover_dirty: false,
             clock: 0.0,
             modals: Vec::new(),
+            outlined: Vec::new(),
+            undo: undo::Undo::default(),
+            follow: false,
             preedit: String::new(),
         }
     }
@@ -166,6 +183,12 @@ impl<V: View> Engine<V> {
         control
     }
 
+    /// Background work has something: the stores take it.
+    pub fn background(&mut self) {
+        self.view.background();
+        self.sync();
+    }
+
     /// The window's size in logical pixels.
     pub fn size(&self) -> (f32, f32) {
         self.size
@@ -173,6 +196,13 @@ impl<V: View> Engine<V> {
 
     /// Brings the UI up to date with the state.
     pub fn sync(&mut self) {
+        if let Some((path, all)) = crate::asks::take_focus() {
+            self.view.focus_on(&path);
+            if let Some(e) = self.view.editing().filter(|_| all) {
+                (e.sel.anchor, e.sel.caret) = (0, e.text.len());
+            }
+            (self.redraw, self.follow) = (true, true);
+        }
         // A change of colors only is drawn without laying out again.
         self.redraw |= self.view.sync();
         self.redraw |= self.view.dirty();
@@ -223,10 +253,26 @@ impl<V: View> Engine<V> {
     pub fn frame(&mut self, dt: f32, fonts: &mut dyn Fonts) -> bool {
         self.redraw = false;
         self.layout(fonts);
+        self.leave_hidden();
+        let (mut moving, caret_moved) = self.fill_frame(dt, fonts);
+        if caret_moved {
+            // What is placed at the caret goes there in this same frame.
+            self.place(fonts, true);
+            moving |= self.fill_frame(0.0, fonts).0;
+        }
+        moving
+    }
+
+    /// True while something moves, and true if what is at the caret has to.
+    fn fill_frame(&mut self, dt: f32, fonts: &mut dyn Fonts) -> (bool, bool) {
+        self.layout(fonts);
         let meta = self.view.meta();
+        self.motion.allow(self.view.effects());
+        let reduced = self.motion.reduced();
         let mut moving = self.motion.step(dt, self.view.boxes(), meta);
         for s in std::iter::once(&mut self.scroll).chain(&mut self.areas) {
             let before = s.offset;
+            s.reduced = reduced;
             moving |= s.step(dt);
             // Content moved under a still cursor.
             self.hover_dirty |= s.offset != before;
@@ -250,9 +296,25 @@ impl<V: View> Engine<V> {
         self.motion
             .decorate(meta, &self.frame.boxes, &mut self.frame.extras);
         self.frame.extras.sort_by_key(|e| e.after);
-        self.place_caret(fonts);
+        let caret_moved = self.place_caret(fonts);
+        self.draw_outlines();
         self.redraw |= moving;
-        moving
+        (moving, caret_moved)
+    }
+
+    /// A text box that is no longer shown, like one in a dialog that closed,
+    /// gives up the keyboard.
+    fn leave_hidden(&mut self) {
+        let Some(id) = self.view.editing().map(|e| e.id) else {
+            return;
+        };
+        let mut all = self.view.meta().interactive.iter();
+        let field = all.find(|it| it.edit && it.id == Some(id));
+        let rect = field.and_then(|it| self.view.boxes().get(it.index));
+        if rect.is_some_and(|b| b.rect[2] <= 0.0) {
+            self.view.action("", None);
+            self.sync();
+        }
     }
 
     /// The `<img>` boxes on screen: calls `show(box, source, fit)` for each.

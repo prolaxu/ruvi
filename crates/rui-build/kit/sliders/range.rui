@@ -33,7 +33,7 @@ pub struct RuiRange {
             <text class="text-sm text-muted">{{ label }}</text>
             <box class="w-fit"><text class="text-sm font-semibold text-text">{{ lo }} – {{ hi }}</text></box>
         </row>
-        <box class="h-7 justify-center press:scale-100 ripple-none" :disabled="disable" :opacity="disable ? 0.5 : 1"
+        <box class="h-7 justify-center transition-160" :disabled="disable" :opacity="disable ? 0.5 : 1"
              @keydown.left="lo = high ? lo : clamp(snap(lo - step, step, min), min, hi); hi = high ? clamp(snap(hi - step, step, min), lo, max) : hi"
              @keydown.right="lo = high ? lo : clamp(snap(lo + step, step, min), min, hi); hi = high ? clamp(snap(hi + step, step, min), lo, max) : hi"
              @drag="high = $event.start ? (min + $event.x * (max - min)) * 2 >= lo + hi : high; lo = high ? lo : clamp(snap(min + $event.x * (max - min), step, min), min, hi); hi = high ? clamp(snap(min + $event.x * (max - min), step, min), lo, max) : hi">

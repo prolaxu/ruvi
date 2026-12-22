@@ -7,11 +7,13 @@ use rui::testing::Screen;
 fn adds_and_finishes_todos() {
     let mut s = Screen::new(ui::UiState::new());
     assert!(s.shows("Nothing to do"));
+    s.check(); // nothing cut off, unreadable or out of reach
 
     s.click("What needs doing?");
     s.type_text("Write tests");
     s.press(rui::NamedKey::Enter);
     assert!(s.shows("Write tests"), "{:?}", s.texts());
+    s.check();
     assert!(!s.shows("Nothing to do"));
 
     s.click("Write tests");

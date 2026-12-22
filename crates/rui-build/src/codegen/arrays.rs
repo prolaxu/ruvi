@@ -46,7 +46,7 @@ impl Gen {
                 arr(bx.border.1),
                 bx.border.0,
                 1.0 - fixed(&bx.opacity, 1.0),
-                fixed(&bx.arc, 0.0),
+                fixed(if bx.line.is_some() { &bx.line } else { &bx.arc }, 0.0),
             ));
             self.copy_slots(i, false, "b");
         }
@@ -70,11 +70,16 @@ impl Gen {
                 tx.literal()
             };
             self.line(format!(
-                "    t.push(::rui::TextLabel {{ text: ::std::borrow::Cow::Borrowed({content:?}), x: 0.0, y: 0.0, size: {:?}, weight: {}, color: {}, clip: None, scale: 1.0, wrap: 0.0, center: {} }});",
+                "    t.push(::rui::TextLabel {{ text: ::std::borrow::Cow::Borrowed({content:?}), x: 0.0, y: 0.0, size: {:?}, weight: {}, color: {}, clip: None, scale: 1.0, wrap: 0.0, center: {}, cut: {}, highlight: {} }});",
                 tx.size,
                 tx.weight,
                 arr(tx.color),
-                tx.center
+                tx.center,
+                tx.cut,
+                match &tx.highlight {
+                    Some(f) => format!("::std::option::Option::Some(::rui::Highlight({f}))"),
+                    None => "::std::option::Option::None".into(),
+                }
             ));
             self.copy_slots(i, true, "t");
         }
@@ -241,6 +246,17 @@ impl Gen {
             })
             .collect();
         self.line(format!("        layers: &[{}],", layers.join(", ")));
+        let raised: Vec<String> = ui
+            .boxes
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.raised)
+            .map(|(_, b)| {
+                let (boxes, texts) = b.subtree;
+                format!("::rui::Raised {{ boxes: {boxes:?}, texts: {texts:?} }}")
+            })
+            .collect();
+        self.line(format!("        raised: &[{}],", raised.join(", ")));
         let clips: Vec<String> = ui
             .clips
             .iter()
@@ -269,8 +285,8 @@ impl Gen {
             .iter()
             .map(|a| {
                 format!(
-                    "::rui::ScrollArea {{ index: {}, boxes: {:?}, texts: {:?}, hugs: {} }}",
-                    a.index, a.boxes, a.texts, a.hugs
+                    "::rui::ScrollArea {{ index: {}, boxes: {:?}, texts: {:?}, hugs: {}, sideways: {} }}",
+                    a.index, a.boxes, a.texts, a.hugs, a.sideways
                 )
             })
             .collect();

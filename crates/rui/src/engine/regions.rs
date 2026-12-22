@@ -145,13 +145,16 @@ impl<V: View> Engine<V> {
             if rect[2] <= 0.0 || rect[3] <= 0.0 {
                 continue;
             }
-            let by = self.areas[k].offset;
+            let sideways = meta.scrolls[k].sideways;
+            let [bx, by] = self.areas[k].moved(sideways);
             let cut = !meta.scrolls[k].hugs || self.areas[k].can_scroll();
             let hold = |b: &mut BoxInstance, hold: Hold| {
                 if hold == Hold::Nothing {
                     return;
                 }
+                b.rect[0] -= bx;
                 b.rect[1] -= by;
+                b.clip[0] -= bx;
                 b.clip[1] -= by;
                 if hold == Hold::Clips && cut {
                     clip_box(b, rect, radius);
@@ -164,6 +167,11 @@ impl<V: View> Engine<V> {
             for e in &mut bars {
                 if (r.index + 1..end).contains(&e.after) {
                     hold(&mut e.instance, r.hold_box(e.after));
+                    // The scrollbar of something wider than this stays in view.
+                    let [x, _, w, h] = &mut e.instance.rect;
+                    if sideways && h > w {
+                        *x = x.min(rect[0] + rect[2] - 7.0);
+                    }
                 }
             }
             let clip = Rect::new(rect[0], rect[1], rect[2], rect[3]);
@@ -173,15 +181,17 @@ impl<V: View> Engine<V> {
                 if hold == Hold::Nothing {
                     continue;
                 }
+                t.x -= bx;
                 t.y -= by;
                 if let Some(c) = &mut t.clip {
+                    c.x -= bx;
                     c.y -= by;
                 }
                 if hold == Hold::Clips && cut {
                     t.clip = Some(t.clip.map_or(clip, |c| c.intersect(clip)));
                 }
             }
-            if let Some(instance) = self.areas[k].bar(rect) {
+            if let Some(instance) = self.areas[k].bar(rect, sideways) {
                 // Above the area's own content.
                 let own = |&i: &usize| i == r.index || r.hold_box(i) == Hold::Clips;
                 let after = (r.index..end).rev().find(own).unwrap_or(r.index);
@@ -191,8 +201,8 @@ impl<V: View> Engine<V> {
         self.frame.extras.extend(bars);
     }
 
-    /// How far up box `i` is drawn from where the layout put it.
-    fn scrolled(&self, i: usize) -> f32 {
+    /// How far left and up box `i` is drawn from where the layout put it.
+    fn scrolled(&self, i: usize) -> [f32; 2] {
         let page = if self.is_fixed(i) {
             0.0
         } else {
@@ -203,9 +213,10 @@ impl<V: View> Engine<V> {
             .filter_map(|r| {
                 let Kind::Area(k) = r.kind else { return None };
                 let within = r.index < i && i < r.end;
-                (within && r.hold(|l| l.has_box(i)) != Hold::Nothing).then(|| self.areas[k].offset)
+                (within && r.hold(|l| l.has_box(i)) != Hold::Nothing)
+                    .then(|| self.areas[k].moved(self.view.meta().scrolls[k].sideways))
             })
-            .fold(page, |a, b| a + b)
+            .fold([0.0, page], |a, b| [a[0] + b[0], a[1] + b[1]])
     }
 
     /// Whether box `i` is drawn at window point (x, y), after all scrolling,
@@ -221,7 +232,8 @@ impl<V: View> Engine<V> {
         if meta.layers.iter().any(|l| l.boxes.0 == i) {
             return b.bounds().contains(x, y);
         }
-        b.bounds().contains(x, y + self.scrolled(i))
+        let [dx, dy] = self.scrolled(i);
+        b.bounds().contains(x + dx, y + dy)
             && self.regions.iter().all(|r| {
                 r.end <= r.index + 1
                     || r.hold_box(i) != Hold::Clips
@@ -243,7 +255,7 @@ impl<V: View> Engine<V> {
     pub(super) fn set_scrolled(&mut self) {
         for (k, l) in self.view.meta().layers.iter().enumerate() {
             if l.anchored {
-                let y = self.scrolled(l.boxes.0);
+                let [_, y] = self.scrolled(l.boxes.0);
                 self.view.set_scrolled(k, y);
             }
         }

@@ -1,0 +1,15 @@
+[package]
+name = "mission-control"
+description = "Pushes rui to its limits: live charts, a 100,000-row table, a drag-and-drop board and a node editor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rui.workspace = true
+
+[build-dependencies]
+rui-build.workspace = true

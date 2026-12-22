@@ -12,6 +12,7 @@ fn write_search_and_delete_notes() {
 
     let mut s = Screen::new(ui::UiState::new());
     assert!(s.shows("No notes yet") && s.shows("New note"));
+    s.check();
 
     // The title has the keyboard from the start; Tab moves to the body.
     s.type_text("Groceries");
@@ -37,6 +38,7 @@ fn write_search_and_delete_notes() {
 
     // Open it from the list and delete it.
     s.click("Groceries");
+    s.check();
     assert_eq!(s.ui().notes.title, "Groceries");
     s.click("Delete");
     assert!(s.shows("Deleted."));

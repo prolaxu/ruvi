@@ -10,6 +10,7 @@ fn filter_sort_and_ask_to_end() {
     let mut s = Screen::with_app(ui::UiState::new(), ProcessManager::new());
     assert!(s.shows("Processes") && s.shows("CORES"), "{:?}", s.texts());
     assert!(!s.ui().table.procs.is_empty(), "this test is a process");
+    s.check();
 
     // A header sorts, and again the other way.
     assert!(s.shows("CPU ↓"));

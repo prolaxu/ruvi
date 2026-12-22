@@ -47,8 +47,11 @@ impl Resolve for Scope<'_, '_, '_> {
                 ".x" => Ok((Sym::Event(0), VarType::F32)),
                 ".y" => Ok((Sym::Event(1), VarType::F32)),
                 ".start" => Ok((Sym::Event(2), VarType::Bool)),
+                ".dx" => Ok((Sym::Event(3), VarType::F32)),
+                ".dy" => Ok((Sym::Event(4), VarType::F32)),
+                ".end" => Ok((Sym::Event(5), VarType::Bool)),
                 _ => Err(format!(
-                    "$event{axis}: a drag has $event.x and $event.y (0 to 1 across the box), and $event.start (true when it begins)"
+                    "$event{axis}: a drag has $event.x and $event.y (0 to 1 across the box), $event.dx and $event.dy (pixels since the last one), $event.start and $event.end (true when it begins and ends)"
                 )),
             };
         }

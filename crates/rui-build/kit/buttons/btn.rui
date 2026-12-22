@@ -31,7 +31,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <row class="w-fit min-h-10 px-4 py-1.5 gap-2 rounded-[10] justify-center items-center hover:lift-1 press:scale-96"
+    <row class="pressable w-fit min-h-10 px-4 py-1.5 gap-2 rounded-[10] justify-center items-center hover:lift-1 press:scale-96"
          :class="{
              'min-h-8 py-1 px-3 gap-1.5': size == 'sm' || dense,
              'min-h-12 px-6': size == 'lg',

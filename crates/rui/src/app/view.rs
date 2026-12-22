@@ -2,6 +2,39 @@
 
 use crate::{BoxInstance, Meta, TextLabel};
 
+/// A step of a drag, for `@drag`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Drag {
+    /// Where the pointer is across the element, 0 to 1.
+    pub x: f32,
+    pub y: f32,
+    /// How far it moved since the last step, in pixels.
+    pub dx: f32,
+    pub dy: f32,
+    /// It was just pressed.
+    pub start: bool,
+    /// It was let go.
+    pub end: bool,
+}
+
+/// Which effects a window has now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Effects {
+    /// Waves from where a click landed.
+    pub ripple: bool,
+    /// Everything that moves or eases, ripples too.
+    pub animation: bool,
+}
+
+impl Default for Effects {
+    fn default() -> Self {
+        Self {
+            ripple: true,
+            animation: true,
+        }
+    }
+}
+
 /// What the generated `UiState` gives the runtime. You do not implement this
 /// yourself: `rui-build` does, from the `.rui` file.
 pub trait View {
@@ -25,17 +58,20 @@ pub trait View {
     fn sync(&mut self) -> bool {
         false
     }
+    /// What the window's `no-ripple` and `no-animation` leave.
+    fn effects(&self) -> Effects {
+        Effects::default()
+    }
     /// Runs the `@click` action of the element with this id, if it has one.
     /// `id` is empty for a click on nothing in particular.
     fn action(&mut self, id: &str, item: Option<usize>) -> bool {
         let _ = (id, item);
         false
     }
-    /// Runs the `@drag` handler of the element with this id, with the
-    /// pointer at `x`, `y` across it (0 to 1); `start` when it was just
-    /// pressed. Returns true if it has one.
-    fn drag(&mut self, id: &str, x: f32, y: f32, start: bool, item: Option<usize>) -> bool {
-        let _ = (id, x, y, start, item);
+    /// Runs the `@drag` handler of the element with this id. Returns true if
+    /// it has one.
+    fn drag(&mut self, id: &str, ev: Drag, item: Option<usize>) -> bool {
+        let _ = (id, ev, item);
         false
     }
     /// Runs the `@keydown` handler `id` has for `key` (`left`, `ctrl.s`).
@@ -52,6 +88,16 @@ pub trait View {
     /// Where the last right click was, for overlays placed at the pointer.
     fn set_pointer(&mut self, at: [f32; 2]) {
         let _ = at;
+    }
+    /// Where the caret is in the window, for overlays placed at it. True if
+    /// one has to move.
+    fn set_caret(&mut self, at: [f32; 4]) -> bool {
+        let _ = at;
+        false
+    }
+    /// Gives the keyboard to the text box editing `path`.
+    fn focus_on(&mut self, path: &str) {
+        let _ = path;
     }
     /// Runs the `@close` of overlay `layer` (`Meta::layers` index).
     fn close(&mut self, layer: usize) -> bool {
@@ -94,6 +140,25 @@ pub trait View {
     /// scrolled, for the next layout.
     fn set_scrolled(&mut self, layer: usize, y: f32) {
         let _ = (layer, y);
+    }
+    /// Runs the stores' `on_background`: some [`crate::Background`] work is
+    /// done.
+    fn background(&mut self) {}
+    /// Where every element was written. Debug builds only, like all `dev_*`.
+    fn dev(&self) -> Option<&'static crate::dev::Info> {
+        None
+    }
+    /// Every store and its fields.
+    fn dev_save(&self) -> crate::dev::Value {
+        crate::dev::Value::Null
+    }
+    /// Sets the fields that `from` has; the others stay.
+    fn dev_load(&mut self, from: &crate::dev::Value) {
+        let _ = from;
+    }
+    /// Calls `see(name, items, most shown, origin)` for each list.
+    fn dev_lists(&self, see: &mut dyn FnMut(&'static str, usize, usize, usize)) {
+        let _ = see;
     }
     /// What `<img>` box `index` shows.
     fn image(&self, index: usize) -> Option<crate::ImageSrc<'_>> {

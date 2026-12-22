@@ -9,7 +9,7 @@ impl Gen {
     }
 
     /// `View::window` / `set_window`: which rows each virtual list shows.
-    pub(super) fn window_fns(&mut self, _ui: &Ui) {
+    pub(super) fn window_fns(&mut self, ui: &Ui) {
         let spans: Vec<(usize, usize, usize)> = self
             .spans
             .iter()
@@ -36,12 +36,38 @@ impl Gen {
             ));
             self.line(format!("                self.rui_win[{w}] = first;"));
             self.line(format!("                self.rui_fill_{name}(true);"));
+            for (li, _) in ui
+                .lists
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| l.parent == Some(*name))
+            {
+                if self.spans.iter().any(|sp| sp.list == li) {
+                    self.line(format!("                self.rui_fill_{li}(true);"));
+                }
+            }
             self.line("                self.rui_dirty = true;");
             self.line("                true");
             self.line("            }");
         }
         self.line("            _ => false,");
         self.line("        }");
+        self.line("    }");
+    }
+
+    /// `View::effects`: what the window's `no-ripple` and `no-animation`
+    /// leave.
+    pub(super) fn effects_fn(&mut self, ui: &Ui) {
+        let [ripple, animation] = &ui.no_effects;
+        if (ripple, animation) == (&Expr::Bool(false), &Expr::Bool(false)) {
+            return;
+        }
+        let ripple = self.code(ripple, At::Method);
+        let animation = self.code(animation, At::Method);
+        self.line("    fn effects(&self) -> ::rui::Effects {");
+        self.line(format!(
+            "        ::rui::Effects {{ ripple: !{ripple}, animation: !{animation} }}"
+        ));
         self.line("    }");
     }
 
@@ -106,8 +132,9 @@ impl Gen {
                                 sp.max
                             ));
                             self.line(format!(
-                                "                let it0 = self.{store}.{}.get((i - {of}) / {os})?;",
-                                self.lists[o.list].name
+                                "                let it0 = self.{store}.{}.get((i - {of}) / {os} + {})?;",
+                                self.lists[o.list].name,
+                                o.first()
                             ));
                             self.line(format!(
                                 "                let it = it0.{}.get(((i - {of}) % {os} + {of} - {first}) / {stride})?;",

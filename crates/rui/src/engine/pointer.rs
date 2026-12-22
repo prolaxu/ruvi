@@ -12,7 +12,7 @@ impl<V: View> Engine<V> {
         fonts: &mut dyn Fonts,
     ) -> Option<Event<'static>> {
         self.cursor = at;
-        self.drag_to(false);
+        self.drag_to(false, false);
         if self.selecting && self.pressing {
             if let Some(c) = self.text_hit(fonts) {
                 if let Some(e) = self.view.editing() {
@@ -47,7 +47,8 @@ impl<V: View> Engine<V> {
         }
         if it.drag {
             self.dragging = Some(k);
-            self.drag_to(true);
+            self.drag_from = self.cursor;
+            self.drag_to(true, false);
         }
         if it.edit {
             self.press_text(k, now, fonts);
@@ -57,6 +58,7 @@ impl<V: View> Engine<V> {
     /// The main button went up: a click, if it is still where it went down.
     pub fn pointer_released(&mut self) -> Option<Event<'static>> {
         self.redraw = true;
+        self.drag_to(false, true);
         self.dragging = None;
         self.selecting = false;
         self.motion.release();
@@ -96,10 +98,18 @@ impl<V: View> Engine<V> {
         ran
     }
 
+    /// The wheel turned sideways, or with Shift held.
+    pub fn wheel_sideways(&mut self, dx: f32) {
+        if let Some(k) = self.area_for_wheel(dx, true) {
+            self.areas[k].scroll_by(dx);
+            self.redraw = true;
+        }
+    }
+
     /// The wheel turned by `dy` logical pixels: scrolls the area under the
     /// pointer, or the page unless a dialog is over it.
     pub fn wheel(&mut self, dy: f32) {
-        if let Some(k) = self.area_for_wheel(dy) {
+        if let Some(k) = self.area_for_wheel(dy, false) {
             self.areas[k].scroll_by(dy);
         } else if self.top_layer().map_or(true, |l| !l.fixed) && self.scroll.can_scroll() {
             self.scroll.scroll_by(dy);
@@ -125,12 +135,21 @@ impl<V: View> Engine<V> {
     }
 
     /// Reports the pointer's place across the box being dragged, or its parent.
-    fn drag_to(&mut self, start: bool) {
+    fn drag_to(&mut self, start: bool, end: bool) {
         let Some(k) = self.dragging else { return };
         let it = &self.view.meta().interactive[k];
         let Some(id) = it.id else { return };
         let (x, y) = self.across(it.index - it.drag_back);
-        if self.view.drag(id, x, y, start, self.item_of(it.index)) {
+        let from = std::mem::replace(&mut self.drag_from, self.cursor);
+        let ev = crate::Drag {
+            x,
+            y,
+            dx: self.cursor.0 - from.0,
+            dy: self.cursor.1 - from.1,
+            start,
+            end,
+        };
+        if self.view.drag(id, ev, self.item_of(it.index)) {
             self.sync();
         }
     }

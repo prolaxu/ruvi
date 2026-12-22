@@ -1,0 +1,26 @@
+<!-- Before a connection is open: the saved ones, and a button for a new one. -->
+<import src="../theme.rui" />
+<rscript src="../stores/client.rs" />
+<template>
+    <scroll height="fill">
+        <col class="p-10 gap-5 max-w-[720]">
+            <row class="justify-between items-center">
+                <heading title="Databases" sub="SQLite files and MySQL servers" />
+                <btn label="New connection" icon="add" @click="client.new_place" />
+            </row>
+            <banner v-if="client.error != ''" :text="client.error" color="negative" />
+            <text v-if="client.busy" class="sub">Connecting…</text>
+            <card v-if="client.places.len > 0" class="p-2 gap-1">
+                <row v-for="(p, i) in client.places" class="px-3 py-2.5 gap-3 rounded-[10] items-center hover:bg-white/4" @click="client.open_place(i)">
+                    <icon name="database" class="text-base text-primary" />
+                    <col class="gap-0.5">
+                        <text class="text-sm font-semibold text-text">{{ p.name }}</text>
+                        <text class="hint-text truncate">{{ p.note }}</text>
+                    </col>
+                    <btn flat dense icon="close" color="text" @click="client.forget_place(i)" />
+                </row>
+            </card>
+            <empty-state v-if="client.places.len == 0" title="No connections yet" note="Open a SQLite file or connect to a MySQL server." />
+        </col>
+    </scroll>
+</template>

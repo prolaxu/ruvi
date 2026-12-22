@@ -30,6 +30,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
         node: XNode<'a, 'input>,
         clip: Option<usize>,
     ) -> Result<(), Error> {
+        let around = self.enter(node);
+        let r = self.overlay_in(node, clip);
+        self.origin = around;
+        r
+    }
+
+    fn overlay_in(&mut self, node: XNode<'a, 'input>, clip: Option<usize>) -> Result<(), Error> {
         for a in self.attrs(node) {
             let base = a.name.strip_prefix(':').unwrap_or(&a.name);
             let ok = [
@@ -41,6 +48,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 "hover",
                 "passive",
                 "timeout",
+                "no-ripple",
+                "no-animation",
                 "key",
             ]
             .contains(&base);
@@ -65,8 +74,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             "anchor" => Place::Anchor,
             "anchor-top" => Place::AnchorTop,
             "pointer" => Place::Pointer,
+            "caret" => Place::Caret,
             p if binding(p).is_some() => return Err(self.err(node, self.must_be_fixed("position", p))),
-            p => return Err(self.err(node, format!("position '{p}' is not one of center, top, bottom, left, right, top-right, bottom-right, anchor, anchor-top, pointer"))),
+            p => return Err(self.err(node, format!("position '{p}' is not one of center, top, bottom, left, right, top-right, bottom-right, anchor, anchor-top, pointer, caret"))),
         };
         let anchored = matches!(place, Place::Anchor | Place::AnchorTop);
         let hover = self.has(node, "hover");
@@ -74,7 +84,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             return Err(self.err(node, "a hover overlay (a tooltip) is placed at its parent, position=\"anchor\" or \"anchor-top\", and has no @close or auto-close"));
         }
         // A toast: only what it shows takes clicks.
-        let passive = self.has(node, "passive");
+        // So are suggestions: typing goes on under them.
+        let passive = self.has(node, "passive") || place == Place::Caret;
         if passive && (hover || self.has(node, "auto-close")) {
             return Err(self.err(
                 node,
@@ -137,6 +148,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 texts: (t0, t0),
             }),
             action: close.clone().filter(|_| !passive),
+            origin: self.origin,
             ..GenBox::default()
         });
         let auto = self.has(node, "auto-close");

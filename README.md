@@ -128,6 +128,7 @@ The process manager example uses about 100 MB of memory, mostly the NVIDIA drive
 - [Guide](docs/guide.md): writing an app, from the `.rui` file to stores, components, lists and the kit.
 - [Reference](docs/reference.md): every element, attribute, event and key.
 - [Components](docs/components.md): the kit, and what is done and planned.
+- [Dev kit](docs/devkit.md): `rui-dev`, with hot reload, the inspector and automatic checks.
 - [Architecture](docs/architecture.md): how the compiler and runtime work, for contributors.
 - [Contributing](CONTRIBUTING.md) and the [changelog](CHANGELOG.md).
 
@@ -139,6 +140,10 @@ The process manager example uses about 100 MB of memory, mostly the NVIDIA drive
 | `crates/rui` | The runtime: the window and event loop (`src/app/`), layout helpers, animation, and drawing boxes (one instanced SDF shader), text (`glyphon`) and images. Also the helpers in the [guide](docs/guide.md#utilities). |
 | `crates/rui-tests` | Behavior tests, with a page and a test for every kit component. |
 | `crates/rui-macros` | `#[derive(rui::Store)]` and `#[derive(rui::Item)]`. |
+| `crates/rui-dev` | `rui-dev`: hot reload that keeps the state, and the tools window ([dev kit](docs/devkit.md)). |
+| `crates/rui-net` | HTTP requests for apps, optional. |
+| `examples/mission-control` | What rui can take: charts that move every frame, a 100,000-row table, a drag-and-drop board and a node editor. |
+| `examples/db-client` | A database client for SQLite and MySQL: a schema tree, an SQL editor with completion, and a grid you can edit. |
 | `examples/gallery` | Every kit component, a page per kind; the sidebar switches between them. |
 | `examples/counter` | The smallest one: a store, getters, actions with an index, and components with their tests. |
 | `examples/notes` | A SQLite notes app: two components sharing a store, over a database module that a command line tool also uses. |

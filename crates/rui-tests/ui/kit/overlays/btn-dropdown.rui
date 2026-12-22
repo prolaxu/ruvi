@@ -14,7 +14,7 @@ pub struct Page {
             <menu-item label="PDF" @click="page.exported = 'pdf'" />
         </btn-dropdown>
         <btn-dropdown label="Import"><menu-item label="CSV" /></btn-dropdown>
-        <btn-dropdown label="Red" color="negative" text-color="warning"><text>R</text></btn-dropdown>
+        <btn-dropdown label="Red" color="negative" text-color="dark"><text>R</text></btn-dropdown>
         <btn-dropdown label="Flat" flat><text>F</text></btn-dropdown>
         <btn-dropdown label="Line" outline><text>L</text></btn-dropdown>
         <btn-dropdown label="Off" disable><text>Opened</text></btn-dropdown>

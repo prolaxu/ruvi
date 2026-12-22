@@ -1,0 +1,25 @@
+<!-- Cards you drag from column to column. The one in hand is drawn on its own,
+     above the rest, and its place opens up under it. -->
+<import src="rui:kit" />
+<import src="../components/task-card.rui" />
+<rscript src="../stores/board.rs" />
+
+<template>
+    <box class="p-6" height="fill">
+        <row class="gap-4" align="start">
+            <col v-for="(c, ci) in board.columns" class="w-[216] p-3 gap-2 rounded-2xl"
+                 :bg="board.over == ci ? mix($surface, $primary, 0.12) : $surface">
+                <row class="px-2 h-8 items-center">
+                    <text class="text-sm font-semibold text-text">{{ c.name }}</text>
+                    <space />
+                    <text class="text-xs text-muted">{{ c.cards.len }}</text>
+                </row>
+                <task-card v-for="(t, ti) in c.cards" :title="t.title" :tag="t.tag" :color="t.color" :opacity="t.held ? 0.25 : 1"
+                           @drag="board.drag(ci, ti, $event.dx, $event.dy, $event.start, $event.end)" />
+            </col>
+        </row>
+        <box v-if="board.carrying" class="w-[192]" :left="board.x" :top="board.y">
+            <task-card :title="board.title" :tag="board.tag" :color="board.color" lifted />
+        </box>
+    </box>
+</template>

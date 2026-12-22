@@ -5,7 +5,7 @@
 <rscript src="../stores/table.rs" />
 
 <template>
-    <box class="card" min-width="620" padding="10 10 12 10" gap="2">
+    <box class="card" min-width="800" padding="10 10 12 10" gap="2">
         <row padding="0 8" align="center">
             <sort-header id="sort_name" col="name" label="Name" />
             <sort-header id="sort_pid" col="pid" label="PID" width="78" align="end" />

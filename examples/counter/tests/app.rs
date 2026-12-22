@@ -8,6 +8,7 @@ fn clicks_update_the_ui() {
     let mut s = Screen::new(ui::UiState::new());
     assert!(s.shows("is even") && s.shows("Nothing yet. Press + or −."));
     assert!(!s.shows("Reset"), "hidden until something happens");
+    s.check();
 
     s.click("+5");
     s.click("+");
@@ -19,6 +20,7 @@ fn clicks_update_the_ui() {
 
     // Reset asks first.
     s.click("Reset");
+    s.check();
     assert_eq!(s.ui().counter.count, 5);
     s.click("Sure?");
     assert_eq!(s.ui().counter.count, 0);

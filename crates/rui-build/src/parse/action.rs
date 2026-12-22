@@ -35,10 +35,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 any_emit = true;
                 continue;
             }
-            steps.push(match assignment(stmt) {
+            let step = match assignment(stmt) {
                 Some((lhs, op, rhs)) => self.set(node, key, lhs, &op, &rhs)?,
-                None => Step::Call(self.call(node, key, stmt)?),
-            });
+                None => {
+                    let (values, call) = self.call(node, key, stmt)?;
+                    steps.extend(values);
+                    Step::Call(call)
+                }
+            };
+            steps.push(step);
         }
         if steps.is_empty() && !any_emit {
             return Err(self.err(node, format!("{key} is empty")));
@@ -265,8 +270,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         })
     }
 
-    /// `store.method` or `store.method(i)`.
-    pub(super) fn call(&self, node: XNode, key: &str, a: &str) -> Result<Call, Error> {
+    /// `store.method`, `store.method(i)` or `store.method(i, value, ...)`:
+    /// the call, after the steps that work out its values.
+    fn call(&self, node: XNode, key: &str, a: &str) -> Result<(Vec<Step>, Call), Error> {
         let a = self.local(a.trim());
         let a = a.as_str();
         let (path, args) = match a.split_once('(') {
@@ -324,12 +330,16 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 format!("{key}: {ty}::{name} must take &mut self to be an action"),
             ));
         }
-        if m.ret.is_some() && !m.fallible {
+        // `false` from a key's handler: it had no use for the key.
+        let answers = key.starts_with("@keydown") && m.ret == Some(RustTy::Bool);
+        if m.ret.is_some() && !m.fallible && !answers {
             return Err(self.err(node, format!("{key}: {ty}::{name} is an action, so it returns nothing, or a Result whose errors go to on_error")));
         }
         // In the handler of an event with a value, the last argument can be
         // that value; as in Vue, a method written alone gets it too.
         let (mut m_args, mut args, mut event) = (m.args.as_slice(), args, None);
+        let mut steps = Vec::new();
+        let mut values = Vec::new();
         let last = args.map(|a| a.rsplit(',').next().unwrap_or("").trim());
         let payload = self.payload.get();
         let fits =
@@ -365,6 +375,57 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
             _ => {}
         }
+        // Whatever comes after the indexes is worked out just before the call.
+        if let Some(given) = args.filter(|a| !a.is_empty()) {
+            let given: Vec<&str> = split_top(given, ',').into_iter().map(str::trim).collect();
+            let name_of = |a: &Option<Alias>| a.as_ref().and_then(|a| a.index.clone());
+            let of_store =
+                |a: &Option<Alias>| a.as_ref().is_some_and(|a| self.lists[a.list].store == s);
+            let first = match &self.outer {
+                Some(_) => &self.outer,
+                None => &self.alias,
+            };
+            let is = |k: usize, a: &Option<Alias>| {
+                name_of(a).is_some_and(|n| given.get(k) == Some(&n.as_str()))
+                    && matches!(m_args.get(k), Some(RustTy::Num { .. }))
+            };
+            let indexes = match (is(0, first) && of_store(first), &self.outer) {
+                (false, _) => 0,
+                (true, Some(_)) if is(1, &self.alias) => 2,
+                (true, _) => 1,
+            };
+            // Without the index's name in `v-for`, the message below says it.
+            let plain = given.len() == m_args.len() && m_args.iter().all(|t| var_type(t).is_some());
+            // Only indexes, of a list of this store: they must be the right
+            // ones, in order, which is checked below.
+            let named = |g: &&str| {
+                [&self.alias, &self.outer]
+                    .iter()
+                    .any(|a| name_of(a).as_deref() == Some(*g))
+            };
+            let only_indexes = given.iter().all(named) && of_store(first);
+            if plain && indexes < given.len() && !only_indexes {
+                for (src, t) in given[indexes..].iter().zip(&m_args[indexes..]) {
+                    let (want, _) = var_type(t).expect("checked");
+                    let e = self.expr_src(node, key, src, want)?;
+                    let n = self.handlers.get() + 1;
+                    self.handlers.set(n);
+                    steps.push(Step::Let(n, want, e));
+                    values.push((n, want));
+                }
+                m_args = &m_args[..indexes];
+                args = args.map(|a| match indexes {
+                    0 => "",
+                    _ => {
+                        let used: usize = split_top(a, ',')[..indexes]
+                            .iter()
+                            .map(|x| x.len() + 1)
+                            .sum();
+                        a[..used - 1].trim()
+                    }
+                });
+            }
+        }
         // How the value is written after the indexes, for messages.
         let tail = if event.is_some() { ", $event" } else { "" };
         let n_args = match m_args {
@@ -375,7 +436,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 return Err(self.err(
                     node,
                     format!(
-                        "{key}: {ty}::{name} must take nothing, the item index (index: usize), or in a nested v-for the outer and inner indexes (group: usize, index: usize)"
+                        "{key}: write what {ty}::{name} takes, like {store}.{name}({}); it can take numbers, bools, text and colors",
+                        vec!["..."; m_args.len()].join(", ")
                     ),
                 ))
             }
@@ -384,7 +446,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             return Err(self.err(
                 node,
                 format!(
-                    "{key}: {ty}::{name} takes an item index, so it can only be used inside v-for"
+                    "{key}: {ty}::{name} takes a value: write {store}.{name}(...), or use it inside v-for to give it the item's index"
                 ),
             ));
         }
@@ -428,7 +490,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 (x, 1) if x == want => {}
                 ("", _) => return Err(self.err(node, format!("{key}: {ty}::{name} takes the item index: {store}.{name}({want}{tail})"))),
                 (_, 0) => return Err(self.err(node, format!("{key}: {ty}::{name} takes no arguments"))),
-                (_, _) => return Err(self.err(node, format!("{key}: only the v-for index can be passed; write v-for=\"(item, i) in ...\" and {store}.{name}(i{tail})"))),
+                (_, _) => return Err(self.err(node, format!("{key}: {ty}::{name} takes one value; write v-for=\"(item, i) in ...\" and {store}.{name}(i{tail})"))),
             }
         }
         // The list the (first) index is of: the outer one when nested.
@@ -457,20 +519,25 @@ impl<'a, 'input> Ctx<'a, 'input> {
         });
         // A component's state in a list row: the row's own copy.
         let row = self.stores[s].rows.map(|(l, _)| self.row_code(l));
-        Ok(Call {
-            store: match &row {
-                Some(r) => format!("{store}[{r}]"),
-                None => store.to_string(),
+        values.extend(event);
+        Ok((
+            steps,
+            Call {
+                store: match &row {
+                    Some(r) => format!("{store}[{r}]"),
+                    None => store.to_string(),
+                },
+                name: name.to_string(),
+                index,
+                nested,
+                outer: outer.is_some() && n_args == 1,
+                values,
+                row: row.is_some(),
+                answers,
+                fallible: m.fallible,
+                on_error,
             },
-            name: name.to_string(),
-            index,
-            nested,
-            outer: outer.is_some() && n_args == 1,
-            event,
-            row: row.is_some(),
-            fallible: m.fallible,
-            on_error,
-        })
+        ))
     }
 
     /// In an action here, the slot of list `l`'s row being clicked: `i`, or

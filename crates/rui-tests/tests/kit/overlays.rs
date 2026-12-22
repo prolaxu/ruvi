@@ -92,7 +92,7 @@ fn btn_dropdown() {
 
     let (red, flat, line) = (around(&s, "Red"), around(&s, "Flat"), around(&s, "Line"));
     assert_eq!(red.bg_color_start, btn_dropdown::colors::NEGATIVE);
-    assert_eq!(label(&s, "Red").color, btn_dropdown::colors::WARNING);
+    assert_eq!(label(&s, "Red").color, btn_dropdown::colors::DARK);
     assert_eq!((flat.bg_color_start, flat.extra[0]), (CLEAR, 0.0));
     assert_eq!((line.bg_color_start, line.extra[0]), (CLEAR, 1.0));
 }

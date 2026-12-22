@@ -18,7 +18,7 @@ pub struct Page {
         <btn label="Big" size="lg" color="positive" />
         <btn label="Busy" loading @click="page.saved += 100" />
         <btn label="Send" :loading="page.sending" @click="page.sending = true; page.saved += 1000" />
-        <btn label="Next" icon-right="chevron_right" text-color="warning" unelevated />
+        <btn label="Next" icon-right="chevron_right" text-color="dark" unelevated />
         <btn label="Line" outline color="negative" />
         <btn label="Pill" rounded />
         <btn label="Tight" dense />

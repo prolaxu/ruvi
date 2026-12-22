@@ -42,6 +42,14 @@ impl Scroll {
         self.max
     }
 
+    /// How far left and up it moves what is in it.
+    pub fn moved(&self, sideways: bool) -> [f32; 2] {
+        match sideways {
+            true => [self.offset, 0.0],
+            false => [0.0, self.offset],
+        }
+    }
+
     pub fn can_scroll(&self) -> bool {
         self.max > 0.0
     }
@@ -90,17 +98,22 @@ impl Scroll {
     }
 
     /// The scrollbar of a `<scroll>` area drawn at `area`, if it can scroll.
-    pub fn bar(&self, [ax, ay, aw, ah]: [f32; 4]) -> Option<BoxInstance> {
+    pub fn bar(&self, [ax, ay, aw, ah]: [f32; 4], sideways: bool) -> Option<BoxInstance> {
         if !self.can_scroll() {
             return None;
         }
         // Always a faint track thumb, brighter while scrolling.
         let alpha = 0.18 + 0.3 * (self.bar_left / BAR_FADE).min(1.0);
-        let h = (ah * ah / self.content_h).max(24.0).min(ah);
-        let y = ay + (ah - h) * self.offset / self.max;
+        let along = if sideways { aw } else { ah };
+        let long = (along * along / self.content_h).max(24.0).min(along);
+        let at = (along - long) * self.offset / self.max + 3.0;
+        let long = (long - 6.0).max(4.0);
         let c = [1.0, 1.0, 1.0, alpha];
         Some(BoxInstance {
-            rect: [ax + aw - 7.0, y + 3.0, 4.0, (h - 6.0).max(4.0)],
+            rect: match sideways {
+                true => [ax + at, ay + ah - 7.0, long, 4.0],
+                false => [ax + aw - 7.0, ay + at, 4.0, long],
+            },
             bg_color_start: c,
             bg_color_end: c,
             style: [2.0, 0.0, 0.0, 0.0],

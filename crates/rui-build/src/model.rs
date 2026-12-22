@@ -65,6 +65,8 @@ pub struct Store {
     pub whole: bool,
     /// Its `pub fn init(&mut self)`, run by `UiState::new`.
     pub init: Option<Call>,
+    /// `pub fn on_background(&mut self)`: run when background work is done.
+    pub background: Option<Call>,
     /// A component's store inside `v-for`: one per row slot of this list,
     /// in a `Vec` of this many.
     pub rows: Option<(usize, usize)>,
@@ -163,6 +165,9 @@ pub struct Node {
     /// `md:...` variants: from this window width on, the element is laid
     /// out like this node instead (children not repeated; ascending).
     pub alts: Vec<(f32, Node)>,
+    /// `left` and `top`: out of the flow, this far from where the content
+    /// of what it is in starts.
+    pub free: Option<(Expr, Expr)>,
     /// Box and label index ranges of this subtree.
     pub boxes: (usize, usize),
     pub texts: (usize, usize),
@@ -275,6 +280,8 @@ pub enum Place {
     AnchorTop,
     /// Where the right click was that opened it (a context menu).
     Pointer,
+    /// Under the caret of the text box being typed in (suggestions).
+    Caret,
 }
 
 /// `<overlay v-if="..." position="center" @close="...">`: drawn above the
@@ -345,7 +352,7 @@ impl Step {
     /// Whether it reads `$event` number `n`.
     pub fn uses_payload(&self, n: usize) -> bool {
         match self {
-            Step::Call(c) => c.event.is_some_and(|(k, _)| k == n),
+            Step::Call(c) => c.values.iter().any(|(k, _)| *k == n),
             s => s.uses(|s| matches!(s, Sym::Payload(k, _) if *k == n)),
         }
     }
@@ -396,11 +403,15 @@ pub struct Call {
     pub nested: Option<String>,
     /// In a nested list: the method takes only the outer row's index.
     pub outer: bool,
-    /// The method's last argument is `$event`: its number and type.
-    pub event: Option<(usize, VarType)>,
+    /// What it is given after the indexes, each worked out by a `Step::Let`
+    /// before it: its number and type.
+    pub values: Vec<(usize, VarType)>,
     /// On a store with one copy per row: `store` names the row's copy, so
     /// the call needs the clicked row.
     pub row: bool,
+    /// In a `@keydown`, a method that returns a `bool`: whether it used the
+    /// key.
+    pub answers: bool,
     /// It returns a `Result`; errors go to `on_error`.
     pub fallible: bool,
     /// The store has `pub fn on_error(&mut self, error: String)`.
@@ -421,7 +432,7 @@ impl Call {
             (Some(_), None) if self.outer => "i0".into(),
             (Some(_), None) => i.into(),
         };
-        if let Some((n, ty)) = self.event {
+        for (n, ty) in &self.values {
             if !arg.is_empty() {
                 arg.push_str(", ");
             }
@@ -440,6 +451,9 @@ impl Call {
                 format!("::rui::report({:?}, &e)", self.path())
             };
             call = format!("if let ::std::result::Result::Err(e) = {call} {{ {report}; }}");
+        }
+        if self.answers {
+            call = format!("used = {call}");
         }
         match (&self.index, &self.nested) {
             (Some(list), Some(inner)) => format!(
@@ -471,6 +485,8 @@ pub struct Input {
     pub change: Option<Action>,
     /// `multiline`: Enter adds a line (Ctrl+Enter submits).
     pub multiline: bool,
+    /// `caret`: the `rui::Sel` field that follows the caret, as written.
+    pub caret: Option<String>,
     /// The text label inside that shows the value, for the caret.
     pub label: Option<usize>,
 }
@@ -483,6 +499,20 @@ pub struct ScrollArea {
     pub texts: (usize, usize),
     /// No height of its own: as tall as its content, up to its max-height.
     pub hugs: bool,
+    /// `sideways`: scrolls left and right.
+    pub sideways: bool,
+}
+
+/// Where an element was written, for the dev tools: one per element and per
+/// use of a component, whether it draws or not.
+#[derive(Clone, Debug)]
+pub struct Origin {
+    pub tag: String,
+    pub file: String,
+    pub line: u32,
+    pub col: u32,
+    /// The element around it, by its place in `Ui::origins`.
+    pub parent: Option<usize>,
 }
 
 /// An `<img>`'s picture.
@@ -536,12 +566,19 @@ pub struct GenBox {
     pub subtree: ((usize, usize), (usize, usize)),
     /// The part of its border that is drawn, in turns.
     pub arc: Option<Expr>,
+    /// A `<line>`, drawn across the box: 2 from its top left, 3 from its
+    /// bottom left, and 2 more for a curved one.
+    pub line: Option<Expr>,
+    /// Placed by `left` and `top`, so it can cover what comes before it.
+    pub raised: bool,
     /// `:disabled`: takes no input while this holds.
     pub off: Option<Expr>,
     /// `@keydown.left="..."`: an id of their own, and each key's handler.
     pub keys: Option<(String, Vec<(String, Action)>)>,
     /// `@contextmenu`.
     pub context: Option<(String, Action)>,
+    /// The element it draws, in `Ui::origins`.
+    pub origin: Option<usize>,
 }
 
 impl GenBox {
@@ -582,12 +619,18 @@ pub struct GenText {
     pub wrap: bool,
     /// The lines of wrapped text are centered.
     pub center: bool,
+    /// `truncate`: one line, ending in "…" where it does not fit.
+    pub cut: bool,
+    /// The Rust function that colors parts of it.
+    pub highlight: Option<String>,
     pub template: Vec<Segment>,
     pub bind_color: Option<Expr>,
     /// Inside a list row (any slot).
     pub in_list: bool,
     /// A list slot other than the first.
     pub copy: bool,
+    /// The element it is, in `Ui::origins`.
+    pub origin: Option<usize>,
 }
 
 impl GenBox {
@@ -599,6 +642,7 @@ impl GenBox {
             .chain(&self.bind_radius)
             .chain(&self.opacity)
             .chain(&self.arc)
+            .chain(&self.line)
             .chain(&self.off)
     }
 }
@@ -644,6 +688,8 @@ pub struct Ui {
     pub background: [f32; 4],
     pub resizable: bool,
     pub focus_color: [f32; 4],
+    /// The window's `no-ripple` and `no-animation`.
+    pub no_effects: [Expr; 2],
     /// Color tokens in declaration order, exported as `colors::NAME`.
     pub colors: Vec<(String, [f32; 4])>,
     pub stores: Vec<Store>,
@@ -666,6 +712,8 @@ pub struct Ui {
     pub scrolls: Vec<ScrollArea>,
     /// `overflow-hidden` boxes: index, and where the subtree ends.
     pub clips: Vec<(usize, usize)>,
+    /// Where every element was written, parents first.
+    pub origins: Vec<Origin>,
 }
 
 impl Ui {
@@ -685,6 +733,10 @@ impl Ui {
     }
 
     /// Whether an overlay opens where the right click was.
+    pub fn at_caret(&self) -> bool {
+        self.overlays.iter().any(|o| o.place == Place::Caret)
+    }
+
     pub fn at_pointer(&self) -> bool {
         self.overlays.iter().any(|o| o.place == Place::Pointer)
     }
@@ -765,7 +817,7 @@ impl Ui {
             Sym::Getter(g) => out.extend(self.getters[*g].deps.iter().map(|d| self.dep_slot(*d))),
             Sym::Item { list, .. } | Sym::Index(list) => out.push(self.list_slot(*list)),
             Sym::Focused(_) => out.push(self.focus_slot()),
-            Sym::Event(_) | Sym::Payload(..) => {}
+            Sym::Event(_) | Sym::Payload(..) | Sym::Space(_) => {}
         });
         out.sort_unstable();
         out.dedup();

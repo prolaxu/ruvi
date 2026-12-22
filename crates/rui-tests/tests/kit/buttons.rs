@@ -32,7 +32,7 @@ fn btn() {
 fn btn_looks() {
     let mut s = btn::screen();
     let (next, line) = (around(&s, "Next"), around(&s, "Line"));
-    assert_eq!(label(&s, "Next").color, btn::colors::WARNING);
+    assert_eq!(label(&s, "Next").color, btn::colors::DARK);
     let after = s
         .ui()
         .texts()

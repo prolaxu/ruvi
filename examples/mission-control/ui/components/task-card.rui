@@ -1,0 +1,25 @@
+<!-- A card of the board, always 72 high. -->
+<import src="rui:kit" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub title: String,
+    pub tag: String,
+    pub color: rui::Color,
+    pub lifted: bool,
+}
+</rscript>
+
+<template>
+    <box class="h-[72] px-3.5 justify-center rounded-xl bg-surface-2 border border-line hover:border-[#3a4a75] transition-160"
+         :class="{ 'shadow-lift': lifted }">
+        <col class="gap-1.5">
+            <text class="text-sm font-medium text-text whitespace-nowrap">{{ title }}</text>
+            <row class="gap-2 items-center">
+                <box class="w-2 h-2 rounded-full" :bg="color" />
+                <text class="text-xs text-muted">{{ tag }}</text>
+            </row>
+        </col>
+    </box>
+</template>

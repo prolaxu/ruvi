@@ -46,12 +46,12 @@ Conventions:
 | Overlay layer: `<overlay v-if position @close auto-close hover passive>`, drawn on top, modal (unless `passive`), Esc closes | ✅ | dialog, drawer, menu, select, notify, confirm, tooltip |
 | Handlers and props resolved where they're written (fallthrough `@click`, `$emit` through a child) | ✅ | btn-dropdown, confirm |
 | Hover snapshots (`RUI_SNAPSHOT_CURSOR=x,y`) | ✅ | testing tooltips |
-| Drag input: `@drag="..."` with `$event.x` / `$event.y` (0 to 1 across the box), and `$event.start` | ✅ | slider, range |
+| Drag input: `@drag="..."` with `$event.x` / `$event.y` (0 to 1 across the box), `$event.dx` / `$event.dy`, `$event.start` and `$event.end` | ✅ | slider, range |
 | Percent widths inside a row (were applied twice) | ✅ fixed | range, any `w-1/2` in a row |
 | `#[rui(default = 20)]` for a float field (no Rust warning) | ✅ | |
 | Icons: `<icon name="search">`, 874 names (Font Awesome 4.7 built in, plus Material names like `close`, `settings`, `more_vert`); `:name="on ? 'check' : 'close'"`; unknown names are a build error with a suggestion | ✅ | icon, icons in btn, chip, avatar, banner, notify, menu-item |
 | Images: `<img src="assets/x.png">` (embedded at build time) or `:src` from a store (`rui::ImageSrc`); PNG and JPEG; `fit="cover"`/`contain`; loaded only once on screen | ✅ | img, avatar with a picture |
-| Text editing: a caret, mouse and Shift selection, double-click words, Ctrl+A/C/X/V, Home/End, Ctrl+arrows by word; `multiline` inputs and wrapping text (`whitespace-normal`) | ✅ | textarea |
+| Text editing: a caret, mouse and Shift selection, double-click words, Ctrl+A/C/X/V, Home/End, Ctrl+arrows by word, undo and redo; `multiline` inputs and wrapping text (`whitespace-normal`) | ✅ | textarea |
 | Keyboard focus: Tab moves through buttons and fields in order, stays inside an open dialog, and scrolls the focused element into view | ✅ | forms, dialogs |
 | Virtual lists: `v-for ... virtual` on fixed-height rows lays out only the rows on screen (10,000 rows cost the same as 30) | ✅ | virtual-scroll, long tables |
 | Scroll areas: `<scroll class="h-80">` clips and scrolls its content, with its own wheel, scrollbar and hit testing | ✅ | scroll-area, virtual-scroll |

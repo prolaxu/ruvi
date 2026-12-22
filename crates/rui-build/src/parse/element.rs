@@ -2,6 +2,7 @@
 //! `v-if` chains, sizes and the interaction a box has.
 
 use super::*;
+use crate::expr::{BinOp, Func};
 
 impl<'a, 'input> Ctx<'a, 'input> {
     /// An `<icon>`'s content: the character of `name`, or for `:name` an
@@ -214,13 +215,59 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if self.has(node, "virtual") && !self.has(node, "v-for") {
             return Err(self.err(node, "virtual goes on an element with v-for"));
         }
+        let effects = self.effects;
+        self.effects = self.effects_of(node)?;
+        let r = if node.has_tag_name("overlay") {
+            self.node_in(node, clip, flow) // notes itself
+        } else {
+            let around = self.enter(node);
+            let r = self.node_in(node, clip, flow);
+            self.origin = around;
+            r
+        };
+        self.effects = effects;
+        r
+    }
+
+    /// The effects `node` and all in it may have: what is around it leaves,
+    /// less its own `no-ripple` and `no-animation`.
+    fn effects_of(&self, node: XNode) -> Result<Effects, Error> {
+        let off = |key: &str, now: bool| match self.raw(node, key).as_deref() {
+            None => Ok(now),
+            Some("" | "true") => Ok(false),
+            Some("false") => Ok(true),
+            Some(v) if binding(v).is_some() => Err(self.err(
+                node,
+                format!(
+                    "{key} can only follow state on the window's <template>; here it is on or off"
+                ),
+            )),
+            Some(v) => Err(self.err(
+                node,
+                format!("{key} takes no value (or true/false), not '{v}'"),
+            )),
+        };
+        Ok(Effects {
+            ripple: off("no-ripple", self.effects.ripple)?,
+            animation: off("no-animation", self.effects.animation)?,
+        })
+    }
+
+    fn node_in(
+        &mut self,
+        node: XNode<'a, 'input>,
+        clip: Option<usize>,
+        flow: Flow,
+    ) -> Result<Node, Error> {
         match node.tag_name().name() {
             "row" | "col" | "box" | "text" | "icon" | "img" | "scroll" => self.element(node, clip),
+            "line" => self.line(node),
             "overlay" => {
                 // A component whose root is an overlay: nothing in the page.
                 self.overlay(node, clip)?;
                 let (b, t) = (self.boxes.len(), self.texts.len());
                 Ok(Node {
+                    free: None,
                     kind: NodeKind::Container(Container {
                         row: false,
                         wrap: false,
@@ -261,6 +308,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if tag == "text" || tag == "icon" {
             let index = self.text(node, clip)?;
             let mut n = Node {
+                free: None,
                 kind: NodeKind::Text(index),
                 margin: Edges::default(),
                 width: Width::Auto,
@@ -311,6 +359,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             "disabled",
             "key",
         ]);
+        if tag == "scroll" {
+            allowed.push("sideways");
+        }
         if tag == "img" {
             allowed.extend(["src", "fit", "alt"]);
         }
@@ -330,7 +381,6 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
         let bg = self.attr(node, "bg");
         let shadow = self.attr(node, "shadow");
-        let border = self.attr(node, "border");
         let action = match self.raw(node, "@click") {
             Some(a) => Some(self.event(node, "@click", &a)?),
             None => None,
@@ -394,10 +444,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if input.is_some() {
             self.cur_input = input;
         }
+        // Once `focused` means this box: the border can depend on it.
+        let border = self.attr(node, "border");
         let interactive = input.is_some()
             || INTERACTION_ATTRS
                 .iter()
                 .any(|a| self.attr(node, a).is_some());
+        let sideways = match self.attr(node, "sideways").as_deref() {
+            None | Some("false") => false,
+            Some("" | "true") if tag == "scroll" => true,
+            Some(_) => return Err(self.err(node, "sideways goes on a <scroll>, without a value")),
+        };
         let scroll = if tag == "scroll" {
             if self.alias.is_some() {
                 return Err(self.err(node, "a <scroll> can't be inside v-for"));
@@ -428,6 +485,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             || animate.is_some()
             || arc.is_some()
             || listens
+            || base.free.is_some()
             || interactive;
 
         let mut box_index = None;
@@ -464,12 +522,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 _ => (self.attr_number(node, "radius")?.unwrap_or(0.0), None),
             };
             let transition = match self.attr_number(node, "transition")? {
-                Some(ms) => ms / 1000.0,
-                None if interactive => DEFAULT_TRANSITION_MS / 1000.0,
-                None => 0.0,
+                Some(ms) if self.effects.animation => ms / 1000.0,
+                _ => 0.0,
             };
             let interact = if interactive || listens {
-                Some(self.interact(node, id.is_some() || action.is_some() || input.is_some())?)
+                Some(self.interact(node)?)
             } else {
                 None
             };
@@ -496,12 +553,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 in_list: false,
                 copy: false,
                 opacity,
-                animate,
+                animate: animate.filter(|_| self.effects.animation),
                 subtree: Default::default(),
                 arc,
+                line: None,
+                raised: base.free.is_some(),
                 off,
                 keys,
                 context,
+                origin: self.origin,
             });
         } else if let Some(attr) = ["radius", "transition"]
             .into_iter()
@@ -521,7 +581,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 index: box_index.unwrap_or(0),
                 boxes: (0, 0),
                 texts: (0, 0),
-                hugs: base.height == Height::Auto,
+                hugs: base.height == Height::Auto && !sideways,
+                sideways,
             });
         }
         // `*:rounded-none`: what this element's children get, whatever tag
@@ -562,6 +623,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
         let has_list = children.iter().any(|c| matches!(c.kind, NodeKind::List(_)));
         let mut n = base.node(box_index, children, boxes, texts);
+        if n.free.is_some() && n.width == Width::Auto {
+            n.width = Width::Fit; // as in CSS
+        }
         if scroll.is_some() && n.height == Height::Auto && n.max_height.is_none() {
             return Err(self.err(
                 node,
@@ -587,6 +651,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 return Err(self.err(node, "a v-for list here lays out like this element's base direction, gap and align, which md: can't change; wrap the v-for in its own <row> or <col>"));
             }
             let mut alt = alt.node(box_index, Vec::new(), boxes, texts);
+            alt.free = n.free.clone();
+            if alt.free.is_some() && alt.width == Width::Auto {
+                alt.width = Width::Fit;
+            }
             if tag == "img" {
                 size_image(&mut alt, natural);
             }
@@ -709,7 +777,140 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 Some(_) => self.attr_number(node, "max-height")?.map(MaxHeight::Px),
             },
             hidden: self.hidden(node),
+            free: match (self.length(node, "left")?, self.length(node, "top")?) {
+                (None, None) => None,
+                (l, t) => {
+                    let zero = (Expr::Num(0.0), false);
+                    Some((
+                        Self::pixels(l.unwrap_or(zero.clone()), 0),
+                        Self::pixels(t.unwrap_or(zero), 1),
+                    ))
+                }
+            },
         })
+    }
+
+    /// `<line x1 y1 x2 y2 stroke="2 $accent" curve>`: a line between two
+    /// points of what it is in. It is a box around the line, placed freely,
+    /// that the renderer draws across.
+    fn line(&mut self, node: XNode<'a, 'input>) -> Result<Node, Error> {
+        let mut allowed = ELEMENT_ATTRS.to_vec();
+        allowed.extend(["x1", "y1", "x2", "y2", "stroke", "curve", "key"]);
+        self.check_attrs(node, &allowed)?;
+        if let Some(c) = node.children().find(XNode::is_element) {
+            return Err(self.err(c, "<line> holds nothing"));
+        }
+        let mut at = Vec::new();
+        for key in ["x1", "y1", "x2", "y2"] {
+            let v = self.length(node, key)?;
+            at.push(v.ok_or_else(|| self.err(node, "<line> needs x1, y1, x2 and y2"))?);
+        }
+        let src = self.attr(node, "stroke");
+        let src =
+            src.ok_or_else(|| self.err(node, "<line> needs a stroke, like stroke=\"2 $accent\""))?;
+        let (border, bind_border) = if binding(&src).is_some() {
+            let e = self.expr_of(node, "stroke", &src, VarType::String)?;
+            match self.border_expr(node, e, &src)? {
+                (Expr::Num(w), Expr::Color(c)) => ((w, c), None),
+                e => ((0.0, [0.0; 4]), Some(e)),
+            }
+        } else {
+            (self.border(node, &src)?, None)
+        };
+        let curve = match self.raw(node, "curve").as_deref() {
+            None | Some("false") => 0.0,
+            Some("" | "true") => 2.0,
+            Some(v) => {
+                return Err(self.err(
+                    node,
+                    format!("curve takes no value (or true/false), not '{v}'"),
+                ))
+            }
+        };
+        let bin = |op, a: &Expr, b: &Expr| {
+            Expr::Bin(op, Box::new(a.clone()), Box::new(b.clone())).simplify()
+        };
+        let call = |f, args: Vec<Expr>| Expr::Call(f, args).simplify();
+        // Room for the stroke around the ends.
+        let pad = bind_border
+            .as_ref()
+            .map_or(Expr::Num(border.0), |b| b.0.clone());
+        let twice = bin(BinOp::Mul, &pad, &Expr::Num(2.0));
+        let start = |a: &Expr, b: &Expr| {
+            bin(
+                BinOp::Sub,
+                &call(Func::Min, vec![a.clone(), b.clone()]),
+                &pad,
+            )
+        };
+        let long = |a: &Expr, b: &Expr| {
+            bin(
+                BinOp::Add,
+                &call(Func::Abs, vec![bin(BinOp::Sub, b, a)]),
+                &twice,
+            )
+        };
+        if at[0].1 != at[2].1 || at[1].1 != at[3].1 {
+            return Err(self.err(
+                node,
+                "<line> needs both ends in the same unit: x1 and x2, and y1 and y2, all with % or all without",
+            ));
+        }
+        // Which way it goes is the same in either unit.
+        let slope = bin(
+            BinOp::Mul,
+            &bin(BinOp::Sub, &at[2].0, &at[0].0),
+            &bin(BinOp::Sub, &at[3].0, &at[1].0),
+        );
+        let at: Vec<Expr> = at
+            .into_iter()
+            .enumerate()
+            .map(|(i, p)| Self::pixels(p, (i % 2) as u8))
+            .collect();
+        let line = Expr::If(
+            Box::new(bin(BinOp::Ge, &slope, &Expr::Num(0.0))),
+            Box::new(Expr::Num(2.0 + curve)),
+            Box::new(Expr::Num(3.0 + curve)),
+        );
+        let b = self.boxes.len();
+        let t = self.texts.len();
+        let id = self.id(node)?;
+        self.boxes.push(GenBox {
+            id,
+            bg: ([0.0; 4], [0.0; 4]),
+            radius: 0.0,
+            shadow: Shadow::default(),
+            border,
+            transition: 0.0,
+            bind_bg: None,
+            bind_border,
+            bind_radius: None,
+            interact: None,
+            action: None,
+            drag: None,
+            drag_back: 0,
+            image: None,
+            input: None,
+            in_list: false,
+            copy: false,
+            opacity: None,
+            animate: None,
+            subtree: ((b, b + 1), (t, t)),
+            arc: None,
+            line: Some(line.simplify()),
+            raised: false,
+            off: None,
+            keys: None,
+            context: None,
+            origin: self.origin,
+        });
+        let mut n = self
+            .layout(node)?
+            .node(Some(b), Vec::new(), (b, b + 1), (t, t));
+        n.free = Some((start(&at[0], &at[2]), start(&at[1], &at[3])));
+        n.width = Width::Expr(long(&at[0], &at[2]));
+        n.height = Height::Expr(long(&at[1], &at[3]));
+        Ok(n)
     }
 
     pub(super) fn align(&self, node: XNode) -> Result<Align, Error> {
@@ -752,7 +953,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
             let Some(key) = a.name.strip_prefix("@keydown.") else {
                 continue;
             };
+            // `.capture`: before a text box in it gets the key.
+            let (key, early) = match key.strip_suffix(".capture") {
+                Some(key) => (key, CAPTURE),
+                None => (key, ""),
+            };
             let key = key_name(key).map_err(|m| self.err(node, format!("{}: {m}", a.name)))?;
+            let key = format!("{early}{key}");
             if out.iter().any(|(k, _)| *k == key) {
                 continue;
             }
@@ -765,7 +972,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         Ok((!out.is_empty()).then(|| (self.handler_id(), out)))
     }
 
-    pub(super) fn interact(&self, node: XNode, clickable: bool) -> Result<Interact, Error> {
+    pub(super) fn interact(&self, node: XNode) -> Result<Interact, Error> {
         type Pair = Option<([f32; 4], [f32; 4])>;
         let pair = |key: &str| -> Result<Pair, Error> {
             self.attr(node, key)
@@ -776,9 +983,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Some("none" | "false") => None,
             Some("true") => Some(DEFAULT_RIPPLE),
             Some(v) => Some(self.color(node, v)?),
-            None if clickable => Some(DEFAULT_RIPPLE),
             None => None,
         };
+        let Effects {
+            ripple: may,
+            animation,
+        } = self.effects;
+        let moves = |to: Option<f32>, still| to.filter(|_| animation).unwrap_or(still);
         Ok(Interact {
             hover_bg: pair("hover-bg")?,
             press_bg: pair("press-bg")?,
@@ -790,12 +1001,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 .attr(node, "hover-border")
                 .map(|v| self.color(node, &v))
                 .transpose()?,
-            hover_scale: self.attr_number(node, "hover-scale")?.unwrap_or(1.0),
-            press_scale: self
-                .attr_number(node, "press-scale")?
-                .unwrap_or(if clickable { DEFAULT_PRESS_SCALE } else { 1.0 }),
-            hover_lift: self.signed_attr(node, "hover-lift")?.unwrap_or(0.0),
-            ripple,
+            hover_scale: moves(self.attr_number(node, "hover-scale")?, 1.0),
+            press_scale: moves(self.attr_number(node, "press-scale")?, 1.0),
+            hover_lift: moves(self.signed_attr(node, "hover-lift")?, 0.0),
+            ripple: ripple.filter(|_| may && animation),
             boxes: (0, 0),
             texts: (0, 0),
         })
@@ -806,9 +1015,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let mut allowed = ELEMENT_ATTRS.to_vec();
         allowed.extend_from_slice(TEXT_STYLE_ATTRS);
         allowed.push("key");
-        if icon {
-            allowed.push("name");
-        }
+        allowed.push(if icon { "name" } else { "highlight" });
         self.check_attrs(node, &allowed)?;
         let mut style = TEXT_STYLE_ATTRS.to_vec();
         style.push("hidden");
@@ -848,6 +1055,20 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 }
             },
         };
+        let weight = match self.attr(node, "font").as_deref() {
+            None | Some("sans") => weight,
+            Some("mono") => weight + MONO,
+            Some(v) => return Err(self.err(node, format!("font is sans or mono, not '{v}'"))),
+        };
+        let highlight = self.raw(node, "highlight");
+        if let Some(f) = &highlight {
+            if syn::parse_str::<syn::Path>(f).is_err() {
+                return Err(self.err(
+                    node,
+                    format!("highlight is the path of a Rust function, like crate::sql::colors, not '{f}'"),
+                ));
+            }
+        }
         let (color, bind_color) = match self.attr(node, "color") {
             Some(v) => match binding(&v) {
                 Some(_) => match self.expr_of(node, "color", &v, VarType::Color)? {
@@ -863,7 +1084,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             },
             None => (DEFAULT_TEXT_COLOR, None),
         };
-        let wrap = !icon && self.attr(node, "wrap").as_deref() != Some("false");
+        let wrap = self.attr(node, "wrap");
+        let cut = !icon && wrap.as_deref() == Some("cut");
+        let wrap = !icon && wrap.as_deref() != Some("false");
         let (template, weight) = if icon {
             (self.icon_template(node)?, 0)
         } else {
@@ -883,10 +1106,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     return Err(self.err(node, format!("text-align is left or center, not '{v}'")))
                 }
             },
+            highlight,
+            cut,
             template,
             bind_color,
             in_list: false,
             copy: false,
+            origin: self.origin,
         });
         Ok(self.texts.len() - 1)
     }

@@ -18,7 +18,7 @@ pub struct RuiExpansion {
 
 <template>
     <col class="rounded-xl bg-surface border border-line">
-        <row class="px-4 py-3 gap-3 items-center rounded-xl hover:bg-surface-2" @click="open = !open">
+        <row class="pressable px-4 py-3 gap-3 items-center rounded-xl hover:bg-surface-2" @click="open = !open">
             <col class="gap-0.5">
                 <text class="text-sm font-medium text-text">{{ label }}</text>
                 <text v-if="caption != ''" class="text-xs text-muted">{{ caption }}</text>

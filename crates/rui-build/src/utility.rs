@@ -353,6 +353,8 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
     }
     let value: Option<(&str, String)> = match (head, rest) {
         ("gap", n) => space(n).map(|v| ("gap", num(v))),
+        ("left", n) => space(n).map(|v| ("left", num(v))),
+        ("top", n) => space(n).map(|v| ("top", num(v))),
         ("w", "full") => Some(("width", "fill".into())),
         ("w", "fit") => Some(("width", "fit".into())),
         ("h", "full") => Some(("height", "fill".into())),
@@ -429,13 +431,18 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
                 None => t.color(r, false).map(|c| ("color", c)),
             },
         },
+        ("font", "mono") => Some(("font", "mono".into())),
+        ("font", "sans") => Some(("font", "sans".into())),
         ("font", w) => lookup(WEIGHTS, w).map(|w| ("weight", w.to_string())),
         ("whitespace", "nowrap") => Some(("wrap", "false".into())),
+        // One line, ending in "…" where it does not fit.
+        ("truncate", "") => Some(("wrap", "cut".into())),
         ("whitespace", "normal") => Some(("wrap", "true".into())),
         ("transition", "") => Some(("transition", "150".into())),
         ("duration", n) | ("transition", n) => {
             n.parse::<f32>().ok().map(|n| ("transition", num(n)))
         }
+        ("ripple", "") => Some(("ripple", "true".into())),
         ("ripple", "none") => Some(("ripple", "none".into())),
         ("ripple", c) => t.color(c, false).map(|c| ("ripple", c)),
         ("flex", d @ ("row" | "col")) => Some(("dir", d.into())),
@@ -505,6 +512,7 @@ pub fn suggestions(t: &Tokens) -> Vec<String> {
         "border-2",
         "transition",
         "shadow-none",
+        "ripple",
         "ripple-none",
     ] {
         v.push(x.into());

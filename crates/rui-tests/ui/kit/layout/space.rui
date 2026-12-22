@@ -2,6 +2,6 @@
 
 <template title="space">
     <col class="gap-4">
-        <row class="w-[400]"><box class="w-10"><text>A</text></box><space /><box class="w-10"><text>B</text></box></row>
+        <row class="w-[300]"><box class="w-10"><text>A</text></box><space /><box class="w-10"><text>B</text></box></row>
     </col>
 </template>

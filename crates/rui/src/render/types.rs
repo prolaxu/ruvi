@@ -75,6 +75,23 @@ impl Rect {
     }
 }
 
+/// Added to a label's weight for the monospace font: 1400 is normal, 1700 bold.
+pub const MONO: u16 = 1000;
+
+/// Colors parts of a text, given as byte ranges: `<text highlight="…">`.
+/// What it leaves out has the label's own color.
+#[derive(Clone, Copy, Debug)]
+pub struct Highlight(pub fn(&str) -> Vec<Colored>);
+
+/// A part of a text, in bytes, and its color.
+pub type Colored = (std::ops::Range<usize>, [f32; 4]);
+
+impl PartialEq for Highlight {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 as usize == other.0 as usize
+    }
+}
+
 /// One line of text, its top-left corner at (`x`, `y`) in logical pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextLabel {
@@ -84,7 +101,8 @@ pub struct TextLabel {
     /// Font size in logical pixels.
     pub size: f32,
     /// Font weight, 100 (thin) to 900 (black); 400 is normal. 0 draws
-    /// with the built-in icon font (`<icon>`).
+    /// with the built-in icon font (`<icon>`), and [`MONO`] more with the
+    /// monospace font.
     pub weight: u16,
     /// sRGB color.
     pub color: [f32; 4],
@@ -97,4 +115,8 @@ pub struct TextLabel {
     pub wrap: f32,
     /// Its lines are centered in `wrap` instead of starting at the left.
     pub center: bool,
+    /// `truncate`: one line. Where it does not fit, `wrap` is what it gets,
+    /// as a negative number, and it ends in "…".
+    pub cut: bool,
+    pub highlight: Option<Highlight>,
 }

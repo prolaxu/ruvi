@@ -1,0 +1,41 @@
+<!-- The window: a header with the four pages, and the open one. -->
+<import src="rui:kit" />
+<import src="pages/live-page.rui" />
+<import src="pages/traces-page.rui" />
+<import src="pages/board-page.rui" />
+<import src="pages/graph-page.rui" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Nav {
+    /// The open page.
+    #[rui(default = "live")]
+    pub at: String,
+    pub paused: bool,
+    pub fps: f32,
+    /// Milliseconds the app itself takes for a frame.
+    pub work: f32,
+}
+</rscript>
+
+<template title="Mission Control" width="1280" height="820" min-width="960" min-height="640" bg="$bg">
+    <col class="h-screen">
+        <row class="px-6 pt-2 gap-6 items-center bg-surface">
+            <icon name="rocket" class="text-xl text-primary" />
+            <text class="text-[17] font-bold text-text whitespace-nowrap">Mission Control</text>
+            <tabs class="w-fit">
+                <tab v-model="nav.at" name="live" label="Live" />
+                <tab v-model="nav.at" name="traces" label="Traces" />
+                <tab v-model="nav.at" name="board" label="Board" />
+                <tab v-model="nav.at" name="graph" label="Pipeline" />
+            </tabs>
+            <space />
+            <text class="text-xs text-muted whitespace-nowrap">{{ fixed(nav.fps, 0) }} fps · {{ fixed(nav.work, 2) }} ms</text>
+            <btn flat dense :label="nav.paused ? 'Resume' : 'Pause'" @click="nav.paused = !nav.paused" />
+        </row>
+        <live-page v-if="nav.at == 'live'" />
+        <traces-page v-if="nav.at == 'traces'" />
+        <board-page v-if="nav.at == 'board'" />
+        <graph-page v-if="nav.at == 'graph'" />
+    </col>
+</template>

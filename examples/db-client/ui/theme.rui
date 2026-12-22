@@ -1,0 +1,12 @@
+<!-- The kit's theme, with a denser look for a tool. -->
+<import src="rui:kit" />
+<style>
+    <color name="bg" value="#0b0f1a" />
+    <color name="surface" value="#111726" />
+    <color name="surface-2" value="#182033" />
+    <color name="line" value="#222b42" />
+    <class name="mono" apply="font-mono text-[13] text-text" />
+    <class name="bar" apply="h-11 px-3 gap-2 items-center bg-surface" />
+    <class name="rule" apply="h-px bg-line" />
+    <class name="hint-text" apply="text-xs text-muted" />
+</style>

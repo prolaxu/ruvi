@@ -6,7 +6,7 @@
 //! ring.
 
 use crate::render::Extra;
-use crate::{BoxInstance, Meta, Rect, TextLabel};
+use crate::{BoxInstance, Effects, Meta, Rect, TextLabel};
 
 const RIPPLE_SECONDS: f32 = 0.55;
 const FOCUS_SECONDS: f32 = 0.12;
@@ -42,6 +42,9 @@ pub(crate) struct Motion {
     pub focus_visible: bool,
     focus_amount: f32,
     reduced: bool,
+    /// `reduced` whatever the window says.
+    forced: bool,
+    ripple: bool,
 }
 
 impl Motion {
@@ -59,6 +62,17 @@ impl Motion {
             focus_visible: false,
             focus_amount: 0.0,
             reduced,
+            forced: reduced,
+            ripple: true,
+        }
+    }
+
+    /// What the window allows from now on.
+    pub fn allow(&mut self, e: Effects) {
+        self.reduced = self.forced || !e.animation;
+        self.ripple = e.ripple && !self.reduced;
+        if !self.ripple {
+            self.ripples.clear();
         }
     }
 
@@ -74,7 +88,7 @@ impl Motion {
     pub fn press(&mut self, meta: &Meta, k: usize, (u, v): (f32, f32)) {
         self.pressed = Some(k);
         self.tap_left = 0.0;
-        if meta.interactive[k].ripple.is_some() && !self.reduced {
+        if meta.interactive[k].ripple.is_some() && self.ripple && !self.reduced {
             self.ripples.push(Ripple {
                 interactive: k,
                 u: u.clamp(0.0, 1.0),
@@ -166,7 +180,7 @@ impl Motion {
 
             let goal = if self.pressed == Some(k) { 1.0 } else { 0.0 };
             let p = &mut self.press[k];
-            if self.reduced {
+            if self.reduced || it.transition <= 0.0 {
                 *p = Spring { x: goal, v: 0.0 };
                 continue;
             }
@@ -251,8 +265,13 @@ impl Motion {
                 b.border_color = mix4(b.border_color, c, h);
             }
 
-            let scale = (1.0 + (it.hover_scale - 1.0) * h) * (1.0 + (it.press_scale - 1.0) * p);
-            let lift = -it.hover_lift * h;
+            let (scale, lift) = match self.reduced {
+                true => (1.0, 0.0),
+                false => (
+                    (1.0 + (it.hover_scale - 1.0) * h) * (1.0 + (it.press_scale - 1.0) * p),
+                    -it.hover_lift * h,
+                ),
+            };
             if scale != 1.0 || lift != 0.0 {
                 let r = out_boxes[it.index].rect;
                 let (cx, cy) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
@@ -406,6 +425,7 @@ mod tests {
         images: &[],
         scrolls: &[],
         clips: &[],
+        raised: &[],
         effects: &[],
     };
 
@@ -435,6 +455,8 @@ mod tests {
             scale: 1.0,
             wrap: 0.0,
             center: false,
+            cut: false,
+            highlight: None,
         }]
     }
 
@@ -539,6 +561,30 @@ mod tests {
         target[1].rect[2] = 10.0;
         m.retarget(&target, true);
         assert_eq!(compose(&m).0[1].rect[2], 10.0);
+    }
+
+    #[test]
+    fn the_window_can_turn_effects_off_and_on() {
+        let mut m = motion();
+        let on = Effects::default();
+        m.press(&META, 0, (0.5, 0.5));
+        m.allow(Effects {
+            ripple: false,
+            ..on
+        });
+        assert!(decorate(&m).is_empty(), "the ripple under way too");
+        m.step(0.5, &boxes(), &META);
+        assert!(compose(&m).0[0].rect[2] < 95.0, "it still gives way");
+        m.allow(Effects {
+            animation: false,
+            ..on
+        });
+        m.step(0.001, &boxes(), &META);
+        assert_eq!(compose(&m).0[0].rect[2], 100.0, "nothing moves");
+        m.allow(on);
+        m.press(&META, 0, (0.5, 0.5));
+        m.step(0.1, &boxes(), &META);
+        assert!(!decorate(&m).is_empty());
     }
 
     #[test]

@@ -114,6 +114,7 @@ function expand(u, t) {
     const [a, b] = rest.split('/').map(Number);
     return b > 0 && isFinite(a) ? one(head === 'w' ? 'width' : 'height', `${num((a / b) * 100)}%`) : undefined;
   }
+  if (head === 'left' || head === 'top') return sp(head, rest);
   if (head === 'w') return sp('width', rest);
   if (head === 'h') return sp('height', rest);
   if (head === 'min' || head === 'max') {
@@ -152,9 +153,12 @@ function expand(u, t) {
     if (a !== undefined && isFinite(+a)) return one('size', num(+a));
     return one('color', color(rest, t, false));
   }
+  if (body === 'truncate') return one('wrap', 'cut');
+  if (body === 'font-mono' || body === 'font-sans') return one('font', rest);
   if (head === 'font') return one('weight', WEIGHTS[rest]);
   if (body === 'transition') return one('transition', '150');
   if ((head === 'duration' || head === 'transition') && rest && isFinite(+rest)) return one('transition', num(+rest));
+  if (body === 'ripple') return one('ripple', 'true');
   if (body === 'ripple-none') return one('ripple', 'none');
   if (head === 'ripple') return one('ripple', color(rest, t, false));
   if (body === 'flex-row') return one('dir', 'row');
@@ -187,12 +191,12 @@ function names(variant, t) {
   }
   if (variant === 'focus') return colors.map((c) => `bg-${c}`);
   if (variant === '*') return Object.keys(RADII).map((r) => (r ? `rounded-${r}` : 'rounded'));
-  for (const p of ['p', 'px', 'py', 'pt', 'pr', 'pb', 'pl', 'm', 'mx', 'my', 'mt', 'mr', 'mb', 'ml', 'gap', 'w', 'h', 'min-w', 'min-h']) {
+  for (const p of ['p', 'px', 'py', 'pt', 'pr', 'pb', 'pl', 'm', 'mx', 'my', 'mt', 'mr', 'mb', 'ml', 'gap', 'left', 'top', 'w', 'h', 'min-w', 'min-h']) {
     for (const n of ['0', '0.5', '1', '1.5', '2', '3', '4', '5', '6', '8', '10', '12', '16']) out.push(`${p}-${n}`);
   }
   out.push('w-full', 'w-fit', 'h-full', 'h-screen', 'w-1/2', 'w-1/3', 'w-2/3', 'w-1/4');
   Object.keys(MAX_WIDTHS).forEach((w) => out.push(`max-w-${w}`));
-  out.push('max-h-40', 'max-h-60', 'max-h-80', 'max-h-96', 'max-h-screen', 'overflow-hidden', 'text-center', 'whitespace-nowrap');
+  out.push('max-h-40', 'max-h-60', 'max-h-80', 'max-h-96', 'max-h-screen', 'overflow-hidden', 'text-center', 'whitespace-nowrap', 'truncate', 'font-mono');
   out.push('flex-row', 'flex-col', 'flex-wrap', 'hidden', 'block');
   ['start', 'center', 'end', 'between'].forEach((j) => out.push(`justify-${j}`));
   ['start', 'center', 'end'].forEach((a) => out.push(`items-${a}`));
@@ -203,7 +207,7 @@ function names(variant, t) {
   [...t.gradients].forEach((g) => out.push(`bg-${g}`));
   out.push('bg-white', 'bg-black', 'bg-transparent', 'text-white', 'border', 'border-2');
   [...t.shadows].forEach((s) => out.push(`shadow-${s}`));
-  out.push('shadow-none', 'transition', 'duration-300', 'ripple-none', 'opacity-50', 'animate-spin', 'animate-pulse', 'animate-none');
+  out.push('shadow-none', 'transition', 'duration-300', 'ripple', 'ripple-none', 'opacity-50', 'animate-spin', 'animate-pulse', 'animate-none');
   return out;
 }
 

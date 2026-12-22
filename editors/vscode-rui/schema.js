@@ -25,6 +25,8 @@ const layout = {
   'min-width': { doc: 'Smallest width. In a wrapping row, where the element wraps.', kind: 'number' },
   'max-width': { doc: 'Largest width.', kind: 'number' },
   'min-height': { doc: 'Smallest height.', kind: 'number' },
+  left: { doc: 'Places the element freely, this far from where the content of its parent starts: pixels, `50%`, or bound. It takes no room.', kind: 'text' },
+  top: { doc: 'Places the element freely, this far down from where the content of its parent starts: pixels, `50%`, or bound. It takes no room.', kind: 'text' },
   'max-height': { doc: 'On a `<scroll>`: as tall as its content up to this, a number or `screen`.', kind: 'text' },
   overflow: { doc: '`hidden` cuts what is inside off at the rounded edge.', kind: 'enum', values: ['hidden', 'visible'] },
   'child-radius': { doc: 'Corner radius of its children, over their own (`*:rounded-none`).', kind: 'number' },
@@ -53,9 +55,9 @@ const interaction = {
   'hover-border': { doc: 'Border color while hovered.', kind: 'color' },
   'hover-shadow': { doc: 'Shadow while hovered.', values: values.shadow, kind: 'shadow' },
   'hover-scale': { doc: 'Scale while hovered, like `1.02`. Children scale too.', kind: 'number' },
-  'press-scale': { doc: 'Scale while pressed, like `0.96`. Clickable elements default to 0.97.', kind: 'number' },
+  'press-scale': { doc: 'Scale while pressed, like `0.96`.', kind: 'number' },
   'hover-lift': { doc: 'Pixels the element rises while hovered.', kind: 'number' },
-  ripple: { doc: 'Click ripple: a color, `true` or `none`. Clickable elements ripple by default.', values: values.ripple, kind: 'color' },
+  ripple: { doc: 'Click ripple: a color, `true` or `none`.', values: values.ripple, kind: 'color' },
 };
 
 const textStyle = {
@@ -78,6 +80,8 @@ const common = {
   id: { doc: 'snake_case name. Clicks report it, Tab can focus it, and it generates a `BOX_<ID>` constant.', kind: 'id' },
   class: { doc: 'Named `<class>`es from a `<style>` and Tailwind-style utilities: `p-4 rounded-xl bg-surface hover:bg-surface-2 md:flex-row`. Bound: `:class="{ \'bg-accent\': on }"` (bg and text color).', kind: 'class' },
   ...directives,
+  'no-ripple': { doc: 'No click ripples on it and in it, components too. On the window, `:no-ripple` can follow state.', bare: true },
+  'no-animation': { doc: 'Nothing on it and in it eases or moves, components too. On the window, `:no-animation` can follow state.', bare: true },
 };
 
 /** Events: `@name="store.action"`. */
@@ -87,12 +91,12 @@ const events = {
   '@change': { doc: 'With `v-model`: the action to call after each edit that changes the text.', kind: 'action' },
   disabled: { doc: 'While true, it takes no clicks, drags, keys or focus: `:disabled="saving"`.', bare: true },
   '@contextmenu': { doc: 'Runs on a right click. Open a `<context-menu>` with it.', kind: 'action' },
-  ...Object.fromEntries(['enter', 'esc', 'space', 'left', 'right', 'up', 'down', 'home', 'end', 'page-up', 'page-down', 'delete', 'ctrl.s'].map((k) => [
+  ...Object.fromEntries(['enter', 'esc', 'space', 'left', 'right', 'up', 'down', 'home', 'end', 'page-up', 'page-down', 'delete', 'tab', 'ctrl.s', 'enter.capture'].map((k) => [
     `@keydown.${k}`,
-    { doc: 'Runs when the key is pressed while this element, or one in it, has the focus. Letters, digits and `ctrl.`, `alt.`, `shift.` work too: `@keydown.ctrl.s`. On the outermost element, also when nothing has the focus.', kind: 'action' },
+    { doc: 'Runs when the key is pressed while this element, or one in it, has the focus. Letters, digits and `ctrl.`, `alt.`, `shift.` work too: `@keydown.ctrl.s`. On the outermost element, also when nothing has the focus. With `.capture` it comes before a text box uses the key.', kind: 'action' },
   ])),
   '@drag.parent': { doc: 'Like `@drag`, but measured across the parent box: for a handle that moves in it.', kind: 'action' },
-  '@drag': { doc: 'Runs while the pointer is pressed on the box and moves: `@drag="volume = $event.x * 100"`. `$event.x` and `$event.y` are 0 to 1 across the box.', kind: 'action' },
+  '@drag': { doc: 'Runs while the pointer is pressed on the box and moves: `@drag="volume = $event.x * 100"`. `$event.x` and `$event.y` are 0 to 1 across the box; `$event.dx` and `$event.dy` are pixels since the last time; `$event.start` and `$event.end` say when it begins and ends.', kind: 'action' },
 };
 
 const container = {
@@ -107,10 +111,11 @@ const container = {
   },
   maxlength: { doc: 'With `v-model`: the most characters it takes.', kind: 'number' },
   autofocus: { doc: 'With `v-model`: has the keyboard when the window opens. Takes no value.', bare: true },
+  caret: { doc: 'With `v-model`: a store\'s `rui::Sel` field that follows the caret, and moves it when set: `caret="code.caret"`.' },
   multiline: { doc: 'With `v-model`: several lines that wrap. Enter adds a line, Ctrl+Enter runs `@submit`. Takes no value.', bare: true },
 };
 
-const LAYOUT = ['row', 'col', 'box', 'text', 'icon', 'img', 'scroll', 'overlay'];
+const LAYOUT = ['row', 'col', 'box', 'text', 'icon', 'img', 'line', 'scroll', 'overlay'];
 const SECTIONS = ['import', 'rscript', 'style', 'component', 'template'];
 
 const windowAttrs = {
@@ -121,6 +126,8 @@ const windowAttrs = {
   'min-height': { doc: 'Smallest window height (default 240).', kind: 'number' },
   bg: { doc: 'Window background color.', kind: 'color' },
   resizable: { doc: 'Default `true`.', values: values.bool },
+  'no-ripple': { doc: 'No click ripples on it and in it, components too. On the window, `:no-ripple` can follow state.', bare: true },
+  'no-animation': { doc: 'Nothing on it and in it eases or moves, components too. On the window, `:no-animation` can follow state.', bare: true },
   'focus-color': { doc: 'Color of the keyboard focus ring.', kind: 'color' },
   props: { doc: 'In an imported file: the file is a component named after it (`process-row.rui` → `<process-row>`) and these are its props: `label value tone=$accent`.' },
 };
@@ -166,7 +173,7 @@ const elements = {
   row: { doc: 'Stacks children left to right.', attrs: container, children: [...LAYOUT, 'slot'] },
   col: { doc: 'Stacks children top to bottom.', attrs: container, children: [...LAYOUT, 'slot'] },
   box: { doc: 'A column that draws itself: background, border, radius, shadow.', attrs: container, children: [...LAYOUT, 'slot'] },
-  scroll: { doc: 'A column whose content scrolls inside it, with its own scrollbar. Needs a height: `<scroll class="h-80">`. The wheel scrolls it until its end, then the page.', attrs: container, children: [...LAYOUT, 'slot'] },
+  scroll: { doc: 'A column whose content scrolls inside it, with its own scrollbar. Needs a height: `<scroll class="h-80">`. The wheel scrolls it until its end, then the page.', attrs: { ...container, sideways: { doc: 'Scrolls left and right instead. Takes no value.', bare: true } }, children: [...LAYOUT, 'slot'] },
   icon: {
     doc: 'An icon from the built-in set (Font Awesome 4.7, plus Material names): `<icon name="search" class="text-lg text-muted"/>`. Unknown names are a build error with a suggestion.',
     attrs: { ...common, ...textStyle, name: { doc: 'Icon name, like `search`, `trash`, `check`, `close`, `settings`. Bound: `:name="on ? \'check\' : \'close\'"`.' } },
@@ -184,11 +191,24 @@ const elements = {
     },
     children: [],
   },
+  line: {
+    doc: 'A line between two points of what it is in: `<line x1="0%" y1="50%" x2="100%" y2="50%" stroke="1 $line"/>`. It takes no room.',
+    attrs: {
+      ...common,
+      x1: { doc: 'Where it starts, across: pixels or `50%`.' },
+      y1: { doc: 'Where it starts, down: pixels or `50%`.' },
+      x2: { doc: 'Where it ends, across, in the same unit as `x1`.' },
+      y2: { doc: 'Where it ends, down, in the same unit as `y1`.' },
+      stroke: { doc: '`width color`, like `2 $accent`. Bound: `:stroke="\'2 \' + s.color"`.', kind: 'color' },
+      curve: { doc: 'Leaves and arrives level, for joining boxes. Takes no value.', bare: true },
+    },
+    children: [],
+  },
   overlay: {
     doc: 'Content drawn on top of the page: a dialog, drawer, menu or tooltip. `<overlay v-if="open" position="center" @close="open = false">`. Esc and a click on the backdrop run `@close`.',
     attrs: {
       'v-if': directives['v-if'],
-      position: { doc: 'Where it goes.', values: ['center', 'top', 'bottom', 'left', 'right', 'top-right', 'bottom-right', 'anchor', 'anchor-top', 'pointer'] },
+      position: { doc: 'Where it goes.', values: ['center', 'top', 'bottom', 'left', 'right', 'top-right', 'bottom-right', 'anchor', 'anchor-top', 'pointer', 'caret'] },
       timeout: { doc: 'Runs `@close` after this many seconds, not counting while the pointer is on it.', kind: 'number' },
       backdrop: { doc: 'Backdrop color, or `none`.', kind: 'color' },
       '@close': { doc: 'Runs on Esc or a click outside it.', kind: 'action' },
@@ -199,8 +219,8 @@ const elements = {
     children: [...LAYOUT, 'slot'],
   },
   text: {
-    doc: 'Text; it wraps when it doesn\'t fit (`whitespace-nowrap` keeps one line). `{{ expr }}` inserts a value: `{{ notes.total }} notes`, `{{ fixed(cpu, 1) }}%`.',
-    attrs: { ...common, ...textStyle },
+    doc: 'Text; it wraps when it doesn\'t fit (`whitespace-nowrap` keeps one line, `truncate` ends it in …). `{{ expr }}` inserts a value: `{{ notes.total }} notes`, `{{ fixed(cpu, 1) }}%`.',
+    attrs: { ...common, ...textStyle, highlight: { doc: 'A Rust function that colors parts of the text: `highlight="crate::sql::colors"`.' } },
     children: [],
   },
 };

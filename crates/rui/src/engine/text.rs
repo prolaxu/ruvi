@@ -83,9 +83,15 @@ impl<V: View> Engine<V> {
     pub fn ime_commit(&mut self, text: &str) {
         self.preedit.clear();
         let changed = match self.view.editing() {
-            Some(e) => edit::insert(e.text, e.sel, text, e.max, e.multiline),
+            Some(e) => {
+                self.undo.meet(e.id, e.text, *e.sel);
+                let changed = edit::insert(e.text, e.sel, text, e.max, e.multiline);
+                self.undo.keep(e.text, *e.sel, true);
+                changed
+            }
             None => false,
         };
+        self.follow = true;
         if changed {
             self.view.edited();
         }
@@ -135,7 +141,8 @@ impl<V: View> Engine<V> {
 
     /// Draws the focused text box's caret and selection, and scrolls a
     /// one-line text that is wider than its box to keep the caret in view.
-    pub(super) fn place_caret(&mut self, fonts: &mut dyn Fonts) {
+    /// True if something is placed at the caret and it moved.
+    pub(super) fn place_caret(&mut self, fonts: &mut dyn Fonts) -> bool {
         self.frame.marks.clear();
         let found = self
             .view
@@ -144,8 +151,11 @@ impl<V: View> Engine<V> {
         let Some((l, sel, multiline)) = found.filter(|f| f.0 < self.frame.texts.len()) else {
             self.hscroll = (None, 0.0);
             self.preedit.clear();
-            return;
+            return false;
         };
+        if self.frame.texts[l].y < -1.0e6 {
+            return false;
+        }
         let composing = self.show_preedit(l, sel.caret);
         if self.hscroll.0 != Some(l) {
             self.hscroll = (Some(l), 0.0);
@@ -169,6 +179,13 @@ impl<V: View> Engine<V> {
                 t.x -= self.hscroll.1;
             }
         }
+        if std::mem::take(&mut self.follow) {
+            if let Some(laid) = self.view.texts().get(l) {
+                let (x, y) = (laid.x + cx, laid.y + cy);
+                self.reveal_in_text(l, [x, x + 2.0], [y, y + ch]);
+            }
+        }
+        let t = &self.frame.texts[l];
         let clip = t.clip.map_or([0.0; 4], |c| [c.x, c.y, c.w, c.h]);
         let mark = |rect: [f32; 4], color: [f32; 4], radius: f32| BoxInstance {
             rect,
@@ -192,6 +209,14 @@ impl<V: View> Engine<V> {
             t.color,
             0.75,
         ));
-        self.frame.marks_on_top = self.view.meta().layers.iter().any(|ly| ly.has_text(l));
+        self.frame.marks_in = self
+            .view
+            .meta()
+            .layers
+            .iter()
+            .rposition(|ly| ly.has_text(l));
+        let t = &self.frame.texts[l];
+        let at = [t.x + cx, t.y + cy, 0.0, ch].map(f32::round);
+        self.view.set_caret(at)
     }
 }

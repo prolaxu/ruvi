@@ -117,6 +117,7 @@ mod tests {
         layers: &[],
         scrolls: &[],
         clips: &[],
+        raised: &[],
         images: &[],
         effects: &[
             Effect {

@@ -33,6 +33,9 @@
 //! ```
 
 mod app;
+mod asks;
+mod background;
+pub mod dev;
 pub mod edit;
 mod engine;
 mod error;
@@ -45,15 +48,21 @@ mod render;
 pub mod testing;
 mod util;
 
-pub use app::{launch, run, App, Click, Control, Event, View, WindowConfig};
+pub use app::{launch, run, App, Click, Control, Drag, Effects, Event, View, WindowConfig};
+pub use asks::{copy, focus, focus_all};
+pub use background::{Background, Sender};
 pub use edit::{Editing, Sel};
 pub use error::Error;
 #[doc(hidden)]
 pub use into_text::{__set, __text, __write, IntoText};
 pub use kit::color::Color;
 pub use kit::{assign, color, edit, fmt, KeyPress, Selection, Sort, TextInput};
-pub use meta::{Animate, ClipBox, Effect, Interactive, Layer, ListMeta, Meta, ScrollArea, Shadow};
-pub use render::{BoxInstance, ImageMeta, ImageSrc, Rect, TextLabel};
+#[doc(hidden)]
+pub use kit::{rows_changed as __rows_changed, see_rows as __see_rows};
+pub use meta::{
+    Animate, ClipBox, Effect, Interactive, Layer, ListMeta, Meta, Raised, ScrollArea, Shadow,
+};
+pub use render::{BoxInstance, Highlight, ImageMeta, ImageSrc, Rect, TextLabel, MONO};
 /// `#[derive(rui::Store)]`: a struct of state that `.rui` files show. See
 /// the crate docs; `#[derive(rui::Item)]` is for the items of its lists.
 pub use rui_macros::{Emits, Item, Props, Store};

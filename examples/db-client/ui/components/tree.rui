@@ -1,0 +1,28 @@
+<!-- The open connection's databases, tables and columns. -->
+<import src="../theme.rui" />
+<rscript src="../stores/client.rs" />
+<template>
+    <col class="h-full gap-0 bg-surface" :width="client.tree_width">
+        <row class="px-3 h-14 gap-2 items-center">
+            <col class="gap-0.5 overflow-hidden">
+                <text class="text-sm font-semibold text-text truncate">{{ client.name }}</text>
+                <text class="hint-text truncate">{{ client.what }}</text>
+            </col>
+            <btn flat dense icon="refresh" color="text" @click="client.refresh" />
+            <btn flat dense icon="logout" color="text" @click="client.disconnect" />
+        </row>
+        <box class="px-3 pb-2"><search v-model="client.find" placeholder="Find a table" @change="client.grow" /></box>
+        <scroll height="fill">
+            <row v-for="(n, i) in client.nodes" virtual class="h-7 pl-2 pr-3 gap-1.5 items-center hover:bg-white/5" @click="client.pick_node(i)">
+                <box :width="n.level * 16" class="h-1" />
+                <box class="w-5 h-5 rounded items-center justify-center hover:bg-white/10" @click="client.fold(i)">
+                    <icon v-if="n.icon < 3" :name="n.open ? 'chevron-down' : 'chevron-right'" class="text-[9] text-muted" />
+                </box>
+                <icon :name="n.icon == 0 ? 'database' : n.icon == 1 ? 'table' : n.icon == 2 ? 'eye' : n.icon == 3 ? 'key' : 'circle'" class="text-[11]"
+                      :color="n.icon == 3 ? $warning : n.icon == 4 ? #2f3a57 : $primary" />
+                <text class="text-[13] text-text truncate">{{ n.label }}</text>
+                <text class="text-[11] text-faint whitespace-nowrap">{{ n.note }}</text>
+            </row>
+        </scroll>
+    </col>
+</template>

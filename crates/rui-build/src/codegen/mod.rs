@@ -13,6 +13,7 @@
 //! - `events`: the keyboard, `@click` and `@drag`
 //! - `view`: the rest of `rui::View`
 //! - `expr`: Rust for expressions
+//! - `dev`: what the dev tools read, in debug builds
 
 use crate::model::*;
 use crate::parse::const_name;
@@ -20,6 +21,7 @@ use std::fmt::Write;
 
 mod arrays;
 mod consts;
+mod dev;
 mod events;
 mod expr;
 mod layout;
@@ -48,7 +50,7 @@ pub fn generate(ui: &Ui) -> String {
             .scrolls
             .iter()
             .enumerate()
-            .map(|(k, a)| (a.index, k))
+            .map(|(k, a)| (a.index, (k, a.sideways)))
             .collect(),
     };
     g.header(ui);
@@ -57,6 +59,7 @@ pub fn generate(ui: &Ui) -> String {
     g.scripts(ui);
     g.initial(ui);
     g.meta(ui);
+    g.origins(ui);
     g.layout(ui);
     g.state(ui);
     g.out
@@ -89,7 +92,8 @@ struct Gen {
     /// Whether each text label wraps.
     text_wrap: Vec<bool>,
     /// `<scroll>` box index -> area number.
-    scroll_of: std::collections::HashMap<usize, usize>,
+    /// By box: the area's number, and whether it is `sideways`.
+    scroll_of: std::collections::HashMap<usize, (usize, bool)>,
 }
 
 /// Where a `<list>` element's slots are: slot 0's ranges and the list's capacity.

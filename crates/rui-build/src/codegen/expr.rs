@@ -111,9 +111,9 @@ impl Gen {
                 }
             }
             Sym::Focused(k) => format!("({base}.rui_focus == ::std::option::Option::Some({k}))"),
-            Sym::Event(0) => "ex".into(),
-            Sym::Event(1) => "ey".into(),
-            Sym::Event(_) => "start".into(),
+            Sym::Event(k) => format!("ev.{}", ["x", "y", "start", "dx", "dy", "end"][*k as usize]),
+            Sym::Space(0) => "aw".into(),
+            Sym::Space(_) => "ah.unwrap_or(0.0)".into(),
             Sym::Payload(n, VarType::F32) => format!("(ev{n} as f32)"),
             Sym::Payload(n, VarType::String) => format!("::rui::__text(&ev{n})"),
             Sym::Payload(n, _) => format!("ev{n}"),
@@ -197,6 +197,10 @@ impl Gen {
                 vec![e.clone()],
                 format!("{place}.extra[3] = {c}.clamp(0.0001, 1.0);"),
             ));
+        }
+        if let Some(e) = b.line.as_ref().filter(|e| !matches!(e, Expr::Num(_))) {
+            let c = self.code(e, At::Method);
+            out.push((vec![e.clone()], format!("{place}.extra[3] = {c};")));
         }
         if let Some(e) = &b.off {
             let c = self.code(e, At::Method);

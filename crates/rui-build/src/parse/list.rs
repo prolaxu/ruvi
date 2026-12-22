@@ -12,12 +12,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
         outer: &Alias,
         path: &str,
     ) -> Result<usize, Error> {
-        if self.for_node.is_some_and(|n| self.has(n, "virtual")) {
-            return Err(self.err(
-                node,
-                "a virtual list's rows can't have a v-for of their own",
-            ));
-        }
+        // A virtual list has as many rows as it shows, however long it is.
+        let (rows, most) = match self.for_node.is_some_and(|n| self.has(n, "virtual")) {
+            true => (VIRTUAL_SLOTS, MAX_CELLS),
+            false => (self.lists[outer.list].max, MAX_NESTED),
+        };
         let o = &self.lists[outer.list];
         let Some(field) = path.strip_prefix(&format!("{}.", outer.item)) else {
             return Err(self.err(
@@ -44,14 +43,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ),
             ));
         };
-        if self.lists[outer.list].max * max.unwrap_or(100) > MAX_NESTED {
+        if rows * max.unwrap_or(100) > most {
             return Err(self.err(
                 node,
                 format!(
-                    "{} rows of {} items each is too many slots ({}, at most {MAX_NESTED}); lower one with #[rui(max = N)] on the Vec field",
-                    self.lists[outer.list].max,
+                    "{} rows of {} items each is too many slots ({}, at most {most}); lower one with #[rui(max = N)] on the Vec field",
+                    rows,
                     max.unwrap_or(100),
-                    self.lists[outer.list].max * max.unwrap_or(100)
+                    rows * max.unwrap_or(100)
                 ),
             ));
         }
@@ -188,6 +187,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         self.outer = self.alias.take();
         self.alias = Some(Alias { item, index, list });
         let outer_for = self.for_node.replace(node);
+        let around = self.in_virtual;
+        self.in_virtual |= outer_for.is_some_and(|n| self.has(n, "virtual"));
         let r = (|| {
             let show = if self.has(node, "v-if") {
                 Some(self.cond(node, "v-if")?)
@@ -204,6 +205,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Ok(item)
         })();
         self.for_node = outer_for;
+        self.in_virtual = around;
         self.row_box = outer_row;
         self.alias = self.outer.take();
         let item = r?;
@@ -269,7 +271,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 self.texts.push(t);
             }
         }
+        let free = item.free.clone();
+        if free.is_some() && window.is_some() {
+            return Err(self.err(
+                node,
+                "a virtual list's rows are placed one after another; they can't have left or top",
+            ));
+        }
         Ok(Node {
+            free,
             kind: NodeKind::List(ListNode {
                 list,
                 row: flow.row,

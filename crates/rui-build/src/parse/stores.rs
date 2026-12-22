@@ -74,27 +74,31 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let on_error = st.methods.iter().any(|m| {
             m.name == "on_error" && m.public && m.mutable == Some(true) && m.args.len() == 1
         });
+        // `init` and `on_background`: run by rui, if the store has them.
+        let hook = |wanted: &str| {
+            let mut all = st.methods.iter();
+            let m = all.find(|m| {
+                m.name == wanted && m.public && m.mutable == Some(true) && m.args.is_empty()
+            })?;
+            Some(Call {
+                answers: false,
+                store: name.clone(),
+                name: wanted.into(),
+                index: None,
+                nested: None,
+                values: Vec::new(),
+                outer: false,
+                row: false,
+                fallible: m.fallible,
+                on_error,
+            })
+        };
         self.stores.push(Store {
             name: name.clone(),
             ty: st.name.clone(),
             whole: false,
-            init: st
-                .methods
-                .iter()
-                .find(|m| {
-                    m.name == "init" && m.public && m.mutable == Some(true) && m.args.is_empty()
-                })
-                .map(|m| Call {
-                    store: name.clone(),
-                    name: "init".into(),
-                    index: None,
-                    nested: None,
-                    event: None,
-                    outer: false,
-                    row: false,
-                    fallible: m.fallible,
-                    on_error,
-                }),
+            init: hook("init"),
+            background: hook("on_background"),
             rows,
         });
         self.methods.push(st.methods.clone());

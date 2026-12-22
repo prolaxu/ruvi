@@ -69,25 +69,62 @@ fn parses_sizes_and_alignment() {
 }
 
 #[test]
-fn clickable_boxes_get_interaction_defaults() {
+fn effects_are_only_what_is_asked_for() {
     let ui = ui(r##"
         <template>
-            <box id="go" hover-bg="#ffffff">
-                <text>Go</text>
-            </box>
-            <box hover-lift="2" hover-scale="1.02" ripple="none" transition="300" />
+            <box id="go" hover-bg="#ffffff"><text>Go</text></box>
+            <box class="ripple press:scale-95 hover:lift-2 transition" />
         </template>"##);
     let go = ui.boxes[0].interact.as_ref().unwrap();
-    assert_eq!(go.press_scale, 0.97);
-    assert!(go.ripple.is_some());
+    assert_eq!((go.press_scale, go.ripple), (1.0, None));
     assert_eq!((go.boxes, go.texts), ((0, 1), (0, 1)));
-    assert_eq!(ui.boxes[0].transition, 0.16);
+    assert_eq!(ui.boxes[0].transition, 0.0);
     let card = ui.boxes[1].interact.as_ref().unwrap();
-    assert_eq!(
-        (card.press_scale, card.ripple, card.hover_lift),
-        (1.0, None, 2.0)
+    assert_eq!((card.press_scale, card.hover_lift), (0.95, 2.0));
+    assert!(card.ripple.is_some());
+    assert_eq!(ui.boxes[1].transition, 0.15);
+}
+
+#[test]
+fn effects_are_turned_off_for_a_part_or_a_component() {
+    let ui = ui(r##"
+        <component name="tap"><box class="ripple press:scale-95 transition"><slot /></box></component>
+        <template>
+            <tap />
+            <tap no-ripple />
+            <tap no-animation />
+            <col no-ripple>
+                <tap><tap no-ripple="false" /></tap>
+            </col>
+            <tap />
+        </template>"##);
+    let has: Vec<_> = ui
+        .boxes
+        .iter()
+        .map(|b| {
+            let i = b.interact.as_ref().unwrap();
+            (i.ripple.is_some(), i.press_scale, b.transition)
+        })
+        .collect();
+    let (all, still, none) = ((true, 0.95, 0.15), (false, 0.95, 0.15), (false, 1.0, 0.0));
+    assert_eq!(has, [all, still, none, still, all, all]);
+}
+
+#[test]
+fn only_the_window_turns_effects_off_by_state() {
+    let (e, _) = fail(&app(r##"<box :no-ripple="sys.busy" id="a" />"##));
+    assert!(e.contains("only follow state on the window"), "{e}");
+    let window = app("<box />").replacen(
+        "<template",
+        r#"<template no-ripple :no-animation="sys.busy""#,
+        1,
     );
-    assert_eq!(ui.boxes[1].transition, 0.3);
+    let code = code(&window);
+    let line = code.lines().find(|l| l.contains("::rui::Effects { "));
+    assert_eq!(
+        line.map(str::trim),
+        Some("::rui::Effects { ripple: !(true), animation: !(self.sys.busy()) }")
+    );
 }
 
 #[test]
@@ -242,7 +279,10 @@ fn reports_errors() {
             "its actions are: pick, reset, save",
         ),
         (r#"<box @click="reset" />"#, "write @click=\"sys.reset\""),
-        (r#"<box @click="sys.pick" />"#, "only be used inside v-for"),
+        (
+            r#"<box @click="sys.pick" />"#,
+            "takes a value: write sys.pick(...)",
+        ),
         (
             r#"<box v-for="p in sys.procs" :width="p.size" />"#,
             "they have: name, cpu, tint",
@@ -324,4 +364,78 @@ fn handlers_add_up() {
         matches!(steps[..], [Step::Set { .. }, Step::Call(_)]),
         "{steps:?}"
     );
+}
+
+#[test]
+fn lines_and_free_places() {
+    let cases = [
+        (
+            r##"<line x1="0" y1="0" x2="9" stroke="1 #fff" />"##,
+            "needs x1, y1, x2 and y2",
+        ),
+        (
+            r##"<line x1="0%" y1="0" x2="9" y2="9" stroke="1 #fff" />"##,
+            "the same unit",
+        ),
+        (r#"<line x1="0" y1="0" x2="9" y2="9" />"#, "needs a stroke"),
+        (
+            r##"<line x1="0" y1="0" x2="9" y2="9" stroke="1 #fff"><box /></line>"##,
+            "holds nothing",
+        ),
+        (
+            r#"<box v-for="p in sys.procs" virtual height="20" left="4" />"#,
+            "can't have left or top",
+        ),
+    ];
+    for (t, want) in cases {
+        let (msg, _) = fail(&app(&format!("<scroll height=\"99\">{t}</scroll>")));
+        assert!(msg.contains(want), "{t}\n  got:  {msg}\n  want: {want}");
+    }
+    // What is written out is worked out at build time.
+    let c = code(&app(
+        r##"<box left="10" top="50%"><line x1="0" y1="0" x2="30" y2="40" stroke="2 #fff" /></box>"##,
+    ));
+    assert!(
+        c.contains("((10.0_f32) + 0.0, (0.5_f32 * ah.unwrap_or(0.0)) + 0.0)"),
+        "{c}"
+    );
+    assert!(!c.contains(".extra[3] ="));
+}
+
+/// An action takes any values, checked against the Rust method.
+#[test]
+fn actions_take_values() {
+    let with = |action: &str| {
+        let part =
+            format!(r#"<box v-for="(p, i) in sys.procs" @click="{action}"><text>x</text></box>"#);
+        app(&part).replace(
+            "pub fn reset(&mut self) {}",
+            "pub fn reset(&mut self) {} pub fn put(&mut self, i: usize, name: &str, on: bool) {} pub fn go(&mut self, n: f32) {}",
+        )
+    };
+    let c = code(&with("sys.put(i, 'a, b', p.cpu > 1)"));
+    assert!(c.contains("if i < self.sys.procs.len() { self.sys.put(i, ::std::convert::Into::into("));
+    code(&with("sys.go(p.cpu * 2)"));
+    let wrong = |action: &str| fail(&with(action)).0;
+    assert!(wrong("sys.go('fast')").contains("is a string but this needs a f32"));
+    assert!(wrong("sys.put(i, 'a')").contains("write what Sys::put takes"));
+    // Outside a list, too.
+    let src = app(r#"<box @click="sys.pick(2)" />"#);
+    assert!(code(&src).contains("self.sys.pick("));
+}
+
+/// A long list shown only by one virtual list costs what its window does.
+#[test]
+fn virtual_lists_compare_their_window() {
+    let rows = r#"<scroll height="99"><box v-for="p in sys.procs" virtual height="20"><text>{{ p.name }}</text></box></scroll>"#;
+    let plain = |s: &str| {
+        app(s).replace(
+            "pub fn label(&self) -> String { format!(\"{}\", self.secret) }",
+            "",
+        )
+    };
+    assert!(code(&plain(rows)).contains("::rui::__rows_changed(&self.sys.procs"));
+    // Shown in another way as well, every row counts.
+    let both = format!(r#"<col>{rows}<text v-for="p in sys.procs">{{{{ p.name }}}}</text></col>"#);
+    assert!(!code(&plain(&both)).contains("__rows_changed"));
 }

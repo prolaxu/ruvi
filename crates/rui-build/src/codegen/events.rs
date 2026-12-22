@@ -35,8 +35,44 @@ impl Gen {
         self.line("        ::std::option::Option::Some(::rui::Editing { text, sel: &mut self.rui_sel, max, multiline, label, id })");
         self.line("    }");
         self.line("");
+        let carets: Vec<(usize, &String)> = ui
+            .inputs
+            .iter()
+            .enumerate()
+            .filter_map(|(k, i)| Some((k, i.caret.as_ref()?)))
+            .collect();
+        if !carets.is_empty() {
+            self.line("    /// The caret in the store follows the one on screen, or the other");
+            self.line("    /// way round when the app moved it.");
+            self.line("    fn rui_follow(&mut self) {");
+            self.line("        let _ = self.rui_editing();");
+            self.line("        match self.rui_focus {");
+            for (n, (k, path)) in carets.iter().enumerate() {
+                self.line(format!(
+                    "            ::std::option::Option::Some({k}) => {{"
+                ));
+                self.line(format!(
+                    "                if self.{path} != self.rui_carets[{n}] {{"
+                ));
+                self.line(format!("                    self.rui_sel = self.{path};"));
+                self.line("                    let _ = self.rui_editing();");
+                self.line("                }");
+                self.line(format!("                self.{path} = self.rui_sel;"));
+                self.line(format!(
+                    "                self.rui_carets[{n}] = self.rui_sel;"
+                ));
+                self.line("            }");
+            }
+            self.line("            _ => {}");
+            self.line("        }");
+            self.line("    }");
+            self.line("");
+        }
         self.line("    /// Runs the focused input's @change.");
         self.line("    fn rui_changed(&mut self) {");
+        if !carets.is_empty() {
+            self.line("        self.rui_follow();");
+        }
         self.line("        match self.rui_focus {");
         for (k, i) in ui.inputs.iter().enumerate() {
             if let Some(a) = &i.change {
@@ -165,18 +201,20 @@ impl Gen {
         if drags.is_empty() {
             return;
         }
-        self.line("    #[allow(unused_braces, unused_parens)]\n    fn drag(&mut self, id: &str, ex: f32, ey: f32, start: bool, item: ::std::option::Option<usize>) -> bool {");
-        self.line("        let _ = (ex, ey, start);");
+        self.line("    #[allow(unused_braces, unused_parens)]\n    fn drag(&mut self, id: &str, ev: ::rui::Drag, item: ::std::option::Option<usize>) -> bool {");
         self.line("        match id {");
         let mut seen = std::collections::HashSet::new();
         for (id, a) in drags {
             if !seen.insert(id.clone()) {
                 continue;
             }
-            self.line(format!(
-                "            {id:?} => {{ {} true }}",
-                self.with_item(&a)
-            ));
+            let run = self.with_item(&a);
+            // Only one that asks for it hears of the end.
+            let end = match run.contains("ev.end") {
+                true => "",
+                false => "if ev.end { return true; } ",
+            };
+            self.line(format!("            {id:?} => {{ {end}{run} true }}"));
         }
         self.line("            _ => { let _ = item; false }");
         self.line("        }");
@@ -225,15 +263,19 @@ impl Gen {
         let keys: Vec<_> = first().filter_map(|b| b.keys.clone()).collect();
         if !keys.is_empty() {
             self.line("    #[allow(unused_braces, unused_parens)]");
+            self.line("    #[allow(unused_assignments)]");
             self.line("    fn keydown(&mut self, id: &str, key: &str, item: ::std::option::Option<usize>) -> bool {");
             self.line("        let _ = item;");
             self.line("        match (id, key) {");
             for (id, handlers) in &keys {
                 for (key, a) in handlers {
-                    self.line(format!(
-                        "            ({id:?}, {key:?}) => {{ {} true }}",
-                        self.with_item(a)
-                    ));
+                    let run = self.with_item(a);
+                    self.line(match run.contains("used = ") {
+                        true => format!(
+                            "            ({id:?}, {key:?}) => {{ let mut used = true; {run} used }}"
+                        ),
+                        false => format!("            ({id:?}, {key:?}) => {{ {run} true }}"),
+                    });
                 }
             }
             self.line("            _ => false,");
@@ -256,6 +298,16 @@ impl Gen {
             }
             self.line("            _ => false,");
             self.line("        }");
+            self.line("    }");
+        }
+        if ui.at_caret() {
+            self.line("    fn set_caret(&mut self, at: [f32; 4]) -> bool {");
+            self.line("        ::std::mem::replace(&mut self.rui_caret, at) != at");
+            self.line("    }");
+        }
+        if !ui.inputs.is_empty() {
+            self.line("    fn focus_on(&mut self, path: &str) {");
+            self.line("        self.focus(::std::option::Option::Some(path));");
             self.line("    }");
         }
         if ui.at_pointer() {

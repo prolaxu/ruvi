@@ -1,0 +1,35 @@
+<!-- Four lines of 240 points and a heatmap of 1,440 cells, all of them moving
+     every frame. -->
+<import src="rui:kit" />
+<import src="../components/stat-card.rui" />
+<rscript src="../stores/live.rs" />
+
+<template>
+    <col class="p-6 gap-4" height="fill">
+        <row class="gap-4">
+            <stat-card label="CPU" :value="fixed(live.cpu, 1) + ' %'" color="primary" />
+            <stat-card label="Memory" :value="fixed(live.memory, 1) + ' %'" color="info" />
+            <stat-card label="Network" :value="fixed(live.network, 1) + ' MB/s'" color="positive" />
+            <stat-card label="Disk" :value="fixed(live.disk, 1) + ' MB/s'" color="warning" />
+        </row>
+        <card height="fill">
+            <col class="p-5 gap-3" height="fill">
+                <text class="text-sm font-semibold text-text">Last four seconds</text>
+                <box class="overflow-hidden" height="fill">
+                    <line v-for="g in live.grid" x1="0%" x2="100%" :y1="g.at + '%'" :y2="g.at + '%'" stroke="1 $line" />
+                    <line v-for="s in live.lines" :x1="s.x1 + '%'" :y1="s.y1 + '%'" :x2="s.x2 + '%'" :y2="s.y2 + '%'"
+                          :stroke="'2 ' + s.color" />
+                </box>
+            </col>
+        </card>
+        <card>
+            <col class="p-5 gap-3">
+                <text class="text-sm font-semibold text-text">Load by core</text>
+                <box class="h-[240]">
+                    <box v-for="c in live.cells" class="h-2 rounded-sm" width="1.4%" :left="c.x + '%'" :top="c.y"
+                         :bg="mix($surface-2, $primary, c.heat)" />
+                </box>
+            </col>
+        </card>
+    </col>
+</template>

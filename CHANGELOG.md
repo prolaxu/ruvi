@@ -21,6 +21,15 @@ First version.
 - `h-screen`, `@drag.parent`, and `hex(color)`; `rui::color` converts to and from HSV and hex.
 - `:disabled` also stops keys, focus and hover. A handler given to a component runs after the component's own instead of replacing it, as in Vue.
 - An overlay closes with the `v-if` around it; before, a dialog stayed on screen when its page was hidden.
+- Effects are optional. A plain element with `@click` no longer ripples, shrinks or eases unless its classes say so; kit components do, through the theme's `pressable` class. `no-ripple` and `no-animation` turn effects off for a component, a part of the page or the window, where they can follow state.
+
+- `left` and `top` place an element freely, in pixels or percent, and `<line>` draws a straight or curved line between two points. What comes later covers what comes before it, labels too; before, all labels were drawn over all boxes, so one could show through an overlay opened over another.
+- Actions take any values, not only a `v-for` index: `@click="board.move(i, 'done', 2)"`, checked against the Rust method.
+- `$event.dx`, `$event.dy` and `$event.end` in `@drag`.
+- A `v-for` in the rows of a `virtual` list, for the cells of a table, and `<scroll sideways>`.
+- `truncate`, `font-mono`, and `<text highlight="path::to::fn">` for colored code.
+- For editors: `caret="store.caret"`, `@keydown.<key>.capture` with methods that can let the key through, and `<overlay position="caret">`.
+- `focus:border-…` works; before, only the background could follow the focus.
 
 ### Runtime
 
@@ -33,6 +42,14 @@ First version.
 - Redraws only what changed; idle apps sleep.
 - A change of colors, borders or corners repaints without a layout. Updates write labels in place, and a layout allocates a couple of times instead of once or more per container.
 - Text off screen stays shaped through animations and scrolling, so the next change after one doesn't shape the page again.
+- A list shown only by one virtual list is compared by the rows in view, so its length costs nothing.
+- `RUI_BENCH=300` draws that many frames without a window and prints how long each part takes.
+- Undo and redo in text fields, and the caret stays in view in a field that is in a `<scroll>`.
+- `rui::copy`, `rui::focus` and `rui::focus_all`, from any action.
+- A text field that gets hidden, like one in a dialog that closes, gives up the keyboard; before, it still took what was typed.
+- Snapshots and `RUI_BENCH` wait for background work begun at the start.
+- `rui::Background`: work off the UI thread, with its result in the store's `on_background`.
+- `rui-net`, an optional crate for HTTP requests, which `rui-dev` lists and tests can fake.
 
 ### Kit
 
@@ -47,7 +64,11 @@ First version.
 
 ### Testing
 
-- `rui-dev` runs an app again after every change you save.
+- `rui-dev` runs an app again after every change you save, and it goes on where it was: stores, scroll positions, focus and window size.
+- Its tools window: an element tree with a picker (Ctrl+Shift+C) and class editing, live state, an event log, problems, network requests and output. See [docs/devkit.md](docs/devkit.md).
+- `rui-dev check` looks an app over without a window, for CI.
+- `rui-dev` can go back to an earlier moment, stop the app's timers, save what you did as a test, and graph how long frames take.
+- `Screen::check` finds text that is cut off or hard to read, controls out of reach, overlaps, missing rows and pictures; `Screen::monkey` uses the UI at random. Every kit component passes both.
 - `RUI_SNAPSHOT=out.png` draws without opening a window, and writes a PNG. `Screen::screenshot` does the same from a test, after its clicks.
 - `Screen::right_click`, `wait`, `ime_preedit` and `ime_commit`.
 - `rui::testing::Screen`: drive a UI without a window by what it shows (`click("Save")`, `type_text`, `drag`, `shows`), like Vue Test Utils.
@@ -61,6 +82,7 @@ First version.
 
 ### Fixed
 
+- The theme's `muted` and `faint` are lighter, to be readable on every surface. Rating stars, chip remove buttons, breadcrumbs and table headers are at least 24 px to click.
 - A `v-for` inside a `dialog`, `drawer`, `menu`, `select` or any `<overlay>` no longer crashes the app.
 - Long labels wrap instead of vanishing or running out of the window: `checkbox`, `toggle`, `radio`, `btn`, `chip`, `badge` and anything else `w-fit`. In a row that is too narrow, labels wrap first, down to their longest word; then `w-fit` boxes shrink. `tabs`, `breadcrumbs` and `card-actions` go on to a new line.
 - Menus and tooltips open on the other side when there is no room, and stay in the window. Dialogs, drawers and menus taller than the window scroll, and none is wider than it.

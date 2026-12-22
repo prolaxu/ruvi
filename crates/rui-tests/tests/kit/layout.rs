@@ -75,7 +75,7 @@ fn toolbar_title() {
 #[test]
 fn space() {
     let s = space::screen();
-    assert!(near(label(&s, "B").x, 360.0), "pushed to the end");
+    assert!(near(label(&s, "B").x, 260.0), "pushed to the end");
 }
 
 #[test]

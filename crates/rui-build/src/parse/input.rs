@@ -13,7 +13,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
         clicks: bool,
     ) -> Result<Option<usize>, Error> {
         let Some(path) = self.raw(node, "v-model") else {
-            for a in ["@submit", "@change", "maxlength", "autofocus", "multiline"] {
+            for a in [
+                "@submit",
+                "@change",
+                "maxlength",
+                "autofocus",
+                "multiline",
+                "caret",
+            ] {
                 if self.has(node, a) {
                     return Err(self.err(
                         node,
@@ -93,6 +100,22 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ))
             }
         };
+        let caret = match self.raw(node, "caret") {
+            None => None,
+            Some(c) => {
+                let c = self.local(c.trim());
+                let field = c.split_once('.').filter(|(s, f)| {
+                    self.stores.iter().any(|x| x.name == *s && x.rows.is_none()) && valid_name(f)
+                });
+                if field.is_none() {
+                    return Err(self.err(
+                        node,
+                        format!("caret is a store's rui::Sel field, like store.caret, not '{c}'"),
+                    ));
+                }
+                Some(c)
+            }
+        };
         let k = self.inputs.len();
         match self.raw(node, "autofocus").as_deref() {
             None | Some("false") => {}
@@ -117,6 +140,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             submit,
             change,
             multiline,
+            caret,
             label: None,
         });
         Ok(Some(k))

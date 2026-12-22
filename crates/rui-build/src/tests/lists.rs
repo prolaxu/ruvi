@@ -78,7 +78,7 @@ fn nested_v_for() {
         "inner list length"
     );
     assert!(c.contains("cx.outer = cx.slot;"));
-    assert!(c.contains("for (i0, it0) in self.board.cols.iter().take(4).enumerate()"));
+    assert!(c.contains("for (row, it0) in self.board.cols.iter().skip(first).take(4).enumerate()"));
     assert!(
         c.contains("it.title") && c.contains("it0.name"),
         "inner and outer items"

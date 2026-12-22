@@ -5,6 +5,6 @@
         <avatar id="ada" label="Ada Lovelace" />
         <avatar id="more" text="+3" size="lg" square />
         <avatar id="icon" icon="search" label="Nobody" />
-        <avatar id="red" label="Red" color="negative" text-color="warning" />
+        <avatar id="red" label="Red" color="negative" text-color="dark" />
     </col>
 </template>

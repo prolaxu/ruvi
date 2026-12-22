@@ -122,7 +122,11 @@ impl Cx<'_> {
             return [0.0, h];
         }
         let one = (self.measure)(&t.text, t.size, t.weight, 0.0);
-        let size = if wrap && aw > 1.0 && one[0] > aw + 0.5 {
+        let size = if t.cut && one[0] > aw + 0.5 {
+            let line = t.size * 1.3;
+            self.texts[i + self.ot].wrap = -aw.max(1.0);
+            [aw.max(0.0), line]
+        } else if wrap && !t.cut && aw > 1.0 && one[0] > aw + 0.5 {
             let mut s = (self.measure)(&t.text, t.size, t.weight, aw);
             if t.center {
                 // Its lines are centered in the width it wraps at.
@@ -245,19 +249,44 @@ pub fn list<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, inner_w: f32) -> [f3
         y = line_h;
     }
     cx.kids.truncate(base);
-    // Hidden slots: zero-size boxes catch no clicks and draw nothing; labels move far off-screen.
-    for i in len..l.max {
-        at(cx, i);
-        for b in &mut cx.boxes[l.boxes.0 + cx.ob..l.boxes.1 + cx.ob] {
-            b.rect = [0.0; 4];
-        }
-        for t in &mut cx.texts[l.texts.0 + cx.ot..l.texts.1 + cx.ot] {
-            t.y = HIDDEN_Y;
-            t.clip = Some(Rect::default());
-        }
+    (cx.ob, cx.ot, cx.slot) = (ob, ot, slot);
+    hide_slots(cx, l, len);
+    [if l.row { (x - l.gap).max(0.0) } else { inner_w }, y]
+}
+
+/// Lays out the first `len` slots of a list whose items place themselves
+/// (`left`, `top`) and hides the rest.
+pub fn free_list<V>(
+    v: &V,
+    cx: &mut Cx,
+    l: &List<V>,
+    len: usize,
+    inner_w: f32,
+    inner_h: Option<f32>,
+) {
+    let len = len.min(l.max);
+    let (sb, st) = (l.boxes.1 - l.boxes.0, l.texts.1 - l.texts.0);
+    let (ob, ot, slot) = (cx.ob, cx.ot, cx.slot);
+    for i in 0..len {
+        cx.ob = ob + i * sb;
+        cx.ot = ot + i * st;
+        cx.slot = i;
+        (l.item)(v, cx, inner_w, inner_h);
     }
     (cx.ob, cx.ot, cx.slot) = (ob, ot, slot);
-    [if l.row { (x - l.gap).max(0.0) } else { inner_w }, y]
+    hide_slots(cx, l, len);
+}
+
+/// Hides the slots from `len` on: zero-size boxes catch no clicks and draw
+/// nothing; labels move far off-screen.
+fn hide_slots<V>(cx: &mut Cx, l: &List<V>, len: usize) {
+    let (sb, st) = (l.boxes.1 - l.boxes.0, l.texts.1 - l.texts.0);
+    let (ob, ot) = (cx.ob, cx.ot);
+    for i in len..l.max {
+        (cx.ob, cx.ot) = (ob + i * sb, ot + i * st);
+        cx.hide(l.boxes, l.texts);
+    }
+    (cx.ob, cx.ot) = (ob, ot);
 }
 
 /// How wide the first `len` slots of a list are by their content: side by
@@ -346,6 +375,8 @@ pub enum Place {
     AnchorTop,
     /// At the pointer, where it was right-clicked.
     Pointer,
+    /// Under the caret of the text box being typed in.
+    Caret,
 }
 
 /// The top-left corner of an overlay of `size` in a `win` window. Anchored
@@ -388,7 +419,7 @@ pub fn place(
         Place::Right => ((ww - w).max(0.0), 0.0),
         Place::TopRight => (right, M),
         Place::BottomRight => (right, bottom),
-        Place::Anchor | Place::Pointer => anchored(false),
+        Place::Anchor | Place::Pointer | Place::Caret => anchored(false),
         Place::AnchorTop => anchored(true),
     }
 }
@@ -444,6 +475,8 @@ pub struct Child<V: 'static> {
     pub width: WidthFn<V>,
     /// `height="fill"`: takes a share of the height left over.
     pub fill: bool,
+    /// `left` or `top`: placed by itself, taking no room.
+    pub free: bool,
     /// What gives way when a row's children don't fit side by side.
     pub shrink: Shrink,
     /// Smallest outer width, for flexible children in a wrapping row.
@@ -464,6 +497,9 @@ pub fn stack<V>(
 ) -> [f32; 2] {
     if kids.is_empty() {
         return [0.0, 0.0];
+    }
+    for k in kids.iter().filter(|k| k.free) {
+        (k.layout)(v, cx, inner_w, inner_h);
     }
     if s.row {
         row(v, cx, s, kids, inner_w, inner_h)
@@ -626,7 +662,7 @@ fn row<V>(
 
         // Fixed-height children first; "fill" children then match the line.
         let mut line_h: f32 = 0.0;
-        for i in (start..end).filter(|&i| !kids[i].fill) {
+        for i in (start..end).filter(|&i| !kids[i].fill && !kids[i].free) {
             let w = room(cx, i);
             let size = (kids[i].layout)(v, cx, w, if single { inner_h } else { None });
             cx.kids[base + i].size = size;
@@ -635,7 +671,7 @@ fn row<V>(
         if let (true, Some(h)) = (single, inner_h) {
             line_h = line_h.max(h);
         }
-        for i in (start..end).filter(|&i| kids[i].fill) {
+        for i in (start..end).filter(|&i| kids[i].fill && !kids[i].free) {
             let w = room(cx, i);
             let size = (kids[i].layout)(v, cx, w, Some(line_h));
             cx.kids[base + i].size = size;
@@ -647,6 +683,9 @@ fn row<V>(
         let (mut x, spread) = distribute(s.justify, inner_w - used, shown);
         let height = inner_h.filter(|_| s.rigid && single).unwrap_or(line_h);
         for (i, kid) in kids.iter().enumerate().take(end).skip(start) {
+            if kid.free {
+                continue;
+            }
             let Kid { pref, size, .. } = cx.kids[base + i];
             let free = height - size[1];
             // A child taller than a fixed height sticks out evenly, as in CSS.
@@ -695,7 +734,7 @@ fn col<V>(
     // Children with no height (an empty list, `show` false) take no gap, like
     // display: none. A hidden "fill" child is known by wanting no width.
     let (mut fixed, mut count, mut fills) = (0.0, 0usize, 0usize);
-    for (i, k) in kids.iter().enumerate() {
+    for (i, k) in kids.iter().enumerate().filter(|(_, k)| !k.free) {
         if k.fill {
             let pref = (k.width)(v, cx, inner_w);
             cx.kids[base + i].pref = pref;
@@ -711,7 +750,7 @@ fn col<V>(
     }
     let gaps = s.gap * count.saturating_sub(1) as f32;
     let share = inner_h.map(|h| ((h - fixed - gaps) / fills.max(1) as f32).max(0.0));
-    for (i, k) in kids.iter().enumerate().filter(|(_, k)| k.fill) {
+    for (i, k) in kids.iter().enumerate().filter(|(_, k)| k.fill && !k.free) {
         let size = (k.layout)(v, cx, inner_w, share);
         cx.kids[base + i].size = size;
     }
@@ -722,7 +761,7 @@ fn col<V>(
         None => (0.0, 0.0),
     };
     let mut first = true;
-    for (i, k) in kids.iter().enumerate() {
+    for (i, k) in kids.iter().enumerate().filter(|(_, k)| !k.free) {
         let Kid { pref, size, .. } = cx.kids[base + i];
         let visible = (k.fill && pref != Some(0.0)) || size[1] > 0.0;
         if visible && !std::mem::take(&mut first) {
@@ -763,6 +802,7 @@ mod tests {
                 layout: |v, cx, aw, ah| leaf_layout(v, cx, $i, aw, ah),
                 width: |v, _, _| v[$i].w,
                 fill: false,
+                free: false,
                 shrink: Shrink::No,
                 min_width: 0.0,
                 boxes: ($i, $i + 1),
@@ -978,6 +1018,8 @@ mod tests {
             scale: 1.0,
             wrap: 0.0,
             center: false,
+            cut: false,
+            highlight: None,
         };
         let mut boxes = vec![
             BoxInstance {

@@ -1,0 +1,24 @@
+<!-- Over a table's rows: the filter, and what to do with the edits. -->
+<import src="../theme.rui" />
+<rscript src="../stores/client.rs" />
+<template>
+    <col class="gap-0">
+        <row class="bar">
+            <text class="font-mono text-xs font-semibold text-primary">WHERE</text>
+            <box v-model="client.filter" class="h-8 px-2.5 rounded-lg justify-center border border-line bg-surface-2 focus:border-primary" @submit="client.use_filter">
+                <row class="items-center">
+                    <text class="mono whitespace-nowrap">{{ client.filter }}</text>
+                    <text v-if="client.filter == ''" class="font-mono text-[13] text-faint whitespace-nowrap">price > 10, then Enter</text>
+                </row>
+            </box>
+            <btn dense flat icon="refresh" color="text" @click="client.reload" />
+            <btn v-if="client.busy" dense flat icon="stop" label="Stop" color="negative" @click="client.stop" />
+            <btn dense flat icon="add" label="Row" color="text" @click="client.add_row" />
+            <btn dense flat icon="delete" label="Delete" color="text" @click="client.delete_row" />
+            <btn dense flat icon="code" label="Definition" color="text" @click="client.define" />
+            <btn v-if="client.changes > 0" dense flat label="Revert" color="text" @click="client.revert" />
+            <btn v-if="client.changes > 0" dense :label="'Save ' + client.changes" :disable="client.busy" @click="client.review_changes" />
+        </row>
+        <box class="rule" />
+    </col>
+</template>

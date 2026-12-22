@@ -233,6 +233,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 "v-for",
                 "virtual",
                 "key",
+                "no-ripple",
+                "no-animation",
             ]
             .contains(&base)
             {
@@ -382,7 +384,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 let rows = match &self.alias {
                     None => None,
                     Some(a) => {
-                        if self.for_node.is_some_and(|n| self.has(n, "virtual")) {
+                        if self.in_virtual || self.for_node.is_some_and(|n| self.has(n, "virtual"))
+                        {
                             return Err(self.err(node, format!("<{tag}> has its own state, so it can't be in a virtual list's rows (they show different items as you scroll); keep the state in the item")));
                         }
                         if st

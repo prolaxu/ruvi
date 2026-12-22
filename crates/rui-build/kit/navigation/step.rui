@@ -14,7 +14,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <row class="gap-2.5 min-w-36 items-center" @click="model = index">
+    <row class="pressable gap-2.5 min-w-36 items-center" @click="model = index">
         <box class="w-7 h-7 rounded-full justify-center items-center"
              :border="'2 ' + color" :bg="model >= index ? color : #00000000">
             <icon v-if="model > index" name="check" class="text-xs text-on-primary" />

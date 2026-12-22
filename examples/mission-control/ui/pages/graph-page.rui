@@ -1,0 +1,27 @@
+<!-- A node editor: drag a node by its body, or pull a wire from the dot on its
+     right to another node. -->
+<import src="rui:kit" />
+<rscript src="../stores/graph.rs" />
+
+<template>
+    <box id="canvas" class="overflow-hidden" height="fill">
+        <line v-for="w in graph.wires" :x1="w.x1" :y1="w.y1" :x2="w.x2" :y2="w.y2" stroke="2 #4a5a8c" curve />
+        <line v-if="graph.pulling" :x1="graph.from_x" :y1="graph.from_y" :x2="graph.to_x" :y2="graph.to_y" stroke="2 $accent" curve />
+        <box v-for="d in graph.dots" class="w-1.5 h-1.5 rounded-full bg-accent" :left="d.x" :top="d.y" />
+        <box v-for="(n, i) in graph.nodes" class="w-[168] h-[72] px-4 rounded-xl bg-surface border border-line shadow-card justify-center hover:border-[#3a4a75]"
+             :left="n.x" :top="n.y" @drag="graph.slide(i, $event.dx, $event.dy)">
+            <col class="gap-1">
+                <text class="text-sm font-semibold text-text whitespace-nowrap">{{ n.name }}</text>
+                <text class="text-xs text-muted">{{ n.kind }}</text>
+            </col>
+        </box>
+        <box v-for="n in graph.nodes" class="w-3 h-3 rounded-full bg-surface-2 border-2 border-[#4a5a8c]" :left="n.x - 6" :top="n.y + 30" />
+        <box v-for="(n, i) in graph.nodes" class="w-6 h-6 justify-center items-center" :left="n.x + 156" :top="n.y + 24"
+             @drag="graph.pull(i, $event.dx, $event.dy, $event.start, $event.end)">
+            <box class="w-3 h-3 rounded-full bg-accent" />
+        </box>
+        <row class="w-fit h-9 px-4 items-center rounded-full bg-surface-2" left="24" top="20">
+            <text class="text-xs text-muted whitespace-nowrap">{{ graph.nodes.len }} nodes, {{ graph.wires.len }} wires. Drag a node, or pull a wire from the dot on its right.</text>
+        </row>
+    </box>
+</template>

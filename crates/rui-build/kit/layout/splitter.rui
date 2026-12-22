@@ -18,7 +18,7 @@ pub struct Props {
 <template>
     <row bg="transparent">
         <box class="overflow-hidden" :width="clamp(model, min, max) + '%'"><slot name="before" /></box>
-        <box class="w-3 h-full min-h-10 items-center rounded hover:bg-white/8 press:scale-100 ripple-none" :disabled="disable"
+        <box class="w-3 h-full min-h-10 items-center rounded hover:bg-white/8 transition-160" :disabled="disable"
              @keydown.left="model = clamp(model - 5, min, max)" @keydown.right="model = clamp(model + 5, min, max)"
              @drag.parent="model = clamp($event.x * 100, min, max)">
             <box class="w-px h-full bg-line" />

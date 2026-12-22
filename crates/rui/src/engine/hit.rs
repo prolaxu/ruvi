@@ -119,7 +119,12 @@ impl<V: View> Engine<V> {
     /// The list item box `index` shows, counting a virtual list's window.
     pub(super) fn item_of(&self, index: usize) -> Option<usize> {
         let (list, slot) = self.view.meta().slot_of(index)?;
-        Some(slot + self.view.window(list))
+        let l = &self.view.meta().lists[list];
+        Some(match l.parent {
+            // Rows of cells: the row is what the window counts.
+            Some(rows) => slot + self.view.window(rows) * l.max,
+            None => slot + self.view.window(list),
+        })
     }
 
     /// Whether tooltip `l` shows: the pointer is over the box it is for.

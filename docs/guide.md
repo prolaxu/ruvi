@@ -72,10 +72,11 @@ cargo run -p notes
 cargo run -p rs-process-manager
 ```
 
+While you work on an app, run it with `rui-dev` (`cargo run -p rui-dev -- -p counter` here): it opens the app again after every change, with its state, beside a window with an inspector, live state, problems and requests. See [devkit.md](devkit.md).
+
 Environment variables:
 
 - `RUI_WINDOW_SIZE=800x600`: start at this size.
-- `cargo run -p rui-build --bin rui-dev -- -p counter`: run an app again after every change you save. While a change has an error, the app that is open stays. (`cargo install --path crates/rui-build` once, and it is just `rui-dev` in your app's folder.) What comes next is in [devkit.md](devkit.md).
 - `RUI_SNAPSHOT=out.png`: draw one frame to a PNG file and exit, without opening a window. `RUI_WINDOW_SIZE=800x600` sets its size, `RUI_SNAPSHOT_SCROLL=600` scrolls it first, `RUI_SNAPSHOT_CURSOR=x,y` hovers, and `RUI_SNAPSHOT_SCALE=2` draws it sharper. In a test, `screen.screenshot(&ui::WINDOW, "menu.png")` saves what is on screen after your clicks.
 - `RUI_REDUCED_MOTION=1`: turn animations off.
 
@@ -145,10 +146,12 @@ Static attributes are plain text (`bg="#fff"`, `width="50%"`); write `:` to bind
 | `shadow-card`, `shadow-none` | `shadow` (a shadow token) |
 | `text-center` | the lines of text that wraps are centered |
 | `whitespace-nowrap` | text stays on one line |
+| `truncate` | one line that ends in "…" where it doesn't fit |
+| `font-mono`, `font-sans` | the monospace font, for code and tables, and the usual one |
 | `text-sm` … `text-7xl`, `text-[13]`, `text-muted` | text `size`, `color` |
 | `font-medium`, `font-bold`, … `font-black` | `weight` |
 | `transition`, `duration-300` | `transition` |
-| `ripple-none`, `ripple-accent/20` | `ripple` |
+| `ripple`, `ripple-accent/20`, `ripple-none` | `ripple` |
 
 Variants:
 
@@ -217,11 +220,15 @@ impl Notes {
 - **Names.** The store's name in templates is the struct's name in snake_case (`SystemStats` → `system_stats`), or `#[rui(name = "sys")]`. From Rust it is a field of `UiState`: `ui.notes.query`.
 - **Fields.** `f32` and every other number type (read as `f32`), `bool`, `String` / `&'static str` / `Cow<str>`, `rui::Color` / `[f32; 4]`, and `Vec<Item>` where `Item` has `#[derive(rui::Item)]`. Items can have `&self` getters too.
 - **Getters** are `pub fn x(&self) -> T`. rui reads their bodies to see which fields they use, through private helpers too, so `searching` is recomputed only when `query` changes. A getter that reads private fields is recomputed when anything in the store changes.
-- **Actions** are `pub fn x(&mut self)`, optionally taking `index: usize` (inside `v-for`). An action may return `Result`; use `?` freely, and errors go to `pub fn on_error(&mut self, error: String)` (or are printed, if there is none). An index from a click is checked against the list first, so a click on a row that just went away does nothing.
+- **Actions** are `pub fn x(&mut self)`, and can take numbers, bools, text and colors: `@click="notes.tag(i, 'urgent', n.level + 1)"`. The name of a `v-for` index alone, as the first value, is the item that was clicked. An action may return `Result`; use `?` freely, and errors go to `pub fn on_error(&mut self, error: String)` (or are printed, if there is none). An index from a click is checked against the list first, so a click on a row that just went away does nothing.
 - **Checked at build time:** a missing or private method, a getter used as an action, a field of the wrong type, an action outside `v-for` that needs an index. The error says what the store does have.
 - The derives write `Clone`, `PartialEq` and `Default` for you (rui needs them to see changes), and `Self::ALL_MAX` for each list.
 
 There are no setters and nothing to refresh by hand.
+
+### Background work
+
+Actions run on the UI thread, so a slow one freezes the window. Put slow work in a `rui::Background` field: `self.load.run(|| fetch())` runs it on a thread of its own, and when it is done rui calls the store's `pub fn on_background(&mut self)`, where `self.load.take()` gives the result. `sender()` is for work that reports more than once. For HTTP there is `rui-net`; [an example](devkit.md#network-requests).
 
 ### Files and components
 
@@ -288,6 +295,19 @@ Import less if you like: `rui:theme` is just the theme, `rui:kit/buttons` one se
 
 The theme's tokens are `bg`, `surface`, `surface-2`, `line`, `track`, `text`, `muted`, `faint`, `accent`, `on-accent`, `ok`, `warn` and `danger`. Its classes include `h1`, `h2`, `body`, `label` and `sub` for text. Declare a token, class or component with the same name and yours replaces the kit's everywhere, inside its components too: `<style><color name="accent" value="#f472b6"/></style>` recolors every button. If something you pass to a kit component is wrong, the error points at your line.
 
+### Effects are optional
+
+A plain element with `@click` has no effects; add the ones you want, like `class="ripple press:scale-95 hover:bg-white/5 transition"`. Kit components come with theirs. To go without:
+
+```html
+<btn label="Save" no-ripple />                       <!-- one component -->
+<col no-animation>...</col>                          <!-- a part of the page -->
+<template title="App" no-ripple>                     <!-- the whole app -->
+<template title="App" :no-animation="settings.calm"> <!-- a setting of the user's -->
+```
+
+To change how the whole kit answers a press, redeclare its class: `<class name="pressable" apply="press:scale-97 ripple transition-160" />`.
+
 ### Text input
 
 `v-model="store.field"` makes a box a text field editing that `String`:
@@ -296,6 +316,11 @@ The theme's tokens are `bg`, `surface`, `surface-2`, `line`, `track`, `text`, `m
 - It has a caret and a selection: click or use the arrows to move, Shift to select, double-click for a word, Ctrl+A/C/X/V, Home/End, Ctrl+arrows and Ctrl+Backspace by word.
 - `multiline` makes a field that wraps and takes several lines: Enter adds a line, Ctrl+Enter submits. The kit's `<textarea>` is one.
 - Tab and Shift+Tab move between fields and buttons, and Esc leaves the field. A click anywhere else takes the focus away.
+- Ctrl+Z undoes, a word at a time, and Ctrl+Shift+Z or Ctrl+Y redoes.
+- `caret="store.caret"` keeps a `pub caret: rui::Sel` field at the caret, as bytes of the text. Set it to move the caret; `rui::edit::insert` writes at it.
+- `highlight="crate::sql::colors"` on the `<text>` inside colors parts of it: a Rust function from the text to `Vec<(Range<usize>, rui::Color)>`, called when the text changes.
+- `@keydown.enter.capture="store.enter"` comes before the field uses the key. If the method returns a `bool`, `false` hands the key on: a list of suggestions takes Enter only while it is open. Put that list in `<overlay v-if="..." position="caret">`, which follows the caret while typing goes on.
+- From an action, `rui::focus("notes.title")` gives a field the keyboard, `rui::focus_all` also selects its text, and `rui::copy(text)` fills the clipboard.
 - `@submit="store.action"` runs on Enter, and `@change` after each edit.
 - `maxlength="80"` limits the length.
 - Input methods for Chinese, Japanese and other languages work: what is being composed shows at the caret, and is in the store once it is finished.
@@ -350,7 +375,7 @@ impl Board {
 
 A component with its own `<rscript>` state can be repeated by `v-for` too: each row slot gets its own copy, so `<expansion-item v-for="g in s.groups" :label="g.name">` opens one row at a time. From Rust the store is a `Vec`, one per slot: `ui.expansion_item_1[2].open`. The state stays with the slot, not the item (as in Vue without `:key`), so it can't be in a `virtual` list.
 
-Every outer row has room for the inner list's `max` items, so keep both `max`es small (their product is at most 4,000). Lists go two deep; a nested list can't be `virtual`, nor inside a virtual one. A click event's `item` for an inner row is `outer * max + inner`.
+Every outer row has room for the inner list's `max` items, so keep both `max`es small (their product is at most 4,000). Lists go two deep, and a nested list can't be `virtual` itself. In a virtual list it can be the cells of its rows: 64 rows have room, so up to 125 cells each. A click event's `item` for an inner row is `outer * max + inner`.
 
 For long lists add `virtual` to rows of a fixed height, and put the list in a `<scroll>`:
 
@@ -362,7 +387,25 @@ For long lists add `virtual` to rows of a fixed height, and put the list in a `<
 </scroll>
 ```
 
+`<scroll sideways>` scrolls left and right (the wheel with Shift, or a touchpad). For a table that is wider than its place, put the header and a `<scroll height="fill">` with the rows in one: the header then moves sideways with the rows, and stays when they go up and down. `examples/db-client` has one.
+
 Only the rows on screen (64 slots) are laid out and drawn, however long the `Vec` is; `max` doesn't apply.
+
+### Placing things freely
+
+`left` and `top` take an element out of the flow and put it where you say, and `<line>` joins two points. With what `@drag` tells, that is enough for a chart, a board or a node editor:
+
+```html
+<box class="h-80 overflow-hidden">
+    <line v-for="w in graph.wires" :x1="w.x1" :y1="w.y1" :x2="w.x2" :y2="w.y2" stroke="2 $line" curve />
+    <box v-for="(n, i) in graph.nodes" class="w-40 p-3 rounded-xl bg-surface" :left="n.x" :top="n.y"
+         @drag="graph.slide(i, $event.dx, $event.dy)">
+        <text>{{ n.name }}</text>
+    </box>
+</box>
+```
+
+What comes later covers what comes before it, labels too. Places in percent follow the size of the parent, so a chart drawn with them stretches with the window: `:x1="p.x + '%'"`. `examples/mission-control` has all three.
 
 ### Scroll areas and images
 
@@ -446,9 +489,13 @@ mod tests {
 | --- | --- |
 | `click(text)`, `click_nth(text, n)` | Clicks the label showing `text` (the `n`th from the top): the element under it with `@click` runs its handler. |
 | `type_text(text)`, `press(NamedKey)` | Types into the focused text field. |
+| `hold(from, to)`, `let_go()` | Drags from one point of the window to another and keeps holding, to check what that looks like. |
 | `drag(label, x)` | Drags the slider labeled `label` to `x`, 0 to 1 across it. |
 | `shows(text)`, `count(text)`, `texts()` | What is shown: hidden (`v-if`) and clipped labels are not. |
 | `ui()`, `ui_mut()` then `update()` | The state, to check it or change it. |
+| `check()` | Fails if something shown is cut off, out of reach, hard to read or overlapping, in windows of several widths. [What it finds](devkit.md#problems-it-finds). |
+| `monkey(seed, steps)` | Clicks, types, drags and scrolls at random, and fails if anything breaks. |
+| `settle()` | Waits for `rui::Background` work and shows what it brought. |
 | `resize(w, h)` | Another window size (`md:` styles start at 768). |
 
 ### Testing a component

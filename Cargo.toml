@@ -3,12 +3,16 @@ resolver = "2"
 members = [
     "crates/rui",
     "crates/rui-build",
+    "crates/rui-dev",
     "crates/rui-macros",
+    "crates/rui-net",
     "crates/rui-tests",
     "examples/counter",
     "examples/rs-process-manager",
     "examples/notes",
     "examples/gallery",
+    "examples/mission-control",
+    "examples/db-client",
 ]
 
 [workspace.package]
@@ -29,6 +33,7 @@ unsafe_code = "deny"
 rui = { path = "crates/rui" }
 rui-build = { path = "crates/rui-build" }
 rui-macros = { path = "crates/rui-macros" }
+rui-net = { path = "crates/rui-net" }
 winit = "0.30"
 wgpu = "24"
 bytemuck = { version = "1.21", features = ["derive"] }
@@ -36,6 +41,8 @@ pollster = "0.4"
 glyphon = "0.8"
 roxmltree = "0.20"
 rusqlite = { version = "0.32", features = ["bundled"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+mysql = { version = "28", default-features = false, features = ["minimal-rust", "rustls-tls"] }
 
 # Every test program and app holds all of wgpu. With full debug info each is
 # 170 MB, and a change to rui writes all of them again. This keeps file and

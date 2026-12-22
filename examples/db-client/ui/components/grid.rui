@@ -1,0 +1,67 @@
+<!-- The rows of a table or a result, the chosen value above them, and what there
+     is to say below. -->
+<import src="../theme.rui" />
+<rscript src="../stores/client.rs" />
+<template>
+    <col height="fill" class="gap-0">
+        <row v-if="client.picked" class="h-10 px-3 gap-3 items-center bg-surface">
+            <text class="font-mono text-xs font-semibold text-muted whitespace-nowrap">{{ client.cell_name }}</text>
+            <box v-model="client.cell" class="h-7 px-2 rounded justify-center border border-line bg-surface-2 focus:border-primary" :disabled="!client.editable"
+                 @change="client.type_cell" @submit="client.step(1, 0)"
+                 @keydown.up.capture="client.step(-1, 0)" @keydown.down.capture="client.step(1, 0)" @keydown.tab.capture="client.step(0, 1)">
+                <text class="mono whitespace-nowrap">{{ client.cell }}</text>
+            </box>
+            <text class="hint-text whitespace-nowrap">{{ client.cell_note }}</text>
+            <btn v-if="client.editable" dense flat label="Set NULL" color="text" @click="client.set_null" />
+        </row>
+        <box v-if="client.picked" class="rule" />
+        <row v-if="client.error != ''" class="m-3 px-3 py-2.5 gap-2.5 rounded-lg items-start bg-negative/12">
+            <icon name="error" class="text-sm text-negative" />
+            <text class="font-mono text-[13] text-text">{{ client.error }}</text>
+        </row>
+        <box v-if="client.columns.len == 0" height="fill" />
+        <scroll v-if="client.columns.len > 0" sideways height="fill">
+            <row class="h-8 gap-0 items-center bg-surface" :width="client.grid_width">
+                <box class="w-[56] h-8" />
+                <row v-for="(c, ci) in client.columns" class="h-8 pl-2.5 gap-1.5 items-center hover:bg-white/4" :width="c.width" @click="client.sort(ci)">
+                    <icon v-if="c.key" name="key" class="text-[10] text-warning" />
+                    <text class="font-mono text-xs font-semibold text-muted truncate">{{ c.name }}</text>
+                    <icon v-if="c.sorted" :name="c.down ? 'arrow_downward' : 'arrow_upward'" class="text-[9] text-primary" />
+                    <space />
+                    <row class="w-2 h-8 justify-end hover:bg-primary/40" @drag="client.widen(ci, $event.dx)"><box class="w-px h-8 bg-line" /></row>
+                </row>
+            </row>
+            <box class="rule" />
+            <scroll height="fill">
+                <row v-for="(l, li) in client.lines" virtual class="h-7 gap-0 items-center hover:bg-white/3"
+                     :bg="l.deleted ? alpha($negative, 0.14) : l.added ? alpha($positive, 0.08) : #00000000">
+                    <row class="w-[56] h-7 pr-2.5 items-center justify-end"><text class="font-mono text-[11] text-faint whitespace-nowrap">{{ l.number }}</text></row>
+                    <row v-for="(c, ci) in l.cells" class="h-7 px-2.5 items-center" :width="c.width"
+                         :border="c.at ? '1 ' + $primary : 'none'" :bg="c.edited ? alpha($warning, 0.16) : #00000000"
+                         @click="client.pick(li, ci)" @contextmenu="client.open_menu(li, ci)">
+                        <box v-if="c.right" />
+                        <text class="font-mono text-[13] truncate" :color="c.null ? $faint : $text">{{ c.text }}</text>
+                    </row>
+                </row>
+            </scroll>
+        </scroll>
+        <context-menu v-model="client.menu">
+            <menu-item icon="copy" label="Copy value" @click="client.copy_cell" />
+            <menu-item icon="copy" label="Copy row as JSON" @click="client.copy_row('json')" />
+            <menu-item icon="copy" label="Copy row as INSERT" @click="client.copy_row('insert')" />
+            <menu-item v-if="client.editable" icon="close" label="Set NULL" @click="client.set_null" />
+            <menu-item v-if="client.is_table" icon="delete" label="Delete row, or keep it" @click="client.delete_row" />
+        </context-menu>
+        <box class="rule" />
+        <row class="h-9 px-3 gap-3 items-center bg-surface">
+            <btn v-if="client.before" dense flat icon="chevron_left" color="text" @click="client.turn(false)" />
+            <text class="hint-text whitespace-nowrap">{{ client.range }}</text>
+            <btn v-if="client.more" dense flat icon="chevron_right" color="text" @click="client.turn(true)" />
+            <btn v-if="client.is_table" dense flat label="Count" color="text" @click="client.count" />
+            <text class="hint-text whitespace-nowrap">{{ client.note }}</text>
+            <space />
+            <btn dense flat label="Copy all" color="text" @click="client.copy_all" />
+            <btn dense flat icon="download" label="Export" color="text" @click="client.start_export" />
+        </row>
+    </col>
+</template>

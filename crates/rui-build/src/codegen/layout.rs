@@ -39,7 +39,9 @@ impl Gen {
             let show = self.overlay_open(ui, o, At::Layout);
             let room = match o.place {
                 Place::Left | Place::Right => "width",
-                Place::Anchor | Place::AnchorTop | Place::Pointer => "(width - 16.0)",
+                Place::Anchor | Place::AnchorTop | Place::Pointer | Place::Caret => {
+                    "(width - 16.0)"
+                }
                 _ => "(width - 32.0)",
             };
             let anchored = matches!(o.place, Place::Anchor | Place::AnchorTop);
@@ -48,7 +50,7 @@ impl Gen {
             let default_w = match (o.place, &o.node.width) {
                 (_, Width::Px(w)) => *w,
                 (Place::Left | Place::Right, _) => 300.0,
-                (Place::Anchor | Place::AnchorTop | Place::Pointer, _) => 220.0,
+                (Place::Anchor | Place::AnchorTop | Place::Pointer | Place::Caret, _) => 220.0,
                 (Place::TopRight | Place::BottomRight, _) => 360.0,
                 _ => 560.0,
             };
@@ -66,6 +68,7 @@ impl Gen {
                     None if o.place == Place::Pointer => {
                         "[v.rui_pointer[0], v.rui_pointer[1], 0.0, 0.0]".into()
                     }
+                    None if o.place == Place::Caret => "v.rui_caret".into(),
                     None => "[0.0_f32; 4]".into(),
                 }
             ));
@@ -158,8 +161,9 @@ impl Gen {
         for n in nodes {
             let k = self.node(n);
             items.push(format!(
-                "::rui::layout::Child {{ layout: n{k}, width: w{k}, fill: {}, shrink: ::rui::layout::Shrink::{}, min_width: {:?}, boxes: {:?}, texts: {:?} }}",
+                "::rui::layout::Child {{ layout: n{k}, width: w{k}, fill: {}, free: {}, shrink: ::rui::layout::Shrink::{}, min_width: {:?}, boxes: {:?}, texts: {:?} }}",
                 n.height == Height::Fill,
+                n.free.is_some(),
                 self.shrink(n),
                 n.min_width + n.margin.left + n.margin.right,
                 n.boxes,
@@ -237,9 +241,14 @@ impl Gen {
                         if def.parent.is_some() {
                             self.line("    cx.outer = cx.slot;");
                         }
+                        if n.free.is_some() {
+                            self.line(format!("    ::rui::layout::free_list(v, cx, &LIST{k}, v.{name}.len(), aw, ah);"));
+                            self.line("    [0.0, 0.0]");
+                        } else {
                         self.line(format!(
                             "    ::rui::layout::list(v, cx, &LIST{k}, v.{name}.len(), aw)"
                         ))
+                        }
                     }
                 }
                 self.line("}");
@@ -248,6 +257,7 @@ impl Gen {
                     "fn w{k}(v: &UiState, cx: &mut ::rui::layout::Cx, aw: f32) -> Option<f32> {{"
                 ));
                 self.hide_unless(n, true);
+                self.free_width(n);
                 self.line("    if !cx.natural { return None; }");
                 if l.window.is_some() {
                     self.line("    Some(f32::MIN_POSITIVE)");
@@ -293,6 +303,7 @@ impl Gen {
                 ));
                 self.hide_unless(n, true);
                 self.hidden_check(n, true);
+                self.free_width(n);
                 self.by_window(&variants, |g, j, v| {
                     let NodeKind::Container(vc) = &v.kind else {
                         unreachable!()
@@ -440,9 +451,16 @@ impl Gen {
         };
         self.line(format!("    let w: f32 = {width};"));
         let (pw, ph) = (p.left + p.right, p.top + p.bottom);
-        let stack =
+        let area = c.box_index.and_then(|b| self.scroll_of.get(&b)).copied();
+        let mut stack =
             format!("::rui::layout::stack(v, cx, &{stack_name}, KIDS{k}, (w - {pw:?}).max(0.0)");
-        if let Some(&area) = c.box_index.and_then(|b| self.scroll_of.get(&b)) {
+        if let Some((area, true)) = area {
+            // As wide as its content, and at least as the area.
+            self.line(format!("    let cw = ::rui::layout::fit(v, cx, &{stack_name}, KIDS{k}, (w - {pw:?}).max(0.0)).max(w - {pw:?}).max(0.0);"));
+            self.line(format!("    cx.extent({area}, cw + {pw:?});"));
+            stack = format!("::rui::layout::stack(v, cx, &{stack_name}, KIDS{k}, cw");
+        }
+        if let Some((area, false)) = area {
             // A scroll area: its own height, and content as tall as it is.
             let h = match &n.height {
                 Height::Auto => {
@@ -518,23 +536,43 @@ impl Gen {
                 }
             }
         }
+        // Where the box goes: at the margin, or where `left` and `top` say.
+        let (left, top) = match &n.free {
+            None => (format!("{:?}", m.left), format!("{:?}", m.top)),
+            Some((l, t)) => {
+                let (l, t) = (self.code(l, At::Layout), self.code(t, At::Layout));
+                self.line(format!(
+                    "    let (left, top): (f32, f32) = ({l} + {:?}, {t} + {:?});",
+                    m.left, m.top
+                ));
+                ("left".into(), "top".into())
+            }
+        };
         self.line(format!(
-            "    cx.shift({kid_boxes:?}, {:?}, {:?}, {:?});",
-            n.texts,
-            m.left + p.left,
-            m.top + p.top
+            "    cx.shift({kid_boxes:?}, {:?}, {left} + {:?}, {top} + {:?});",
+            n.texts, p.left, p.top
         ));
         if let Some(b) = c.box_index {
             self.line(format!(
-                "    cx.boxes[{b} + cx.ob].rect = [{:?}, {:?}, w, h];",
-                m.left, m.top
+                "    cx.boxes[{b} + cx.ob].rect = [{left}, {top}, w, h];"
             ));
+        }
+        if n.free.is_some() {
+            self.line("    [0.0, 0.0]");
+            return;
         }
         self.line(format!(
             "    [w + {:?}, h + {:?}]",
             m.left + m.right,
             m.top + m.bottom
         ));
+    }
+
+    /// In a width function: one placed by itself takes no room.
+    fn free_width(&mut self, n: &Node) {
+        if n.free.is_some() {
+            self.line("    if true { return Some(0.0); }");
+        }
     }
 
     /// Starts a layout (or width) function with `show="{cond}"`: when false the

@@ -120,6 +120,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
         let (title, width, height, min_width, min_height, resizable, background, focus_color);
         let mut nodes = Vec::new();
+        let mut no_effects = [Expr::Bool(false), Expr::Bool(false)];
         if let Some(root) = window {
             self.check_attrs(root, UI_ATTRS)?;
             width = self.number_attr(root, "width")?.unwrap_or(900.0);
@@ -144,6 +145,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 Some(v) => self.color(root, v)?,
                 None => [0.506, 0.549, 0.973, 1.0],
             };
+            let off = |key: &str| match self.raw(root, key).as_deref() {
+                None | Some("false") => Ok(Expr::Bool(false)),
+                Some("" | "true") => Ok(Expr::Bool(true)),
+                Some(v) => self.expr_of(root, key, v, VarType::Bool),
+            };
+            no_effects = [off("no-ripple")?, off("no-animation")?];
             let flow = Flow {
                 row: false,
                 gap: 0.0,
@@ -167,6 +174,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             background,
             resizable,
             focus_color,
+            no_effects,
             colors: self
                 .color_order
                 .iter()
@@ -179,6 +187,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             lists: std::mem::take(&mut self.lists),
             getters: std::mem::take(&mut self.getters),
             inputs: std::mem::take(&mut self.inputs),
+            origins: std::mem::take(&mut self.origins),
             boxes: std::mem::take(&mut self.boxes),
             texts: std::mem::take(&mut self.texts),
             root: nodes,

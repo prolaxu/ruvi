@@ -6,7 +6,8 @@ use rui::testing::Screen;
 use rui::{BoxInstance, TextLabel, View};
 
 /// `page!(btn, "btn")`: the page `ui/kit/*/btn.rui` as a module, and
-/// `btn::screen()` to show it.
+/// `btn::screen()` to show it. Every page is also checked for mistakes, and
+/// used at random.
 macro_rules! page {
     ($module:ident, $file:literal) => {
         mod $module {
@@ -15,6 +16,18 @@ macro_rules! page {
             #[allow(dead_code)]
             pub fn screen() -> rui::testing::Screen<UiState> {
                 rui::testing::Screen::new(UiState::new())
+            }
+
+            #[test]
+            fn has_no_issues() {
+                screen().check();
+            }
+
+            #[test]
+            fn survives_a_monkey() {
+                for seed in 0..4 {
+                    screen().monkey(seed, 150);
+                }
             }
         }
     };

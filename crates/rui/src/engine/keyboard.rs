@@ -102,12 +102,27 @@ impl<V: View> Engine<V> {
 
     /// Gives a key to the `@keydown` handlers around the focused element,
     /// innermost first.
-    fn keydown(&mut self, key: &Key) -> bool {
+    /// `early`: only those that come before typing.
+    fn keydown(&mut self, key: &Key, early: bool) -> bool {
         let meta = self.view.meta();
+        if meta.interactive.iter().all(|it| it.keys.is_none()) {
+            return false;
+        }
         let Some(name) = name_of(key, self.modifiers) else {
             return false;
         };
-        let at = self.motion.focus.filter(|&k| self.usable(k));
+        let name = if early {
+            format!("capture:{name}")
+        } else {
+            name
+        };
+        // A text box that types may not have been clicked.
+        let typing = self.view.editing().map(|e| e.id);
+        let typing = typing.and_then(|id| {
+            let mut boxes = meta.interactive.iter();
+            boxes.position(|it| it.edit && it.id == Some(id))
+        });
+        let at = typing.or(self.motion.focus).filter(|&k| self.usable(k));
         // With the focus nowhere, the page's outermost element hears keys.
         let at = at.map(|k| meta.interactive[k].index);
         let at = at.or_else(|| self.reachable(0).then_some(0));
@@ -152,6 +167,38 @@ impl<V: View> Engine<V> {
             text,
             modifiers: self.modifiers,
         };
+        if self.keydown(key, true) {
+            return None;
+        }
+        let before = self.view.editing().map(|e| (e.id, e.text.clone(), *e.sel));
+        let Some((id, text, sel)) = before else {
+            return self.key_down(press, fonts, clipboard);
+        };
+        self.undo.meet(id, &text, sel);
+        if let Some(back) = undoes(&press) {
+            if let (Some((was, at)), Some(e)) = (self.undo.step(back), self.view.editing()) {
+                (*e.text, *e.sel) = (was, at);
+                self.view.edited();
+            }
+            self.sync();
+            (self.redraw, self.follow) = (true, true);
+            return None;
+        }
+        let out = self.key_down(press, fonts, clipboard);
+        if let Some(e) = self.view.editing().filter(|e| e.id == id) {
+            self.undo.keep(e.text, *e.sel, press.typed().is_some());
+        }
+        self.follow = true;
+        out
+    }
+
+    fn key_down<'k>(
+        &mut self,
+        press: crate::KeyPress<'k>,
+        fonts: &mut dyn Fonts,
+        clipboard: &mut dyn Clipboard,
+    ) -> Option<Event<'k>> {
+        let (key, text) = (press.key, press.text);
         let editing = self.view.editing().is_some();
         let plain_tab = key == &Key::Named(NamedKey::Tab)
             && !self.modifiers.control_key()
@@ -169,7 +216,7 @@ impl<V: View> Engine<V> {
             self.redraw |= editing;
             return None;
         }
-        if self.keydown(key) {
+        if self.keydown(key, false) {
             return None;
         }
         let plain = !self.modifiers.control_key()
@@ -231,6 +278,14 @@ impl<V: View> Engine<V> {
     }
 }
 
+/// Ctrl+Z is a step back, Ctrl+Shift+Z and Ctrl+Y one forward.
+fn undoes(key: &crate::KeyPress) -> Option<bool> {
+    if key.ctrl_char('y') {
+        return Some(false);
+    }
+    key.ctrl_char('z').then_some(!key.shift())
+}
+
 /// A key as `@keydown` names it: `left`, `ctrl.s`, `shift.enter`.
 fn name_of(key: &Key, m: ModifiersState) -> Option<String> {
     let (base, shift) = match key {
@@ -250,6 +305,7 @@ fn name_of(key: &Key, m: ModifiersState) -> Option<String> {
                 NamedKey::Delete => "delete",
                 NamedKey::Backspace => "backspace",
                 NamedKey::Insert => "insert",
+                NamedKey::Tab => "tab",
                 _ => return None,
             };
             (name.to_string(), m.shift_key())

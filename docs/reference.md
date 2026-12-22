@@ -10,11 +10,12 @@ Every element, attribute, event and key. The [guide](guide.md) explains how they
 | `<col>` | Stacks children top to bottom. |
 | `<row>` | Stacks children left to right. Children without a width share the space left over. With `wrap="true"`, children move to a new line when they no longer fit at their `min-width`. |
 | `<box>` | A column that draws itself: background, border, corner radius, shadow. A `row` or `col` also draws itself if it has `bg`, `shadow`, `border` or `id`. |
-| `<text>` | Text, with `{{ expr }}` for values. It wraps when it doesn't fit, unless `whitespace-nowrap`; `text-center` centers the lines then. |
+| `<text>` | Text, with `{{ expr }}` for values. It wraps when it doesn't fit, unless `whitespace-nowrap` or `truncate`; `font-mono` and `highlight="path::to::fn"` are for code; `text-center` centers the lines then. |
 | `<icon name="search">` | An icon from the built-in set (Font Awesome 4.7, plus Material names). |
 | `<img src="...">` | A PNG or JPEG picture. |
-| `<scroll>` | A column with a `height`, or a `max-height`, whose content scrolls. It can hold other `<scroll>`s. |
-| `<overlay>` | Content on top of the page: dialogs, drawers, menus, tooltips. Never wider than the window; `position="anchor"` opens above its parent when there is no room below. [More](#overlays). |
+| `<line x1 y1 x2 y2 stroke="2 $accent">` | A line between two points of what it is in, taking no room. `curve` makes it leave and arrive level, for joining boxes. The ends are pixels or percentages, and can follow state: `:x1="p.x + '%'"`; so can the stroke: `:stroke="'2 ' + p.color"`. |
+| `<scroll>` | A column with a `height`, or a `max-height`, whose content scrolls. It can hold other `<scroll>`s. `sideways`: it scrolls left and right instead. |
+| `<overlay>` | Content on top of the page: dialogs, drawers, menus, tooltips. Never wider than the window; `position="anchor"` opens above its parent when there is no room below, and `position="caret"` does the same at the caret of the field being typed in. [More](#overlays). |
 | `<slot/>` | In a component: the children it was given. |
 | `<my-component>` | A component, with its props as attributes and its events as `@event`. |
 
@@ -40,6 +41,7 @@ These go on `row`, `col` and `box`, or in a `<class>`. Attributes on the element
 | `width` | `fill` (default: the available width; flexible in a row), `fit` (as wide as the content, but no wider than there is room for if it can wrap), a number, `50%`, or bound: `:width="x"`, `:width="x + '%'"`. |
 | `min-width`, `max-width` | Numbers. In a wrapping row, `min-width` is where the element wraps; it never pushes content past the window edge. |
 | `height` | Default: the content height. Also a number, `:height="x"`, `fill`: a share of the parent's leftover height, and at least the content (a `<scroll>` takes just its share), or `screen`: as tall as the window. |
+| `left`, `top` | Takes the element out of the flow and puts it there, from where the content of its parent starts: a number, `50%`, or bound. It takes no room, is as wide as its content unless it has a `width`, and covers what comes before it. A percentage of the height needs a parent with a `height`. As classes, `left-4` and `top-[30]`. |
 | `min-height` | Number. Content shorter than it is lined up in it by `justify` / `align`. |
 | `max-height` | On a `<scroll>`: a number, or `screen`. |
 | `overflow` | `hidden` cuts everything inside off at the rounded edge. |
@@ -76,14 +78,23 @@ Any of these makes a box interactive:
 | `hover-shadow` | Same values as `shadow`. |
 | `hover-scale`, `press-scale` | Like `1.02` or `0.96`. The box's contents scale with it. |
 | `hover-lift` | Pixels the box rises on hover. |
-| `ripple` | A color, `true`, or `none`. |
-| `@click` | An action: `store.name`, or `store.name(i)` inside `v-for`. See [Stores](guide.md#stores-are-rust). |
-| `@drag` | Runs while the pointer is pressed on the box: `$event.x` and `$event.y` are 0 to 1 across it, `$event.start` is true when it begins. `@drag.parent` measures across its parent instead, for a handle that moves in it. |
-| `@keydown.<key>` | Runs when the key is pressed while this element, or one in it, has the focus: `@keydown.enter`, `@keydown.ctrl.s`. The page's outermost element also hears keys when nothing has the focus, so shortcuts go there. Keys are `a`-`z`, `0`-`9`, `left`, `right`, `up`, `down`, `home`, `end`, `page-up`, `page-down`, `enter`, `space`, `esc`, `delete`, `backspace` and `insert`, after any of `ctrl.`, `alt.` and `shift.`. A text field keeps the keys it uses itself. |
+| `ripple` | A color, `true`, or `none`. As classes, `ripple`, `ripple-accent/20` and `ripple-none`. |
+| `@click` | An action: `store.name`, or with what the method takes, `store.name(i, 'text', n + 1)`. See [Stores](guide.md#stores-are-rust). |
+| `@drag` | Runs while the pointer is pressed on the box: `$event.x` and `$event.y` are 0 to 1 across it, `$event.dx` and `$event.dy` are how many pixels it moved since the last time. `$event.start` is true when it begins and `$event.end` when it is let go; a handler without `$event.end` isn't run for that. `@drag.parent` measures across its parent instead, for a handle that moves in it. |
+| `@keydown.<key>` | Runs when the key is pressed while this element, or one in it, has the focus: `@keydown.enter`, `@keydown.ctrl.s`. The page's outermost element also hears keys when nothing has the focus, so shortcuts go there. Keys are `a`-`z`, `0`-`9`, `left`, `right`, `up`, `down`, `home`, `end`, `page-up`, `page-down`, `enter`, `space`, `esc`, `delete`, `backspace`, `insert` and `tab`, after any of `ctrl.`, `alt.` and `shift.`. A text field keeps the keys it uses itself, unless the name ends in `.capture`: `@keydown.tab.capture`. A method that returns `false` lets the key through. |
 | `@contextmenu` | Runs on a right click, like `@click`. |
 | `:disabled` | A condition: while it is true, the element takes no clicks, drags, keys or focus, and doesn't react to the pointer. |
 
-An interactive box with an `id` or `@click` is clickable. By default it presses to 0.97 scale, ripples, shows a pointer cursor, and is reachable with Tab. Hover changes take 160 ms unless `transition` says otherwise.
+An interactive box with an `id` or `@click` is clickable. It shows a pointer cursor and is reachable with Tab. It has no effects but those you give it, and they change at once unless it has a `transition`.
+
+### Turning effects off
+
+| Attribute | Turns off |
+| --- | --- |
+| `no-ripple` | Click ripples. |
+| `no-animation` | Everything that eases or moves: ripples, transitions, press and hover movement, `animate`. Colors still change on hover and press. |
+
+They go on an element, a component or the window's `<template>`, and count for everything inside. `no-ripple="false"` turns ripples back on in a part. On the window they can follow state, like `:no-animation="settings.calm"`; there `no-animation` also stops smooth scrolling.
 
 ## Overlays
 
