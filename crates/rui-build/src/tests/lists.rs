@@ -1,0 +1,188 @@
+//! `v-for`: slots, virtual lists, scroll areas, nested lists and components
+//! with state in rows.
+
+use super::*;
+
+#[test]
+fn lists_reserve_every_slot() {
+    let ui = ui(&app(r##"
+        <box id="table">
+            <row v-for="p in sys.procs" id="proc" :bg="p.tint" hover-bg="#ffffff10">
+                <text>{{ p.name }}</text>
+                <box :width="p.cpu + '%'" height="4" />
+                <text>{{ fixed(p.cpu, 1) }}%</text>
+            </row>
+        </box>"##));
+    // table + 3 slots of (row, bar); 3 slots of 2 labels.
+    assert_eq!(ui.boxes.len(), 1 + 3 * 2);
+    assert_eq!(ui.texts.len(), 3 * 2);
+    assert!(!ui.boxes[1].copy && ui.boxes[3].copy);
+    let it = ui.boxes[5].interact.as_ref().unwrap();
+    assert_eq!((it.boxes, it.texts), ((5, 7), (4, 6)), "slot 2's ranges");
+    assert_eq!(
+        ui.texts[5].clip_box,
+        Some(5),
+        "clipped to its own slot's row"
+    );
+}
+
+#[test]
+fn lists_fill_on_start() {
+    let c = code(&app(
+        r#"<col><text v-for="p in sys.procs">{{ p.name }}</text></col>"#,
+    ));
+    assert!(
+        c.lines()
+            .any(|l| l.trim_start().starts_with("s.rui_fill_") && l.ends_with("(true);")),
+        "lists that start with items are shown"
+    );
+}
+
+#[test]
+fn scroll_areas_and_virtual_lists() {
+    let (m, _) = fail(&app(r#"<scroll><text>x</text></scroll>"#));
+    assert!(m.contains("needs a height"), "{m}");
+    let (m, _) = fail(&app(
+        r#"<scroll class="h-20"><scroll class="h-10"><text>x</text></scroll></scroll>"#,
+    ));
+    assert!(m.contains("inside another one"), "{m}");
+    let (m, _) = fail(&app(
+        r#"<col><text v-for="p in sys.procs" virtual>{{ p.name }}</text></col>"#,
+    ));
+    assert!(m.contains("fixed height"), "{m}");
+    let (m, _) = fail(&app(r#"<text virtual>x</text>"#));
+    assert!(m.contains("virtual goes on an element with v-for"), "{m}");
+    let c = code(&app(
+        r#"<scroll class="h-40"><row v-for="p in sys.procs" virtual class="h-8"><text>{{ p.name }}</text></row></scroll>"#,
+    ));
+    assert!(c.contains("::rui::ScrollArea { index: "));
+    assert!(c.contains("::rui::layout::window("));
+    assert!(c.contains("cx.extent(0, "), "the area's content height");
+}
+
+#[test]
+fn nested_v_for() {
+    let c = code(&board(
+        r#"<row v-for="(c, ci) in board.cols"><col>
+            <text>{{ c.name }} ({{ c.cards.len }})</text>
+            <box v-for="(k, ki) in c.cards" @click="board.move_card(ci, ki)">
+                <text>{{ k.title }} in {{ c.name }}, {{ ci }}.{{ ki }}</text>
+            </box>
+            <box @click="board.open(ci)"><text>open</text></box>
+        </col></row>"#,
+    ));
+    assert!(
+        c.contains("v.board.cols[cx.slot].cards.len()"),
+        "inner list length"
+    );
+    assert!(c.contains("cx.outer = cx.slot;"));
+    assert!(c.contains("for (i0, it0) in self.board.cols.iter().take(4).enumerate()"));
+    assert!(
+        c.contains("it.title") && c.contains("it0.name"),
+        "inner and outer items"
+    );
+    assert!(c.contains("self.board.move_card(i0, i)"));
+    assert!(c.contains("item.map(|item| (item / 5, item % 5))"));
+    assert!(c.contains("parent: Some(0)"));
+
+    let cases = [
+        (
+            r#"<col v-for="c in board.cols"><text v-for="k in board.cols">x</text></col>"#,
+            "repeats over a list of the outer item",
+        ),
+        (
+            r#"<col v-for="c in board.cols"><text v-for="k in c.nope">x</text></col>"#,
+            "their lists are: cards, many",
+        ),
+        (
+            r#"<col v-for="c in board.cols"><text v-for="c in c.cards">x</text></col>"#,
+            "already the outer v-for's",
+        ),
+        (
+            r#"<col v-for="c in board.big"><text v-for="k in c.many">x</text></col>"#,
+            "too many slots",
+        ),
+        (
+            r#"<col v-for="c in board.cols"><col v-for="k in c.cards"><text v-for="z in k.cards">x</text></col></col>"#,
+            "two deep at most",
+        ),
+        (
+            r#"<col v-for="c in board.cols"><text v-for="k in c.cards" virtual class="h-8">x</text></col>"#,
+            "can't be virtual",
+        ),
+        (
+            r#"<col v-for="c in board.cols"><box v-for="(k, ki) in c.cards" @click="board.move_card(ki)"><text>x</text></box></col>"#,
+            "name the index in v-for",
+        ),
+        (
+            r#"<col v-for="(c, ci) in board.cols"><box v-for="(k, ki) in c.cards" @click="board.move_card(ki, ci)"><text>x</text></box></col>"#,
+            "write board.move_card(ci, ki)",
+        ),
+        (
+            r#"<col v-for="c in board.cols"><text>{{ c.cards }}</text></col>"#,
+            "is a list: repeat it",
+        ),
+        (
+            r#"<col v-for="(c, ci) in board.cols"><box v-for="(k, ki) in c.cards" @click="board.move_card(ci)"><text>x</text></box></col>"#,
+            "write board.move_card(ci, ki)",
+        ),
+    ];
+    for (t, want) in cases {
+        let (m, _) = fail(&board(t));
+        assert!(m.contains(want), "{t}: {m}");
+    }
+}
+
+#[test]
+fn stateful_components_in_v_for() {
+    let comp = r#"
+<component name="fold" props="label">
+    <rscript>
+    #[derive(rui::Store)]
+    pub struct Fold {
+        pub open: bool,
+        pub hits: i32,
+    }
+    impl Fold {
+        pub fn init(&mut self) {}
+        pub fn bump(&mut self) { self.hits += 1; }
+    }
+    </rscript>
+    <col>
+        <box @click="open = !open"><text>{{ label }} {{ hits }}</text></box>
+        <box @click="bump"><text>+</text></box>
+        <text v-if="open">body</text>
+    </col>
+</component>
+"#;
+    let c = code(&format!(
+        "{BOARD}{comp}<template><col v-for=\"c in board.cols\"><fold :label=\"c.name\" />\
+         <col v-for=\"k in c.cards\"><fold :label=\"k.title\" /></col></col></template>"
+    ));
+    assert!(
+        c.contains("pub fold_1: ::std::vec::Vec<Fold>,"),
+        "a copy per row"
+    );
+    assert!(c.contains("fold_1: ::std::vec![::std::default::Default::default(); 4],"));
+    assert!(
+        c.contains("fold_2: ::std::vec![::std::default::Default::default(); 20],"),
+        "4 x 5 nested slots"
+    );
+    assert!(c.contains("for r in 0..s.fold_1.len() { s.fold_1[r].init(); }"));
+    assert!(
+        c.contains("v.fold_1[cx.slot].open"),
+        "layout reads the row's copy"
+    );
+    assert!(c.contains("v.fold_2[cx.outer * 5 + cx.slot].open"));
+    assert!(c.contains("self.fold_1[i].bump()"));
+    assert!(c.contains("self.fold_2[(i0 * 5 + i)].bump()"));
+    assert!(
+        c.contains("self.fold_1[i].open = !"),
+        "assignments use the row too"
+    );
+
+    let (m, _) = fail(&format!(
+        "{BOARD}{comp}<template><scroll class=\"h-20\"><col v-for=\"c in board.big\" virtual class=\"h-8\"><fold label=\"x\" /></col></scroll></template>"
+    ));
+    assert!(m.contains("can't be in a virtual list"), "{m}");
+}

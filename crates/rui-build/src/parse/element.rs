@@ -1,0 +1,851 @@
+//! The layout tree: `row`, `col`, `box`, `text`, `icon`, `img`, `scroll`, with
+//! `v-if` chains, sizes and the interaction a box has.
+
+use super::*;
+
+impl<'a, 'input> Ctx<'a, 'input> {
+    /// An `<icon>`'s content: the character of `name`, or for `:name` an
+    /// expression whose every name is turned into its character here.
+    pub(super) fn icon_template(&self, node: XNode) -> Result<Vec<Segment>, Error> {
+        let unknown = |n: &str| {
+            let hint = utility::closest(n, crate::icons::ICONS.iter().map(|(n, _)| *n))
+                .map(|c| format!("; did you mean '{c}'?"))
+                .unwrap_or_default();
+            self.err(node, format!("unknown icon '{n}'{hint}"))
+        };
+        let Some(src) = self.raw(node, "name") else {
+            return Err(self.err(node, "<icon> needs name=\"...\", like name=\"search\""));
+        };
+        let Some(inner) = binding(&src) else {
+            let c = crate::icons::get(src.trim()).ok_or_else(|| unknown(src.trim()))?;
+            return Ok(vec![Segment::Lit(c.to_string())]);
+        };
+        let (e, _) = self.parse_expr(node, ":name", inner)?;
+        fn map(e: Expr, get: &dyn Fn(&str) -> Result<char, String>) -> Result<Expr, String> {
+            Ok(match e {
+                Expr::Str(s) => Expr::Str(get(&s)?.to_string()),
+                Expr::If(c, a, b) => Expr::If(c, Box::new(map(*a, get)?), Box::new(map(*b, get)?)),
+                Expr::Match(x, arms, other) => Expr::Match(
+                    x,
+                    arms.into_iter()
+                        .map(|(p, v)| Ok((p, map(v, get)?)))
+                        .collect::<Result<_, String>>()?,
+                    Box::new(map(*other, get)?),
+                ),
+                _ => return Err(
+                    "an icon's :name picks between names written out, like on ? 'check' : 'close'"
+                        .into(),
+                ),
+            })
+        }
+        let get = |n: &str| {
+            crate::icons::get(n).ok_or_else(|| match unknown(n) {
+                Error::Schema { message, .. } => message,
+                e => e.to_string(),
+            })
+        };
+        let e = map(e, &get).map_err(|m| self.err(node, m))?;
+        Ok(vec![Segment::Expr {
+            expr: e,
+            ty: VarType::String,
+            precision: None,
+        }])
+    }
+
+    /// The layout children of `node`, with components expanded, `<slot/>`
+    /// replaced by the use site's children and `v-if` chains joined up.
+    pub(super) fn children(
+        &mut self,
+        node: XNode<'a, 'input>,
+        clip: Option<usize>,
+        flow: Flow,
+    ) -> Result<Vec<Node>, Error> {
+        let mut out = Vec::new();
+        // In a v-if chain: that none of its conditions so far held.
+        let mut chain: Option<Expr> = None;
+        for c in node.children().filter(XNode::is_element) {
+            let tag = c.tag_name().name();
+            if tag == "template" && self.slot_name(c).is_some() {
+                if !self.components.contains_key(node.tag_name().name()) {
+                    return Err(self.err(c, "<template #name> fills a named <slot> of a component; put it directly inside that component's tag"));
+                }
+                continue; // used by the component's <slot name="...">
+            }
+            if DECL_TAGS.contains(&tag) {
+                return Err(self.err(c, format!("<{tag}> is a section: it belongs at the top of the file, not inside the layout")));
+            }
+            if tag == "overlay" {
+                self.overlay(c, clip)?;
+                chain = None;
+                continue;
+            }
+            if tag == "slot" {
+                self.check_attrs(c, &["name"])?;
+                let Some(site) = self.frames.last().map(|f| f.site) else {
+                    return Err(self.err(c, "<slot/> can only be used inside a <component>"));
+                };
+                // What the use site gives: the <template #name>, or for the
+                // default slot its other children.
+                let given = match c.attribute("name").filter(|n| *n != "default") {
+                    Some(name) => site.children().find(|k| {
+                        k.has_tag_name("template") && self.slot_name(*k).as_deref() == Some(name)
+                    }),
+                    None => site
+                        .children()
+                        .find(|k| {
+                            k.has_tag_name("template")
+                                && self.slot_name(*k).as_deref() == Some("default")
+                        })
+                        .or_else(|| {
+                            site.children()
+                                .any(|k| {
+                                    k.is_element()
+                                        && !(k.has_tag_name("template")
+                                            && self.slot_name(k).is_some())
+                                })
+                                .then_some(site)
+                        }),
+                };
+                let r = match given {
+                    Some(from) => {
+                        let frame = self.frames.pop().expect("in a component");
+                        let r = self.children(from, clip, flow);
+                        self.frames.push(frame);
+                        r
+                    }
+                    // Nothing given: the slot's own children are the fallback, as in Vue.
+                    None => self.children(c, clip, flow),
+                };
+                out.extend(r?);
+                chain = None;
+                continue;
+            }
+            let has = |k: &str| self.has(c, k);
+            let mut show = if has("v-for") {
+                if has("v-else-if") || has("v-else") {
+                    return Err(self.err(
+                        c,
+                        "v-else and v-else-if can't be on an element with v-for; wrap it",
+                    ));
+                }
+                chain = None;
+                None // a v-if here is per item: see `list_node`
+            } else if has("v-if") {
+                let cond = self.cond(c, "v-if")?;
+                chain = Some(not(cond.clone()));
+                Some(cond)
+            } else if has("v-else-if") {
+                let Some(prev) = chain.take() else {
+                    return Err(self.err(
+                        c,
+                        "v-else-if must come right after an element with v-if or v-else-if",
+                    ));
+                };
+                let cond = self.cond(c, "v-else-if")?;
+                chain = Some(and(prev.clone(), not(cond.clone())));
+                Some(and(prev, cond))
+            } else if has("v-else") {
+                let Some(prev) = chain.take() else {
+                    return Err(self.err(
+                        c,
+                        "v-else must come right after an element with v-if or v-else-if",
+                    ));
+                };
+                if self.raw(c, "v-else").is_some_and(|v| !v.trim().is_empty()) {
+                    return Err(self.err(c, "v-else takes no value; use v-else-if=\"...\""));
+                }
+                Some(prev)
+            } else {
+                chain = None;
+                None
+            };
+            if has("v-show") && !has("v-for") {
+                let s = self.cond(c, "v-show")?;
+                show = Some(match show {
+                    Some(x) => and(x, s),
+                    None => s,
+                });
+            }
+            // Known at build time: drop what never shows, keep what always does.
+            match show.as_ref().and_then(Expr::fold) {
+                Some(Expr::Bool(false)) => continue,
+                Some(Expr::Bool(true)) => show = None,
+                _ => {}
+            }
+            let mut n = self.node(c, clip, flow)?;
+            if let Some(s) = show {
+                n.show = Some(match n.show.take() {
+                    Some(inner) => and(s, inner),
+                    None => s,
+                });
+            }
+            out.push(n);
+        }
+        Ok(out)
+    }
+
+    /// A `v-if` / `v-show` / `v-else-if` condition.
+    pub(super) fn cond(&self, node: XNode, key: &str) -> Result<Expr, Error> {
+        let src = self.raw(node, key).unwrap_or_default();
+        if src.trim().is_empty() {
+            return Err(self.err(
+                node,
+                format!("{key} needs a condition, like {key}=\"notes.all.len > 0\""),
+            ));
+        }
+        self.expr_src(node, key, &src, VarType::Bool)
+    }
+
+    pub(super) fn node(
+        &mut self,
+        node: XNode<'a, 'input>,
+        clip: Option<usize>,
+        flow: Flow,
+    ) -> Result<Node, Error> {
+        if self.has(node, "v-for") && self.for_node != Some(node) {
+            return self.list_node(node, clip, flow);
+        }
+        if self.has(node, "virtual") && !self.has(node, "v-for") {
+            return Err(self.err(node, "virtual goes on an element with v-for"));
+        }
+        match node.tag_name().name() {
+            "row" | "col" | "box" | "text" | "icon" | "img" | "scroll" => self.element(node, clip),
+            "overlay" => {
+                // A component whose root is an overlay: nothing in the page.
+                self.overlay(node, clip)?;
+                let (b, t) = (self.boxes.len(), self.texts.len());
+                Ok(Node {
+                    kind: NodeKind::Container(Container {
+                        row: false,
+                        wrap: false,
+                        gap: 0.0,
+                        justify: Justify::Start,
+                        align: Align::Start,
+                        padding: Edges::default(),
+                        box_index: None,
+                        children: Vec::new(),
+                    }),
+                    margin: Edges::default(),
+                    width: Width::Px(0.0),
+                    height: Height::Px(0.0),
+                    min_width: 0.0,
+                    max_width: None,
+                    min_height: 0.0,
+                    show: None,
+                    hidden: true,
+                    alts: Vec::new(),
+                    boxes: (b, b),
+                    texts: (t, t),
+                })
+            }
+            "list" if !self.components.contains_key("list") => Err(self.err(node, "<list> is gone: put v-for on the element to repeat, like <row v-for=\"p in table.procs\">")),
+            _ => self.use_component(node, clip, flow),
+        }
+    }
+
+    pub(super) fn element(
+        &mut self,
+        node: XNode<'a, 'input>,
+        clip: Option<usize>,
+    ) -> Result<Node, Error> {
+        let tag = node.tag_name().name();
+        let boxes_start = self.boxes.len();
+        let texts_start = self.texts.len();
+        if tag == "text" || tag == "icon" {
+            let index = self.text(node, clip)?;
+            let mut n = Node {
+                kind: NodeKind::Text(index),
+                margin: Edges::default(),
+                width: Width::Auto,
+                height: Height::Auto,
+                min_width: 0.0,
+                max_width: None,
+                min_height: 0.0,
+                show: None,
+                hidden: self.hidden(node),
+                alts: Vec::new(),
+                boxes: (boxes_start, boxes_start),
+                texts: (index, index + 1),
+            };
+            // `md:hidden`, `md:block`: only visibility changes by window width.
+            let base = self.class_attrs(node).map(|a| a.0).unwrap_or_default();
+            for bp in self.breakpoints(node) {
+                self.bp.set(bp);
+                let here = self.class_attrs(node).map(|a| a.0).unwrap_or_default();
+                let hidden = self.hidden(node);
+                self.bp.set(0.0);
+                if let Some(k) = ["size", "color", "weight"]
+                    .iter()
+                    .find(|k| here.get(**k) != base.get(**k))
+                {
+                    return Err(self.err(
+                        node,
+                        format!(
+                            "<text> {k} can't change with window width; only hidden / block can"
+                        ),
+                    ));
+                }
+                let mut alt = n.clone();
+                alt.hidden = hidden;
+                alt.alts.clear();
+                n.alts.push((bp, alt));
+            }
+            return Ok(n);
+        }
+        let mut allowed = ELEMENT_ATTRS.to_vec();
+        allowed.extend_from_slice(STYLE_ATTRS);
+        allowed.extend_from_slice(INPUT_ATTRS);
+        allowed.extend(["@click", "@drag", "key"]);
+        if tag == "img" {
+            allowed.extend(["src", "fit", "alt"]);
+        }
+        self.check_attrs(node, &allowed)?;
+        if tag == "img" {
+            if let Some(c) = node.children().find(XNode::is_element) {
+                return Err(self.err(c, "<img> holds nothing; put it next to other elements"));
+            }
+        }
+        let mut style = STYLE_ATTRS.to_vec();
+        style.extend(["hidden", "dir"]);
+        self.check_class(node, &style)?;
+        self.check_stray_text(node)?;
+        let id = self.id(node)?;
+        let base = self.layout(node)?;
+        let (row, gap, align) = (base.row, base.gap, base.align);
+
+        let bg = self.attr(node, "bg");
+        let shadow = self.attr(node, "shadow");
+        let border = self.attr(node, "border");
+        let action = match self.raw(node, "@click") {
+            Some(a) => Some(self.event(node, "@click", &a)?),
+            None => None,
+        };
+        let drag = match self.raw(node, "@drag") {
+            Some(a) => Some(self.event(node, "@drag", &a)?),
+            None => None,
+        };
+        let input = self.input(node, id.as_deref(), action.is_some())?;
+        let (image, natural) = if tag == "img" {
+            let (i, n) = self.img(node)?;
+            (Some(i), n)
+        } else {
+            (None, None)
+        };
+        let outer_input = self.cur_input;
+        if input.is_some() {
+            self.cur_input = input;
+        }
+        let interactive = input.is_some()
+            || INTERACTION_ATTRS
+                .iter()
+                .any(|a| self.attr(node, a).is_some());
+        let scroll = if tag == "scroll" {
+            if self.in_scroll {
+                return Err(self.err(node, "a <scroll> can't be inside another one yet"));
+            }
+            if self.alias.is_some() {
+                return Err(self.err(node, "a <scroll> can't be inside v-for"));
+            }
+            Some(self.scrolls.len())
+        } else {
+            None
+        };
+        let draws = tag == "box"
+            || scroll.is_some()
+            || image.is_some()
+            || bg.is_some()
+            || shadow.is_some()
+            || border.is_some()
+            || id.is_some()
+            || interactive;
+
+        let mut box_index = None;
+        if draws {
+            let (fill, bind_bg) = match &bg {
+                Some(v) => match binding(v) {
+                    Some(_) => (
+                        Fill::Solid([0.0; 4]),
+                        Some(self.expr_of(node, "bg", v, VarType::Color)?),
+                    ),
+                    None => (self.fill(node, v)?, None),
+                },
+                None => (Fill::Solid([0.0; 4]), None),
+            };
+            let transition = match self.attr_number(node, "transition")? {
+                Some(ms) => ms / 1000.0,
+                None if interactive => DEFAULT_TRANSITION_MS / 1000.0,
+                None => 0.0,
+            };
+            let interact = if interactive {
+                Some(self.interact(node, id.is_some() || action.is_some() || input.is_some())?)
+            } else {
+                None
+            };
+            box_index = Some(self.boxes.len());
+            self.boxes.push(GenBox {
+                id,
+                bg: fill_pair(fill),
+                radius: self.attr_number(node, "radius")?.unwrap_or(0.0),
+                shadow: match &shadow {
+                    Some(v) => self.shadow(node, v)?,
+                    None => Shadow::default(),
+                },
+                border: match &border {
+                    Some(v) => self.border(node, v)?,
+                    None => (0.0, [0.0; 4]),
+                },
+                transition,
+                bind_bg,
+                interact,
+                action,
+                drag,
+                image,
+                input: input.map(|k| (k, self.inputs[k].id.clone())),
+                in_list: false,
+                copy: false,
+            });
+        } else if let Some(attr) = ["radius", "transition"]
+            .into_iter()
+            .find(|a| self.attr(node, a).is_some())
+        {
+            return Err(self.err(node, format!("{attr} only applies to elements that draw: a <box>, or one with bg, shadow, border or id")));
+        }
+
+        let child_clip = box_index.or(clip);
+        if scroll.is_some() {
+            // Reserved now so areas are numbered in document order.
+            self.scrolls.push(ScrollArea {
+                index: box_index.unwrap_or(0),
+                boxes: (0, 0),
+                texts: (0, 0),
+            });
+        }
+        let outer_scroll = self.in_scroll;
+        self.in_scroll |= scroll.is_some();
+        let children = self.children(node, child_clip, Flow { row, gap, align });
+        self.in_scroll = outer_scroll;
+        let children = children?;
+        if let (Some(k), Some(b)) = (scroll, box_index) {
+            self.scrolls[k].boxes = (b + 1, self.boxes.len());
+            self.scrolls[k].texts = (texts_start, self.texts.len());
+        }
+        self.cur_input = outer_input;
+        if let Some(k) = input {
+            // The caret goes on the first label inside that shows the value.
+            let var = self.inputs[k].var;
+            self.inputs[k].label = (texts_start..self.texts.len()).find(|&t| {
+                self.texts[t].template.iter().any(|s| match s {
+                    Segment::Expr { expr, .. } => mentions(expr, var),
+                    _ => false,
+                })
+            });
+        }
+
+        let boxes = (boxes_start, self.boxes.len());
+        let texts = (texts_start, self.texts.len());
+        if let Some(i) = box_index {
+            if let Some(it) = &mut self.boxes[i].interact {
+                it.boxes = boxes;
+                it.texts = texts;
+            }
+        }
+
+        let has_list = children.iter().any(|c| matches!(c.kind, NodeKind::List(_)));
+        let mut n = base.node(box_index, children, boxes, texts);
+        if scroll.is_some() && matches!(n.height, Height::Auto) {
+            return Err(self.err(
+                node,
+                "a <scroll> needs a height, like class=\"h-80\" or h-full; its content scrolls inside it",
+            ));
+        }
+        if tag == "img" {
+            size_image(&mut n, natural);
+            if matches!(n.width, Width::Auto) || matches!(n.height, Height::Auto) {
+                return Err(self.err(
+                    node,
+                    "an <img> with :src needs a size, like class=\"w-16 h-16\" (its picture's size is only known when it loads)",
+                ));
+            }
+        }
+        // `md:` variants: the same element laid out again at each breakpoint.
+        for bp in self.breakpoints(node) {
+            self.bp.set(bp);
+            let alt = self.layout(node);
+            self.bp.set(0.0);
+            let alt = alt?;
+            if has_list && (alt.row, alt.gap, alt.align) != (row, gap, align) {
+                return Err(self.err(node, "a v-for list here lays out like this element's base direction, gap and align, which md: can't change; wrap the v-for in its own <row> or <col>"));
+            }
+            let mut alt = alt.node(box_index, Vec::new(), boxes, texts);
+            if tag == "img" {
+                size_image(&mut alt, natural);
+            }
+            n.alts.push((bp, alt));
+        }
+        Ok(n)
+    }
+
+    /// An `<img>`'s `src` (a file next to the .rui, embedded; or `:src`, a
+    /// path read when shown) and `fit`, and for a file its pixel size.
+    pub(super) fn img(&mut self, node: XNode) -> Result<(Img, Option<(f32, f32)>), Error> {
+        let fit = match self.attr(node, "fit").as_deref() {
+            None | Some("cover") => 0,
+            Some("contain") => 1,
+            Some("fill") => 2,
+            Some(v) => {
+                return Err(self.err(node, format!("fit is cover, contain or fill, not '{v}'")))
+            }
+        };
+        let Some(src) = self.raw(node, "src") else {
+            return Err(self.err(
+                node,
+                "<img> needs src=\"file.png\" (or :src for a path in state)",
+            ));
+        };
+        if binding(&src).is_some() {
+            let e = self.expr_of(node, "src", &src, VarType::String)?;
+            return Ok((
+                Img {
+                    src: ImgSrc::Expr(e),
+                    fit,
+                },
+                None,
+            ));
+        }
+        let d = self.doc_of(node);
+        if self.names[d].starts_with("rui:") {
+            return Err(self.err(node, "a built-in component can't embed a file; pass :src"));
+        }
+        let dir = self.paths[d]
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        let path = normalize(&dir.join(src.trim()));
+        let path = std::path::absolute(&path).unwrap_or(path);
+        let bytes = std::fs::read(&path)
+            .map_err(|e| self.err(node, format!("cannot read '{}': {e}", path.display())))?;
+        let Some(size) = picture_size(&bytes) else {
+            return Err(self.err(
+                node,
+                format!("'{}' is not a PNG or JPEG picture", path.display()),
+            ));
+        };
+        self.linked.push(path.clone());
+        Ok((
+            Img {
+                src: ImgSrc::File(path),
+                fit,
+            },
+            Some(size),
+        ))
+    }
+
+    pub(super) fn hidden(&self, node: XNode) -> bool {
+        self.attr(node, "hidden").as_deref() == Some("true")
+    }
+
+    /// How a row, col or box is laid out (at the breakpoint in `self.bp`).
+    pub(super) fn layout(&self, node: XNode) -> Result<Layout, Error> {
+        let row = match self.attr(node, "dir").as_deref() {
+            Some("row") => true,
+            Some("col") => false,
+            _ => node.tag_name().name() == "row",
+        };
+        let wrap = match self.attr(node, "wrap").as_deref() {
+            None | Some("false") => false,
+            Some("true") if row => true,
+            Some("true") => return Err(self.err(node, "wrap only applies to <row>")),
+            Some(v) => return Err(self.err(node, format!("wrap must be true or false, not '{v}'"))),
+        };
+        let justify = match self.attr(node, "justify").as_deref() {
+            None | Some("start") => Justify::Start,
+            Some("center") => Justify::Center,
+            Some("end") => Justify::End,
+            Some("between") => Justify::Between,
+            Some(v) => {
+                return Err(self.err(
+                    node,
+                    format!("justify must be start, center, end or between, not '{v}'"),
+                ))
+            }
+        };
+        let max_width = self.attr_number(node, "max-width")?;
+        let min_width = self.attr_number(node, "min-width")?.unwrap_or(0.0);
+        if max_width.is_some_and(|m| m < min_width) {
+            return Err(self.err(node, "max-width is smaller than min-width"));
+        }
+        Ok(Layout {
+            row,
+            wrap,
+            gap: self.attr_number(node, "gap")?.unwrap_or(0.0),
+            justify,
+            align: self.align(node)?,
+            padding: self.edges(node, "padding")?,
+            margin: self.edges(node, "margin")?,
+            width: self.width(node)?,
+            height: self.height(node)?,
+            min_width,
+            max_width,
+            min_height: self.attr_number(node, "min-height")?.unwrap_or(0.0),
+            hidden: self.hidden(node),
+        })
+    }
+
+    pub(super) fn align(&self, node: XNode) -> Result<Align, Error> {
+        Ok(match self.attr(node, "align").as_deref() {
+            None | Some("start") => Align::Start,
+            Some("center") => Align::Center,
+            Some("end") => Align::End,
+            Some(v) => {
+                return Err(self.err(
+                    node,
+                    format!("align must be start, center or end, not '{v}'"),
+                ))
+            }
+        })
+    }
+
+    pub(super) fn interact(&self, node: XNode, clickable: bool) -> Result<Interact, Error> {
+        type Pair = Option<([f32; 4], [f32; 4])>;
+        let pair = |key: &str| -> Result<Pair, Error> {
+            self.attr(node, key)
+                .map(|v| self.fill(node, &v).map(fill_pair))
+                .transpose()
+        };
+        let ripple = match self.attr(node, "ripple").as_deref() {
+            Some("none" | "false") => None,
+            Some("true") => Some(DEFAULT_RIPPLE),
+            Some(v) => Some(self.color(node, v)?),
+            None if clickable => Some(DEFAULT_RIPPLE),
+            None => None,
+        };
+        Ok(Interact {
+            hover_bg: pair("hover-bg")?,
+            press_bg: pair("press-bg")?,
+            hover_shadow: self
+                .attr(node, "hover-shadow")
+                .map(|v| self.shadow(node, &v))
+                .transpose()?,
+            hover_border: self
+                .attr(node, "hover-border")
+                .map(|v| self.color(node, &v))
+                .transpose()?,
+            hover_scale: self.attr_number(node, "hover-scale")?.unwrap_or(1.0),
+            press_scale: self
+                .attr_number(node, "press-scale")?
+                .unwrap_or(if clickable { DEFAULT_PRESS_SCALE } else { 1.0 }),
+            hover_lift: self.signed_attr(node, "hover-lift")?.unwrap_or(0.0),
+            ripple,
+            boxes: (0, 0),
+            texts: (0, 0),
+        })
+    }
+
+    pub(super) fn text(&mut self, node: XNode, clip: Option<usize>) -> Result<usize, Error> {
+        let icon = node.has_tag_name("icon");
+        let mut allowed = ELEMENT_ATTRS.to_vec();
+        allowed.extend_from_slice(TEXT_STYLE_ATTRS);
+        allowed.push("key");
+        if icon {
+            allowed.push("name");
+        }
+        self.check_attrs(node, &allowed)?;
+        let mut style = TEXT_STYLE_ATTRS.to_vec();
+        style.push("hidden");
+        self.check_class(node, &style)?;
+        if let Some(c) = node.children().find(XNode::is_element) {
+            return Err(self.err(c, "<text> can only hold text"));
+        }
+        if icon
+            && node
+                .children()
+                .any(|c| c.is_text() && !c.text().unwrap_or("").trim().is_empty())
+        {
+            return Err(self.err(
+                node,
+                "<icon> takes its icon from name=\"...\", not from text",
+            ));
+        }
+        let id = self.id(node)?;
+        let size = self.attr_number(node, "size")?.unwrap_or(DEFAULT_TEXT_SIZE);
+        if size <= 0.0 {
+            return Err(self.err(node, "size must be greater than 0"));
+        }
+        let weight = match self.attr(node, "weight").as_deref() {
+            None | Some("normal") => 400,
+            Some("medium") => 500,
+            Some("semibold") => 600,
+            Some("bold") => 700,
+            Some(v) => match v.parse::<u16>() {
+                Ok(w) if (100..=900).contains(&w) => w,
+                _ => {
+                    return Err(self.err(
+                        node,
+                        format!(
+                            "weight must be normal, medium, semibold, bold or 100-900, not '{v}'"
+                        ),
+                    ))
+                }
+            },
+        };
+        let (color, bind_color) = match self.attr(node, "color") {
+            Some(v) => match binding(&v) {
+                Some(_) => (
+                    [0.0; 4],
+                    Some(self.expr_of(node, "color", &v, VarType::Color)?),
+                ),
+                None => match self.fill(node, &v)? {
+                    Fill::Solid(c) => (c, None),
+                    Fill::Gradient(..) => {
+                        return Err(self.err(node, "text color cannot be a gradient"))
+                    }
+                },
+            },
+            None => (DEFAULT_TEXT_COLOR, None),
+        };
+        let wrap = !icon && self.attr(node, "wrap").as_deref() != Some("false");
+        let (template, weight) = if icon {
+            (self.icon_template(node)?, 0)
+        } else {
+            (self.template(node)?, weight)
+        };
+        self.texts.push(GenText {
+            id,
+            size,
+            weight,
+            color,
+            clip_box: clip,
+            wrap,
+            template,
+            bind_color,
+            in_list: false,
+            copy: false,
+        });
+        Ok(self.texts.len() - 1)
+    }
+
+    /// Splits text into literals and `{{ expr }}` interpolations.
+    pub(super) fn template(&self, node: XNode) -> Result<Vec<Segment>, Error> {
+        let raw: String = node.children().filter_map(|c| c.text()).collect();
+        let text = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut out = Vec::new();
+        let mut lit = String::new();
+        let mut rest = text.as_str();
+        let push_lit = |out: &mut Vec<Segment>, lit: &mut String| {
+            if !lit.is_empty() {
+                match out.last_mut() {
+                    Some(Segment::Lit(l)) => l.push_str(lit),
+                    _ => out.push(Segment::Lit(lit.clone())),
+                }
+                lit.clear();
+            }
+        };
+        while let Some(start) = rest.find("{{") {
+            lit.push_str(&rest[..start]);
+            let after = &rest[start + 2..];
+            let Some(end) = close_of(after) else {
+                return Err(self.err(node, "unclosed '{{' in text: end it with '}}'"));
+            };
+            let src = self.sub(&after[..end]);
+            rest = &after[end + 2..];
+            let (e, ty) = self.parse_expr(node, "text", &src)?;
+            if ty == VarType::Color {
+                return Err(self.err(
+                    node,
+                    format!("'{}' is a color and cannot be shown as text", src.trim()),
+                ));
+            }
+            if let Some(t) = e.fold().and_then(|v| v.text()) {
+                lit.push_str(&t);
+                continue;
+            }
+            push_lit(&mut out, &mut lit);
+            out.push(match e {
+                // A number with fixed decimals: format it in place.
+                Expr::Call(expr::Func::Fixed(p), mut args) => Segment::Expr {
+                    expr: args.remove(0),
+                    ty: VarType::F32,
+                    precision: Some(p),
+                },
+                expr => Segment::Expr {
+                    expr,
+                    ty,
+                    precision: None,
+                },
+            });
+        }
+        lit.push_str(rest);
+        if let Some(i) = lit.find('{') {
+            let after = &lit[i + 1..];
+            if after
+                .trim_start()
+                .starts_with(|c: char| c.is_ascii_alphabetic() || c == '@')
+                && after.contains('}')
+            {
+                return Err(self.err(node, "to show a value write {{ expr }} (two braces)"));
+            }
+        }
+        push_lit(&mut out, &mut lit);
+        Ok(out)
+    }
+}
+
+/// `{expr}` -> `expr`: how `raw` hands back a bound attribute.
+/// Width and height of a PNG or JPEG, from its header.
+fn picture_size(b: &[u8]) -> Option<(f32, f32)> {
+    let be16 = |i: usize| Some(u16::from_be_bytes([*b.get(i)?, *b.get(i + 1)?]) as f32);
+    if b.starts_with(b"\x89PNG\r\n\x1a\n") {
+        let be32 = |i: usize| Some(u32::from_be_bytes(b.get(i..i + 4)?.try_into().ok()?) as f32);
+        return Some((be32(16)?, be32(20)?));
+    }
+    if !b.starts_with(&[0xFF, 0xD8]) {
+        return None;
+    }
+    let mut i = 2;
+    while i + 9 < b.len() {
+        if b[i] != 0xFF {
+            return None;
+        }
+        let marker = b[i + 1];
+        if matches!(marker, 0xC0..=0xCF) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
+            return Some((be16(i + 7)?, be16(i + 5)?));
+        }
+        i += 2 + be16(i + 2)? as usize;
+    }
+    None
+}
+
+/// An `<img>` with a file and no size takes the picture's; given one side,
+/// the other keeps its shape.
+fn size_image(n: &mut Node, natural: Option<(f32, f32)>) {
+    let Some((w, h)) = natural else { return };
+    match (&n.width, &n.height) {
+        (Width::Auto, Height::Auto) => {
+            n.width = Width::Px(w);
+            n.height = Height::Px(h);
+        }
+        (Width::Px(pw), Height::Auto) => n.height = Height::Px(pw * h / w.max(1.0)),
+        (Width::Auto, Height::Px(ph)) => n.width = Width::Px(ph * w / h.max(1.0)),
+        (_, Height::Auto) => n.height = Height::Px(h),
+        _ => {}
+    }
+}
+
+/// Whether `e` reads state variable `var`.
+fn mentions(e: &Expr, var: usize) -> bool {
+    match e {
+        Expr::Ref(Sym::Var(v)) => *v == var,
+        Expr::Not(a) | Expr::Neg(a) => mentions(a, var),
+        Expr::Bin(_, a, b) => mentions(a, var) || mentions(b, var),
+        Expr::If(c, a, b) => mentions(c, var) || mentions(a, var) || mentions(b, var),
+        Expr::Call(_, args) => args.iter().any(|a| mentions(a, var)),
+        Expr::Match(x, arms, other) => {
+            mentions(x, var)
+                || mentions(other, var)
+                || arms
+                    .iter()
+                    .any(|(p, v)| mentions(v, var) || p.iter().any(|p| mentions(p, var)))
+        }
+        _ => false,
+    }
+}

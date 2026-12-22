@@ -1,0 +1,463 @@
+//! `UiState`: the stores, change tracking (`sync`), and writing changed
+//! values into boxes and labels (`rui_apply`, `rui_fill_*`).
+
+use super::*;
+
+impl Gen {
+    /// `self.x` and `self.rui_prev.x` for change slot `i`.
+    pub(super) fn slot_place(&self, ui: &Ui, i: usize) -> String {
+        if !ui.inputs.is_empty() && i == ui.focus_slot() {
+            return "rui_focus".into();
+        }
+        let roots = ui.roots();
+        let (nv, nl) = (ui.vars.len(), roots.len());
+        if i < nv {
+            let v = &ui.vars[i];
+            let st = &ui.stores[v.store];
+            if st.rows.is_some() {
+                // One copy per row: compared as a whole.
+                return st.name.clone();
+            }
+            format!("{}.{}", st.name, v.name)
+        } else if i < nv + nl {
+            let l = &ui.lists[roots[i - nv]];
+            format!("{}.{}", ui.stores[l.store].name, l.name)
+        } else {
+            ui.stores[ui.wholes()[i - nv - nl]].name.clone()
+        }
+    }
+
+    /// `c[1] || c[4]` for the slots in `deps`, or `true` when there are none.
+    pub(super) fn changed(deps: &[usize]) -> String {
+        if deps.is_empty() {
+            return "true".into();
+        }
+        deps.iter()
+            .map(|d| format!("c[{d}]"))
+            .collect::<Vec<_>>()
+            .join(" || ")
+    }
+
+    pub(super) fn state(&mut self, ui: &Ui) {
+        let n = ui.slot_count();
+        let fields = |g: &mut Self, prefix: &str| {
+            for st in &ui.stores {
+                match st.rows {
+                    None => g.line(format!("    {prefix}{}: {},", st.name, st.ty)),
+                    // A component's state, one copy per row of its list.
+                    Some(_) => g.line(format!(
+                        "    {prefix}{}: ::std::vec::Vec<{}>,",
+                        st.name, st.ty
+                    )),
+                }
+            }
+        };
+        let inits = |g: &mut Self, indent: &str| {
+            for st in &ui.stores {
+                match st.rows {
+                    None => g.line(format!(
+                        "{indent}{}: ::std::default::Default::default(),",
+                        st.name
+                    )),
+                    Some((_, n)) => g.line(format!(
+                        "{indent}{}: ::std::vec![::std::default::Default::default(); {n}],",
+                        st.name
+                    )),
+                }
+            }
+        };
+
+        self.line("/// What the UI showed last, to find what changed.");
+        self.line("#[derive(Clone)]");
+        self.line("struct RuiPrev {");
+        fields(self, "");
+        if !ui.inputs.is_empty() {
+            self.line("    rui_focus: ::std::option::Option<usize>,");
+        }
+        self.line("}");
+        self.line("");
+        self.line("/// The UI's state: one field per store. Change the stores directly; after");
+        self.line("/// every event rui compares them with what is shown and updates what changed.");
+        self.line("pub struct UiState {");
+        fields(self, "pub ");
+        if !ui.inputs.is_empty() {
+            self.line("    rui_focus: ::std::option::Option<usize>,");
+            self.line("    /// The caret and selection in the focused input.");
+            self.line("    rui_sel: ::rui::Sel,");
+            self.line("    /// The input `rui_sel` belongs to.");
+            self.line("    rui_sel_of: ::std::option::Option<usize>,");
+        }
+        let nw = self.windows();
+        if !ui.scrolls.is_empty() {
+            self.line("    /// Content height of each scroll area, from the last layout.");
+            self.line("    rui_extents: ::std::vec::Vec<f32>,");
+        }
+        if nw > 0 {
+            self.line("    /// First row shown by each virtual list.");
+            self.line(format!("    rui_win: [usize; {nw}],"));
+        }
+        self.line("    #[allow(dead_code)]");
+        self.line("    rui_prev: RuiPrev,");
+        self.line("    rui_boxes: ::std::vec::Vec<::rui::BoxInstance>,");
+        self.line("    rui_texts: ::std::vec::Vec<::rui::TextLabel>,");
+        self.line("    rui_dirty: bool,");
+        self.line("}");
+        self.line("");
+        self.line(ALLOW);
+        self.line("#[allow(clippy::all, unused_parens)]");
+        self.line("impl UiState {");
+        self.line("    pub fn new() -> Self {");
+        self.line("        let mut s = Self {");
+        inits(self, "            ");
+        let focus = if ui.inputs.is_empty() {
+            ""
+        } else {
+            "rui_focus: None,"
+        };
+        if !focus.is_empty() {
+            self.line(format!("            {focus}"));
+            self.line("            rui_sel: ::rui::Sel::at(0),");
+            self.line("            rui_sel_of: None,");
+        }
+        if nw > 0 {
+            self.line(format!("            rui_win: [0; {nw}],"));
+        }
+        if !ui.scrolls.is_empty() {
+            self.line("            rui_extents: ::std::vec::Vec::new(),");
+        }
+        self.line("            rui_prev: RuiPrev {");
+        inits(self, "                ");
+        if !focus.is_empty() {
+            self.line(format!("                {focus}"));
+        }
+        self.line("            },");
+        self.line("            rui_boxes: initial_boxes(),");
+        self.line("            rui_texts: initial_texts(),");
+        self.line("            rui_dirty: true,");
+        self.line("        };");
+        for st in &ui.stores {
+            let Some(a) = &st.init else { continue };
+            match st.rows {
+                None => self.line(format!("        {}", a.call_on("s", ""))),
+                Some(_) => {
+                    let mut each = a.clone();
+                    each.store = format!("{}[r]", st.name);
+                    self.line(format!(
+                        "        for r in 0..s.{}.len() {}",
+                        st.name,
+                        each.call_on("s", "")
+                    ));
+                }
+            }
+        }
+        if let Some(k) = ui.autofocus {
+            self.line(format!(
+                "        s.rui_focus = ::std::option::Option::Some({k});"
+            ));
+        }
+        self.line(format!("        s.rui_apply(&[true; {n}]);"));
+        // The previous state starts equal to the state, so lists that start
+        // with items must be written in full once.
+        for li in 0..ui.lists.len() {
+            if self.spans.iter().any(|sp| sp.list == li) {
+                self.line(format!("        s.rui_fill_{li}(true);"));
+            }
+        }
+        for st in &ui.stores {
+            self.line(format!(
+                "        s.rui_prev.{0}.clone_from(&s.{0});",
+                st.name
+            ));
+        }
+        if !ui.inputs.is_empty() {
+            self.line("        s.rui_prev.rui_focus = s.rui_focus;");
+        }
+        self.line("        s");
+        self.line("    }");
+        self.focus_api(ui);
+        self.editing_fn(ui);
+        self.apply(ui);
+        for li in 0..ui.lists.len() {
+            if self.spans.iter().any(|sp| sp.list == li) {
+                self.fill(ui, li);
+            }
+        }
+        self.line("}");
+        self.line("");
+        self.line("impl ::std::default::Default for UiState {");
+        self.line("    fn default() -> Self {");
+        self.line("        Self::new()");
+        self.line("    }");
+        self.line("}");
+        self.line("");
+        self.line("#[allow(clippy::all, unused_parens)]");
+        self.line("impl ::rui::View for UiState {");
+        self.line("    fn layout(&mut self, width: f32, height: f32, measure: &mut dyn FnMut(&str, f32, u16, f32) -> [f32; 2]) -> f32 {");
+        self.line("        self.rui_dirty = false;");
+        self.line("        layout_all(self, width, height, measure)");
+        self.line("    }");
+        self.line("    fn boxes(&self) -> &[::rui::BoxInstance] {");
+        self.line("        &self.rui_boxes");
+        self.line("    }");
+        self.line("    fn texts(&self) -> &[::rui::TextLabel] {");
+        self.line("        &self.rui_texts");
+        self.line("    }");
+        self.line("    fn meta(&self) -> &'static ::rui::Meta {");
+        self.line("        &META");
+        self.line("    }");
+        self.line("    fn dirty(&self) -> bool {");
+        self.line("        self.rui_dirty");
+        self.line("    }");
+        self.line("    fn sync(&mut self) -> bool {");
+        let cmp: Vec<String> = (0..n)
+            .map(|i| {
+                let p = self.slot_place(ui, i);
+                format!("self.{p} != self.rui_prev.{p}")
+            })
+            .collect();
+        self.line(format!(
+            "        let c: [bool; {n}] = [{}];",
+            cmp.join(", ")
+        ));
+        self.line("        if !c.contains(&true) {");
+        self.line("            return false;");
+        self.line("        }");
+        self.line("        self.rui_apply(&c);");
+        for i in 0..n {
+            let p = self.slot_place(ui, i);
+            self.line(format!(
+                "        if c[{i}] {{ self.rui_prev.{p}.clone_from(&self.{p}); }}"
+            ));
+        }
+        self.line("        self.rui_dirty = true;");
+        self.line("        true");
+        self.line("    }");
+        self.action(ui);
+        self.drag(ui);
+        self.image_fn(ui);
+        self.window_fns(ui);
+        if !ui.scrolls.is_empty() {
+            self.line("    fn extent(&self, area: usize) -> f32 {");
+            self.line("        self.rui_extents.get(area).copied().unwrap_or(0.0)");
+            self.line("    }");
+        }
+        self.key(ui);
+        if !ui.inputs.is_empty() {
+            self.line("    fn editing(&mut self) -> ::std::option::Option<::rui::Editing<'_>> {");
+            self.line("        self.rui_editing()");
+            self.line("    }");
+            self.line("    fn edited(&mut self) {");
+            self.line("        self.rui_changed();");
+            self.line("    }");
+        }
+        self.line("}");
+    }
+
+    /// Writes every binding whose inputs changed (`c`, one flag per slot).
+    pub(super) fn apply(&mut self, ui: &Ui) {
+        let n = ui.slot_count();
+        self.line("");
+        self.line("    #[allow(unused_variables)]");
+        self.line(format!("    fn rui_apply(&mut self, c: &[bool; {n}]) {{"));
+        for (i, b) in ui.boxes.iter().enumerate() {
+            let Some(e) = &b.bind_bg else { continue };
+            if b.in_list {
+                continue;
+            }
+            let cond = Self::changed(&ui.deps(e, None));
+            let e = self.code(e, At::Method);
+            self.line(format!(
+                "        if {cond} {{ let x = {e}; self.rui_boxes[{i}].bg_color_start = x; self.rui_boxes[{i}].bg_color_end = x; }}"
+            ));
+        }
+        for (i, t) in ui.texts.iter().enumerate() {
+            if t.in_list {
+                continue;
+            }
+            if let Some(e) = &t.bind_color {
+                let cond = Self::changed(&ui.deps(e, None));
+                let e = self.code(e, At::Method);
+                self.line(format!(
+                    "        if {cond} {{ self.rui_texts[{i}].color = {e}; }}"
+                ));
+            }
+            if t.is_bound() {
+                let mut deps = Vec::new();
+                for seg in &t.template {
+                    if let Segment::Expr { expr, .. } = seg {
+                        deps.extend(ui.deps(expr, None));
+                    }
+                }
+                deps.sort_unstable();
+                deps.dedup();
+                let cond = Self::changed(&deps);
+                let s = self.format_call(&t.template);
+                self.line(format!("        if {cond} {{"));
+                self.line(format!("            let s = {s};"));
+                self.line(format!(
+                    "            if self.rui_texts[{i}].text != s.as_str() {{ self.rui_texts[{i}].text = ::std::borrow::Cow::Owned(s); }}"
+                ));
+                self.line("        }");
+            }
+        }
+        for (li, l) in ui.lists.iter().enumerate() {
+            // The list itself, plus anything else its item bindings read.
+            let mut deps = vec![ui.list_slot(li)];
+            for sp in self.spans.iter().filter(|sp| sp.list == li) {
+                for b in &ui.boxes[sp.boxes.0..sp.boxes.1] {
+                    if let Some(e) = &b.bind_bg {
+                        deps.extend(ui.deps(e, Some(li)));
+                    }
+                }
+                for t in &ui.texts[sp.texts.0..sp.texts.1] {
+                    if let Some(e) = &t.bind_color {
+                        deps.extend(ui.deps(e, Some(li)));
+                    }
+                    for seg in &t.template {
+                        if let Segment::Expr { expr, .. } = seg {
+                            deps.extend(ui.deps(expr, Some(li)));
+                        }
+                    }
+                }
+            }
+            deps.sort_unstable();
+            deps.dedup();
+            // Something outside the items changed: every row; else only changed rows.
+            if !self.spans.iter().any(|sp| sp.list == li) {
+                continue;
+            }
+            let _ = l;
+            let own = ui.list_slot(li);
+            let others: Vec<usize> = deps.into_iter().filter(|&d| d != own).collect();
+            let name = li;
+            if others.is_empty() {
+                self.line(format!(
+                    "        if c[{own}] {{ self.rui_fill_{name}(false); }}"
+                ));
+            } else {
+                self.line(format!(
+                    "        if {} {{ self.rui_fill_{name}(true); }} else if c[{own}] {{ self.rui_fill_{name}(false); }}",
+                    Self::changed(&others)
+                ));
+            }
+        }
+        self.line("    }");
+    }
+
+    /// The code that writes each item of list `li` into its slots.
+    pub(super) fn fill(&mut self, ui: &Ui, li: usize) {
+        let l = &ui.lists[li];
+        self.line("");
+        self.line("    #[allow(clippy::all, unused_variables, unused_parens)]");
+        self.line(format!(
+            "    /// Writes the items of `{}` into their slots: all of them, or only",
+            l.name
+        ));
+        self.line("    /// those that differ from what is shown.");
+        self.line(format!("    fn rui_fill_{li}(&mut self, all: bool) {{"));
+        let store = &ui.stores[l.store].name;
+        let spans: Vec<(usize, Span)> = self
+            .spans
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|(_, sp)| sp.list == li)
+            .collect();
+        let prev_cur = self.cur_list.replace(Some(li));
+        for (k, sp) in spans {
+            let (sb, st) = sp.stride();
+            // Labels and boxes of lists inside this one's rows are theirs to fill.
+            let inner: Vec<Span> = self
+                .spans
+                .iter()
+                .filter(|x| x.parent == Some(k))
+                .copied()
+                .collect();
+            let skip_box = |i: usize| {
+                inner
+                    .iter()
+                    .any(|x| (x.all_boxes.0..x.all_boxes.1).contains(&i))
+            };
+            let skip_text = |i: usize| {
+                inner
+                    .iter()
+                    .any(|x| (x.all_texts.0..x.all_texts.1).contains(&i))
+            };
+            let (bo, to) = match sp.parent.map(|p| self.spans[p]) {
+                None => {
+                    let path = format!("{store}.{}", l.name);
+                    let first = sp.first();
+                    self.line(format!("        let first = {first};"));
+                    self.line(format!(
+                        "        for (slot, it) in self.{path}.iter().skip(first).take({}).enumerate() {{",
+                        sp.max
+                    ));
+                    self.line("            let i = first + slot;");
+                    self.line(format!(
+                        "            if !all && self.rui_prev.{path}.get(first + slot) == Some(it) {{ continue; }}"
+                    ));
+                    (String::new(), String::new())
+                }
+                Some(o) => {
+                    let outer = format!("{store}.{}", ui.lists[o.list].name);
+                    let (osb, ost) = o.stride();
+                    self.line(format!(
+                        "        for (i0, it0) in self.{outer}.iter().take({}).enumerate() {{",
+                        o.max
+                    ));
+                    self.line(format!(
+                        "        for (slot, it) in it0.{}.iter().take({}).enumerate() {{",
+                        l.name, sp.max
+                    ));
+                    self.line("            let i = slot;");
+                    self.line(format!(
+                        "            if !all && self.rui_prev.{outer}.get(i0).and_then(|p| p.{}.get(slot)) == Some(it) {{ continue; }}",
+                        l.name
+                    ));
+                    (format!(" + i0 * {osb}"), format!(" + i0 * {ost}"))
+                }
+            };
+            for i in sp.boxes.0..sp.boxes.1 {
+                if skip_box(i) {
+                    continue;
+                }
+                if let Some(e) = &ui.boxes[i].bind_bg {
+                    let e = self.code(e, At::Method);
+                    self.line(format!(
+                        "            let x = {e}; let b = &mut self.rui_boxes[{i} + slot * {sb}{bo}]; b.bg_color_start = x; b.bg_color_end = x;"
+                    ));
+                }
+            }
+            for i in sp.texts.0..sp.texts.1 {
+                if skip_text(i) {
+                    continue;
+                }
+                let t = &ui.texts[i];
+                if let Some(e) = &t.bind_color {
+                    let e = self.code(e, At::Method);
+                    self.line(format!(
+                        "            self.rui_texts[{i} + slot * {st}{to}].color = {e};"
+                    ));
+                }
+                if t.is_bound() {
+                    let s = self.format_call(&t.template);
+                    self.line("            {");
+                    self.line(format!("                let s = {s};"));
+                    self.line(format!(
+                        "                let t = &mut self.rui_texts[{i} + slot * {st}{to}];"
+                    ));
+                    self.line("                if t.text != s.as_str() {");
+                    self.line("                    t.text = ::std::borrow::Cow::Owned(s);");
+                    self.line("                }");
+                    self.line("            }");
+                }
+            }
+            if sp.parent.is_some() {
+                self.line("        }");
+            }
+            self.line("        }");
+        }
+        self.cur_list.set(prev_cur);
+        self.line("    }");
+    }
+}

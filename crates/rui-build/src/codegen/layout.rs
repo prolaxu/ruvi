@@ -1,0 +1,469 @@
+//! Layout functions: one `n{k}` (lay out) and `w{k}` (width) per element,
+//! run with the real window size.
+
+use super::*;
+
+impl Gen {
+    pub(super) fn layout(&mut self, ui: &Ui) {
+        let kids = self.children(&ui.root);
+        let overlay_fns: Vec<usize> = ui.overlays.iter().map(|o| self.node(&o.node)).collect();
+        self.line(format!(
+            "const ROOT_KIDS: &[::rui::layout::Child<UiState>] = &[{kids}];"
+        ));
+        self.line("");
+        self.line("#[allow(clippy::all, unused_parens)]");
+        self.line("fn layout_all(s: &mut UiState, width: f32, height: f32, measure: &mut dyn FnMut(&str, f32, u16, f32) -> [f32; 2]) -> f32 {");
+        self.line("    let mut boxes = ::std::mem::take(&mut s.rui_boxes);");
+        self.line("    let mut texts = ::std::mem::take(&mut s.rui_texts);");
+        self.line("    let v: &UiState = s;");
+        self.line("    let mut cx = ::rui::layout::Cx::new(&mut boxes, &mut texts, measure);");
+        self.line("    cx.window = width;");
+        self.line("    let root = ::rui::layout::Stack { row: false, wrap: false, gap: 0.0, justify: ::rui::layout::Justify::Start, align: ::rui::layout::Align::Start };");
+        self.line(
+            "    let size = ::rui::layout::stack(v, &mut cx, &root, ROOT_KIDS, width, Some(height));",
+        );
+        // Overlays, against the window, after the page.
+        for (o, k) in ui.overlays.iter().zip(overlay_fns) {
+            let show = match &o.show {
+                Some(e) => self.code(e, At::Layout),
+                None => "true".into(),
+            };
+            let anchored = matches!(o.place, Place::Anchor | Place::AnchorTop);
+            let side = matches!(o.place, Place::Left | Place::Right);
+            let default_w = match o.place {
+                Place::Left | Place::Right => "300.0_f32.min(width)",
+                Place::Anchor | Place::AnchorTop => "220.0_f32.min(width - 16.0)",
+                Place::TopRight | Place::BottomRight => "360.0_f32.min(width - 32.0)",
+                _ => "560.0_f32.min(width - 32.0)",
+            };
+            self.line(format!("    if {show} {{"));
+            if !o.hover {
+                self.line(format!(
+                    "        cx.boxes[{}].rect = [0.0, 0.0, width, {}];",
+                    o.backdrop,
+                    if anchored {
+                        "height.max(size[1])"
+                    } else {
+                        "height"
+                    }
+                ));
+            }
+            self.line(format!(
+                "        let anchor = {};",
+                match o.anchor {
+                    Some(a) => format!("cx.boxes[{a}].rect"),
+                    None => "[0.0_f32; 4]".into(),
+                }
+            ));
+            self.line(format!(
+                "        let ow = w{k}(v, &mut cx, width).unwrap_or({default_w});"
+            ));
+            self.line(format!(
+                "        let osz = n{k}(v, &mut cx, ow, {});",
+                if side { "Some(height)" } else { "None" }
+            ));
+            self.line(format!(
+                "        let (ox, oy) = ::rui::layout::place(::rui::layout::Place::{:?}, osz, [width, height], anchor);",
+                o.place
+            ));
+            self.line(format!(
+                "        cx.shift({:?}, {:?}, ox, oy);",
+                o.node.boxes, o.node.texts
+            ));
+            self.line("    } else {");
+            self.line(format!("        cx.hide({:?}, {:?});", o.boxes, o.texts));
+            self.line("    }");
+        }
+        for (i, t) in ui.texts.iter().enumerate() {
+            let Some(b) = t.clip_box else { continue };
+            if t.copy {
+                continue;
+            }
+            match self.innermost(i, true).map(|k| self.spans[k]) {
+                Some(sp) => {
+                    let (sb, st) = sp.stride();
+                    let mut bx = if (sp.boxes.0..sp.boxes.1).contains(&b) {
+                        format!("{b} + i * {sb}")
+                    } else {
+                        b.to_string()
+                    };
+                    match sp.parent.map(|p| self.spans[p]) {
+                        None => self.line(format!(
+                            "    for i in 0..{} {{ cx.clip_text({i} + i * {st}, {bx}); }}",
+                            sp.max
+                        )),
+                        Some(o) => {
+                            let (osb, ost) = o.stride();
+                            if (o.boxes.0..o.boxes.1).contains(&b) {
+                                bx = format!("{bx} + o * {osb}");
+                            }
+                            self.line(format!(
+                                "    for o in 0..{} {{ for i in 0..{} {{ cx.clip_text({i} + o * {ost} + i * {st}, {bx}); }} }}",
+                                o.max, sp.max
+                            ));
+                        }
+                    }
+                }
+                None => self.line(format!("    cx.clip_text({i}, {b});")),
+            }
+        }
+        if !ui.scrolls.is_empty() {
+            self.line("    let extents = ::std::mem::take(&mut cx.extents);");
+        }
+        self.line("    drop(cx);");
+        if !ui.scrolls.is_empty() {
+            self.line("    s.rui_extents = extents;");
+        }
+        self.line("    s.rui_boxes = boxes;");
+        self.line("    s.rui_texts = texts;");
+        self.line("    size[1]");
+        self.line("}");
+        self.line("");
+    }
+
+    /// Emits the functions for `nodes` and returns their `Child` descriptors.
+    pub(super) fn children(&mut self, nodes: &[Node]) -> String {
+        let mut items = Vec::new();
+        for n in nodes {
+            let k = self.node(n);
+            items.push(format!(
+                "::rui::layout::Child {{ layout: n{k}, width: w{k}, fill: {}, min_width: {:?}, boxes: {:?}, texts: {:?} }}",
+                n.height == Height::Fill,
+                n.min_width + n.margin.left + n.margin.right,
+                n.boxes,
+                n.texts,
+            ));
+        }
+        items.join(", ")
+    }
+
+    pub(super) fn node(&mut self, n: &Node) -> usize {
+        let k = self.next;
+        self.next += 1;
+        match &n.kind {
+            NodeKind::Text(t) => {
+                self.line("#[allow(unused_variables, clippy::all, unused_parens)]");
+                self.line(format!(
+                    "fn n{k}(v: &UiState, cx: &mut ::rui::layout::Cx, aw: f32, ah: Option<f32>) -> [f32; 2] {{"
+                ));
+                self.hide_unless(n, false);
+                self.hidden_check(n, false);
+                let wrap = self.text_wrap[*t];
+                self.line(format!("    let size = cx.text_size({t}, aw, {wrap});"));
+                self.line(format!("    let t = &mut cx.texts[{t} + cx.ot];"));
+                self.line("    t.x = 0.0;");
+                self.line("    t.y = 0.0;");
+                self.line("    size");
+                self.line("}");
+                self.line("#[allow(unused_variables, clippy::all, unused_parens)]");
+                self.line(format!(
+                    "fn w{k}(v: &UiState, cx: &mut ::rui::layout::Cx, aw: f32) -> Option<f32> {{"
+                ));
+                self.hide_unless(n, true);
+                self.hidden_check(n, true);
+                if self.text_wrap[*t] {
+                    // Too long for the line: take what is left, and wrap.
+                    self.line(format!("    let w = cx.measure_text({t});"));
+                    self.line("    if w > aw + 0.5 { None } else { Some(w) }");
+                } else {
+                    self.line(format!("    Some(cx.measure_text({t}))"));
+                }
+                self.line("}");
+            }
+            NodeKind::List(l) => {
+                let outer_list = self.cur_list.replace(Some(l.list));
+                let item = self.node(&l.item);
+                self.cur_list.set(outer_list);
+                let def = self.lists[l.list].clone();
+                let name = match def.parent {
+                    None => format!("{}.{}", self.stores[def.store], def.name),
+                    // This outer row's own list: the outer row is cx.slot here.
+                    Some(p) => format!(
+                        "{}.{}[cx.slot].{}",
+                        self.stores[def.store], self.lists[p].name, def.name
+                    ),
+                };
+                let max = self
+                    .spans
+                    .iter()
+                    .find(|sp| sp.boxes == l.slot_boxes && sp.texts == l.slot_texts)
+                    .map_or(def.max, |sp| sp.max);
+                self.line(format!(
+                    "const LIST{k}: ::rui::layout::List<UiState> = ::rui::layout::List {{ item: n{item}, width: w{item}, row: {}, gap: {:?}, align: ::rui::layout::Align::{:?}, max: {max}, boxes: {:?}, texts: {:?} }};",
+                    l.row, l.gap, l.align, l.slot_boxes, l.slot_texts
+                ));
+                self.line("#[allow(unused_variables, clippy::all, unused_parens)]");
+                self.line(format!(
+                    "fn n{k}(v: &UiState, cx: &mut ::rui::layout::Cx, aw: f32, ah: Option<f32>) -> [f32; 2] {{"
+                ));
+                self.hide_unless(n, false);
+                match l.window {
+                    Some((w, pitch)) => self.line(format!(
+                        "    ::rui::layout::window(v, cx, &LIST{k}, v.{name}.len(), v.rui_win[{w}], {pitch:?}, aw)"
+                    )),
+                    None => {
+                        if def.parent.is_some() {
+                            self.line("    cx.outer = cx.slot;");
+                        }
+                        self.line(format!(
+                            "    ::rui::layout::list(v, cx, &LIST{k}, v.{name}.len(), aw)"
+                        ))
+                    }
+                }
+                self.line("}");
+                self.line("#[allow(unused_variables, clippy::all, unused_parens)]");
+                self.line(format!(
+                    "fn w{k}(v: &UiState, cx: &mut ::rui::layout::Cx, aw: f32) -> Option<f32> {{"
+                ));
+                self.hide_unless(n, true);
+                self.line("    None");
+                self.line("}");
+            }
+            NodeKind::Container(c) => {
+                let kids = self.children(&c.children);
+                self.line(format!(
+                    "const KIDS{k}: &[::rui::layout::Child<UiState>] = &[{kids}];"
+                ));
+                let variants = Self::variants(n);
+                for (j, (_, v)) in variants.iter().enumerate() {
+                    let NodeKind::Container(vc) = &v.kind else {
+                        unreachable!()
+                    };
+                    let name = Self::stack_name(k, j);
+                    self.line(format!(
+                        "const {name}: ::rui::layout::Stack = ::rui::layout::Stack {{ row: {}, wrap: {}, gap: {:?}, justify: ::rui::layout::Justify::{:?}, align: ::rui::layout::Align::{:?} }};",
+                        vc.row, vc.wrap, vc.gap, vc.justify, vc.align
+                    ));
+                }
+                self.line("#[allow(unused_variables, clippy::all, unused_parens)]");
+                self.line(format!(
+                    "fn n{k}(v: &UiState, cx: &mut ::rui::layout::Cx, aw: f32, ah: Option<f32>) -> [f32; 2] {{"
+                ));
+                self.hide_unless(n, false);
+                self.hidden_check(n, false);
+                self.by_window(&variants, |g, j, v| {
+                    g.container_body(v, c, k, &Self::stack_name(k, j))
+                });
+                self.line("}");
+                self.line("#[allow(unused_variables, clippy::all, unused_parens)]");
+                self.line(format!(
+                    "fn w{k}(v: &UiState, cx: &mut ::rui::layout::Cx, aw: f32) -> Option<f32> {{"
+                ));
+                self.hide_unless(n, true);
+                self.hidden_check(n, true);
+                self.by_window(&variants, |g, j, v| {
+                    if v.width == Width::Auto {
+                        g.line("    None");
+                    } else {
+                        let NodeKind::Container(vc) = &v.kind else {
+                            unreachable!()
+                        };
+                        let width = g.width_expr(
+                            v,
+                            k,
+                            &Self::stack_name(k, j),
+                            vc.padding.left + vc.padding.right,
+                        );
+                        g.line(format!(
+                            "    Some({width} + {:?})",
+                            v.margin.left + v.margin.right
+                        ));
+                    }
+                });
+                self.line("}");
+            }
+        }
+        k
+    }
+
+    /// The element and its `md:` variants, with the window width each starts at.
+    pub(super) fn variants(n: &Node) -> Vec<(f32, &Node)> {
+        std::iter::once((0.0, n))
+            .chain(n.alts.iter().map(|(w, a)| (*w, a)))
+            .collect()
+    }
+
+    pub(super) fn stack_name(k: usize, j: usize) -> String {
+        if j == 0 {
+            format!("STACK{k}")
+        } else {
+            format!("STACK{k}_{j}")
+        }
+    }
+
+    /// `body` for each variant, picked by window width (widest first).
+    pub(super) fn by_window(
+        &mut self,
+        variants: &[(f32, &Node)],
+        mut body: impl FnMut(&mut Self, usize, &Node),
+    ) {
+        if variants.len() == 1 {
+            body(self, 0, variants[0].1);
+            return;
+        }
+        for (j, (w, v)) in variants.iter().enumerate().rev() {
+            if j == variants.len() - 1 {
+                self.line(format!("    if cx.window >= {w:?} {{"));
+            } else if j > 0 {
+                self.line(format!("    }} else if cx.window >= {w:?} {{"));
+            } else {
+                self.line("    } else {");
+            }
+            body(self, j, v);
+        }
+        self.line("    }");
+    }
+
+    /// The `hidden` utility, and `md:hidden` / `md:block` variants.
+    pub(super) fn hidden_check(&mut self, n: &Node, width_fn: bool) {
+        let variants = Self::variants(n);
+        if variants.iter().all(|(_, v)| !v.hidden) {
+            return;
+        }
+        let mut cond = String::new();
+        for (j, (w, v)) in variants.iter().enumerate().rev() {
+            if j == 0 {
+                cond.push_str(&v.hidden.to_string());
+            } else {
+                cond.push_str(&format!(
+                    "if cx.window >= {w:?} {{ {} }} else {{ ",
+                    v.hidden
+                ));
+            }
+        }
+        cond.push_str(&" }".repeat(variants.len() - 1));
+        if width_fn {
+            self.line(format!("    if {cond} {{ return Some(0.0); }}"));
+        } else {
+            self.line(format!(
+                "    if {cond} {{ cx.hide({:?}, {:?}); return [0.0, 0.0]; }}",
+                n.boxes, n.texts
+            ));
+        }
+    }
+
+    /// A container's layout, ending in its outer size: `n` is the element
+    /// (or one of its variants), `c` the container with the children.
+    pub(super) fn container_body(&mut self, n: &Node, c: &Container, k: usize, stack_name: &str) {
+        let NodeKind::Container(vc) = &n.kind else {
+            unreachable!()
+        };
+        let (m, p) = (n.margin, vc.padding);
+        let width = self.width_expr(n, k, stack_name, p.left + p.right);
+        let kid_boxes = match c.box_index {
+            Some(b) => (b + 1, n.boxes.1),
+            None => n.boxes,
+        };
+        self.line(format!("    let w: f32 = {width};"));
+        let (pw, ph) = (p.left + p.right, p.top + p.bottom);
+        let stack =
+            format!("::rui::layout::stack(v, cx, &{stack_name}, KIDS{k}, (w - {pw:?}).max(0.0)");
+        if let Some(&area) = c.box_index.and_then(|b| self.scroll_of.get(&b)) {
+            // A scroll area: its own height, and content as tall as it is.
+            let h = match &n.height {
+                Height::Px(h) => format!("{h:?}_f32"),
+                Height::Expr(e) => format!("{}.max(0.0)", self.code(e, At::Layout)),
+                _ => format!(
+                    "ah.map_or(0.0, |ah| (ah - {:?}).max(0.0))",
+                    m.top + m.bottom
+                ),
+            };
+            self.line(format!("    let h = ({h}).max({:?});", n.min_height));
+            self.line(format!("    let inner = {stack}, None);"));
+            self.line(format!("    cx.extent({area}, inner[1] + {ph:?});"));
+        } else {
+            let fixed = match &n.height {
+                Height::Auto => None,
+                Height::Px(h) => Some(format!("{h:?}_f32")),
+                Height::Expr(e) => Some(format!("{}.max(0.0)", self.code(e, At::Layout))),
+                Height::Fill => {
+                    // Known only when the parent has a height to share out.
+                    self.line(format!(
+                        "    let fixed_h = ah.map(|ah| (ah - {:?}).max(0.0));",
+                        m.top + m.bottom
+                    ));
+                    self.line(format!(
+                        "    let inner = {stack}, fixed_h.map(|h| (h - {ph:?}).max(0.0)));"
+                    ));
+                    self.line(format!(
+                    "    let h = fixed_h.map_or(inner[1] + {ph:?}, |h| h.max(inner[1] + {ph:?})).max({:?});",
+                    n.min_height
+                ));
+                    None
+                }
+            };
+            match (&n.height, fixed) {
+                (Height::Fill, _) => {}
+                (_, Some(fixed)) => {
+                    self.line(format!("    let h = ({fixed}).max({:?});", n.min_height));
+                    self.line(format!("    {stack}, Some((h - {ph:?}).max(0.0)));"));
+                }
+                (_, None) => {
+                    self.line(format!("    let inner = {stack}, None);"));
+                    self.line(format!(
+                        "    let h = (inner[1] + {ph:?}).max({:?});",
+                        n.min_height
+                    ));
+                }
+            }
+        }
+        self.line(format!(
+            "    cx.shift({kid_boxes:?}, {:?}, {:?}, {:?});",
+            n.texts,
+            m.left + p.left,
+            m.top + p.top
+        ));
+        if let Some(b) = c.box_index {
+            self.line(format!(
+                "    cx.boxes[{b} + cx.ob].rect = [{:?}, {:?}, w, h];",
+                m.left, m.top
+            ));
+        }
+        self.line(format!(
+            "    [w + {:?}, h + {:?}]",
+            m.left + m.right,
+            m.top + m.bottom
+        ));
+    }
+
+    /// Starts a layout (or width) function with `show="{cond}"`: when false the
+    /// element is hidden and takes no space.
+    pub(super) fn hide_unless(&mut self, n: &Node, width_fn: bool) {
+        let Some(cond) = &n.show else { return };
+        let cond = self.code(cond, At::Layout);
+        if width_fn {
+            self.line(format!("    if !{cond} {{ return Some(0.0); }}"));
+        } else {
+            self.line(format!(
+                "    if !{cond} {{ cx.hide({:?}, {:?}); return [0.0, 0.0]; }}",
+                n.boxes, n.texts
+            ));
+        }
+    }
+
+    /// The element's own width (border box) for an available width `aw`, clamped.
+    pub(super) fn width_expr(&self, n: &Node, k: usize, stack: &str, padding: f32) -> String {
+        let m = n.margin.left + n.margin.right;
+        let base = match &n.width {
+            Width::Auto => format!("(aw - {m:?})"),
+            Width::Fit => {
+                format!("(::rui::layout::fit(v, cx, &{stack}, KIDS{k}, aw) + {padding:?})")
+            }
+            Width::Px(w) => format!("{w:?}_f32"),
+            Width::Percent(p) => format!("(aw * {:?})", p / 100.0),
+            Width::Expr(e) => self.code(e, At::Layout),
+            Width::ExprPercent(e) => format!("(aw * {} / 100.0)", self.code(e, At::Layout)),
+        };
+        let max = n
+            .max_width
+            .map_or(String::new(), |x| format!(".min({x:?})"));
+        // For a flexible element min-width is the point where its row wraps, so the
+        // parent already respects it; clamping again here would overflow narrow windows.
+        let min = if n.width == Width::Auto {
+            0.0
+        } else {
+            n.min_width
+        };
+        format!("{base}.max({min:?}){max}.max(0.0)")
+    }
+}

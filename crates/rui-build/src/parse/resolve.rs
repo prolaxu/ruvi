@@ -1,0 +1,150 @@
+//! Names in expressions: store fields, getters, list items and indexes, `$event`.
+
+use super::*;
+
+/// Resolves names in an expression from where it is written.
+pub(super) struct Scope<'c, 'a, 'input> {
+    pub(super) cx: &'c Ctx<'a, 'input>,
+}
+
+pub(super) fn var_type(t: &RustTy) -> Option<(VarType, Access)> {
+    Some(match t {
+        RustTy::Num { exact: true } => (VarType::F32, Access::Plain),
+        RustTy::Num { exact: false } => (VarType::F32, Access::Num),
+        RustTy::Bool => (VarType::Bool, Access::Plain),
+        RustTy::Text { .. } => (VarType::String, Access::Text),
+        RustTy::Color => (VarType::Color, Access::Plain),
+        RustTy::List(_) | RustTy::Other => return None,
+    })
+}
+
+impl Resolve for Scope<'_, '_, '_> {
+    fn token(&self, name: &str) -> Result<[f32; 4], String> {
+        self.cx
+            .colors
+            .get(name)
+            .copied()
+            .ok_or_else(|| format!("undefined color token '${name}'"))
+    }
+
+    fn path(&self, path: &str) -> Result<(Sym, VarType), String> {
+        let cx = self.cx;
+        if let Some(axis) = path.strip_prefix("$event") {
+            if !cx.in_drag.get() {
+                return Err("$event.x and $event.y only work in @drag=\"...\"".into());
+            }
+            return match axis {
+                ".x" => Ok((Sym::Event(0), VarType::F32)),
+                ".y" => Ok((Sym::Event(1), VarType::F32)),
+                _ => Err(format!(
+                    "$event{axis}: a drag has $event.x and $event.y (0 to 1 across the box)"
+                )),
+            };
+        }
+        let parts: Vec<&str> = path.split('.').collect();
+        if path == "focused" {
+            return match cx.cur_input {
+                Some(k) => Ok((Sym::Focused(k), VarType::Bool)),
+                None => Err("'focused' can only be used inside a box with v-model".into()),
+            };
+        }
+        for a in cx.alias.iter().chain(cx.outer.as_ref()) {
+            if a.index.as_deref() == Some(path) {
+                return Ok((Sym::Index(a.list), VarType::F32));
+            }
+            if parts[0] == a.item {
+                let l = &cx.lists[a.list];
+                // `g.tasks.len`: how many items a nested list has.
+                if let [_, sub, "len"] = parts[..] {
+                    if l.subs.iter().any(|x| x.0 == sub) {
+                        return Ok((
+                            Sym::Item {
+                                list: a.list,
+                                field: format!("{sub}.len"),
+                                ty: VarType::F32,
+                                access: Access::Num,
+                                call: true,
+                            },
+                            VarType::F32,
+                        ));
+                    }
+                }
+                let [_, member] = parts[..] else {
+                    let names: Vec<&str> = l.members.iter().map(|m| m.name.as_str()).collect();
+                    return Err(format!(
+                        "'{path}' is an item; use one of its fields: {}",
+                        names.join(", ")
+                    ));
+                };
+                let m = l.members.iter().find(|m| m.name == member).ok_or_else(|| {
+                    let names: Vec<&str> = l.members.iter().map(|m| m.name.as_str()).collect();
+                    let subs = if l.subs.iter().any(|x| x.0 == member) {
+                        format!("; '{member}' is a list: repeat it with v-for=\"x in {path}\", or count it with {path}.len")
+                    } else {
+                        String::new()
+                    };
+                    format!(
+                        "'{}' items have no field or getter '{member}'; they have: {}{subs}",
+                        l.name,
+                        names.join(", ")
+                    )
+                })?;
+                return Ok((
+                    Sym::Item {
+                        list: a.list,
+                        field: m.name.clone(),
+                        ty: m.ty,
+                        access: m.access,
+                        call: m.call,
+                    },
+                    m.ty,
+                ));
+            }
+        }
+        let full = cx.local(path);
+        let path = full.as_str();
+        let parts: Vec<&str> = path.split('.').collect();
+        let Some(s) = cx.stores.iter().position(|s| s.name == parts[0]) else {
+            let names: Vec<&str> = cx.stores.iter().map(|s| s.name.as_str()).collect();
+            return Err(if names.is_empty() {
+                format!("undefined name '{path}'; there are no stores (#[derive(rui::Store)] in an <rscript>)")
+            } else {
+                format!(
+                    "undefined name '{path}'; the stores are: {}",
+                    names.join(", ")
+                )
+            });
+        };
+        let store = &cx.stores[s];
+        match parts[1..] {
+            [] => Err(format!(
+                "'{path}' is a store; use one of its fields, like {path}.<name>"
+            )),
+            [name] => {
+                if let Some(i) = cx.vars.iter().position(|v| v.store == s && v.name == name) {
+                    return Ok((Sym::Var(i), cx.vars[i].ty));
+                }
+                if let Some(g) = cx
+                    .getters
+                    .iter()
+                    .position(|g| g.store == s && g.name == name)
+                {
+                    return Ok((Sym::Getter(g), cx.getters[g].ty));
+                }
+                if cx.lists.iter().any(|l| l.store == s && l.name == name) {
+                    return Err(format!(
+                        "'{path}' is a list; repeat over it with v-for=\"x in {path}\" or count it with {path}.len"
+                    ));
+                }
+                Err(cx.no_member(s, name, &store.ty))
+            }
+            [name, "len"] => match cx.lists.iter().position(|l| l.store == s && l.name == name) {
+                Some(l) => Ok((Sym::ListLen(l), VarType::F32)),
+                None => Err(format!("store '{}' has no list '{name}'", store.name)),
+            },
+            _ => Err(format!(
+                "'{path}': write store.field, store.getter or store.list.len"
+            )),
+        }
+    }
+}
