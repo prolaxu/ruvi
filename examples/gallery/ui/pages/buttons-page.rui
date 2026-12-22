@@ -1,0 +1,35 @@
+<!-- Buttons: buttons, groups and toggles. -->
+<import src="rui:kit" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct ButtonsPage {
+    #[rui(default = "grid")]
+    pub view: String,
+}
+</rscript>
+
+<template>
+    <section title="Buttons">
+        <row class="gap-2 flex-wrap items-center">
+            <btn label="Primary" icon="add" />
+            <btn label="Positive" color="positive" />
+            <btn label="Negative" color="negative" />
+            <btn label="Outline" outline />
+            <btn label="Flat" flat />
+            <btn label="Rounded" rounded color="secondary" />
+            <btn label="Small" size="sm" />
+            <btn label="Large" size="lg" color="info" icon-right="arrow_forward" />
+            <btn icon="settings" round flat />
+            <btn icon="favorite" round color="negative" />
+            <btn-group>
+                <btn label="One" unelevated />
+                <btn label="Two" unelevated />
+            </btn-group>
+            <btn-toggle>
+                <btn-option v-model="view" value="grid" label="Grid" />
+                <btn-option v-model="view" value="list" label="List" />
+            </btn-toggle>
+        </row>
+    </section>
+</template>

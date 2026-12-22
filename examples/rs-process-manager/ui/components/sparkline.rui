@@ -1,0 +1,10 @@
+<!-- <sparkline> : history bars in `color`, from a list of bars with pct (0-100) and fade (0-1). -->
+<import src="../theme.rui" />
+
+<template props="bars color">
+    <box class="spark">
+        <row gap="2" align="end">
+            <box v-for="b in bars" :height="clamp(b.pct * 0.46, 2, 46)" radius="2" :bg="alpha(color, b.fade)" />
+        </row>
+    </box>
+</template>

@@ -1,117 +1,24 @@
+<!-- The window: a header, the sidebar, and the page picked in it. Each page is
+     a file in pages/, with its own state. -->
 <import src="rui:kit" />
-<import src="nav-item.rui" />
+<import src="components/nav-item.rui" />
+<import src="pages/buttons-page.rui" />
+<import src="pages/inputs-page.rui" />
+<import src="pages/cards-page.rui" />
+<import src="pages/nested-lists-page.rui" />
+<import src="pages/list-state-page.rui" />
+<import src="pages/virtual-list-page.rui" />
+<import src="pages/display-page.rui" />
+<import src="pages/navigation-page.rui" />
+<import src="pages/overlays-page.rui" />
+<import src="pages/data-page.rui" />
 
 <rscript>
 #[derive(rui::Store)]
-pub struct Demo {
-    /// The section picked in the sidebar, or `all`.
+pub struct Nav {
+    /// The page picked in the sidebar, or `all`.
     #[rui(default = "all")]
     pub at: String,
-    pub name: String,
-    /// A picture read at run time, from a path in state.
-    #[rui(default = concat!(env!("CARGO_MANIFEST_DIR"), "/ui/assets/photo.jpg"))]
-    pub photo: String,
-    #[rui(default = "Text wraps inside the box and the caret can go anywhere: click, drag to select, arrows, Ctrl+C / Ctrl+V.")]
-    pub bio: String,
-    pub secret: String,
-    pub query: String,
-    pub dark: bool,
-    pub sync: bool,
-    #[rui(default = "m")]
-    pub size: String,
-    #[rui(default = 1)]
-    pub qty: i32,
-    #[rui(default = 4)]
-    pub stars: i32,
-    #[rui(default = "a")]
-    pub tab: String,
-    #[rui(default = "grid")]
-    pub view: String,
-    #[rui(default = 3)]
-    pub page: i32,
-    #[rui(default = 2)]
-    pub step: i32,
-    pub picked: i32,
-    pub removed: i32,
-    pub dialog: bool,
-    pub drawer: bool,
-    pub menu: bool,
-    pub saved: bool,
-    pub ask: bool,
-    #[rui(default = "Medium")]
-    pub fruit: String,
-    pub deleted: i32,
-    #[rui(default = 40)]
-    pub volume: i32,
-    #[rui(default = 20.0)]
-    pub lo: f32,
-    #[rui(default = 70.0)]
-    pub hi: f32,
-    /// Ten thousand rows, shown by a virtual list.
-    #[rui(default = (0..10_000).map(Row::new).collect::<Vec<_>>())]
-    pub rows: Vec<Row>,
-    pub chosen: String,
-    /// Groups of tasks: a list in each row of a list.
-    #[rui(max = 8)]
-    #[rui(default = vec![
-        Group::new("Today", true, &["Write the docs", "Review the pull request"]),
-        Group::new("Later", true, &["Plan the release", "Draw new icons", "Tidy the kit"]),
-    ])]
-    pub groups: Vec<Group>,
-}
-
-#[derive(rui::Item)]
-pub struct Group {
-    pub name: String,
-    pub open: bool,
-    #[rui(max = 12)]
-    pub tasks: Vec<Task>,
-}
-
-#[derive(rui::Item)]
-pub struct Task {
-    pub title: String,
-    pub done: bool,
-}
-
-impl Group {
-    fn new(name: &str, open: bool, tasks: &[&str]) -> Self {
-        Self {
-            name: name.into(),
-            open,
-            tasks: tasks.iter().map(|t| Task { title: (*t).into(), done: false }).collect(),
-        }
-    }
-}
-
-#[derive(rui::Item)]
-pub struct Row {
-    pub name: String,
-    pub size: String,
-}
-
-impl Row {
-    fn new(n: usize) -> Self {
-        Self {
-            name: format!("Row {n}"),
-            size: format!("{} KB", n * 37 % 9000),
-        }
-    }
-}
-
-impl Demo {
-    pub fn bad_name(&self) -> bool {
-        !self.name.is_empty() && self.name.len() < 3
-    }
-
-    pub fn fold(&mut self, group: usize) {
-        self.groups[group].open = !self.groups[group].open;
-    }
-
-    pub fn toggle(&mut self, group: usize, task: usize) {
-        let t = &mut self.groups[group].tasks[task];
-        t.done = !t.done;
-    }
 }
 </rscript>
 
@@ -128,17 +35,17 @@ impl Demo {
         </template>
         <template #drawer>
             <item-label header label="COMPONENTS" />
-            <nav-item v-model="demo.at" name="all" label="All" icon="home" />
-            <nav-item v-model="demo.at" name="buttons" label="Buttons" icon="add" />
-            <nav-item v-model="demo.at" name="inputs" label="Inputs" icon="edit" />
-            <nav-item v-model="demo.at" name="cards" label="Cards and lists" icon="list" />
-            <nav-item v-model="demo.at" name="nested" label="Nested lists" icon="folder" />
-            <nav-item v-model="demo.at" name="state" label="State in a list" icon="refresh" />
-            <nav-item v-model="demo.at" name="virtual" label="Virtual list" icon="file" />
-            <nav-item v-model="demo.at" name="display" label="Display" icon="star" />
-            <nav-item v-model="demo.at" name="navigation" label="Navigation" icon="arrow_forward" />
-            <nav-item v-model="demo.at" name="overlays" label="Overlays" icon="info" />
-            <nav-item v-model="demo.at" name="data" label="Data" icon="table" />
+            <nav-item v-model="nav.at" name="all" label="All" icon="home" />
+            <nav-item v-model="nav.at" name="buttons" label="Buttons" icon="add" />
+            <nav-item v-model="nav.at" name="inputs" label="Inputs" icon="edit" />
+            <nav-item v-model="nav.at" name="cards" label="Cards and lists" icon="list" />
+            <nav-item v-model="nav.at" name="nested" label="Nested lists" icon="folder" />
+            <nav-item v-model="nav.at" name="state" label="State in a list" icon="refresh" />
+            <nav-item v-model="nav.at" name="virtual" label="Virtual list" icon="file" />
+            <nav-item v-model="nav.at" name="display" label="Display" icon="star" />
+            <nav-item v-model="nav.at" name="navigation" label="Navigation" icon="arrow_forward" />
+            <nav-item v-model="nav.at" name="overlays" label="Overlays" icon="info" />
+            <nav-item v-model="nav.at" name="data" label="Data" icon="table" />
         </template>
 
         <page max="1000">
@@ -149,250 +56,16 @@ impl Demo {
             </breadcrumbs>
             <heading title="Components" sub="Every rui:kit component, Quasar style" />
 
-            <section v-if="demo.at == 'all' || demo.at == 'buttons'" title="Buttons">
-                <row class="gap-2 flex-wrap items-center">
-                    <btn label="Primary" icon="add" />
-                    <btn label="Positive" color="positive" />
-                    <btn label="Negative" color="negative" />
-                    <btn label="Outline" outline />
-                    <btn label="Flat" flat />
-                    <btn label="Rounded" rounded color="secondary" />
-                    <btn label="Small" size="sm" />
-                    <btn label="Large" size="lg" color="info" icon-right="arrow_forward" />
-                    <btn icon="settings" round flat />
-                    <btn icon="favorite" round color="negative" />
-                    <btn-group>
-                        <btn label="One" unelevated />
-                        <btn label="Two" unelevated />
-                    </btn-group>
-                    <btn-toggle>
-                        <btn-option v-model="demo.view" value="grid" label="Grid" />
-                        <btn-option v-model="demo.view" value="list" label="List" />
-                    </btn-toggle>
-                </row>
-            </section>
-
-            <section v-if="demo.at == 'all' || demo.at == 'inputs'" title="Inputs">
-                <row class="gap-4 flex-col md:flex-row">
-                    <col class="gap-3">
-                        <field hint="At least 3 letters" :error="demo.bad_name" error-message="Too short">
-                            <input v-model="demo.name" label="Name" placeholder="Ada" />
-                        </field>
-                        <input v-model="demo.secret" label="Password" password />
-                        <search v-model="demo.query" />
-                        <textarea v-model="demo.bio" label="Bio" rows="3" />
-                    </col>
-                    <col class="gap-2">
-                        <toggle id="dark" v-model="demo.dark" label="Dark mode" />
-                        <checkbox v-model="demo.sync" label="Sync" />
-                        <row class="gap-4">
-                            <radio v-model="demo.size" val="s" label="Small" />
-                            <radio v-model="demo.size" val="m" label="Medium" />
-                        </row>
-                        <number-input v-model="demo.qty" min="1" max="9" label="Qty" />
-                        <rating v-model="demo.stars" />
-                        <slider id="volume" v-model="demo.volume" label="Volume" />
-                        <range :lo="demo.lo" :hi="demo.hi" step="5" label="Price" />
-                    </col>
-                </row>
-            </section>
-
-            <section v-if="demo.at == 'all' || demo.at == 'cards'" title="Cards and lists">
-                <row class="gap-4 flex-col md:flex-row">
-                    <card>
-                        <card-section title="Card" caption="With sections and actions">
-                            <text class="body">Cards hold sections; actions sit at the bottom.</text>
-                            <linear-progress value="0.6" />
-                        </card-section>
-                        <separator />
-                        <card-actions>
-                            <btn flat label="Cancel" />
-                            <btn label="Save" />
-                        </card-actions>
-                    </card>
-                    <list bordered separator>
-                        <item clickable>
-                            <item-section avatar><avatar label="Ada Lovelace" /></item-section>
-                            <item-section>
-                                <item-label label="Ada Lovelace" />
-                                <item-label caption label="Analytical engine" />
-                            </item-section>
-                            <item-section side><badge label="new" color="positive" /></item-section>
-                        </item>
-                        <item clickable active>
-                            <item-section avatar><avatar label="Alan Turing" color="secondary" /></item-section>
-                            <item-section>
-                                <item-label label="Alan Turing" />
-                                <item-label caption label="Computable numbers" />
-                            </item-section>
-                            <item-section side><kbd label="⌘K" /></item-section>
-                        </item>
-                    </list>
-                </row>
-                <expansion-item label="Advanced" caption="Opens to show more">
-                    <text class="body">Each expansion item keeps its own state.</text>
-                </expansion-item>
-            </section>
-
-            <section v-if="demo.at == 'all' || demo.at == 'nested'" title="Nested lists">
-                <card>
-                    <col v-for="(g, gi) in demo.groups" class="gap-0.5">
-                        <row class="h-9 px-3 gap-2 items-center rounded-lg hover:bg-white/5" @click="demo.fold(gi)">
-                            <icon :name="g.open ? 'chevron-down' : 'chevron-right'" class="text-xs text-muted" />
-                            <text class="text-sm font-semibold text-text">{{ g.name }}</text>
-                            <text class="text-xs text-faint">{{ g.tasks.len }} tasks</text>
-                        </row>
-                        <row v-for="(t, ti) in g.tasks" v-if="g.open"
-                             class="h-9 pl-9 pr-3 gap-2.5 items-center rounded-lg hover:bg-white/5"
-                             @click="demo.toggle(gi, ti)">
-                            <icon :name="t.done ? 'check-square' : 'square-o'" class="text-sm text-accent" />
-                            <text class="text-sm" :class="{ 'text-faint': t.done, 'text-text': !t.done }">{{ t.title }}</text>
-                        </row>
-                    </col>
-                </card>
-            </section>
-
-            <section v-if="demo.at == 'all' || demo.at == 'state'" title="Components with state in a list">
-                <text class="text-sm text-muted">Each expansion item opens on its own: its state has a copy per row.</text>
-                <col class="gap-2">
-                    <expansion-item v-for="g in demo.groups" :label="g.name" caption="Tasks">
-                        <text v-for="t in g.tasks" class="text-sm text-text">{{ t.title }}</text>
-                    </expansion-item>
-                </col>
-            </section>
-
-            <section v-if="demo.at == 'all' || demo.at == 'virtual'" title="Virtual list">
-                <text class="text-sm text-muted">{{ demo.rows.len }} rows; only the ones on screen are laid out. Picked: {{ demo.chosen }}</text>
-                <card>
-                    <scroll class="h-[320]">
-                        <row v-for="r in demo.rows" virtual class="h-10 px-4 gap-3 items-center rounded-lg hover:bg-white/5"
-                             @click="demo.chosen = r.name">
-                            <icon name="file" class="text-sm text-faint" />
-                            <text class="text-sm text-text">{{ r.name }}</text>
-                            <space />
-                            <text class="text-xs text-muted">{{ r.size }}</text>
-                        </row>
-                    </scroll>
-                </card>
-            </section>
-            <section v-if="demo.at == 'all' || demo.at == 'display'" title="Display">
-                <row class="gap-2 flex-wrap items-center">
-                    <chip id="rust" label="Rust" removable @remove="demo.removed += 1" />
-                    <chip label="Vue" icon="star" selected />
-                    <chip label="Dense" dense />
-                    <badge label="beta" color="warning" />
-                    <badge label="outline" outline color="info" />
-                    <avatar text="+3" color="dark" text-color="text" />
-                    <avatar label="Grace Hopper" square color="positive" />
-                    <avatar icon="person" color="secondary" />
-                </row>
-                <row class="gap-3 items-center">
-                    <img src="assets/photo.jpg" class="w-40 h-24 rounded-xl" />
-                    <img :src="demo.photo" class="w-24 h-24 rounded-full" />
-                    <img src="assets/photo.jpg" fit="contain" class="w-24 h-24 rounded-lg bg-surface-2" />
-                    <img src="assets/logo.png" class="w-12" />
-                </row>
-                <row class="gap-6">
-                    <stat label="Users" value="1,204" />
-                    <stat label="Errors" value="3" color="negative" />
-                </row>
-                <banner text="Saved a moment ago" icon="check_circle" color="positive">
-                    <template #action><btn flat dense label="Undo" color="positive" /></template>
-                </banner>
-                <col class="gap-2">
-                    <skeleton width="60%" />
-                    <skeleton />
-                </col>
-                <card flat><empty-state title="No notes yet" note="Write one and it shows up here" /></card>
-            </section>
-
-            <section v-if="demo.at == 'all' || demo.at == 'navigation'" title="Navigation">
-                <tabs>
-                    <tab v-model="demo.tab" name="a" label="Overview" />
-                    <tab id="tab_b" v-model="demo.tab" name="b" label="Details" />
-                </tabs>
-                <tab-panel v-model="demo.tab" name="a"><text class="body">Overview panel</text></tab-panel>
-                <tab-panel v-model="demo.tab" name="b"><text class="body">Details panel</text></tab-panel>
-                <pagination v-model="demo.page" max="10" />
-                <steps>
-                    <step v-model="demo.step" index="1" title="Cart" />
-                    <step v-model="demo.step" index="2" title="Address" />
-                    <step v-model="demo.step" index="3" title="Pay" last />
-                </steps>
-            </section>
-
-            <section v-if="demo.at == 'all' || demo.at == 'overlays'" title="Overlays">
-                <row class="gap-2 flex-wrap items-center">
-                    <btn id="open_dialog" label="Dialog" @click="demo.dialog = true" />
-                    <btn label="Drawer" outline @click="demo.drawer = true" />
-                    <box class="w-fit">
-                        <btn id="open_menu" label="Menu" flat @click="demo.menu = true" />
-                        <menu v-model="demo.menu">
-                            <menu-item label="Rename" icon="edit" caption="F2" />
-                            <menu-item id="menu_delete" label="Delete" color="negative" @click="demo.deleted += 1" />
-                        </menu>
-                    </box>
-                    <btn-dropdown label="Export" outline>
-                        <menu-item label="PDF" />
-                        <menu-item label="PNG" />
-                    </btn-dropdown>
-                    <box class="w-fit">
-                        <btn label="Notify" color="positive" @click="demo.saved = true" />
-                        <tooltip text="Shows a message in the corner" />
-                    </box>
-                    <btn label="Confirm" color="negative" @click="demo.ask = true" />
-                    <col class="w-[200]">
-                        <select v-model="demo.fruit" label="Size">
-                            <select-option v-model="demo.fruit" value="Small" label="Small" />
-                            <select-option v-model="demo.fruit" value="Medium" label="Medium" />
-                            <select-option v-model="demo.fruit" value="Large" label="Large" />
-                        </select>
-                    </col>
-                </row>
-                <dialog v-model="demo.dialog">
-                    <card>
-                        <card-section title="A dialog" caption="Click outside or press Esc to close">
-                            <text class="body">Dialogs sit above the page; the page can't be used while one is open.</text>
-                        </card-section>
-                        <card-actions>
-                            <btn flat label="Close" @click="demo.dialog = false" />
-                        </card-actions>
-                    </card>
-                </dialog>
-                <drawer v-model="demo.drawer">
-                    <item-label header label="MENU" />
-                    <item clickable active><item-section><item-label label="Home" /></item-section></item>
-                    <item clickable><item-section><item-label label="Settings" /></item-section></item>
-                </drawer>
-                <notify v-model="demo.saved" message="Saved" caption="Your changes are safe" color="positive" />
-                <confirm v-model="demo.ask" title="Delete everything?" message="This can't be undone." ok="Delete"
-                         color="negative" @ok="demo.deleted += 1" />
-            </section>
-
-            <section v-if="demo.at == 'all' || demo.at == 'data'" title="Data">
-                <markup-table>
-                    <tr header>
-                        <td header label="Name" />
-                        <td header label="Role" />
-                        <td header label="Score" align="right" width="80" />
-                    </tr>
-                    <tr clickable>
-                        <td label="Ada" />
-                        <td label="Engineer" />
-                        <td label="98" align="right" width="80" />
-                    </tr>
-                    <tr clickable active>
-                        <td label="Alan" />
-                        <td label="Mathematician" />
-                        <td label="95" align="right" width="80" />
-                    </tr>
-                </markup-table>
-                <timeline>
-                    <timeline-entry title="Ordered" subtitle="Monday" />
-                    <timeline-entry title="Shipped" subtitle="Tuesday" color="info" />
-                    <timeline-entry title="Delivered" subtitle="Today" color="positive" last />
-                </timeline>
-            </section>
+            <buttons-page v-if="nav.at == 'all' || nav.at == 'buttons'" />
+            <inputs-page v-if="nav.at == 'all' || nav.at == 'inputs'" />
+            <cards-page v-if="nav.at == 'all' || nav.at == 'cards'" />
+            <nested-lists-page v-if="nav.at == 'all' || nav.at == 'nested'" />
+            <list-state-page v-if="nav.at == 'all' || nav.at == 'state'" />
+            <virtual-list-page v-if="nav.at == 'all' || nav.at == 'virtual'" />
+            <display-page v-if="nav.at == 'all' || nav.at == 'display'" />
+            <navigation-page v-if="nav.at == 'all' || nav.at == 'navigation'" />
+            <overlays-page v-if="nav.at == 'all' || nav.at == 'overlays'" />
+            <data-page v-if="nav.at == 'all' || nav.at == 'data'" />
         </page>
     </layout>
 </template>

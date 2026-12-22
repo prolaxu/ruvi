@@ -1,0 +1,66 @@
+<!-- Overlays: what opens over the page. -->
+<import src="rui:kit" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct OverlaysPage {
+    pub dialog: bool,
+    pub drawer: bool,
+    pub menu: bool,
+    pub saved: bool,
+    pub ask: bool,
+    #[rui(default = "Medium")]
+    pub fruit: String,
+    pub deleted: i32,
+}
+</rscript>
+
+<template>
+    <section title="Overlays">
+        <row class="gap-2 flex-wrap items-center">
+            <btn id="open_dialog" label="Dialog" @click="dialog = true" />
+            <btn label="Drawer" outline @click="drawer = true" />
+            <box class="w-fit">
+                <btn id="open_menu" label="Menu" flat @click="menu = true" />
+                <menu v-model="menu">
+                    <menu-item label="Rename" icon="edit" caption="F2" />
+                    <menu-item id="menu_delete" label="Delete" color="negative" @click="deleted += 1" />
+                </menu>
+            </box>
+            <btn-dropdown label="Export" outline>
+                <menu-item label="PDF" />
+                <menu-item label="PNG" />
+            </btn-dropdown>
+            <box class="w-fit">
+                <btn label="Notify" color="positive" @click="saved = true" />
+                <tooltip text="Shows a message in the corner" />
+            </box>
+            <btn label="Confirm" color="negative" @click="ask = true" />
+            <col class="w-[200]">
+                <select v-model="fruit" label="Size">
+                    <select-option v-model="fruit" value="Small" label="Small" />
+                    <select-option v-model="fruit" value="Medium" label="Medium" />
+                    <select-option v-model="fruit" value="Large" label="Large" />
+                </select>
+            </col>
+        </row>
+        <dialog v-model="dialog">
+            <card>
+                <card-section title="A dialog" caption="Click outside or press Esc to close">
+                    <text class="body">Dialogs sit above the page; the page can't be used while one is open.</text>
+                </card-section>
+                <card-actions>
+                    <btn flat label="Close" @click="dialog = false" />
+                </card-actions>
+            </card>
+        </dialog>
+        <drawer v-model="drawer">
+            <item-label header label="MENU" />
+            <item clickable active><item-section><item-label label="Home" /></item-section></item>
+            <item clickable><item-section><item-label label="Settings" /></item-section></item>
+        </drawer>
+        <notify v-model="saved" message="Saved" caption="Your changes are safe" color="positive" />
+        <confirm v-model="ask" title="Delete everything?" message="This can't be undone." ok="Delete"
+                 color="negative" @ok="deleted += 1" />
+    </section>
+</template>

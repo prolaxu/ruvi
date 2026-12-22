@@ -1,0 +1,23 @@
+<!-- Nested lists: a list in each row of a list. -->
+<import src="rui:kit" />
+<rscript src="../stores/tasks.rs" />
+
+<template>
+    <section title="Nested lists">
+        <card>
+            <col v-for="(g, gi) in tasks.groups" class="gap-0.5">
+                <row class="h-9 px-3 gap-2 items-center rounded-lg hover:bg-white/5" @click="tasks.fold(gi)">
+                    <icon :name="g.open ? 'chevron-down' : 'chevron-right'" class="text-xs text-muted" />
+                    <text class="text-sm font-semibold text-text">{{ g.name }}</text>
+                    <text class="text-xs text-faint">{{ g.tasks.len }} tasks</text>
+                </row>
+                <row v-for="(t, ti) in g.tasks" v-if="g.open"
+                     class="h-9 pl-9 pr-3 gap-2.5 items-center rounded-lg hover:bg-white/5"
+                     @click="tasks.toggle(gi, ti)">
+                    <icon :name="t.done ? 'check-square' : 'square-o'" class="text-sm text-accent" />
+                    <text class="text-sm" :class="{ 'text-faint': t.done, 'text-text': !t.done }">{{ t.title }}</text>
+                </row>
+            </col>
+        </card>
+    </section>
+</template>

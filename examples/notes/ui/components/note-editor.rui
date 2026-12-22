@@ -1,0 +1,19 @@
+<!-- <note-editor> : the open note, or a new one. -->
+<import src="rui:kit" />
+<rscript src="../stores/notes.rs" />
+
+<template>
+    <card>
+        <card-section :title="notes.is_new ? 'New note' : 'Edit note'">
+            <input v-model="notes.title" label="Title" placeholder="What is it about?"
+                   @submit="notes.save" maxlength="120" autofocus />
+            <input v-model="notes.body" label="Note" placeholder="Write something" @submit="notes.save" />
+            <row gap="8" align="center">
+                <btn label="Save" @click="notes.save" />
+                <btn v-if="!notes.is_new" flat label="Delete" color="negative" @click="notes.delete" />
+                <text v-if="!notes.is_new" class="sub">Updated {{ notes.updated }}</text>
+            </row>
+            <text class="sub">Enter saves · Tab moves between fields · Esc leaves a field</text>
+        </card-section>
+    </card>
+</template>

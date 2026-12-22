@@ -1,0 +1,22 @@
+<!-- <note-list> : the notes, with a search box. Clicking one opens it. -->
+<import src="rui:kit" />
+<rscript src="../stores/notes.rs" />
+
+<template>
+    <card width="340">
+        <card-section title="All notes">
+            <search v-model="notes.query" @change="notes.load" />
+            <col gap="2">
+                <item v-for="(n, i) in notes.all" clickable @click="notes.open(i)" :active="n.selected">
+                    <item-section>
+                        <item-label :label="n.title" />
+                        <item-label caption :label="n.preview" />
+                    </item-section>
+                </item>
+            </col>
+            <empty-state v-if="notes.all.len == 0"
+                         :title="notes.searching ? 'No matches' : 'No notes yet'"
+                         :note="notes.searching ? 'Try another search.' : 'Write one on the right.'" />
+        </card-section>
+    </card>
+</template>

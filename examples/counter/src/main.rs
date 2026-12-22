@@ -1,5 +1,5 @@
-//! A counter, Pinia style: the store is plain Rust (`ui/counter.rs`), the UI
-//! is `ui/app.rui`. Nothing here touches the UI: rui sees what the actions
-//! changed and redraws just that.
+use counter::ui;
 
-rui::main!("app");
+fn main() -> Result<(), rui::Error> {
+    rui::launch(ui::WINDOW, ui::UiState::new(), ())
+}

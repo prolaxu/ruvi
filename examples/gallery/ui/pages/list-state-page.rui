@@ -1,0 +1,14 @@
+<!-- Components that keep state, in a list: each row has its own copy. -->
+<import src="rui:kit" />
+<rscript src="../stores/tasks.rs" />
+
+<template>
+    <section title="Components with state in a list">
+        <text class="text-sm text-muted">Each expansion item opens on its own: its state has a copy per row.</text>
+        <col class="gap-2">
+            <expansion-item v-for="g in tasks.groups" :label="g.name" caption="Tasks">
+                <text v-for="t in g.tasks" class="text-sm text-text">{{ t.title }}</text>
+            </expansion-item>
+        </col>
+    </section>
+</template>

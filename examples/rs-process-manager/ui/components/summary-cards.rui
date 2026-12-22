@@ -1,0 +1,44 @@
+<!-- <summary-cards> : CPU, memory, swap and load along the top. -->
+<import src="../theme.rui" />
+<import src="stat-card.rui" />
+<import src="big-number.rui" />
+<import src="sparkline.rui" />
+<import src="meter.rui" />
+<rscript src="../stores/system.rs" />
+
+<template>
+    <row wrap="true" gap="16">
+        <row wrap="true" gap="16" min-width="476">
+            <stat-card title="CPU" :note="system.cpu_model">
+                <big-number :value="fixed(system.cpu_total, 0) + '%'" />
+                <sparkline :bars="system.cpu_hist" color="$cpu" />
+            </stat-card>
+            <stat-card title="MEMORY" :note="'of ' + bytes(system.mem_total) + ' · ' + fixed(system.mem_pct, 0) + '%'">
+                <big-number :value="bytes(system.mem_used)" />
+                <sparkline :bars="system.mem_hist" color="$mem" />
+            </stat-card>
+        </row>
+        <row wrap="true" gap="16" min-width="476">
+            <stat-card title="SWAP" :note="system.swap_total > 0 ? 'of ' + bytes(system.swap_total) : 'no swap'">
+                <big-number :value="bytes(system.swap_used)" />
+                <meter :pct="system.swap_pct" fill="$swap-grad" />
+                <row justify="between" margin="4 0 0 0">
+                    <text class="sub">Used</text>
+                    <text class="sub">{{ fixed(system.swap_pct, 0) }}%</text>
+                </row>
+            </stat-card>
+            <stat-card title="LOAD AVERAGE" :note="'up ' + duration(system.uptime)">
+                <row gap="10" align="end">
+                    <big-number :value="fixed(system.load1, 2)" />
+                    <col width="fit" padding="0 0 5 0">
+                        <text size="14" color="$muted">{{ fixed(system.load5, 2) }} · {{ fixed(system.load15, 2) }}</text>
+                    </col>
+                </row>
+                <meter :pct="system.load_pct" fill="$cpu-grad" />
+                <row margin="4 0 0 0">
+                    <text class="sub">{{ thousands(system.processes) }} processes · {{ thousands(system.threads) }} threads · {{ system.core_count }} cores</text>
+                </row>
+            </stat-card>
+        </row>
+    </row>
+</template>

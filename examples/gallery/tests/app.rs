@@ -1,20 +1,17 @@
-//! The kit's components on the gallery page.
+//! The kit's components on the gallery's pages.
 
+use gallery::ui;
 use rui::testing::Screen;
 use rui::View;
-
-mod ui {
-    rui::include_ui!("app");
-}
 
 #[test]
 fn controls_change_the_store() {
     let mut s = ui::UiState::new();
     s.sync();
     assert!(s.action("dark", None));
-    assert!(s.demo.dark);
+    assert!(s.inputs_page_1.dark);
     assert!(s.action("tab_b", None));
-    assert_eq!(s.demo.tab, "b");
+    assert_eq!(s.navigation_page_1.tab, "b");
 }
 
 #[test]
@@ -22,7 +19,7 @@ fn text_edits_at_the_caret() {
     use rui::{Key, KeyPress, ModifiersState, NamedKey};
     let mut s = ui::UiState::new();
     s.sync();
-    s.focus(Some("demo.name"));
+    s.focus(Some("inputs_page_1.name"));
     let press = |s: &mut ui::UiState, k: Key, text: Option<&str>, m: ModifiersState| {
         s.key(&KeyPress {
             key: &k,
@@ -34,11 +31,11 @@ fn text_edits_at_the_caret() {
     press(&mut s, Key::Character("d".into()), Some("d"), none);
     press(&mut s, Key::Named(NamedKey::Home), None, none);
     press(&mut s, Key::Character("A".into()), Some("A"), none);
-    assert_eq!(s.demo.name, "Ad", "typed at the start after Home");
+    assert_eq!(s.inputs_page_1.name, "Ad", "typed at the start after Home");
     // The textarea: Enter adds a line, Ctrl+Enter does not.
-    s.focus(Some("demo.bio"));
+    s.focus(Some("inputs_page_1.bio"));
     press(&mut s, Key::Named(NamedKey::Enter), None, none);
-    assert!(s.demo.bio.ends_with('\n'));
+    assert!(s.inputs_page_1.bio.ends_with('\n'));
     let e = s.editing().expect("editing the bio");
     assert!(e.multiline && e.label.is_some());
 }
@@ -71,7 +68,7 @@ fn virtual_list_shows_the_rows_on_screen() {
     // A click on a slot reaches the row it shows.
     let id = s.meta().box_ids[l.first_box + 4 * l.stride].expect("rows are clickable");
     assert!(s.action(id, Some(500)));
-    assert_eq!(s.demo.chosen, "Row 500");
+    assert_eq!(s.virtual_list_page_1.chosen, "Row 500");
 }
 
 #[test]
@@ -108,8 +105,8 @@ fn nested_lists_show_and_act_on_inner_rows() {
     let id = meta.box_ids[task].expect("tasks are clickable");
     assert_eq!(meta.slot_of(task), Some((k, l.max)), "row 1, slot 0");
     assert!(s.action(id, Some(l.max)));
-    assert!(s.demo.groups[1].tasks[0].done);
-    assert!(!s.demo.groups[0].tasks[0].done);
+    assert!(s.tasks.groups[1].tasks[0].done);
+    assert!(!s.tasks.groups[0].tasks[0].done);
     // Folding a group hides its tasks, which changes what is shown.
     let fold = meta.box_ids[o.first_box + o.stride].expect("group rows are clickable");
     assert!(s.action(fold, Some(1)));
@@ -138,9 +135,9 @@ fn components_in_a_list_keep_state_per_row() {
 fn sliders_follow_the_pointer() {
     let mut s = Screen::new(ui::UiState::new());
     s.drag("Volume", 0.75);
-    assert_eq!(s.ui().demo.volume, 75);
+    assert_eq!(s.ui().inputs_page_1.volume, 75);
     s.drag("Volume", 2.0);
-    assert_eq!(s.ui().demo.volume, 100, "clamped");
+    assert_eq!(s.ui().inputs_page_1.volume, 100, "clamped");
 }
 
 #[test]
@@ -148,14 +145,14 @@ fn overlays_open_and_close() {
     let mut s = ui::UiState::new();
     s.sync();
     assert!(s.action("open_menu", None));
-    assert!(s.demo.menu);
+    assert!(s.overlays_page_1.menu);
     // A click on a menu item runs it and closes the menu.
     assert!(s.action("menu_delete", None));
-    assert_eq!(s.demo.deleted, 1);
-    assert!(!s.demo.menu);
+    assert_eq!(s.overlays_page_1.deleted, 1);
+    assert!(!s.overlays_page_1.menu);
     // Esc closes the open overlay.
     assert!(s.action("open_dialog", None));
-    assert!(s.demo.dialog);
+    assert!(s.overlays_page_1.dialog);
     let esc = rui::Key::Named(rui::NamedKey::Escape);
     let press = rui::KeyPress {
         key: &esc,
@@ -163,13 +160,20 @@ fn overlays_open_and_close() {
         modifiers: rui::ModifiersState::default(),
     };
     assert!(s.key(&press));
-    assert!(!s.demo.dialog);
+    assert!(!s.overlays_page_1.dialog);
 }
 
 #[test]
 fn every_component_is_shown() {
     let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let page = std::fs::read_to_string(here.join("ui/app.rui")).expect("the page");
+    let mut page = String::new();
+    for dir in ["ui", "ui/pages", "ui/components"] {
+        for f in std::fs::read_dir(here.join(dir)).expect("ui/").flatten() {
+            if f.path().extension().is_some_and(|x| x == "rui") {
+                page += &std::fs::read_to_string(f.path()).expect("a page");
+            }
+        }
+    }
     let kit = here.join("../../crates/rui-build/kit");
     let mut missing = Vec::new();
     for section in std::fs::read_dir(kit).expect("the kit").flatten() {
@@ -223,8 +227,41 @@ fn the_sidebar_switches_sections() {
     s.click("All");
     s.point_at(600.0, 100.0);
     s.wheel(1500.0);
-    s.ui_mut().demo.at = "data".into();
+    s.ui_mut().nav.at = "data".into();
     s.update();
     only(&s, "Data");
     s.click("Mathematician");
+}
+
+/// In a narrow window every section wraps or shrinks: no label is cut off
+/// at the right edge or squeezed away.
+#[test]
+fn every_section_fits_a_narrow_window() {
+    for at in [
+        "buttons",
+        "inputs",
+        "cards",
+        "nested",
+        "state",
+        "virtual",
+        "display",
+        "navigation",
+        "overlays",
+        "data",
+    ] {
+        let mut ui = ui::UiState::new();
+        ui.nav.at = at.into();
+        let s = Screen::with_size(ui, 400.0, 2000.0);
+        let texts = s.texts();
+        assert!(texts.len() > 5, "{at}: {texts:?}");
+        for t in texts {
+            let p = s.place_of(t).expect("a label shown is somewhere");
+            assert!(
+                p.x >= 0.0 && p.x + p.w <= 400.5,
+                "{at}: {t:?} from {} to {}",
+                p.x,
+                p.x + p.w
+            );
+        }
+    }
 }

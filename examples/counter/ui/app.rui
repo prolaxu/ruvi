@@ -1,5 +1,5 @@
-<!-- The counter: state and actions in counter.rs, the page below. -->
-<rscript src="counter.rs" />
+<!-- The counter: state and actions in stores/counter.rs, the page below. -->
+<rscript src="stores/counter.rs" />
 
 <import src="theme.rui" />
 <import src="components/panel.rui" />

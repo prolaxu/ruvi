@@ -1,0 +1,8 @@
+<!-- <button> : a colored button. Clicks are handled by id in src/app.rs. -->
+<import src="../theme.rui" />
+
+<template props="label bg fg hover border=none">
+    <box class="btn" :bg="bg" :hover-bg="hover" :border="border">
+        <text class="btn-text" :color="fg">{{ label }}</text>
+    </box>
+</template>

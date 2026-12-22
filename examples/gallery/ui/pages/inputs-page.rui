@@ -1,0 +1,60 @@
+<!-- Inputs: text fields, switches, sliders. -->
+<import src="rui:kit" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct InputsPage {
+    pub name: String,
+    #[rui(default = "Text wraps inside the box and the caret can go anywhere: click, drag to select, arrows, Ctrl+C / Ctrl+V.")]
+    pub bio: String,
+    pub secret: String,
+    pub query: String,
+    pub dark: bool,
+    pub sync: bool,
+    #[rui(default = "m")]
+    pub size: String,
+    #[rui(default = 1)]
+    pub qty: i32,
+    #[rui(default = 4)]
+    pub stars: i32,
+    #[rui(default = 40)]
+    pub volume: i32,
+    #[rui(default = 20.0)]
+    pub lo: f32,
+    #[rui(default = 70.0)]
+    pub hi: f32,
+}
+
+impl InputsPage {
+    pub fn bad_name(&self) -> bool {
+        !self.name.is_empty() && self.name.len() < 3
+    }
+}
+</rscript>
+
+<template>
+    <section title="Inputs">
+        <row class="gap-4 flex-col md:flex-row">
+            <col class="gap-3">
+                <field hint="At least 3 letters" :error="bad_name" error-message="Too short">
+                    <input v-model="name" label="Name" placeholder="Ada" />
+                </field>
+                <input v-model="secret" label="Password" password />
+                <search v-model="query" />
+                <textarea v-model="bio" label="Bio" rows="3" />
+            </col>
+            <col class="gap-2">
+                <toggle id="dark" v-model="dark" label="Dark mode" />
+                <checkbox v-model="sync" label="Sync" />
+                <row class="gap-4">
+                    <radio v-model="size" val="s" label="Small" />
+                    <radio v-model="size" val="m" label="Medium" />
+                </row>
+                <number-input v-model="qty" min="1" max="9" label="Qty" />
+                <rating v-model="stars" />
+                <slider id="volume" v-model="volume" label="Volume" />
+                <range :lo="lo" :hi="hi" step="5" label="Price" />
+            </col>
+        </row>
+    </section>
+</template>

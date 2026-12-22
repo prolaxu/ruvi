@@ -1,0 +1,41 @@
+<!-- Cards and lists: cards, lists and expansion items. -->
+<import src="rui:kit" />
+
+<template>
+    <section title="Cards and lists">
+        <row class="gap-4 flex-col md:flex-row">
+            <card>
+                <card-section title="Card" caption="With sections and actions">
+                    <text class="body">Cards hold sections; actions sit at the bottom.</text>
+                    <linear-progress value="0.6" />
+                </card-section>
+                <separator />
+                <card-actions>
+                    <btn flat label="Cancel" />
+                    <btn label="Save" />
+                </card-actions>
+            </card>
+            <list bordered separator>
+                <item clickable>
+                    <item-section avatar><avatar label="Ada Lovelace" /></item-section>
+                    <item-section>
+                        <item-label label="Ada Lovelace" />
+                        <item-label caption label="Analytical engine" />
+                    </item-section>
+                    <item-section side><badge label="new" color="positive" /></item-section>
+                </item>
+                <item clickable active>
+                    <item-section avatar><avatar label="Alan Turing" color="secondary" /></item-section>
+                    <item-section>
+                        <item-label label="Alan Turing" />
+                        <item-label caption label="Computable numbers" />
+                    </item-section>
+                    <item-section side><kbd label="⌘K" /></item-section>
+                </item>
+            </list>
+        </row>
+        <expansion-item label="Advanced" caption="Opens to show more">
+            <text class="body">Each expansion item keeps its own state.</text>
+        </expansion-item>
+    </section>
+</template>

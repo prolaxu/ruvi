@@ -1,0 +1,6 @@
+<!-- <big-number> : a large value. -->
+<import src="../theme.rui" />
+
+<template props="value">
+    <text class="big">{{ value }}</text>
+</template>

@@ -1,0 +1,45 @@
+<!-- Display: chips, badges, pictures, messages. -->
+<import src="rui:kit" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct DisplayPage {
+    /// A picture read at run time, from a path in state.
+    #[rui(default = concat!(env!("CARGO_MANIFEST_DIR"), "/ui/assets/photo.jpg"))]
+    pub photo: String,
+    pub removed: i32,
+}
+</rscript>
+
+<template>
+    <section title="Display">
+        <row class="gap-2 flex-wrap items-center">
+            <chip id="rust" label="Rust" removable @remove="removed += 1" />
+            <chip label="Vue" icon="star" selected />
+            <chip label="Dense" dense />
+            <badge label="beta" color="warning" />
+            <badge label="outline" outline color="info" />
+            <avatar text="+3" color="dark" text-color="text" />
+            <avatar label="Grace Hopper" square color="positive" />
+            <avatar icon="person" color="secondary" />
+        </row>
+        <row class="gap-3 items-center">
+            <img src="../assets/photo.jpg" class="w-40 h-24 rounded-xl" />
+            <img :src="photo" class="w-24 h-24 rounded-full" />
+            <img src="../assets/photo.jpg" fit="contain" class="w-24 h-24 rounded-lg bg-surface-2" />
+            <img src="../assets/logo.png" class="w-12" />
+        </row>
+        <row class="gap-6">
+            <stat label="Users" value="1,204" />
+            <stat label="Errors" value="3" color="negative" />
+        </row>
+        <banner text="Saved a moment ago" icon="check_circle" color="positive">
+            <template #action><btn flat dense label="Undo" color="positive" /></template>
+        </banner>
+        <col class="gap-2">
+            <skeleton width="60%" />
+            <skeleton />
+        </col>
+        <card flat><empty-state title="No notes yet" note="Write one and it shows up here" /></card>
+    </section>
+</template>

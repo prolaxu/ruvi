@@ -1,0 +1,35 @@
+<!-- <page-header> : the title, the search box, the filters and End task. Clicks are handled by id in src/app.rs. -->
+<import src="../theme.rui" />
+<import src="chip.rui" />
+<import src="button.rui" />
+<rscript src="../stores/system.rs" />
+<rscript src="../stores/table.rs" />
+
+<template>
+    <row wrap="true" gap="16" justify="between" align="center">
+        <col width="fit" gap="2">
+            <text size="24" weight="bold" color="$text">Processes</text>
+            <text class="sub">{{ system.host }} · Linux {{ system.kernel }}</text>
+        </col>
+        <row width="fit" gap="10" align="center">
+            <row id="search" width="300" height="38" padding="0 14" gap="8" align="center" radius="10"
+                 bg="$surface" border="1 $line" hover-border="#3a4a75" press-scale="1" ripple="none">
+                <box width="12" height="12" radius="6" border="2 $faint" />
+                <box width="fill" height="38" justify="center">
+                    <row gap="1" align="center">
+                        <text size="14" :color="table.searching ? $text : $faint">
+                            {{ table.searching ? table.search : 'Type to filter processes' }}
+                        </text>
+                        <box v-if="table.searching" width="2" height="16" radius="1" bg="$accent" />
+                    </row>
+                </box>
+            </row>
+            <chip id="scope_all" label="All" :on="!table.only_mine" />
+            <chip id="scope_mine" label="Mine" :on="table.only_mine" />
+            <chip id="toggle_kthreads" label="Kernel threads" :on="table.kernel_threads" />
+            <button id="end_task" label="End task"
+                    :bg="table.can_end ? #f8717124 : #ffffff08" :fg="table.can_end ? $danger : $faint"
+                    hover="#f8717126" border="1 #f8717140" />
+        </row>
+    </row>
+</template>

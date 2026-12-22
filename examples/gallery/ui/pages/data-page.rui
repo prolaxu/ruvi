@@ -1,0 +1,29 @@
+<!-- Data: tables and timelines. -->
+<import src="rui:kit" />
+
+<template>
+    <section title="Data">
+        <markup-table>
+            <tr header>
+                <td header label="Name" />
+                <td header label="Role" />
+                <td header label="Score" align="right" width="80" />
+            </tr>
+            <tr clickable>
+                <td label="Ada" />
+                <td label="Engineer" />
+                <td label="98" align="right" width="80" />
+            </tr>
+            <tr clickable active>
+                <td label="Alan" />
+                <td label="Mathematician" />
+                <td label="95" align="right" width="80" />
+            </tr>
+        </markup-table>
+        <timeline>
+            <timeline-entry title="Ordered" subtitle="Monday" />
+            <timeline-entry title="Shipped" subtitle="Tuesday" color="info" />
+            <timeline-entry title="Delivered" subtitle="Today" color="positive" last />
+        </timeline>
+    </section>
+</template>

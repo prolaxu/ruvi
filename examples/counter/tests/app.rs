@@ -1,10 +1,7 @@
 //! The counter app, used the way a user would.
 
+use counter::ui;
 use rui::testing::Screen;
-
-mod ui {
-    rui::include_ui!("app");
-}
 
 #[test]
 fn clicks_update_the_ui() {

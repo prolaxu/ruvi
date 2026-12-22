@@ -1,0 +1,8 @@
+<!-- <meter> : a thin bar `pct` percent full. -->
+<import src="../theme.rui" />
+
+<template props="pct fill">
+    <box class="meter" margin="20 0 0 0">
+        <box :width="pct + '%'" height="6" radius="3" :bg="fill" />
+    </box>
+</template>

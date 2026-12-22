@@ -1,0 +1,31 @@
+<!-- Navigation: tabs, pagination and steps. -->
+<import src="rui:kit" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct NavigationPage {
+    #[rui(default = "a")]
+    pub tab: String,
+    #[rui(default = 3)]
+    pub page: i32,
+    #[rui(default = 2)]
+    pub step: i32,
+}
+</rscript>
+
+<template>
+    <section title="Navigation">
+        <tabs>
+            <tab v-model="tab" name="a" label="Overview" />
+            <tab id="tab_b" v-model="tab" name="b" label="Details" />
+        </tabs>
+        <tab-panel v-model="tab" name="a"><text class="body">Overview panel</text></tab-panel>
+        <tab-panel v-model="tab" name="b"><text class="body">Details panel</text></tab-panel>
+        <pagination v-model="page" max="10" />
+        <steps>
+            <step v-model="step" index="1" title="Cart" />
+            <step v-model="step" index="2" title="Address" />
+            <step v-model="step" index="3" title="Pay" last />
+        </steps>
+    </section>
+</template>

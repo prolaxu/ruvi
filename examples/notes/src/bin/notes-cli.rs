@@ -12,7 +12,7 @@
 //! The database path defaults to `notes.db` in the working directory.
 //! Set `NOTES_DB` to use a different file.
 
-use notes::{db_path, Note, Store};
+use notes::db::{db_path, Db, Note};
 use std::env;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
@@ -102,7 +102,7 @@ fn parse_id(raw: Option<&String>, usage: &str) -> Result<i64, String> {
         .map_err(|_| format!("id must be a number ({usage})"))
 }
 
-fn run_command(store: &Store, command: Command) -> Result<(), String> {
+fn run_command(store: &Db, command: Command) -> Result<(), String> {
     match command {
         Command::Help => {
             print_help();
@@ -171,7 +171,7 @@ fn prompt(label: &str) -> Result<String, io::Error> {
     Ok(line.trim().to_string())
 }
 
-fn interactive(store: &Store) -> Result<(), String> {
+fn interactive(store: &Db) -> Result<(), String> {
     println!("Notes — database {}", db_path());
     loop {
         println!();
@@ -245,7 +245,7 @@ fn main() -> ExitCode {
         }
     }
 
-    let store = match Store::open(&path) {
+    let store = match Db::open(&path) {
         Ok(store) => store,
         Err(err) => {
             eprintln!("could not open database '{path}': {err}");

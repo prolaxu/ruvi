@@ -1,0 +1,10 @@
+<!-- <toast> : a short message after an action. -->
+<import src="../theme.rui" />
+<rscript src="../stores/notice.rs" />
+
+<template>
+    <row v-if="notice.has_toast" class="banner" justify="start" :bg="notice.error ? #f871711a : #34d3991a">
+        <box width="8" height="8" radius="4" :bg="notice.error ? $danger : $ok" />
+        <text size="14" color="$text">{{ notice.toast }}</text>
+    </row>
+</template>

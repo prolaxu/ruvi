@@ -1,0 +1,18 @@
+<!-- <confirm-end> : asks before a process is ended. -->
+<import src="../theme.rui" />
+<import src="button.rui" />
+<rscript src="../stores/notice.rs" />
+
+<template>
+    <row v-if="notice.confirming" class="banner" bg="#f871710f" border="1 #f8717147">
+        <col width="fit" gap="2">
+            <text size="15" weight="semibold" color="$text">End “{{ notice.name }}”?</text>
+            <text size="13" color="$muted">PID {{ notice.pid }}. End task asks it to quit (SIGTERM); Force kill stops it at once (SIGKILL) and unsaved work is lost.</text>
+        </col>
+        <row width="fit" gap="8">
+            <button id="cancel" label="Cancel" bg="#ffffff0a" fg="$text" hover="#ffffff14" border="1 $line" />
+            <button id="terminate" label="End task" bg="#fbbf24" fg="#1a1205" hover="#fcd34d" />
+            <button id="kill" label="Force kill" bg="#ef4444" fg="#ffffff" hover="#f87171" />
+        </row>
+    </row>
+</template>

@@ -1,0 +1,22 @@
+<!-- <core-list> : one meter per CPU core. -->
+<import src="../theme.rui" />
+<rscript src="../stores/system.rs" />
+
+<template>
+    <box class="card" width="300" gap="12">
+        <row justify="between" align="center">
+            <text class="eyebrow">CORES</text>
+            <text class="sub">{{ fixed(system.cpu_total, 0) }}%</text>
+        </row>
+        <col gap="9">
+            <row v-for="c in system.cores" gap="10" align="center">
+                <col width="46"><text size="12" color="$muted">CPU {{ c.n }}</text></col>
+                <box class="meter">
+                    <box :width="c.pct + '%'" height="6" radius="3"
+                         :bg="c.pct > 80 ? $danger : c.pct > 50 ? $warn : $cpu" />
+                </box>
+                <col width="40" align="end"><text size="12" color="#c9d2e6">{{ fixed(c.pct, 0) }}%</text></col>
+            </row>
+        </col>
+    </box>
+</template>
