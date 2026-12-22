@@ -399,7 +399,7 @@ pub(super) fn load_imports(
                         node,
                         format!(
                             "unknown built-in module '{src}'; expected one of {}",
-                            crate::kit::NAMES.join(", ")
+                            crate::kit::names().collect::<Vec<_>>().join(", ")
                         ),
                     ))
                 }

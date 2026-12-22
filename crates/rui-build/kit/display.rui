@@ -1,0 +1,59 @@
+<!-- rui:kit/display: avatar, badge, chip, kbd, stat, empty state. Part of rui:kit; import it alone with
+     <import src="rui:kit/display"/>. -->
+<import src="rui:theme" />
+
+<!-- Initials in a circle: <avatar label="Ada Lovelace"/>, or text="+3". -->
+<component name="avatar" props="label= text= icon= color=$primary text-color=$on-primary size=md square=false">
+    <box class="w-10 h-10 rounded-full justify-center items-center"
+         :class="{ 'w-8 h-8': size == 'sm', 'w-14 h-14': size == 'lg', 'rounded-[10]': square }" :bg="color">
+        <text class="text-sm font-semibold" :class="{ 'text-xs': size == 'sm', 'text-lg': size == 'lg' }"
+              v-if="icon == ''" :color="text_color">{{ text != '' ? text : initials(label) }}</text>
+        <icon v-else :name="icon" class="text-base" :class="{ 'text-sm': size == 'sm', 'text-xl': size == 'lg' }" :color="text_color" />
+    </box>
+</component>
+
+<!-- A short label in a pill: <badge label="New" color="positive"/>. -->
+<component name="badge" props="label color=$primary outline=false">
+    <box class="w-fit px-[9] py-[3] rounded-full"
+         :border="outline ? '1 ' + color : 'none'" :bg="outline ? #00000000 : alpha(color, 0.16)">
+        <text class="text-xs font-semibold" :color="color">{{ label }}</text>
+    </box>
+</component>
+
+<!-- A compact element: <chip label="Rust" removable @remove="tags.drop(i)"/>.
+     `selected` fills it; `clickable` gives it hover and press. -->
+<component name="chip" props="label icon= color=$primary selected=false outline=false dense=false clickable=true removable=false" emits="remove">
+    <row class="w-fit h-8 px-3.5 gap-1.5 rounded-full items-center border border-line"
+         :class="{ 'h-6 px-2.5': dense, 'hover:border-[#3a4a75] press:scale-95': clickable }"
+         :bg="selected ? color : outline ? #00000000 : $surface-2">
+        <icon v-if="icon != ''" :name="icon" class="text-xs" :color="selected ? $on-primary : $muted" />
+        <text class="text-[13] font-medium" :class="{ 'text-xs': dense }"
+              :color="selected ? $on-primary : $text">{{ label }}</text>
+        <box v-if="removable" class="w-4 h-4 rounded-full justify-center items-center hover:bg-white/10" @click="$emit('remove')">
+            <icon name="close" class="text-[10]" :color="selected ? $on-primary : $muted" />
+        </box>
+    </row>
+</component>
+
+<!-- A key on the keyboard: <kbd label="Ctrl"/>. -->
+<component name="kbd" props="label">
+    <box class="w-fit px-1.5 py-0.5 rounded-md bg-surface-2 border border-line">
+        <text class="text-xs font-semibold text-muted">{{ label }}</text>
+    </box>
+</component>
+
+<!-- A small number with a label above it. -->
+<component name="stat" props="label value color=$text">
+    <col class="w-fit min-w-[90] gap-0.5">
+        <text class="label">{{ label }}</text>
+        <text class="text-[22] font-semibold" :color="color">{{ value }}</text>
+    </col>
+</component>
+
+<!-- What an empty list shows instead. -->
+<component name="empty-state" props="title note=">
+    <col class="py-10 gap-1.5 items-center">
+        <text class="text-base font-semibold text-text">{{ title }}</text>
+        <text class="sub" v-if="note != ''">{{ note }}</text>
+    </col>
+</component>

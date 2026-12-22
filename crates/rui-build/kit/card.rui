@@ -1,0 +1,28 @@
+<!-- rui:kit/card: card and its sections. Part of rui:kit; import it alone with
+     <import src="rui:kit/card"/>. -->
+<import src="rui:theme" />
+
+<!-- A surface. Put <card-section>s and <card-actions> inside, or anything. -->
+<component name="card" props="flat=false bordered=true">
+    <col class="rounded-2xl bg-surface" :class="{ 'border border-line': bordered, 'shadow-card': !flat }">
+        <slot />
+    </col>
+</component>
+
+<component name="card-section" props="title= caption=">
+    <col class="p-5 gap-3">
+        <col class="gap-0.5" v-if="title != ''">
+            <text class="h2">{{ title }}</text>
+            <text class="sub" v-if="caption != ''">{{ caption }}</text>
+        </col>
+        <slot />
+    </col>
+</component>
+
+<!-- Buttons at the bottom of a card; align="left", "right" or "center". -->
+<component name="card-actions" props="align=right">
+    <row class="px-4 pb-4 gap-2 items-center"
+         :class="{ 'justify-end': align == 'right', 'justify-center': align == 'center' }">
+        <slot />
+    </row>
+</component>

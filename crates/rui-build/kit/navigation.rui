@@ -1,0 +1,69 @@
+<!-- rui:kit/navigation: tabs, breadcrumbs, pagination and steps. Part of rui:kit; import it alone with
+     <import src="rui:kit/navigation"/>. -->
+<import src="rui:theme" />
+
+<!-- Tabs, each with the same v-model:
+     <tabs><tab v-model="ui.tab" name="mail" label="Mail"/>...</tabs>
+     and below, <tab-panel v-model="ui.tab" name="mail">...</tab-panel>. -->
+<component name="tabs" props="align=left">
+    <col class="gap-0">
+        <row class="gap-1" :class="{ 'justify-center': align == 'center', 'justify-end': align == 'right' }"><slot /></row>
+        <box class="h-px bg-line" />
+    </col>
+</component>
+
+<component name="tab" props="model name label color=$primary">
+    <col class="w-fit gap-0 hover:bg-white/4 rounded-lg press:scale-97" @click="model = name">
+        <box class="w-fit px-4 py-2.5">
+            <text class="text-sm font-semibold" :color="model == name ? color : $muted">{{ label }}</text>
+        </box>
+        <box class="h-0.5 rounded-full" :bg="model == name ? color : #00000000" />
+    </col>
+</component>
+
+<component name="tab-panel" props="model name">
+    <col v-if="model == name" class="py-4 gap-3"><slot /></col>
+</component>
+
+<!-- Where you are: <breadcrumbs><breadcrumb label="Home" @click="..."/>...<breadcrumb label="Here" last/></breadcrumbs> -->
+<component name="breadcrumbs">
+    <row class="w-fit gap-2 items-center"><slot /></row>
+</component>
+
+<component name="breadcrumb" props="label last=false">
+    <row class="w-fit gap-2 items-center">
+        <text class="text-sm" :color="last ? $text : $muted">{{ label }}</text>
+        <text v-if="!last" class="text-sm text-faint">/</text>
+    </row>
+</component>
+
+<!-- ‹ Page 3 of 10 ›: <pagination v-model="table.page" :max="table.pages"/> -->
+<component name="pagination" props="model max">
+    <row class="w-fit gap-2 items-center">
+        <box class="w-9 h-9 rounded-lg justify-center items-center border border-line hover:bg-white/5 press:scale-95" @click="model = clamp(model - 1, 1, max)">
+            <icon name="chevron_left" class="text-xs" :color="model > 1 ? $text : $faint" />
+        </box>
+        <box class="w-fit px-2"><text class="text-sm text-muted">Page {{ model }} of {{ max }}</text></box>
+        <box class="w-9 h-9 rounded-lg justify-center items-center border border-line hover:bg-white/5 press:scale-95" @click="model = clamp(model + 1, 1, max)">
+            <icon name="chevron_right" class="text-xs" :color="model < max ? $text : $faint" />
+        </box>
+    </row>
+</component>
+
+<!-- Steps of a task: <step v-model="wizard.at" index="1" title="Details"/> in a <steps>;
+     mark the final one `last`. -->
+<component name="steps">
+    <row class="gap-3 items-center"><slot /></row>
+</component>
+
+<component name="step" props="model index title color=$primary last=false">
+    <row class="gap-2.5 items-center" @click="model = index">
+        <box class="w-7 h-7 rounded-full justify-center items-center"
+             :border="'2 ' + color" :bg="model >= index ? color : #00000000">
+            <icon v-if="model > index" name="check" class="text-xs text-on-primary" />
+            <text v-else class="text-xs font-bold" :color="model >= index ? $on-primary : color">{{ index }}</text>
+        </box>
+        <box class="w-fit"><text class="text-sm font-medium" :color="model >= index ? $text : $muted">{{ title }}</text></box>
+        <box v-if="!last" class="h-px bg-line" />
+    </row>
+</component>

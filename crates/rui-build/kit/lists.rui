@@ -1,0 +1,51 @@
+<!-- rui:kit/lists: list, item and expansion-item. Part of rui:kit; import it alone with
+     <import src="rui:kit/lists"/>. -->
+<import src="rui:theme" />
+
+<!-- <list bordered><item clickable @click="..."><item-section><item-label label="Inbox"/></item-section></item></list> -->
+<component name="list" props="bordered=false separator=false padding=false">
+    <col class="rounded-xl" :class="{ 'border border-line': bordered, 'gap-px bg-line': separator, 'py-2': padding }">
+        <slot />
+    </col>
+</component>
+
+<!-- A row of a list. `active` highlights it; `clickable` gives it hover. -->
+<component name="item" props="active=false clickable=false dense=false color=$primary">
+    <row class="px-4 py-2.5 gap-4 items-center rounded-[10] bg-surface"
+         :class="{ 'py-1.5 px-3 gap-3': dense, 'hover:bg-surface-2 press:scale-[99.5] ripple-accent/18': clickable }"
+         :bg="active ? alpha(color, 0.14) : $surface">
+        <slot />
+    </row>
+</component>
+
+<!-- A column of an item; `side` keeps it narrow at the end or start. -->
+<component name="item-section" props="side=false avatar=false">
+    <col class="gap-0.5" :class="{ 'w-fit items-end': side, 'w-fit': avatar }">
+        <slot />
+    </col>
+</component>
+
+<!-- An item's text: `caption` is the smaller line, `header` a list heading. -->
+<component name="item-label" props="label caption=false header=false lines=1">
+    <text class="text-sm text-text" :class="{ 'text-xs text-muted': caption, 'text-xs font-semibold text-faint': header }">{{ label }}</text>
+</component>
+
+<!-- An item that opens to show more: <expansion-item label="Advanced">...</expansion-item> -->
+<component name="expansion-item" props="label caption=">
+    <rscript>
+    #[derive(rui::Store)]
+    pub struct RuiExpansion {
+        pub open: bool,
+    }
+    </rscript>
+    <col class="rounded-xl bg-surface border border-line">
+        <row class="px-4 py-3 gap-3 items-center rounded-xl hover:bg-surface-2" @click="open = !open">
+            <col class="gap-0.5">
+                <text class="text-sm font-medium text-text">{{ label }}</text>
+                <text v-if="caption != ''" class="text-xs text-muted">{{ caption }}</text>
+            </col>
+            <icon :name="open ? 'expand_less' : 'expand_more'" class="text-sm text-muted" />
+        </row>
+        <col v-if="open" class="px-4 pb-4 gap-2"><slot /></col>
+    </col>
+</component>

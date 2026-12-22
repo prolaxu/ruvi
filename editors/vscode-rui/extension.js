@@ -210,7 +210,8 @@ function index(raw, file, out = emptyIndex()) {
  * `rui:` module shipped with the extension (or found in the rui checkout). */
 function resolveImport(from, src) {
   if (!src.startsWith('rui:')) return path.resolve(path.dirname(from), src);
-  const name = `${src.slice(4)}.rui`;
+  // rui:kit, rui:theme, and the kit's parts: rui:kit/buttons -> buttons.rui.
+  const name = `${src.slice(4).replace(/^kit\//, '')}.rui`;
   const bundled = path.join(__dirname, 'kit', name);
   return fs.existsSync(bundled) ? bundled : path.join(__dirname, '..', '..', 'crates', 'rui-build', 'kit', name);
 }

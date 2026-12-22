@@ -1,0 +1,127 @@
+<!-- rui:kit/inputs: text fields, checkbox, toggle, radio, number, search and rating. Part of rui:kit; import it alone with
+     <import src="rui:kit/inputs"/>. -->
+<import src="rui:theme" />
+
+<!-- A one-line text field, with its label inside as in Quasar:
+     <input v-model="form.name" label="Name"/>. `password` hides the text.
+     @submit runs on Enter, @change after each edit; Tab moves on, Esc leaves.
+     Add maxlength and autofocus as on any field. -->
+<component name="input" props="model label= placeholder= password=false dense=false">
+    <box v-model="model" class="h-[52] px-3.5 rounded-[10] justify-center border border-line bg-surface-2 hover:border-[#3a4a75] press:scale-100 ripple-none focus:bg-surface"
+         :class="{ 'h-[42]': dense || label == '' }">
+        <col class="gap-0.5">
+            <text v-if="label != ''" class="text-[11] font-semibold" :color="focused ? $primary : $muted">{{ label }}</text>
+            <row class="items-center">
+                <text class="text-sm text-text whitespace-nowrap">{{ password ? mask(model) : model }}</text>
+                <text class="text-sm text-faint whitespace-nowrap" v-if="model == ''">{{ placeholder }}</text>
+            </row>
+        </col>
+    </box>
+</component>
+
+<!-- Several lines of text: <textarea v-model="post.body" label="Message" rows="4"/>.
+     Enter adds a line, Ctrl+Enter runs @submit. It grows with its text from
+     `rows` lines tall. -->
+<component name="textarea" props="model label= placeholder= rows=3">
+    <box v-model="model" multiline class="px-3.5 py-2.5 rounded-[10] border border-line bg-surface-2 hover:border-[#3a4a75] press:scale-100 ripple-none focus:bg-surface">
+        <row>
+            <!-- Holds the box at least `rows` lines tall. -->
+            <col class="w-0" :height="rows * 20 + (label != '' ? 18 : 0)" />
+            <col class="gap-1">
+                <text v-if="label != ''" class="text-[11] font-semibold" :color="focused ? $primary : $muted">{{ label }}</text>
+                <col>
+                    <text class="text-sm text-text">{{ model }}</text>
+                    <text class="text-sm text-faint" v-if="model == ''">{{ placeholder }}</text>
+                </col>
+            </col>
+        </row>
+    </box>
+</component>
+
+<!-- A label, a control and a line under it: a hint, or the error when `error`.
+     <field label="Email" :error="form.bad_email" error-message="Not an email"><input .../></field> -->
+<component name="field" props="label= hint= error=false error-message=">
+    <col class="gap-1.5">
+        <text v-if="label != ''" class="label">{{ label }}</text>
+        <slot />
+        <text v-if="error" class="text-xs text-negative">{{ error_message }}</text>
+        <text v-else-if="hint != ''" class="text-xs text-faint">{{ hint }}</text>
+    </col>
+</component>
+
+<!-- <checkbox v-model="prefs.sync" label="Sync"/> -->
+<component name="checkbox" props="model label= color=$primary dense=false">
+    <row class="w-fit gap-2.5 py-1 items-center press:scale-97" :class="{ 'py-0 gap-2': dense }" @click="model = !model">
+        <box class="w-[18] h-[18] rounded-[5] border-2 border-faint justify-center items-center" :bg="model ? color : #00000000">
+            <icon v-if="model" name="check" class="text-[11] text-on-primary" />
+        </box>
+        <text v-if="label != ''" class="text-sm text-text">{{ label }}</text>
+    </row>
+</component>
+
+<!-- An on/off switch: <toggle v-model="prefs.dark" label="Dark mode"/> -->
+<component name="toggle" props="model label= color=$primary">
+    <row class="w-fit gap-2.5 py-1 items-center press:scale-97" @click="model = !model">
+        <row class="w-[38] h-[22] p-[3] rounded-full transition" :bg="model ? color : $track">
+            <box class="h-0" :width="model ? 16 : 0" />
+            <box class="w-4 h-4 rounded-full bg-text" />
+        </row>
+        <text v-if="label != ''" class="text-sm text-text">{{ label }}</text>
+    </row>
+</component>
+
+<!-- One of a set: <radio v-model="ui.size" val="m" label="Medium"/> -->
+<component name="radio" props="model val label= color=$primary">
+    <row class="w-fit gap-2.5 py-1 items-center press:scale-97" @click="model = val">
+        <box class="w-[18] h-[18] rounded-full justify-center items-center"
+             :border="'2 ' + color">
+            <box v-if="model == val" class="w-2 h-2 rounded-full" :bg="color" />
+        </box>
+        <text v-if="label != ''" class="text-sm text-text">{{ label }}</text>
+    </row>
+</component>
+
+<!-- − 3 +, for a number: <number-input v-model="cart.qty" min="1" max="9"/> -->
+<component name="number-input" props="model step=1 min=0 max=100 label=">
+    <row class="w-fit gap-2 items-center">
+        <text v-if="label != ''" class="text-sm text-muted">{{ label }}</text>
+        <row class="w-fit rounded-[10] border border-line bg-surface-2 items-center">
+            <box class="w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" @click="model = clamp(model - step, min, max)">
+                <text class="text-base text-text">−</text>
+            </box>
+            <box class="w-12 h-9 justify-center items-center">
+                <text class="text-sm font-semibold text-text">{{ model }}</text>
+            </box>
+            <box class="w-9 h-9 justify-center items-center hover:bg-white/5 press:scale-95" @click="model = clamp(model + step, min, max)">
+                <text class="text-base text-text">+</text>
+            </box>
+        </row>
+    </row>
+</component>
+
+<!-- A search field with a clear button. -->
+<component name="search" props="model placeholder=Search">
+    <box v-model="model" class="h-[42] px-3.5 rounded-full justify-center border border-line bg-surface-2 hover:border-[#3a4a75] press:scale-100 ripple-none focus:bg-surface">
+        <row class="gap-2 items-center">
+            <icon name="search" class="text-sm text-faint" />
+            <row class="items-center">
+                <text class="text-sm text-text whitespace-nowrap">{{ model }}</text>
+                <text class="text-sm text-faint whitespace-nowrap" v-if="model == ''">{{ placeholder }}</text>
+            </row>
+            <box v-if="model != ''" class="w-6 h-6 rounded-full justify-center items-center hover:bg-white/8" @click="model = ''">
+                <icon name="close" class="text-xs text-muted" />
+            </box>
+        </row>
+    </box>
+</component>
+
+<!-- 0 to 5 stars: <rating v-model="review.stars"/> -->
+<component name="rating" props="model color=$warning">
+    <row class="w-fit gap-1">
+        <box class="w-fit press:scale-90" @click="model = 1"><icon name="star" class="text-xl" :color="model >= 1 ? color : $track" /></box>
+        <box class="w-fit press:scale-90" @click="model = 2"><icon name="star" class="text-xl" :color="model >= 2 ? color : $track" /></box>
+        <box class="w-fit press:scale-90" @click="model = 3"><icon name="star" class="text-xl" :color="model >= 3 ? color : $track" /></box>
+        <box class="w-fit press:scale-90" @click="model = 4"><icon name="star" class="text-xl" :color="model >= 4 ? color : $track" /></box>
+        <box class="w-fit press:scale-90" @click="model = 5"><icon name="star" class="text-xl" :color="model >= 5 ? color : $track" /></box>
+    </row>
+</component>

@@ -76,7 +76,7 @@ fn builtin_kit_and_overrides() {
 
 #[test]
 fn every_builtin_module_parses() {
-    for name in crate::kit::NAMES {
+    for name in crate::kit::names() {
         let src = format!("<import src=\"{name}\" /><template/>");
         ui(&src);
     }

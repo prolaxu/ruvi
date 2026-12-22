@@ -1,0 +1,27 @@
+<!-- rui:kit/feedback: banner, progress and skeleton. Part of rui:kit; import it alone with
+     <import src="rui:kit/feedback"/>. -->
+<import src="rui:theme" />
+
+<!-- A notice across the page: <banner text="Saved" color="positive"/>.
+     Buttons go in <template #action>. -->
+<component name="banner" props="text icon= color=$primary dense=false">
+    <row class="px-4 py-3 rounded-xl gap-3 items-center" :class="{ 'py-2': dense }" :bg="alpha(color, 0.12)">
+        <icon v-if="icon != ''" :name="icon" class="text-base" :color="color" />
+        <box v-else class="w-2 h-2 rounded-full" :bg="color" />
+        <text class="body">{{ text }}</text>
+        <slot name="action" />
+    </row>
+</component>
+
+<!-- A bar `value` full, from 0 to 1, as in Quasar: <linear-progress :value="job.done"/>. -->
+<component name="linear-progress" props="value color=$primary track=$track size=6 rounded=true">
+    <box class="w-full" :class="{ 'rounded-full': rounded }" :height="size" :bg="track">
+        <box :class="{ 'rounded-full': rounded }" :height="size" :width="clamp(value * 100, 0, 100) + '%'" :bg="color" />
+    </box>
+</component>
+
+<!-- A gray block standing in while something loads: kind="text", "rect" or "circle". -->
+<component name="skeleton" props="kind=text width=100%">
+    <box class="h-3.5 rounded-md bg-white/6" :width="width"
+         :class="{ 'h-24 rounded-xl': kind == 'rect', 'w-10 h-10 rounded-full': kind == 'circle' }" />
+</component>

@@ -1,0 +1,66 @@
+<!-- rui:kit/layout: page, layout, toolbar, separators and headings. Part of rui:kit; import it alone with
+     <import src="rui:kit/layout"/>. -->
+<import src="rui:theme" />
+<import src="rui:kit/buttons" />
+
+<!-- The page: a centered column up to `max` wide. -->
+<component name="page" props="max=1080 padding=true">
+    <col height="fill" align="center">
+        <col :max-width="max" class="gap-4.5" :class="{ 'p-7': padding }"><slot /></col>
+    </col>
+</component>
+
+<!-- An app frame: <template #header>, <template #drawer> (a side column,
+     shown from md up), the page in the default slot, and <template #footer>. -->
+<component name="layout" props="drawer-width=240">
+    <col height="fill">
+        <slot name="header" />
+        <row height="fill">
+            <col class="hidden md:flex p-3 gap-1" :width="drawer_width">
+                <slot name="drawer" />
+            </col>
+            <col class="h-full"><slot /></col>
+        </row>
+        <slot name="footer" />
+    </col>
+</component>
+
+<!-- A bar of controls: <toolbar><toolbar-title title="Inbox"/><space/><btn flat label="New"/></toolbar> -->
+<component name="toolbar" props="color=$surface dense=false">
+    <row class="h-14 px-4 gap-3 items-center" :class="{ 'h-11 px-3 gap-2': dense }" :bg="color">
+        <slot />
+    </row>
+</component>
+
+<component name="toolbar-title" props="title">
+    <text class="text-lg font-semibold text-text">{{ title }}</text>
+</component>
+
+<!-- Takes up the free space in a row, pushing what follows to the end. -->
+<component name="space">
+    <box class="h-0" />
+</component>
+
+<!-- A line between things; `vertical` inside a row. -->
+<component name="separator" props="vertical=false spaced=false">
+    <box class="h-px bg-line" :class="{ 'w-px h-full': vertical, 'my-2': spaced && !vertical, 'mx-2': spaced && vertical }" />
+</component>
+
+<!-- A page title, with an optional line under it. -->
+<component name="heading" props="title sub=">
+    <col class="w-fit gap-1">
+        <text class="h1">{{ title }}</text>
+        <text class="sub" v-if="sub != ''">{{ sub }}</text>
+    </col>
+</component>
+
+<!-- A titled group inside a page. -->
+<component name="section" props="title caption=">
+    <col class="gap-3">
+        <col class="gap-0.5">
+            <text class="h2">{{ title }}</text>
+            <text class="sub" v-if="caption != ''">{{ caption }}</text>
+        </col>
+        <slot />
+    </col>
+</component>

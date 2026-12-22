@@ -19,7 +19,7 @@ Conventions:
 
 | Status | Meaning |
 | --- | --- |
-| ✅ | done, in `crates/rui-build/kit/kit.rui` |
+| ✅ | done, in `crates/rui-build/kit/` (one file per section) |
 | 🟡 | needs a compiler feature first |
 | 🔴 | needs a runtime feature first |
 
