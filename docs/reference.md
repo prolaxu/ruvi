@@ -26,7 +26,7 @@ Every element also takes `v-if`, `v-else-if`, `v-else` and `v-for`.
 | --- | --- |
 | `#[derive(rui::Props)] struct Props { ... }` | Its props, one per field. `String` is text, `f32` and other numbers a number, `bool` a flag (default `false`), `rui::Color` a color or token. |
 | `#[rui(default = "...")]` on a prop | Its default; without one (and not a `bool`), the prop must be given. |
-| `#[derive(rui::Emits)] enum Emits { ... }` | Its events, one per variant: `ValueChanged` is `@value-changed`, sent with `$emit('value-changed')`. |
+| `#[derive(rui::Emits)] enum Emits { ... }` | Its events, one per variant: `ValueChanged` is `@value-changed`, sent with `$emit('value-changed')`. `Picked(i32)` carries a value: `$emit('picked', id)`, read as `$event` in the handler. |
 | `#[derive(rui::Store)] struct ...` | Its own state, used by bare name; a copy per use, and per `v-for` row. |
 
 The short forms, `props="label tone=$accent"` and `emits="confirmed"` on the `<template>` or `<component>`, mean the same; a component uses one form or the other.
@@ -52,7 +52,7 @@ These go on `row`, `col` and `box`, or in a `<class>`. Attributes on the element
 | Attribute | Values |
 | --- | --- |
 | `bg` | `#hex`, `$color`, `$gradient`, `linear(#a, #b)`, `transparent`, or bound: `:bg="on ? $accent : transparent"`. |
-| `border` | `width color`, like `1 #334155` or `1 $line`. |
+| `border` | `width color`, like `1 #334155` or `1 $line`, or bound: `:border="on ? '2 ' + color : 'none'"`. |
 | `radius` | Corner radius. |
 | `shadow` | `x y blur color`, `$shadow`, or `none`. |
 | `transition` | Milliseconds. State changes ease instead of jumping. |
@@ -72,6 +72,7 @@ Any of these makes a box interactive:
 | `hover-lift` | Pixels the box rises on hover. |
 | `ripple` | A color, `true`, or `none`. |
 | `@click` | An action: `store.name`, or `store.name(i)` inside `v-for`. See [Stores](guide.md#stores-are-rust). |
+| `:disabled` | A condition: while it is true, `@click` and `@drag` do nothing. |
 
 An interactive box with an `id` or `@click` is clickable. By default it presses to 0.97 scale, ripples, shows a pointer cursor, and is reachable with Tab. Hover changes take 160 ms unless `transition` says otherwise.
 

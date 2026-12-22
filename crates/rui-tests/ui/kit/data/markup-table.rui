@@ -1,0 +1,10 @@
+<import src="rui:kit/data/markup-table" />
+<import src="rui:kit/data/tr" />
+<import src="rui:kit/data/td" />
+
+<template title="markup-table">
+    <col class="gap-4">
+        <markup-table id="table"><tr><td label="Cell" /></tr></markup-table>
+        <markup-table id="bare" :bordered="false"><tr><td label="Other" /></tr></markup-table>
+    </col>
+</template>

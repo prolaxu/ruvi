@@ -1,0 +1,17 @@
+<!-- A surface. Put <card-section>s and <card-actions> inside, or anything. -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub flat: bool,
+    #[rui(default = true)]
+    pub bordered: bool,
+}
+</rscript>
+
+<template>
+    <col class="rounded-2xl bg-surface" :class="{ 'border border-line': bordered, 'shadow-card': !flat }">
+        <slot />
+    </col>
+</template>

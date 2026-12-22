@@ -1,0 +1,16 @@
+<import src="rui:kit/lists/item" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub opened: u32,
+}
+</rscript>
+
+<template title="item">
+    <col class="gap-4">
+        <item clickable @click="page.opened += 1"><text>Inbox</text></item>
+        <item active><text>Active</text></item>
+        <item active color="negative" dense><text>Hot</text></item>
+    </col>
+</template>

@@ -1,0 +1,22 @@
+<!-- Labels that v-if and v-for hide and show, outside any drawn box. -->
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub on: bool,
+    #[rui(max = 3)]
+    pub names: Vec<Name>,
+}
+
+#[derive(rui::Item)]
+pub struct Name {
+    pub text: String,
+}
+</rscript>
+
+<template title="showing">
+    <col>
+        <text v-if="page.on">On</text>
+        <text v-else>Off</text>
+        <text v-for="n in page.names">{{ n.text }}</text>
+    </col>
+</template>

@@ -1,47 +1,7 @@
 <!-- rui:kit/buttons: buttons, button groups and toggles. Part of rui:kit; import it alone with
      <import src="rui:kit/buttons"/>. -->
 <import src="rui:theme" />
-
-<!-- <btn label="Save" @click="notes.save"/>, <btn icon="add" round/>.
-     color, text-color; icon, icon-right; flat (no fill), outline, unelevated,
-     rounded, round (a circle, for an icon), dense, size="sm" / "md" / "lg",
-     and `loading` to show it's busy. -->
-<component name="btn" props="label= icon= icon-right= color=$primary text-color=$on-primary flat=false outline=false unelevated=false rounded=false round=false dense=false size=md loading=false">
-    <row class="w-fit h-10 px-4 gap-2 rounded-[10] justify-center items-center hover:lift-1 press:scale-96"
-         :class="{
-             'h-8 px-3 gap-1.5': size == 'sm' || dense,
-             'h-12 px-6': size == 'lg',
-             'rounded-full': rounded || round,
-             'w-10 px-0': round,
-             'w-8': round && (size == 'sm' || dense),
-             'w-12': round && size == 'lg',
-             'hover:lift-0 hover:bg-white/6': flat || outline,
-             'hover:lift-0': unelevated
-         }"
-         :border="outline ? '1 ' + color : 'none'"
-         :bg="flat || outline ? #00000000 : color">
-        <icon v-if="icon != ''" :name="loading ? 'spinner' : icon" class="text-base" :class="{ 'text-sm': size == 'sm', 'text-lg': size == 'lg' }"
-              :color="flat || outline ? color : text_color" />
-        <text v-if="label != ''" class="text-sm font-semibold" :class="{ 'text-xs': size == 'sm', 'text-base': size == 'lg' }"
-              :color="flat || outline ? color : text_color">{{ loading && icon == '' ? '…' : label }}</text>
-        <icon v-if="icon_right != ''" :name="icon_right" class="text-sm" :color="flat || outline ? color : text_color" />
-    </row>
-</component>
-
-<!-- Buttons joined in a row: <btn-group><btn label="A"/><btn label="B"/></btn-group> -->
-<component name="btn-group">
-    <row class="w-fit gap-px rounded-[10] bg-line"><slot /></row>
-</component>
-
-<!-- One choice of several, like Quasar's btn-toggle:
-     <btn-toggle><btn-option v-model="ui.view" value="list" label="List"/>...</btn-toggle> -->
-<component name="btn-toggle">
-    <row class="w-fit p-1 gap-1 rounded-xl bg-surface-2 border border-line"><slot /></row>
-</component>
-
-<component name="btn-option" props="model value label color=$primary text-color=$on-primary">
-    <box class="w-fit h-8 px-3.5 rounded-lg justify-center items-center hover:bg-white/5 press:scale-96"
-         :bg="model == value ? color : #00000000" @click="model = value">
-        <text class="text-[13] font-semibold" :color="model == value ? text_color : $muted">{{ label }}</text>
-    </box>
-</component>
+<import src="rui:kit/buttons/btn" />
+<import src="rui:kit/buttons/btn-group" />
+<import src="rui:kit/buttons/btn-toggle" />
+<import src="rui:kit/buttons/btn-option" />

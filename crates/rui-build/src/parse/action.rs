@@ -21,23 +21,16 @@ impl<'a, 'input> Ctx<'a, 'input> {
             if stmt.is_empty() {
                 continue;
             }
-            if let Some(ev) = emitted(stmt) {
-                let Some(frame) = self.frames.last() else {
-                    return Err(
-                        self.err(node, format!("{key}: $emit only works inside a component"))
-                    );
-                };
-                if !frame.emits.iter().any(|e| e == ev) {
-                    let have = if frame.emits.is_empty() {
-                        "(none)".to_string()
-                    } else {
-                        frame.emits.join(", ")
-                    };
-                    return Err(self.err(node, format!("{key}: this component doesn't list '{ev}' in emits=\"...\"; its events are: {have}")));
-                }
-                if let Some(h) = frame.events.get(ev) {
-                    emitted_list = emitted_list.or(h.list);
-                    steps.extend(h.steps.iter().cloned());
+            if let Some((ev, value)) = emitted(stmt) {
+                let (value, handler) = self.emit(node, key, ev, value)?;
+                if let Some(h) = handler {
+                    emitted_list = emitted_list.or(h.action.list);
+                    if let (Some(p), Some(e)) = (h.value, value) {
+                        if h.action.steps.iter().any(|s| s.uses_payload(p.n)) {
+                            steps.push(Step::Let(p.n, p.ty, e));
+                        }
+                    }
+                    steps.extend(h.action.steps.iter().cloned());
                 }
                 any_emit = true;
                 continue;
@@ -67,25 +60,106 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
         };
         let list = self.alias.as_ref().map(|a| a.list).or(emitted_list);
-        let per_row = |s: usize| self.stores[s].rows.is_some();
-        let row = steps.iter().any(|st| match st {
-            Step::Call(c) => c.row,
-            Step::Set { var, value, .. } => {
-                let mut any = per_row(self.vars[*var].store);
-                value.each_sym(&mut |s| match s {
-                    Sym::Var(v) => any |= per_row(self.vars[*v].store),
-                    Sym::Getter(g) => any |= per_row(self.getters[*g].store),
-                    _ => {}
-                });
-                any
-            }
-        });
+        let row = self.per_row(&steps);
         Ok(Action {
             id,
             steps,
             list,
             row,
         })
+    }
+
+    /// `$emit('picked', value)`: the value, checked against the component's
+    /// declaration, and the use site's handler if it gave one.
+    #[allow(clippy::type_complexity)]
+    fn emit(
+        &self,
+        node: XNode,
+        key: &str,
+        ev: &str,
+        value: Option<&str>,
+    ) -> Result<(Option<Expr>, Option<&Handler>), Error> {
+        let Some(frame) = self.frames.last() else {
+            return Err(self.err(node, format!("{key}: $emit only works inside a component")));
+        };
+        let Some(event) = frame.emits.iter().find(|e| e.name == ev) else {
+            let have = if frame.emits.is_empty() {
+                "(none)".to_string()
+            } else {
+                event_names(&frame.emits)
+            };
+            let hint = match ev.strip_prefix("update:") {
+                Some(p) => format!("; for v-model, set the prop itself: {p} = ..."),
+                None => String::new(),
+            };
+            return Err(self.err(node, format!("{key}: this component doesn't list '{ev}' in its Emits; its events are: {have}{hint}")));
+        };
+        let want = event.value.as_ref().and_then(var_type).map(|(t, _)| t);
+        let e = match (want, value) {
+            (None, None) => None,
+            (Some(ty), Some(src)) => Some(self.expr_src(node, key, src, ty)?),
+            (Some(ty), None) => {
+                return Err(self.err(node, format!("{key}: '{ev}' carries a {}: write $emit('{ev}', value)", ty.name())))
+            }
+            (None, Some(_)) => {
+                return Err(self.err(node, format!("{key}: '{ev}' carries no value; declare its type in #[derive(rui::Emits)], like Picked(i32)")))
+            }
+        };
+        Ok((e, frame.events.get(ev)))
+    }
+
+    /// Whether a step uses component state that has a copy per row.
+    fn per_row(&self, steps: &[Step]) -> bool {
+        let per_row = |s: usize| self.stores[s].rows.is_some();
+        steps.iter().any(|st| {
+            let mut any = match st {
+                Step::Call(c) => c.row,
+                Step::Set { var, .. } => per_row(self.vars[*var].store),
+                Step::StopIf(_) | Step::Let(..) => false,
+            };
+            if let Some(e) = st.expr() {
+                e.each_sym(&mut |s| match s {
+                    Sym::Var(v) => any |= per_row(self.vars[*v].store),
+                    Sym::Getter(g) => any |= per_row(self.getters[*g].store),
+                    _ => {}
+                });
+            }
+            any
+        })
+    }
+
+    /// `:disabled="saving"`: `action`, doing nothing while that holds;
+    /// `None` when it always does.
+    pub(super) fn unless_disabled(
+        &self,
+        node: XNode,
+        action: Option<Action>,
+    ) -> Result<Option<Action>, Error> {
+        if !self.has(node, "disabled") {
+            return Ok(action);
+        }
+        let src = self.raw(node, "disabled").unwrap_or_default();
+        let src = src.trim();
+        let off = match src.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+            _ if src.is_empty() => Expr::Bool(true),
+            bound => self.expr_src(node, "disabled", bound.unwrap_or(src), VarType::Bool)?,
+        };
+        let Some(mut a) = action else {
+            return Ok(None);
+        };
+        match off.fold() {
+            Some(Expr::Bool(true)) => return Ok(None),
+            Some(Expr::Bool(false)) => return Ok(Some(a)),
+            _ => {}
+        }
+        a.steps.insert(0, Step::StopIf(off));
+        a.row = self.per_row(&a.steps);
+        a.list = a.list.or(self.alias.as_ref().map(|a| a.list));
+        // Its own handler: the same call elsewhere isn't disabled.
+        let n = self.handlers.get() + 1;
+        self.handlers.set(n);
+        a.id = format!("@{n}");
+        Ok(Some(a))
     }
 
     /// The node's handler for `key`: parsed at its use site if it fell
@@ -227,7 +301,47 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if m.ret.is_some() && !m.fallible {
             return Err(self.err(node, format!("{key}: {ty}::{name} is an action, so it returns nothing, or a Result whose errors go to on_error")));
         }
-        let n_args = match m.args.as_slice() {
+        // In the handler of an event with a value, the last argument can be
+        // that value; as in Vue, a method written alone gets it too.
+        let (mut m_args, mut args, mut event) = (m.args.as_slice(), args, None);
+        let last = args.map(|a| a.rsplit(',').next().unwrap_or("").trim());
+        let payload = self.payload.get();
+        let fits =
+            |p: Payload| matches!(m_args, [t] if var_type(t).is_some_and(|(t, _)| t == p.ty));
+        match payload {
+            None if last == Some("$event") => {
+                return Err(self.err(
+                    node,
+                    format!("{key} carries no value, so there is no $event"),
+                ))
+            }
+            Some(p)
+                if last == Some("$event")
+                    || (args.is_none()
+                        && m_args.len() == 1
+                        && (self.alias.is_none() || fits(p))) =>
+            {
+                let Some((t, rest)) = m_args.split_last() else {
+                    return Err(self.err(node, format!("{key}: {ty}::{name} takes no arguments")));
+                };
+                if !var_type(t).is_some_and(|(t, _)| t == p.ty) {
+                    return Err(self.err(
+                        node,
+                        format!(
+                            "{key} carries a {}, but the last argument of {ty}::{name} is not one",
+                            p.ty.name()
+                        ),
+                    ));
+                }
+                m_args = rest;
+                event = Some((p.n, p.ty));
+                args = args.and_then(|a| a.rsplit_once(',')).map(|(a, _)| a.trim());
+            }
+            _ => {}
+        }
+        // How the value is written after the indexes, for messages.
+        let tail = if event.is_some() { ", $event" } else { "" };
+        let n_args = match m_args {
             [] => 0,
             [RustTy::Num { .. }] => 1,
             [RustTy::Num { .. }, RustTy::Num { .. }] => 2,
@@ -280,15 +394,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 .collect::<Vec<_>>()
                 .join(", ");
             if given != want {
-                return Err(self.err(node, format!("{key}: write {store}.{name}({want}); name the indexes in both v-for, like v-for=\"(g, gi) in ...\" and v-for=\"(t, ti) in g.tasks\"")));
+                return Err(self.err(node, format!("{key}: write {store}.{name}({want}{tail}); name the indexes in both v-for, like v-for=\"(g, gi) in ...\" and v-for=\"(t, ti) in g.tasks\"")));
             }
-        } else if let Some(args) = args {
+        } else if let Some(args) = args.or(event.map(|_| "")) {
             match (args, n_args) {
                 ("", 0) => {}
                 (x, 1) if x == want => {}
-                ("", _) => return Err(self.err(node, format!("{key}: {ty}::{name} takes the item index: {store}.{name}({want})"))),
+                ("", _) => return Err(self.err(node, format!("{key}: {ty}::{name} takes the item index: {store}.{name}({want}{tail})"))),
                 (_, 0) => return Err(self.err(node, format!("{key}: {ty}::{name} takes no arguments"))),
-                (_, _) => return Err(self.err(node, format!("{key}: only the v-for index can be passed; write v-for=\"(item, i) in ...\" and {store}.{name}(i)"))),
+                (_, _) => return Err(self.err(node, format!("{key}: only the v-for index can be passed; write v-for=\"(item, i) in ...\" and {store}.{name}(i{tail})"))),
             }
         }
         // The list the (first) index is of: the outer one when nested.
@@ -326,6 +440,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             index,
             nested,
             outer: outer.is_some() && n_args == 1,
+            event,
             row: row.is_some(),
             fallible: m.fallible,
             on_error,

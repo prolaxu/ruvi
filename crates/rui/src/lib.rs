@@ -28,43 +28,32 @@
 //!     rui_build::compile("ui/app.rui");
 //! }
 //!
-//! // src/main.rs: actions of a `<store name="counter">`, called by `on-click`
-//! mod ui {
-//!     rui::include_ui!("app");
-//! }
-//!
-//! impl ui::Counter {
-//!     pub fn increment(&mut self) {
-//!         self.count += 1.0;
-//!     }
-//! }
-//!
-//! fn main() -> Result<(), rui::Error> {
-//!     rui::launch(ui::WINDOW, ui::UiState::new(), ())
-//! }
+//! // src/main.rs: the state and its actions are in the .rui file's <rscript>
+//! rui::main!("app");
 //! ```
 
 mod app;
 pub mod edit;
+mod engine;
 mod error;
-mod image;
+mod into_text;
 mod kit;
 #[doc(hidden)]
 pub mod layout;
-mod motion;
+mod meta;
 mod render;
-mod scroll;
 pub mod testing;
 mod util;
 
 pub use app::{launch, run, App, Click, Control, Event, View, WindowConfig};
 pub use edit::{Editing, Sel};
 pub use error::Error;
-pub use image::{ImageMeta, ImageSrc};
+#[doc(hidden)]
+pub use into_text::{__set, __text, __write, IntoText};
 pub use kit::color::Color;
 pub use kit::{assign, color, edit, fmt, KeyPress, Selection, Sort, TextInput};
-pub use motion::{Interactive, Layer, ListMeta, Meta, ScrollArea, Shadow};
-pub use render::{BoxInstance, Rect, TextLabel};
+pub use meta::{Interactive, Layer, ListMeta, Meta, ScrollArea, Shadow};
+pub use render::{BoxInstance, ImageMeta, ImageSrc, Rect, TextLabel};
 /// `#[derive(rui::Store)]`: a struct of state that `.rui` files show. See
 /// the crate docs; `#[derive(rui::Item)]` is for the items of its lists.
 pub use rui_macros::{Emits, Item, Props, Store};
@@ -92,54 +81,6 @@ macro_rules! main {
             $crate::launch(ui::WINDOW, ui::UiState::new(), ())
         }
     };
-}
-
-/// Text for a label, from what a store holds or a getter returns: `&String`,
-/// `&str`, `String` or `Cow<str>`. Used by generated code.
-#[doc(hidden)]
-pub trait IntoText<'a> {
-    fn into_text(self) -> std::borrow::Cow<'a, str>;
-}
-
-impl<'a> IntoText<'a> for &'a String {
-    fn into_text(self) -> std::borrow::Cow<'a, str> {
-        std::borrow::Cow::Borrowed(self.as_str())
-    }
-}
-
-impl<'a> IntoText<'a> for &'a &str {
-    fn into_text(self) -> std::borrow::Cow<'a, str> {
-        std::borrow::Cow::Borrowed(self)
-    }
-}
-
-impl<'a> IntoText<'a> for &'a std::borrow::Cow<'_, str> {
-    fn into_text(self) -> std::borrow::Cow<'a, str> {
-        std::borrow::Cow::Borrowed(self)
-    }
-}
-
-impl<'a> IntoText<'a> for &'a str {
-    fn into_text(self) -> std::borrow::Cow<'a, str> {
-        std::borrow::Cow::Borrowed(self)
-    }
-}
-
-impl<'a> IntoText<'a> for String {
-    fn into_text(self) -> std::borrow::Cow<'a, str> {
-        std::borrow::Cow::Owned(self)
-    }
-}
-
-impl<'a> IntoText<'a> for std::borrow::Cow<'a, str> {
-    fn into_text(self) -> std::borrow::Cow<'a, str> {
-        self
-    }
-}
-
-#[doc(hidden)]
-pub fn __text<'a>(t: impl IntoText<'a>) -> std::borrow::Cow<'a, str> {
-    t.into_text()
 }
 
 /// Includes the Rust that `rui-build` generated from a `.rui` file.

@@ -1,0 +1,33 @@
+<!-- Several lines of text: <textarea v-model="post.body" label="Message" rows="4"/>.
+     Enter adds a line, Ctrl+Enter runs @submit. It grows with its text from
+     `rows` lines tall. -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub model: String,
+    #[rui(default = "")]
+    pub label: String,
+    #[rui(default = "")]
+    pub placeholder: String,
+    #[rui(default = 3)]
+    pub rows: f32,
+}
+</rscript>
+
+<template>
+    <box v-model="model" multiline class="px-3.5 py-2.5 rounded-[10] border border-line bg-surface-2 hover:border-[#3a4a75] press:scale-100 ripple-none focus:bg-surface">
+        <row>
+            <!-- Holds the box at least `rows` lines tall. -->
+            <col class="w-0" :height="rows * 20 + (label != '' ? 18 : 0)" />
+            <col class="gap-1">
+                <text v-if="label != ''" class="text-[11] font-semibold" :color="focused ? $primary : $muted">{{ label }}</text>
+                <row>
+                    <text class="text-sm text-text">{{ model }}</text>
+                    <text class="text-sm text-faint" v-if="model == ''">{{ placeholder }}</text>
+                </row>
+            </col>
+        </row>
+    </box>
+</template>

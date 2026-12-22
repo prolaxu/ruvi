@@ -1,0 +1,9 @@
+<import src="rui:kit/layout/separator" />
+
+<template title="separator">
+    <col class="gap-4">
+        <separator id="across" />
+        <col class="w-40"><text>Over</text><separator id="spaced" spaced /><text>Under</text></col>
+        <row class="h-10"><separator id="down" vertical /></row>
+    </col>
+</template>

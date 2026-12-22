@@ -1,0 +1,194 @@
+//! The pointer: hover, tooltips, presses, dragging and the wheel.
+
+use super::*;
+use crate::edit;
+use std::time::Duration;
+
+impl<V: View> Engine<V> {
+    /// The pointer moved to window point `at`.
+    pub fn pointer_moved(
+        &mut self,
+        at: (f32, f32),
+        fonts: &mut dyn Fonts,
+    ) -> Option<Event<'static>> {
+        self.cursor = at;
+        self.drag_to();
+        if self.selecting && self.pressing {
+            if let Some(c) = self.text_hit(fonts) {
+                if let Some(e) = self.view.editing() {
+                    e.sel.caret = c;
+                }
+                self.redraw = true;
+            }
+        }
+        self.update_hover()
+    }
+
+    /// The pointer left the window.
+    pub fn pointer_left(&mut self) -> Option<Event<'static>> {
+        self.cursor = (-1.0, -1.0);
+        self.update_hover()
+    }
+
+    /// The main button went down.
+    pub fn pointer_pressed(&mut self, now: Instant, fonts: &mut dyn Fonts) {
+        self.redraw = true;
+        self.pressing = true;
+        self.press_target = self.target_at(self.cursor);
+        self.motion.focus_visible = false;
+        let Some(k) = self.interactive_at(self.cursor) else {
+            return;
+        };
+        let meta = self.view.meta();
+        let it = &meta.interactive[k];
+        self.motion.press(meta, k, self.across(it.index));
+        if it.id.is_some() {
+            self.motion.focus = Some(k);
+        }
+        if it.drag {
+            self.dragging = Some(k);
+            self.drag_to();
+        }
+        if it.edit {
+            self.press_text(k, now, fonts);
+        }
+    }
+
+    /// The main button went up: a click, if it is still where it went down.
+    pub fn pointer_released(&mut self) -> Option<Event<'static>> {
+        self.redraw = true;
+        self.dragging = None;
+        self.selecting = false;
+        self.motion.release();
+        if !std::mem::take(&mut self.pressing) {
+            return None;
+        }
+        let target = self.target_at(self.cursor);
+        if target != self.press_target {
+            return None;
+        }
+        let (x, y) = self.cursor;
+        Some(Event::Click {
+            x,
+            y,
+            target: target.map(|t| t.0),
+            item: target.and_then(|t| t.1),
+        })
+    }
+
+    /// The wheel turned by `dy` logical pixels: scrolls the area under the
+    /// pointer, or the page.
+    pub fn wheel(&mut self, dy: f32) {
+        if let Some(k) = self.area_for_wheel(dy) {
+            self.areas[k].scroll_by(dy);
+        } else if self.scroll.can_scroll() {
+            self.scroll.scroll_by(dy);
+        } else {
+            return;
+        }
+        self.redraw = true;
+    }
+
+    /// Checks again what is under a still cursor, if content moved.
+    pub fn hover_after_frame(&mut self) -> Option<Event<'static>> {
+        (std::mem::take(&mut self.hover_dirty) && self.cursor.0 >= 0.0)
+            .then(|| self.update_hover())?
+    }
+
+    /// Where the pointer is across box `index` as drawn, 0 to 1 each way.
+    fn across(&self, index: usize) -> (f32, f32) {
+        let [x, y, w, h] = self.frame.boxes.get(index).map_or([0.0; 4], |b| b.rect);
+        (
+            ((self.cursor.0 - x) / w.max(1.0)).clamp(0.0, 1.0),
+            ((self.cursor.1 - y) / h.max(1.0)).clamp(0.0, 1.0),
+        )
+    }
+
+    /// Reports the pointer's place across the box being dragged.
+    fn drag_to(&mut self) {
+        let Some(k) = self.dragging else { return };
+        let it = &self.view.meta().interactive[k];
+        let Some(id) = it.id else { return };
+        let (x, y) = self.across(it.index);
+        if self.view.drag(id, x, y, self.item_of(it.index)) {
+            self.sync();
+        }
+    }
+
+    /// Tooltips the pointer is not over are not drawn.
+    pub(super) fn hide_tooltips(&mut self) {
+        for l in self.view.meta().layers {
+            if l.hover.is_none() || self.tooltip_shown(l) {
+                continue;
+            }
+            let boxes = self.frame.boxes.get_mut(l.boxes.0..l.boxes.1);
+            for b in boxes.into_iter().flatten() {
+                b.rect = [0.0; 4];
+            }
+            let texts = self.frame.texts.get_mut(l.texts.0..l.texts.1);
+            for t in texts.into_iter().flatten() {
+                t.clip = Some(crate::Rect::default());
+            }
+        }
+    }
+
+    fn update_hover(&mut self) -> Option<Event<'static>> {
+        let meta = self.view.meta();
+        // Tooltips come and go with the pointer.
+        let tips = meta
+            .layers
+            .iter()
+            .filter(|l| l.hover.is_some())
+            .fold(0u64, |bits, l| bits << 1 | u64::from(self.tooltip_shown(l)));
+        let hovered = self.interactive_at(self.cursor);
+        self.redraw |= tips != self.tips || hovered != self.motion.hovered;
+        self.tips = tips;
+        self.motion.hovered = hovered;
+        self.pointer = hovered.is_some_and(|k| meta.interactive[k].id.is_some());
+        let target = self.target_at(self.cursor);
+        if target == self.hover {
+            return None;
+        }
+        self.hover = target;
+        Some(Event::Hover {
+            target: target.map(|t| t.0),
+            item: target.and_then(|t| t.1),
+        })
+    }
+
+    /// A press on text box `k`: focus it and put the caret under the
+    /// pointer (Shift extends the selection; a double-click takes a word).
+    fn press_text(&mut self, k: usize, now: Instant, fonts: &mut dyn Fonts) {
+        let it = &self.view.meta().interactive[k];
+        if let Some(id) = it.id {
+            self.view.action(id, self.item_of(it.index));
+        }
+        self.selecting = true;
+        let double = self.last_press.is_some_and(|(t, (x, y))| {
+            now - t < Duration::from_millis(400)
+                && (x - self.cursor.0).abs() < 4.0
+                && (y - self.cursor.1).abs() < 4.0
+        });
+        self.last_press = Some((now, self.cursor));
+        let hit = self.text_hit(fonts);
+        let shift = self.modifiers.shift_key();
+        if let (Some(c), Some(e)) = (hit, self.view.editing()) {
+            if double {
+                *e.sel = edit::word_at(e.text, c);
+            } else {
+                e.sel.caret = c;
+                if !shift {
+                    e.sel.anchor = c;
+                }
+            }
+        }
+    }
+
+    /// The character gap under the pointer in the focused text box's label.
+    fn text_hit(&mut self, fonts: &mut dyn Fonts) -> Option<usize> {
+        let label = self.view.editing()?.label?;
+        let t = self.frame.texts.get(label)?;
+        let g = fonts.geometry(t);
+        Some(g.hit(self.cursor.0 - t.x, self.cursor.1 - t.y))
+    }
+}

@@ -30,8 +30,18 @@ impl Resolve for Scope<'_, '_, '_> {
     fn path(&self, path: &str) -> Result<(Sym, VarType), String> {
         let cx = self.cx;
         if let Some(axis) = path.strip_prefix("$event") {
+            if let Some(p) = cx.payload.get() {
+                return if axis.is_empty() {
+                    Ok((Sym::Payload(p.n, p.ty), p.ty))
+                } else {
+                    Err(format!(
+                        "$event{axis}: this event's value is a {}; write just $event",
+                        p.ty.name()
+                    ))
+                };
+            }
             if !cx.in_drag.get() {
-                return Err("$event.x and $event.y only work in @drag=\"...\"".into());
+                return Err("$event only works in the handler of a component's event that carries a value, like Picked(i32); $event.x and $event.y in @drag=\"...\"".into());
             }
             return match axis {
                 ".x" => Ok((Sym::Event(0), VarType::F32)),

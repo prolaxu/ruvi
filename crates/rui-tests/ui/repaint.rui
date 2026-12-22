@@ -1,0 +1,35 @@
+<!-- What a change costs: colors, borders and corners only repaint. -->
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub hot: bool,
+    pub big: bool,
+    pub width: f32,
+    pub name: String,
+    pub count: u32,
+    pub unseen: u32,
+}
+
+impl Page {
+    pub fn doubled(&self) -> u32 {
+        self.count * 2
+    }
+}
+</rscript>
+
+<style>
+    <color name="hot" value="#ff0000" />
+    <color name="cold" value="#0000ff" />
+</style>
+
+<template title="repaint">
+    <col class="gap-4">
+        <box id="tag" class="w-20 h-8 rounded-md border border-cold"
+             :class="{ 'border-2 border-hot rounded-xl': page.hot }"><text>Tag</text></box>
+        <box id="own" class="w-20 h-8" :border="page.hot ? '3 ' + (page.big ? $hot : $cold) : 'none'"
+             :radius="page.big ? 9 : 4" />
+        <box class="h-8" :width="page.width" />
+        <text>{{ page.name }}</text>
+        <text>{{ page.doubled }} in all</text>
+    </col>
+</template>

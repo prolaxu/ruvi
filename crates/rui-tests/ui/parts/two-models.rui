@@ -1,0 +1,17 @@
+<!-- A plain model and two named ones. -->
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub model: bool,
+    pub title: String,
+    pub max_size: i32,
+}
+</rscript>
+
+<template>
+    <col class="gap-2">
+        <box class="w-40" @click="model = !model"><text>flip</text></box>
+        <box class="w-40" @click="max_size += 1"><text>grow</text></box>
+        <box id="field" v-model="title" class="w-40 h-10"><text>{{ title }}</text></box>
+    </col>
+</template>

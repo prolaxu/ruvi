@@ -1,0 +1,141 @@
+//! Text fields: editing keys that need the clipboard or the lines on screen,
+//! and drawing the caret and selection.
+
+use super::*;
+use crate::{edit, BoxInstance, KeyPress, NamedKey};
+
+impl<V: View> Engine<V> {
+    /// Keys the text box needs the layout or the system for: copy, cut and
+    /// paste, and Up/Down/Home/End along wrapped lines. The rest go to the
+    /// generated `key`.
+    pub(super) fn edit_key(
+        &mut self,
+        key: &KeyPress,
+        fonts: &mut dyn Fonts,
+        clipboard: &mut dyn Clipboard,
+    ) -> bool {
+        let copy = key.ctrl_char('c') || key.ctrl_char('x');
+        if copy {
+            let Some(e) = self.view.editing() else {
+                return false;
+            };
+            let text = edit::selected(e.text, e.sel).to_string();
+            if text.is_empty() {
+                return true;
+            }
+            clipboard.set(text);
+            if key.ctrl_char('x') {
+                if let Some(e) = self.view.editing() {
+                    edit::insert(e.text, e.sel, "", e.max, e.multiline);
+                }
+                self.view.edited();
+            }
+            return true;
+        }
+        if key.ctrl_char('v') {
+            let changed = match (clipboard.get(), self.view.editing()) {
+                (Some(p), Some(e)) => edit::insert(e.text, e.sel, &p, e.max, e.multiline),
+                _ => false,
+            };
+            if changed {
+                self.view.edited();
+            }
+            return true;
+        }
+        let vertical = key.is(NamedKey::ArrowUp) || key.is(NamedKey::ArrowDown);
+        let edge = (key.is(NamedKey::Home) || key.is(NamedKey::End)) && !key.ctrl();
+        if !vertical && !edge {
+            return false;
+        }
+        let Some(e) = self.view.editing() else {
+            return false;
+        };
+        let (Some(label), multiline) = (e.label, e.multiline) else {
+            return false;
+        };
+        let Some(t) = self.frame.texts.get(label) else {
+            return false;
+        };
+        if !multiline && (vertical || t.wrap == 0.0) {
+            return false;
+        }
+        let g = fonts.geometry(t);
+        let Some(e) = self.view.editing() else {
+            return false;
+        };
+        let len = e.text.chars().count();
+        let c = e.sel.caret;
+        let to = if vertical {
+            let up = key.is(NamedKey::ArrowUp);
+            g.vertical(c, if up { -1 } else { 1 })
+                .unwrap_or(if up { 0 } else { len })
+        } else {
+            g.line_edge(c, key.is(NamedKey::End))
+        };
+        e.sel.caret = to;
+        if !key.shift() {
+            e.sel.anchor = to;
+        }
+        true
+    }
+
+    /// Draws the focused text box's caret and selection, and scrolls a
+    /// one-line text that is wider than its box to keep the caret in view.
+    pub(super) fn place_caret(&mut self, fonts: &mut dyn Fonts) {
+        self.frame.marks.clear();
+        let found = self
+            .view
+            .editing()
+            .and_then(|e| Some((e.label?, *e.sel, e.multiline)));
+        let Some((l, sel, multiline)) = found.filter(|f| f.0 < self.frame.texts.len()) else {
+            self.hscroll = (None, 0.0);
+            return;
+        };
+        if self.hscroll.0 != Some(l) {
+            self.hscroll = (Some(l), 0.0);
+        }
+        let g = fonts.geometry(&self.frame.texts[l]);
+        let t = &mut self.frame.texts[l];
+        let (cx, cy, ch) = g.caret(sel.caret);
+        if !multiline && t.wrap == 0.0 {
+            if let Some(clip) = t.clip {
+                // As much room after the text as before it.
+                let left = t.x;
+                let right = clip.x + clip.w - (t.x - clip.x).max(2.0);
+                let mut s = self.hscroll.1;
+                let at = t.x + cx - s;
+                if at > right {
+                    s += at - right;
+                } else if at < left {
+                    s -= left - at;
+                }
+                self.hscroll.1 = s.max(0.0);
+                t.x -= self.hscroll.1;
+            }
+        }
+        let clip = t.clip.map_or([0.0; 4], |c| [c.x, c.y, c.w, c.h]);
+        let mark = |rect: [f32; 4], color: [f32; 4], radius: f32| BoxInstance {
+            rect,
+            bg_color_start: color,
+            bg_color_end: color,
+            style: [radius, 0.0, 0.0, 0.0],
+            clip,
+            ..Default::default()
+        };
+        let (a, b) = sel.range();
+        let mut tint = t.color;
+        tint[3] *= 0.28;
+        for [x, y, w, h] in g.rects(a, b) {
+            self.frame
+                .marks
+                .push(mark([t.x + x, t.y + y, w, h], tint, 2.0));
+        }
+        let lh = ch * 0.82;
+        self.frame.marks.push(mark(
+            [t.x + cx - 0.75, t.y + cy + (ch - lh) / 2.0, 1.5, lh],
+            t.color,
+            0.75,
+        ));
+        self.frame.marks_on_top = self.view.meta().layers.iter().any(|ly| ly.has_text(l));
+    }
+}

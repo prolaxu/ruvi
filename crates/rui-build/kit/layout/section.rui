@@ -1,0 +1,21 @@
+<!-- A titled group inside a page. -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub title: String,
+    #[rui(default = "")]
+    pub caption: String,
+}
+</rscript>
+
+<template>
+    <col class="gap-3">
+        <col class="gap-0.5">
+            <text class="h2">{{ title }}</text>
+            <text class="sub" v-if="caption != ''">{{ caption }}</text>
+        </col>
+        <slot />
+    </col>
+</template>

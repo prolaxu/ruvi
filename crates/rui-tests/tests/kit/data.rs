@@ -1,0 +1,61 @@
+use super::*;
+
+page!(markup_table, "markup-table");
+page!(tr, "tr");
+page!(td, "td");
+page!(timeline, "timeline");
+page!(timeline_entry, "timeline-entry");
+
+#[test]
+fn markup_table() {
+    let s = markup_table::screen();
+    assert_eq!(s.texts(), ["Cell", "Other"]);
+    assert_eq!(by_id(&s, "table")[0].extra[0], 1.0);
+    assert_eq!(by_id(&s, "bare")[0].extra[0], 0.0, "bordered=false");
+}
+
+#[test]
+fn tr() {
+    let mut s = tr::screen();
+    let (name, size) = (label(&s, "Name").x, label(&s, "Size").x);
+    assert_eq!(
+        (name, size),
+        (label(&s, "a.txt").x, label(&s, "12").x),
+        "columns line up"
+    );
+    s.click("a.txt");
+    assert_eq!(s.ui().page.opened, 1);
+    assert!(by_id(&s, "row")[0].bg_color_start[3] > 0.0, "active");
+}
+
+#[test]
+fn td() {
+    let s = td::screen();
+    assert!(s.shows("Inside"));
+    assert!(label(&s, "Head").weight > label(&s, "Cell").weight);
+    let cell = label(&s, "Cell");
+    // "Cell" is four half-size characters wide in tests.
+    assert!(
+        near(cell.x + cell.size * 2.0, 320.0),
+        "align=right: {}",
+        cell.x
+    );
+}
+
+#[test]
+fn timeline() {
+    let s = timeline::screen();
+    assert_eq!(s.texts(), ["Ordered", "Shipped"]);
+}
+
+#[test]
+fn timeline_entry() {
+    let s = timeline_entry::screen();
+    assert_eq!(s.texts(), ["Shipped", "Today", "By train", "Ordered"]);
+    let dots = s.ui().boxes().iter();
+    let dots = dots.filter(|b| b.bg_color_start == timeline_entry::colors::PRIMARY);
+    assert_eq!(dots.count(), 1);
+    let red = s.ui().boxes().iter();
+    let red = red.filter(|b| b.bg_color_start == timeline_entry::colors::NEGATIVE);
+    assert_eq!(red.count(), 1, "color");
+}

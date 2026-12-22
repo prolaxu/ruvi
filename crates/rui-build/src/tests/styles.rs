@@ -164,7 +164,7 @@ fn responsive_variants() {
     assert!(base.children[1].hidden && !base.children[1].alts[0].1.hidden);
     let code = code(r#"<template><col class="gap-2 md:gap-6 md:hidden"><box /></col></template>"#);
     for want in [
-        "const STACK0_1: ::rui::layout::Stack = ::rui::layout::Stack { row: false, wrap: false, gap: 24.0,",
+        "const STACK0_1: ::rui::layout::Stack = ::rui::layout::Stack { rigid: false, row: false, wrap: false, gap: 24.0,",
         "if cx.window >= 768.0 {",
         "if if cx.window >= 768.0 { true } else { false } {",
     ] {

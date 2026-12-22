@@ -1,0 +1,19 @@
+<import src="rui:kit/overlays/select" />
+<import src="rui:kit/overlays/select-option" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub size: String,
+}
+</rscript>
+
+<template title="select">
+    <col class="gap-4">
+        <select v-model="page.size" label="Size">
+            <select-option v-model="page.size" value="s" label="Small" />
+            <select-option v-model="page.size" value="l" label="Large" />
+        </select>
+        <select v-model="page.size" display="Shown" />
+    </col>
+</template>

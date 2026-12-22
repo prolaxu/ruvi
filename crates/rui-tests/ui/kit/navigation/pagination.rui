@@ -1,0 +1,14 @@
+<import src="rui:kit/navigation/pagination" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub at: i32,
+}
+</rscript>
+
+<template title="pagination">
+    <col class="gap-4">
+        <pagination v-model="page.at" max="3" />
+    </col>
+</template>

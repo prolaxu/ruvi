@@ -4,8 +4,23 @@
 use super::*;
 
 impl Gen {
+    /// Code for whether overlay `o` is open: its own `v-if`, and that of any
+    /// overlay it is in.
+    pub(super) fn overlay_open(&self, ui: &Ui, o: &Overlay, at: At) -> String {
+        let own = o.show.as_ref().map(|e| self.code(e, at));
+        let around = ui.overlay_around(o).map(|p| self.overlay_open(ui, p, at));
+        match (around, own) {
+            (Some(a), Some(b)) => format!("({a}) && ({b})"),
+            (Some(one), None) | (None, Some(one)) => one,
+            (None, None) => "true".into(),
+        }
+    }
+
     /// Rust for an expression, run `at` a kind of place.
     pub(super) fn code(&self, e: &Expr, at: At) -> String {
+        if at == At::Layout {
+            self.laid_out.borrow_mut().push(e.clone());
+        }
         let sym = |s: &Sym| self.sym(s, at);
         let c = e.rust(&sym);
         if c.starts_with('(') || c.starts_with('!') {
@@ -98,20 +113,28 @@ impl Gen {
             Sym::Focused(k) => format!("({base}.rui_focus == ::std::option::Option::Some({k}))"),
             Sym::Event(0) => "ex".into(),
             Sym::Event(_) => "ey".into(),
+            Sym::Payload(n, VarType::F32) => format!("(ev{n} as f32)"),
+            Sym::Payload(n, VarType::String) => format!("::rui::__text(&ev{n})"),
+            Sym::Payload(n, _) => format!("ev{n}"),
         }
     }
 
-    /// A `format!` call that renders a label's template.
-    pub(super) fn format_call(&self, template: &[Segment]) -> String {
+    /// A statement that shows `template` in the label at `text`, in the
+    /// buffer it has: labels don't allocate once they are as long as they get.
+    pub(super) fn write_label(&self, text: &str, template: &[Segment]) -> String {
         if let [Segment::Expr {
-            expr, precision, ..
+            expr,
+            ty,
+            precision: None,
         }] = template
         {
             let e = self.code(expr, At::Method);
-            return match precision {
-                None => format!("{e}.to_string()"),
-                Some(p) => format!("::std::format!(\"{{:.{p}}}\", {e})"),
-            };
+            if expr.picks_literals() {
+                return format!("{text} = {e};");
+            }
+            if *ty == VarType::String {
+                return format!("::rui::__set(&mut {text}, &{e});");
+            }
         }
         let mut fmt = String::new();
         let mut args = Vec::new();
@@ -131,6 +154,34 @@ impl Gen {
                 }
             }
         }
-        format!("::std::format!({fmt:?}, {})", args.join(", "))
+        format!(
+            "::rui::__write(&mut {text}, ::std::format_args!({fmt:?}, {}));",
+            args.join(", ")
+        )
+    }
+
+    /// Statements that write what follows state in how box `b` is drawn into
+    /// the box at `place`, each with what it reads.
+    pub(super) fn write_box(&self, b: &GenBox, place: &str) -> Vec<(Vec<Expr>, String)> {
+        let mut out = Vec::new();
+        if let Some(e) = &b.bind_bg {
+            let c = self.code(e, At::Method);
+            out.push((
+                vec![e.clone()],
+                format!("{{ let x = {c}; let b = &mut {place}; b.bg_color_start = x; b.bg_color_end = x; }}"),
+            ));
+        }
+        if let Some((w, c)) = &b.bind_border {
+            let (cw, cc) = (self.code(w, At::Method), self.code(c, At::Method));
+            out.push((
+                vec![w.clone(), c.clone()],
+                format!("{{ let (w, x) = ({cw}, {cc}); let b = &mut {place}; b.extra[0] = w; b.border_color = x; }}"),
+            ));
+        }
+        if let Some(e) = &b.bind_radius {
+            let c = self.code(e, At::Method);
+            out.push((vec![e.clone()], format!("{place}.style[0] = {c};")));
+        }
+        out
     }
 }

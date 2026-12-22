@@ -1,0 +1,16 @@
+[package]
+name = "rui-tests"
+description = "Behavior tests: .rui pages compiled by rui-build and driven through rui's engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+rui.workspace = true
+
+[build-dependencies]
+rui-build.workspace = true
+
+[lints]
+workspace = true

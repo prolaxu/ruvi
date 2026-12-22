@@ -1,0 +1,19 @@
+<!-- One choice of a <select>: picking it puts `value` in `model`. -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub model: String,
+    pub value: String,
+    pub label: String,
+}
+</rscript>
+
+<template>
+    <row class="px-3 py-2 gap-3 rounded-lg items-center hover:bg-white/6 press:scale-98" @click="model = value"
+         :bg="model == value ? alpha($primary, 0.14) : #00000000">
+        <text class="text-sm" :color="model == value ? $primary : $text">{{ label }}</text>
+        <icon v-if="model == value" name="check" class="text-xs text-primary" />
+    </row>
+</template>

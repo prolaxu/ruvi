@@ -1,0 +1,9 @@
+<import src="rui:kit/lists/item-label" />
+
+<template title="item-label">
+    <col class="gap-4">
+        <item-label label="Normal" />
+        <item-label label="Small" caption />
+        <item-label label="Heading" header />
+    </col>
+</template>

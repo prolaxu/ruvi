@@ -1,0 +1,23 @@
+<!-- <checkbox v-model="prefs.sync" label="Sync"/> -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub model: bool,
+    #[rui(default = "")]
+    pub label: String,
+    #[rui(default = "$primary")]
+    pub color: rui::Color,
+    pub dense: bool,
+}
+</rscript>
+
+<template>
+    <row class="w-fit gap-2.5 py-1 items-center press:scale-97" :class="{ 'py-0 gap-2': dense }" @click="model = !model">
+        <box class="w-[18] h-[18] rounded-[5] border-2 border-faint justify-center items-center" :bg="model ? color : #00000000">
+            <icon v-if="model" name="check" class="text-[11] text-on-primary" />
+        </box>
+        <text v-if="label != ''" class="text-sm text-text">{{ label }}</text>
+    </row>
+</template>

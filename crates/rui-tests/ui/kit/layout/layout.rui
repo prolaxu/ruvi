@@ -1,0 +1,12 @@
+<import src="rui:kit/layout/layout" />
+
+<template title="layout">
+    <col class="gap-4">
+        <layout drawer-width="300">
+            <template #header><text>Header</text></template>
+            <template #drawer><text>Drawer</text></template>
+            <text>Page</text>
+            <template #footer><text>Footer</text></template>
+        </layout>
+    </col>
+</template>

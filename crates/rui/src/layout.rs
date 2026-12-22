@@ -29,6 +29,17 @@ pub struct Cx<'a> {
     pub window: f32,
     /// Content height of each `<scroll>` area.
     pub extents: Vec<f32>,
+    /// The children of every container being laid out, innermost last: one
+    /// buffer for the whole pass, so containers don't allocate.
+    kids: Vec<Kid>,
+}
+
+/// What a container knows of one child while placing it.
+#[derive(Clone, Copy, Default)]
+struct Kid {
+    /// The width it wants; `None` if it is flexible.
+    pref: Option<f32>,
+    size: [f32; 2],
 }
 
 impl<'a> Cx<'a> {
@@ -47,11 +58,20 @@ impl<'a> Cx<'a> {
             outer: 0,
             window: 0.0,
             extents: Vec::new(),
+            kids: Vec::with_capacity(64),
         }
     }
 }
 
 impl Cx<'_> {
+    /// Room for `n` children; they start at the index returned. Whoever takes
+    /// it gives it back with `self.kids.truncate(index)`.
+    fn take_kids(&mut self, n: usize) -> usize {
+        let base = self.kids.len();
+        self.kids.resize(base + n, Kid::default());
+        base
+    }
+
     /// Records the content height of scroll area `k`.
     pub fn extent(&mut self, k: usize, h: f32) {
         if self.extents.len() <= k {
@@ -71,7 +91,11 @@ impl Cx<'_> {
 
     /// Size of text label `i` laid out in `aw`: one line if it fits (or
     /// `wrap` is false), otherwise wrapped at `aw`. Sets the label's wrap.
+    ///
+    /// Every label shown goes through here, so this also undoes the empty
+    /// clip [`Cx::hide`] left; `clip_text` sets the clip of its box after.
     pub fn text_size(&mut self, i: usize, aw: f32, wrap: bool) -> [f32; 2] {
+        self.texts[i + self.ot].clip = None;
         let t = &self.texts[i + self.ot];
         if t.text.is_empty() {
             let h = t.size * 1.3;
@@ -159,7 +183,7 @@ pub fn list<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, inner_w: f32) -> [f3
     } else {
         0.0
     };
-    let mut sizes = Vec::with_capacity(if l.row { len } else { 0 });
+    let base = cx.take_kids(if l.row { len } else { 0 });
     let (mut x, mut y, mut line_h) = (0.0f32, 0.0f32, 0.0f32);
     for i in 0..len {
         at(cx, i);
@@ -169,7 +193,7 @@ pub fn list<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, inner_w: f32) -> [f3
             cx.shift(l.boxes, l.texts, x, 0.0);
             x += size[0] + l.gap;
             line_h = line_h.max(size[1]);
-            sizes.push(size[1]);
+            cx.kids[base + i].size = size;
         } else {
             let size = (l.item)(v, cx, inner_w, None);
             cx.shift(l.boxes, l.texts, 0.0, y);
@@ -177,7 +201,8 @@ pub fn list<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, inner_w: f32) -> [f3
         }
     }
     if l.row {
-        for (i, h) in sizes.into_iter().enumerate() {
+        for i in 0..len {
+            let h = cx.kids[base + i].size[1];
             let dy = match l.align {
                 Align::Start => 0.0,
                 Align::Center => (line_h - h) / 2.0,
@@ -188,6 +213,7 @@ pub fn list<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, inner_w: f32) -> [f3
         }
         y = line_h;
     }
+    cx.kids.truncate(base);
     // Hidden slots: zero-size boxes catch no clicks and draw nothing; labels move far off-screen.
     for i in len..l.max {
         at(cx, i);
@@ -309,6 +335,8 @@ pub enum Align {
 
 /// A container's stacking rules.
 pub struct Stack {
+    /// The height is fixed: the container doesn't grow with what it holds.
+    pub rigid: bool,
     pub row: bool,
     pub wrap: bool,
     pub gap: f32,
@@ -394,84 +422,103 @@ fn row<V>(
     inner_w: f32,
     inner_h: Option<f32>,
 ) -> [f32; 2] {
-    let prefs: Vec<Option<f32>> = kids.iter().map(|k| (k.width)(v, cx, inner_w)).collect();
-    // Hidden children (`show` false) want no width and take no gap.
-    let shown = |i: usize| prefs[i] != Some(0.0);
-
-    // Break into lines: everything on one line unless wrapping.
-    let mut lines: Vec<std::ops::Range<usize>> = Vec::new();
-    let mut start = 0;
-    let mut used = 0.0;
+    let n = kids.len();
+    let base = cx.take_kids(n);
     for (i, k) in kids.iter().enumerate() {
-        let basis = prefs[i].unwrap_or(k.min_width);
-        let extra = if i > start && shown(i) { s.gap } else { 0.0 };
-        if s.wrap && i > start && used + extra + basis > inner_w {
-            lines.push(start..i);
-            start = i;
-            used = basis;
-        } else {
-            used += extra + basis;
-        }
+        let pref = (k.width)(v, cx, inner_w);
+        cx.kids[base + i].pref = pref;
     }
-    lines.push(start..kids.len());
 
-    let single = lines.len() == 1;
     let mut y = 0.0;
-    let mut sizes = vec![[0.0f32; 2]; kids.len()];
-    for (li, line) in lines.iter().enumerate() {
-        let n = line.clone().filter(|&i| shown(i)).count();
-        let gaps = s.gap * n.saturating_sub(1) as f32;
-        let fixed: f32 = line.clone().filter_map(|i| prefs[i]).sum();
-        let flex = line.clone().filter(|&i| prefs[i].is_none()).count();
+    let mut start = 0;
+    while start < n {
+        let end = if s.wrap {
+            line_end(&cx.kids[base..base + n], kids, start, s.gap, inner_w)
+        } else {
+            n
+        };
+        let single = start == 0 && end == n;
+        // Hidden children (`show` false) want no width and take no gap.
+        let (mut shown, mut fixed, mut flex) = (0usize, 0.0, 0);
+        for k in &cx.kids[base + start..base + end] {
+            shown += (k.pref != Some(0.0)) as usize;
+            match k.pref {
+                Some(w) => fixed += w,
+                None => flex += 1,
+            }
+        }
+        let gaps = s.gap * shown.saturating_sub(1) as f32;
         let share = if flex > 0 {
             ((inner_w - fixed - gaps) / flex as f32).max(0.0)
         } else {
             0.0
         };
-        // A flexible child never gets less than its min-width, unless the line itself is narrower.
-        let width_of = |i: usize| prefs[i].unwrap_or(share.max(kids[i].min_width.min(inner_w)));
-        // What a child is laid out in: a flexible one, its share; one that
+        // What a child is laid out in: a flexible one, its share, never less
+        // than its min-width unless the line itself is narrower; one that
         // sizes itself (px, %, fit), the whole line, as when it was asked its
         // width (so `50%` stays half the row, not half of half).
-        let room = |i: usize| {
-            if prefs[i].is_some() {
-                inner_w
-            } else {
-                width_of(i)
-            }
+        let room = |cx: &Cx, i: usize| match cx.kids[base + i].pref {
+            Some(_) => inner_w,
+            None => share.max(kids[i].min_width.min(inner_w)),
         };
 
         // Fixed-height children first; "fill" children then match the line.
         let mut line_h: f32 = 0.0;
-        for i in line.clone().filter(|&i| !kids[i].fill) {
-            sizes[i] = (kids[i].layout)(v, cx, room(i), if single { inner_h } else { None });
-            line_h = line_h.max(sizes[i][1]);
+        for i in (start..end).filter(|&i| !kids[i].fill) {
+            let w = room(cx, i);
+            let size = (kids[i].layout)(v, cx, w, if single { inner_h } else { None });
+            cx.kids[base + i].size = size;
+            line_h = line_h.max(size[1]);
         }
-        if single {
-            if let Some(h) = inner_h {
-                line_h = line_h.max(h);
-            }
+        if let (true, Some(h)) = (single, inner_h) {
+            line_h = line_h.max(h);
         }
-        for i in line.clone().filter(|&i| kids[i].fill) {
-            sizes[i] = (kids[i].layout)(v, cx, room(i), Some(line_h));
-            line_h = line_h.max(sizes[i][1]);
+        for i in (start..end).filter(|&i| kids[i].fill) {
+            let w = room(cx, i);
+            let size = (kids[i].layout)(v, cx, w, Some(line_h));
+            cx.kids[base + i].size = size;
+            line_h = line_h.max(size[1]);
         }
 
-        let used: f32 = line.clone().map(|i| sizes[i][0]).sum::<f32>() + gaps;
-        let (mut x, spread) = distribute(s.justify, inner_w - used, n);
-        for i in line.clone() {
-            let dy = y + cross(s.align, line_h - sizes[i][1]);
-            cx.shift(kids[i].boxes, kids[i].texts, x, dy);
-            if shown(i) {
-                x += sizes[i][0] + s.gap + spread;
+        let line = &cx.kids[base + start..base + end];
+        let used = line.iter().map(|k| k.size[0]).sum::<f32>() + gaps;
+        let (mut x, spread) = distribute(s.justify, inner_w - used, shown);
+        let height = inner_h.filter(|_| s.rigid && single).unwrap_or(line_h);
+        for (i, kid) in kids.iter().enumerate().take(end).skip(start) {
+            let Kid { pref, size } = cx.kids[base + i];
+            let free = height - size[1];
+            // A child taller than a fixed height sticks out evenly, as in CSS.
+            let dy = y + match s.align {
+                Align::Center => free / 2.0,
+                a => cross(a, free),
+            };
+            cx.shift(kid.boxes, kid.texts, x, dy);
+            if pref != Some(0.0) {
+                x += size[0] + s.gap + spread;
             }
         }
         y += line_h;
-        if li + 1 < lines.len() {
+        if end < n {
             y += s.gap;
         }
+        start = end;
     }
+    cx.kids.truncate(base);
     [inner_w, y]
+}
+
+/// Where the line that starts at child `start` of a wrapping row ends.
+fn line_end<V>(have: &[Kid], kids: &[Child<V>], start: usize, gap: f32, inner_w: f32) -> usize {
+    let basis = |i: usize| have[i].pref.unwrap_or(kids[i].min_width);
+    let mut used = basis(start);
+    for (i, k) in have.iter().enumerate().skip(start + 1) {
+        let extra = if k.pref != Some(0.0) { gap } else { 0.0 };
+        if used + extra + basis(i) > inner_w {
+            return i;
+        }
+        used += extra + basis(i);
+    }
+    have.len()
 }
 
 fn col<V>(
@@ -482,46 +529,50 @@ fn col<V>(
     inner_w: f32,
     inner_h: Option<f32>,
 ) -> [f32; 2] {
-    let n = kids.len();
-    let mut sizes = vec![[0.0f32; 2]; n];
-    let mut fixed = 0.0;
-    for (i, k) in kids.iter().enumerate().filter(|(_, k)| !k.fill) {
-        sizes[i] = (k.layout)(v, cx, inner_w, None);
-        fixed += sizes[i][1];
-    }
+    let base = cx.take_kids(kids.len());
     // Children with no height (an empty list, `show` false) take no gap, like
     // display: none. A hidden "fill" child is known by wanting no width.
-    let hidden_fill: Vec<bool> = kids
-        .iter()
-        .map(|k| k.fill && (k.width)(v, cx, inner_w) == Some(0.0))
-        .collect();
-    let shown =
-        |sizes: &[[f32; 2]], i: usize| (kids[i].fill && !hidden_fill[i]) || sizes[i][1] > 0.0;
-    let count = (0..n).filter(|&i| shown(&sizes, i)).count();
+    let (mut fixed, mut count, mut fills) = (0.0, 0usize, 0usize);
+    for (i, k) in kids.iter().enumerate() {
+        if k.fill {
+            let pref = (k.width)(v, cx, inner_w);
+            cx.kids[base + i].pref = pref;
+            let shown = (pref != Some(0.0)) as usize;
+            count += shown;
+            fills += shown;
+        } else {
+            let size = (k.layout)(v, cx, inner_w, None);
+            cx.kids[base + i].size = size;
+            fixed += size[1];
+            count += (size[1] > 0.0) as usize;
+        }
+    }
     let gaps = s.gap * count.saturating_sub(1) as f32;
-    let fills = (0..n).filter(|&i| kids[i].fill && !hidden_fill[i]).count();
     let share = inner_h.map(|h| ((h - fixed - gaps) / fills.max(1) as f32).max(0.0));
     for (i, k) in kids.iter().enumerate().filter(|(_, k)| k.fill) {
-        sizes[i] = (k.layout)(v, cx, inner_w, share);
+        let size = (k.layout)(v, cx, inner_w, share);
+        cx.kids[base + i].size = size;
     }
 
-    let used: f32 = sizes.iter().map(|s| s[1]).sum::<f32>() + gaps;
+    let used = cx.kids[base..].iter().map(|k| k.size[1]).sum::<f32>() + gaps;
     let (mut y, spread) = match inner_h {
         Some(h) => distribute(s.justify, h - used, count.max(1)),
         None => (0.0, 0.0),
     };
     let mut first = true;
     for (i, k) in kids.iter().enumerate() {
-        let visible = shown(&sizes, i);
+        let Kid { pref, size } = cx.kids[base + i];
+        let visible = (k.fill && pref != Some(0.0)) || size[1] > 0.0;
         if visible && !std::mem::take(&mut first) {
             y += s.gap + spread;
         }
-        let dx = cross(s.align, inner_w - sizes[i][0]);
+        let dx = cross(s.align, inner_w - size[0]);
         cx.shift(k.boxes, k.texts, dx, y);
         if visible {
-            y += sizes[i][1];
+            y += size[1];
         }
     }
+    cx.kids.truncate(base);
     [inner_w, used]
 }
 
@@ -578,6 +629,7 @@ mod tests {
 
     fn stack_of(row: bool, wrap: bool, gap: f32, justify: Justify, align: Align) -> Stack {
         Stack {
+            rigid: false,
             row,
             wrap,
             gap,

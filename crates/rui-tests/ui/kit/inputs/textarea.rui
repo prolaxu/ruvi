@@ -1,0 +1,14 @@
+<import src="rui:kit/inputs/textarea" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub body: String,
+}
+</rscript>
+
+<template title="textarea">
+    <col class="gap-4">
+        <textarea id="area" v-model="page.body" label="Message" placeholder="Say hi" rows="4" />
+    </col>
+</template>

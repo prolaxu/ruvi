@@ -1,0 +1,103 @@
+//! Reading a drawn frame back from the GPU, for screenshots.
+
+use super::{Frame, Renderer};
+use crate::Error;
+
+/// An RGBA8 image read back from the GPU, see `Renderer::capture`.
+pub(crate) struct Image {
+    pub width: u32,
+    pub height: u32,
+    /// Row-major RGBA, 4 bytes a pixel, no padding.
+    pub rgba: Vec<u8>,
+}
+
+impl Image {
+    /// Writes the image as a binary PPM (alpha is dropped).
+    pub fn write_ppm(&self, path: impl AsRef<std::path::Path>) -> Result<(), Error> {
+        let mut out = format!("P6\n{} {}\n255\n", self.width, self.height).into_bytes();
+        out.reserve(self.rgba.len() / 4 * 3);
+        for px in self.rgba.chunks_exact(4) {
+            out.extend_from_slice(&px[..3]);
+        }
+        std::fs::write(path, out)?;
+        Ok(())
+    }
+}
+
+impl Renderer {
+    /// Draws one frame off-screen and reads it back, for screenshots and tests.
+    pub fn capture(&mut self, frame: &Frame) -> Result<Image, Error> {
+        let (w, h) = (self.config.width, self.config.height);
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("rui capture"),
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.config.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        self.draw(frame, &view)?;
+
+        let row = (w * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+            * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("rui capture"),
+            size: (row * h) as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut enc = self.device.create_command_encoder(&Default::default());
+        enc.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buf,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: Some(h),
+                },
+            },
+            texture.size(),
+        );
+        self.queue.submit(Some(enc.finish()));
+        let (tx, rx) = std::sync::mpsc::channel();
+        buf.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+            let _ = tx.send(r);
+        });
+        self.device.poll(wgpu::Maintain::Wait);
+        rx.recv().map_err(|_| Error::OutOfMemory)?.map_err(|e| {
+            Error::Io(std::io::Error::other(format!(
+                "could not read the frame back: {e}"
+            )))
+        })?;
+
+        let data = buf.slice(..).get_mapped_range();
+        let bgra = matches!(
+            self.config.format,
+            wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
+        );
+        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h {
+            let line = &data[(y * row) as usize..(y * row + w * 4) as usize];
+            for p in line.chunks_exact(4) {
+                rgba.extend_from_slice(&if bgra {
+                    [p[2], p[1], p[0], p[3]]
+                } else {
+                    [p[0], p[1], p[2], p[3]]
+                });
+            }
+        }
+        Ok(Image {
+            width: w,
+            height: h,
+            rgba,
+        })
+    }
+}

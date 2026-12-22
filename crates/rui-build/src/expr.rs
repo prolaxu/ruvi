@@ -44,6 +44,9 @@ pub enum Sym {
     /// In `@drag`: where the pointer is across the box, 0 to 1 (`$event.x`
     /// is 0, `$event.y` is 1).
     Event(u8),
+    /// `$event` in the handler of an event with a value: the local `ev<n>`,
+    /// made by `Step::Let`.
+    Payload(usize, VarType),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,6 +105,8 @@ pub enum Func {
     Max,
     /// `clamp(x, low, high)`.
     Clamp,
+    /// `snap(x, step, from)`: the nearest of `from`, `from + step`, ...
+    Snap,
     /// `alpha(color, a)`: the color with opacity `a` (0-1).
     Alpha,
     /// `mix(a, b, t)`: from color `a` (t=0) to `b` (t=1).
@@ -114,6 +119,9 @@ pub enum Func {
     Lower,
     /// `initials(name)`: `Ada Lovelace` -> `AL`.
     Initials,
+    /// `'1 ' + color` where the color follows state: a border, and only that.
+    /// Its width as text, and its color.
+    Border,
 }
 
 /// Names, argument types and result type of the functions.
@@ -132,6 +140,7 @@ const FUNCS: &[(&str, &[VarType], VarType)] = {
         ("min", &[F32, F32], F32),
         ("max", &[F32, F32], F32),
         ("clamp", &[F32, F32, F32], F32),
+        ("snap", &[F32, F32, F32], F32),
         ("alpha", &[Color, F32], Color),
         ("mix", &[Color, Color, F32], Color),
         ("mask", &[String], String),
@@ -185,7 +194,7 @@ pub fn parse(src: &str, r: &dyn Resolve) -> Result<(Expr, VarType), String> {
             src[p.i..].chars().next().unwrap_or(' ')
         ));
     }
-    Ok(e)
+    Ok((e.0.simplify(), e.1))
 }
 
 struct Parser<'a> {
@@ -349,6 +358,10 @@ impl Parser<'_> {
                     Expr::Bin(BinOp::Concat, Box::new(l.0), Box::new(r.0)),
                     VarType::String,
                 );
+                continue;
+            }
+            if op == BinOp::Add && l.1 == VarType::String && r.1 == VarType::Color {
+                l = (Expr::Call(Func::Border, vec![l.0, r.0]), VarType::String);
                 continue;
             }
             if l.1 != VarType::F32 || r.1 != VarType::F32 {
@@ -562,6 +575,7 @@ impl Parser<'_> {
             "min" => Func::Min,
             "max" => Func::Max,
             "clamp" => Func::Clamp,
+            "snap" => Func::Snap,
             "alpha" => Func::Alpha,
             "mask" => Func::Mask,
             "len" => Func::Len,
@@ -681,7 +695,14 @@ impl Expr {
                     (BinOp::Or, Expr::Bool(x), Expr::Bool(y)) => Expr::Bool(x || y),
                     (BinOp::Eq, x, y) => Expr::Bool(x == y),
                     (BinOp::Ne, x, y) => Expr::Bool(x != y),
+                    (BinOp::Lt, Expr::Num(x), Expr::Num(y)) => Expr::Bool(x < y),
+                    (BinOp::Le, Expr::Num(x), Expr::Num(y)) => Expr::Bool(x <= y),
+                    (BinOp::Gt, Expr::Num(x), Expr::Num(y)) => Expr::Bool(x > y),
+                    (BinOp::Ge, Expr::Num(x), Expr::Num(y)) => Expr::Bool(x >= y),
                     (BinOp::Add, Expr::Num(x), Expr::Num(y)) => Expr::Num(x + y),
+                    (BinOp::Sub, Expr::Num(x), Expr::Num(y)) => Expr::Num(x - y),
+                    (BinOp::Mul, Expr::Num(x), Expr::Num(y)) => Expr::Num(x * y),
+                    (BinOp::Div, Expr::Num(x), Expr::Num(y)) if y != 0.0 => Expr::Num(x / y),
                     (BinOp::Concat, x, y) => Expr::Str(x.text()? + &y.text()?),
                     _ => return None,
                 }
@@ -702,6 +723,79 @@ impl Expr {
             }
             _ => return None,
         })
+    }
+
+    /// The same value with everything known at build time worked out: what a
+    /// component's fixed props decide costs nothing in the app.
+    pub fn simplify(self) -> Expr {
+        let each = |args: Vec<Expr>| args.into_iter().map(Expr::simplify).collect::<Vec<_>>();
+        let e = match self {
+            Expr::Not(e) => match e.simplify() {
+                Expr::Not(inner) => *inner,
+                e => Expr::Not(Box::new(e)),
+            },
+            Expr::Neg(e) => Expr::Neg(Box::new(e.simplify())),
+            Expr::Bin(op, a, b) => match (op, a.simplify(), b.simplify()) {
+                (BinOp::And, Expr::Bool(true), x) | (BinOp::And, x, Expr::Bool(true)) => x,
+                (BinOp::Or, Expr::Bool(false), x) | (BinOp::Or, x, Expr::Bool(false)) => x,
+                (BinOp::And, Expr::Bool(false), _) | (BinOp::And, _, Expr::Bool(false)) => {
+                    Expr::Bool(false)
+                }
+                (BinOp::Or, Expr::Bool(true), _) | (BinOp::Or, _, Expr::Bool(true)) => {
+                    Expr::Bool(true)
+                }
+                (_, a, b) => Expr::Bin(op, Box::new(a), Box::new(b)),
+            },
+            Expr::If(c, a, b) => match (c.simplify(), a.simplify(), b.simplify()) {
+                (Expr::Bool(true), a, _) => a,
+                (Expr::Bool(false), _, b) => b,
+                (_, a, b) if a == b => a,
+                (c, a, b) => Expr::If(Box::new(c), Box::new(a), Box::new(b)),
+            },
+            Expr::Call(f, args) => Expr::Call(f, each(args)),
+            Expr::Match(m, arms, other) => Expr::Match(
+                Box::new(m.simplify()),
+                arms.into_iter()
+                    .map(|(pats, v)| (each(pats), v.simplify()))
+                    .collect(),
+                Box::new(other.simplify()),
+            ),
+            e => e,
+        };
+        e.fold().unwrap_or(e)
+    }
+
+    /// Whether this is text picked from literals: `on ? 'a' : 'b'`.
+    pub fn picks_literals(&self) -> bool {
+        match self {
+            Expr::Str(_) => true,
+            Expr::If(_, a, b) => a.picks_literals() && b.picks_literals(),
+            Expr::Match(_, arms, other) => {
+                arms.iter().all(|(_, v)| v.picks_literals()) && other.picks_literals()
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether a [`Func::Border`] is anywhere in this.
+    pub fn has_border(&self) -> bool {
+        match self {
+            Expr::Not(a) | Expr::Neg(a) => a.has_border(),
+            Expr::Bin(_, a, b) => a.has_border() || b.has_border(),
+            Expr::If(c, a, b) => c.has_border() || a.has_border() || b.has_border(),
+            Expr::Call(f, args) => *f == Func::Border || args.iter().any(Expr::has_border),
+            Expr::Match(m, arms, other) => {
+                m.has_border() || other.has_border() || arms.iter().any(|(_, v)| v.has_border())
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether this reads anything that can change.
+    pub fn is_const(&self) -> bool {
+        let mut reads = false;
+        self.each_sym(&mut |_| reads = true);
+        !reads
     }
 
     /// A literal as attribute text: `fill`, `12`, `true`, `#rrggbbaa`.
@@ -787,7 +881,15 @@ impl Expr {
                     BinOp::Rem => "%",
                     BinOp::Concat => unreachable!("handled above"),
                 };
-                format!("({} {o} {})", a.rust(sym), b.rust(sym))
+                // Text against a literal: compared with a plain `&str`.
+                let (a, b) = match (&**a, &**b) {
+                    (Expr::Str(_), Expr::Str(_)) => (a.rust(sym), b.rust(sym)),
+                    (x, Expr::Str(s)) => (x.rust(sym), format!("{s:?}")),
+                    // Only == and != take text, so the sides can swap.
+                    (Expr::Str(s), x) => (x.rust(sym), format!("{s:?}")),
+                    (a, b) => (a.rust(sym), b.rust(sym)),
+                };
+                format!("({a} {o} {b})")
             }
             Expr::If(c, a, b) => format!(
                 "(if {} {{ {} }} else {{ {} }})",
@@ -816,6 +918,7 @@ impl Expr {
                     Func::Abs => format!("({}).abs()", a[0]),
                     Func::Min => format!("({}).min({})", a[0], a[1]),
                     Func::Max => format!("({}).max({})", a[0], a[1]),
+                    Func::Snap => format!("::rui::fmt::snap({}, {}, {})", a[0], a[1], a[2]),
                     Func::Clamp => format!("({}).max({}).min({})", a[0], a[1], a[2]),
                     Func::Alpha => format!("::rui::color::alpha({}, {})", a[0], a[1]),
                     Func::Mix => format!("::rui::color::mix({}, {}, {})", a[0], a[1], a[2]),
@@ -826,6 +929,7 @@ impl Expr {
                     Func::Len => format!("(({}).chars().count() as f32)", a[0]),
                     Func::Upper => format!("{OWNED}(({}).to_uppercase())", a[0]),
                     Func::Lower => format!("{OWNED}(({}).to_lowercase())", a[0]),
+                    Func::Border => unreachable!("borders are split into width and color"),
                     Func::Initials => format!("{OWNED}(::rui::fmt::initials(&{}))", a[0]),
                 }
             }
@@ -834,7 +938,11 @@ impl Expr {
                 for (pats, v) in arms {
                     let cond: Vec<String> = pats
                         .iter()
-                        .map(|p| format!("rui_m == {}", p.rust(sym)))
+                        .map(|p| match (&**m, p) {
+                            (Expr::Str(_), _) => format!("rui_m == {}", p.rust(sym)),
+                            (_, Expr::Str(s)) => format!("rui_m == {s:?}"),
+                            _ => format!("rui_m == {}", p.rust(sym)),
+                        })
                         .collect();
                     out += &format!("if {} {{ {} }} else ", cond.join(" || "), v.rust(sym));
                 }

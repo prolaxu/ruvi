@@ -91,10 +91,7 @@ impl Gen {
             // Esc closes the top open overlay.
             self.line("        if key.is(NamedKey::Escape) {");
             for o in closing.iter().rev() {
-                let show = match &o.show {
-                    Some(e) => self.code(e, At::Method),
-                    None => "true".into(),
-                };
+                let show = self.overlay_open(ui, o, At::Method);
                 let run = self.run(o.close.as_ref().expect("filtered"));
                 self.line(format!("            if {show} {{ {run} return true; }}"));
             }
@@ -165,7 +162,7 @@ impl Gen {
         if drags.is_empty() {
             return;
         }
-        self.line("    fn drag(&mut self, id: &str, ex: f32, ey: f32, item: ::std::option::Option<usize>) -> bool {");
+        self.line("    #[allow(unused_braces, unused_parens)]\n    fn drag(&mut self, id: &str, ex: f32, ey: f32, item: ::std::option::Option<usize>) -> bool {");
         self.line("        let _ = (ex, ey);");
         self.line("        match id {");
         let mut seen = std::collections::HashSet::new();
@@ -186,7 +183,7 @@ impl Gen {
     /// `on-click` dispatch: the clicked id to its action.
     pub(super) fn action(&mut self, ui: &Ui) {
         self.line(
-            "    fn action(&mut self, id: &str, item: ::std::option::Option<usize>) -> bool {",
+            "    #[allow(unused_braces, unused_parens)]\n    fn action(&mut self, id: &str, item: ::std::option::Option<usize>) -> bool {",
         );
         if !ui.inputs.is_empty() {
             self.line("        // A click anywhere but an input takes the keyboard away from it.");
@@ -247,6 +244,29 @@ impl Gen {
         for step in &a.steps {
             match step {
                 Step::Call(c) => out.push_str(&c.call_on("self", "i")),
+                Step::Let(n, ty, e) => {
+                    let code = self.code(e, At::Method);
+                    // A number passed on as it is keeps its own type, so a
+                    // large id isn't rounded to an f32.
+                    let own = code
+                        .strip_prefix('(')
+                        .and_then(|c| c.strip_suffix(" as f32)"))
+                        .filter(|_| matches!(e, Expr::Ref(_)));
+                    let _ = match (own, ty) {
+                        (Some(own), _) => write!(out, "let ev{n} = {own};"),
+                        (_, VarType::String) => write!(
+                            out,
+                            "let ev{n} = ::std::string::ToString::to_string(&{code});"
+                        ),
+                        _ => write!(out, "let ev{n} = {code};"),
+                    };
+                }
+                Step::StopIf(e) => {
+                    let _ = write!(out, "if {} {{ return true; }}", self.code(e, At::Method));
+                }
+                // `open = locked && open` with `locked` a fixed true.
+                Step::Set { var, op, value }
+                    if op == "=" && *value == Expr::Ref(Sym::Var(*var)) => {}
                 Step::Set { var, op, value } => {
                     let v = &self.vars[*var];
                     let place = format!("self.{}.{}", self.store_at(v.store, At::Method), v.name);

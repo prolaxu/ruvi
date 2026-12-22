@@ -1,0 +1,30 @@
+<!-- Initials in a circle: <avatar label="Ada Lovelace"/>, or text="+3". -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    #[rui(default = "")]
+    pub label: String,
+    #[rui(default = "")]
+    pub text: String,
+    #[rui(default = "")]
+    pub icon: String,
+    #[rui(default = "$primary")]
+    pub color: rui::Color,
+    #[rui(default = "$on-primary")]
+    pub text_color: rui::Color,
+    #[rui(default = "md")]
+    pub size: String,
+    pub square: bool,
+}
+</rscript>
+
+<template>
+    <box class="w-10 h-10 rounded-full justify-center items-center"
+         :class="{ 'w-8 h-8': size == 'sm', 'w-14 h-14': size == 'lg', 'rounded-[10]': square }" :bg="color">
+        <text class="text-sm font-semibold" :class="{ 'text-xs': size == 'sm', 'text-lg': size == 'lg' }"
+              v-if="icon == ''" :color="text_color">{{ text != '' ? text : initials(label) }}</text>
+        <icon v-else :name="icon" class="text-base" :class="{ 'text-sm': size == 'sm', 'text-xl': size == 'lg' }" :color="text_color" />
+    </box>
+</template>

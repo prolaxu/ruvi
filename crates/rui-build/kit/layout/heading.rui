@@ -1,0 +1,18 @@
+<!-- A page title, with an optional line under it. -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub title: String,
+    #[rui(default = "")]
+    pub sub: String,
+}
+</rscript>
+
+<template>
+    <col class="w-fit gap-1">
+        <text class="h1">{{ title }}</text>
+        <text class="sub" v-if="sub != ''">{{ sub }}</text>
+    </col>
+</template>

@@ -38,7 +38,8 @@ pub fn props(_: TokenStream) -> TokenStream {
 }
 
 /// A component's events, like Vue's `defineEmits`: one variant per event
-/// (`ValueChanged` is `@value-changed`). Read by the compiler; generates nothing.
+/// (`ValueChanged` is `@value-changed`), with a value if it has one
+/// (`Picked(i32)`; the handler reads `$event`). Read by the compiler; generates nothing.
 #[proc_macro_derive(Emits)]
 pub fn emits(_: TokenStream) -> TokenStream {
     TokenStream::new()

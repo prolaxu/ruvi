@@ -1,0 +1,254 @@
+//! Everything between input and drawing, without a window: what the pointer
+//! hits, focus and keys, scrolling, text editing, layout and animation.
+//!
+//! `app/window.rs` feeds it the window's input and draws the [`Frame`]s it
+//! makes. [`crate::testing::Screen`] drives the same engine in tests, so what
+//! a test clicks is what a user clicks. What it needs from outside comes in
+//! through two small traits, [`Fonts`] and [`Clipboard`], and as arguments
+//! (the time, the window's size).
+//!
+//! - `hit`: what is at a point
+//! - `pointer`: hover, presses, dragging and the wheel
+//! - `keyboard`: focus and keys
+//! - `scrolling`: `<scroll>` areas and virtual lists
+//! - `text`: text fields, the caret and the clipboard
+//! - `motion`: transitions, hover and press states, ripples
+//! - `scroll`: one scrolling thing: the page or an area
+
+use crate::render::Frame;
+use crate::{Control, Event, Meta, TextLabel, View};
+use motion::Motion;
+use scroll::Scroll;
+use std::time::Instant;
+use winit::keyboard::ModifiersState;
+
+mod hit;
+mod keyboard;
+mod motion;
+mod pointer;
+mod scroll;
+mod scrolling;
+mod text;
+
+/// Measures text: the renderer with the real fonts, tests with an estimate.
+pub(crate) trait Fonts {
+    /// The size of `text` at `size` and `weight`, wrapped at `wrap` (0: one line).
+    fn measure(&mut self, text: &str, size: f32, weight: u16, wrap: f32) -> [f32; 2];
+    /// Where each character of a label is, for the caret.
+    fn geometry(&mut self, label: &TextLabel) -> crate::edit::Geometry;
+}
+
+/// Copy and paste.
+pub(crate) trait Clipboard {
+    fn get(&mut self) -> Option<String>;
+    fn set(&mut self, text: String);
+}
+
+/// What is under the cursor: a box `id`, and its list item if it is in a `<list>` row.
+type Target = Option<(&'static str, Option<usize>)>;
+
+/// A running UI. Input methods return the [`Event`] the app should get, if
+/// any; pass it to [`Engine::deliver`].
+pub(crate) struct Engine<V> {
+    pub view: V,
+    /// What to draw, made by [`Engine::frame`].
+    pub frame: Frame,
+    /// Something changed: draw a new frame.
+    pub redraw: bool,
+    /// The pointer is over something clickable (show a hand).
+    pub pointer: bool,
+    pub modifiers: ModifiersState,
+    /// Window size in logical pixels.
+    size: (f32, f32),
+    /// The window size changed since the last layout: relayout and skip transitions.
+    resized: bool,
+    motion: Motion,
+    /// The page's scrolling.
+    scroll: Scroll,
+    /// Each `<scroll>` area's own scrolling.
+    areas: Vec<Scroll>,
+    cursor: (f32, f32),
+    hover: Target,
+    press_target: Target,
+    pressing: bool,
+    /// The interactive box being dragged (`@drag`), while the button is down.
+    dragging: Option<usize>,
+    /// Selecting text with the mouse in the focused text box.
+    selecting: bool,
+    /// When and where the last press was, for double-clicks.
+    last_press: Option<(Instant, (f32, f32))>,
+    /// How far the focused one-line text is scrolled left, and its label.
+    hscroll: (Option<usize>, f32),
+    /// Which tooltips the pointer is over, a bit each.
+    tips: u64,
+    /// Content moved: check again what is under the cursor.
+    hover_dirty: bool,
+}
+
+impl<V: View> Engine<V> {
+    /// `reduced`: no animations.
+    pub fn new(view: V, size: (f32, f32), reduced: bool) -> Self {
+        Self {
+            motion: Motion::new(view.meta(), reduced),
+            scroll: Scroll::new(reduced),
+            areas: view
+                .meta()
+                .scrolls
+                .iter()
+                .map(|_| Scroll::new(reduced))
+                .collect(),
+            view,
+            frame: Frame::default(),
+            redraw: true,
+            pointer: false,
+            modifiers: ModifiersState::empty(),
+            size,
+            resized: true,
+            cursor: (-1.0, -1.0),
+            hover: None,
+            press_target: None,
+            pressing: false,
+            dragging: None,
+            selecting: false,
+            last_press: None,
+            hscroll: (None, 0.0),
+            tips: 0,
+            hover_dirty: false,
+        }
+    }
+
+    pub fn meta(&self) -> &'static Meta {
+        self.view.meta()
+    }
+
+    /// The window's new size in logical pixels.
+    pub fn resize(&mut self, width: f32, height: f32) {
+        self.size = (width, height);
+        self.resized = true;
+        self.redraw = true;
+    }
+
+    /// Runs what an event does: the `@click` action first, then the app's
+    /// `handler`, then brings the UI up to date with the state.
+    pub fn deliver(
+        &mut self,
+        event: Event<'_>,
+        handler: &mut dyn FnMut(&mut V, Event<'_>, &mut Control),
+    ) -> Control {
+        let mut control = Control::default();
+        if let Event::Click { target, item, .. } = event {
+            self.view.action(target.unwrap_or(""), item);
+        }
+        handler(&mut self.view, event, &mut control);
+        self.sync();
+        control
+    }
+
+    /// Brings the UI up to date with the state.
+    pub fn sync(&mut self) {
+        // A change of colors only is drawn without laying out again.
+        self.redraw |= self.view.sync();
+        self.redraw |= self.view.dirty();
+    }
+
+    /// Runs the generated layout if the size or the state changed.
+    pub fn layout(&mut self, fonts: &mut dyn Fonts) {
+        let mut snap = self.resized;
+        if !self.resized && !self.view.dirty() {
+            if !self.update_windows() {
+                return;
+            }
+            snap = true;
+        }
+        self.resized = false;
+        self.place(fonts, snap);
+        // Rows came into view that the window does not cover yet.
+        if self.update_windows() {
+            self.place(fonts, true);
+        }
+    }
+
+    fn place(&mut self, fonts: &mut dyn Fonts, snap: bool) {
+        let (w, h) = self.size;
+        let content_h = self.view.layout(w, h, &mut |text, size, weight, wrap| {
+            fonts.measure(text, size, weight, wrap)
+        });
+        self.scroll.set_extent(h, content_h);
+        self.motion.retarget(self.view.boxes(), snap);
+        self.set_area_extents();
+    }
+
+    /// Lays out if needed, moves animations on by `dt` seconds and fills
+    /// [`Engine::frame`]. Returns true while anything is still moving.
+    pub fn frame(&mut self, dt: f32, fonts: &mut dyn Fonts) -> bool {
+        self.redraw = false;
+        self.layout(fonts);
+        let meta = self.view.meta();
+        let mut moving = self.motion.step(dt, self.view.boxes(), meta);
+        for s in std::iter::once(&mut self.scroll).chain(&mut self.areas) {
+            let before = s.offset;
+            moving |= s.step(dt);
+            // Content moved under a still cursor.
+            self.hover_dirty |= s.offset != before;
+        }
+        self.motion.compose(
+            self.view.texts(),
+            meta,
+            &mut self.frame.boxes,
+            &mut self.frame.texts,
+        );
+        self.frame.extras.clear();
+        self.hide_tooltips();
+        self.scroll.apply(
+            self.size.0,
+            &mut self.frame.boxes,
+            &mut self.frame.texts,
+            meta.layers,
+        );
+        self.apply_areas();
+        self.motion
+            .decorate(meta, &self.frame.boxes, &mut self.frame.extras);
+        self.frame.extras.sort_by_key(|e| e.after);
+        self.place_caret(fonts);
+        self.redraw |= moving;
+        moving
+    }
+
+    /// The `<img>` boxes on screen: calls `show(box, source, fit)` for each.
+    /// A path is only read once its box first comes into view.
+    pub fn images(&self, mut show: impl FnMut(usize, crate::ImageSrc<'_>, u8)) {
+        let meta = self.view.meta();
+        for im in meta.images {
+            for i in meta.copies(im.index, im.list) {
+                let Some(b) = self.frame.boxes.get(i) else {
+                    continue;
+                };
+                let [_, y, w, h] = b.rect;
+                if w <= 0.0 || h <= 0.0 || y > self.size.1 || y + h < 0.0 {
+                    continue;
+                }
+                if let Some(src) = self.view.image(i) {
+                    show(i, src, im.fit);
+                }
+            }
+        }
+    }
+
+    /// Scrolls the page to `page` and every `<scroll>` area to `areas`, at once.
+    pub fn jump_to(&mut self, page: Option<f32>, areas: Option<f32>) {
+        if let Some(y) = page {
+            self.scroll.jump_to(y);
+        }
+        if let Some(y) = areas {
+            for a in &mut self.areas {
+                a.jump_to(y);
+                a.scroll_to(y); // shows the scrollbar
+            }
+        }
+    }
+
+    /// Puts the pointer at a point without telling the app.
+    pub fn set_cursor(&mut self, at: (f32, f32)) {
+        self.cursor = at;
+    }
+}

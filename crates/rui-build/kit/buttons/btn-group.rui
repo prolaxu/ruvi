@@ -1,0 +1,11 @@
+<!-- Buttons joined in a row: <btn-group><btn label="A"/><btn label="B"/></btn-group> -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {}
+</rscript>
+
+<template>
+    <row class="w-fit gap-px rounded-[10] bg-line"><slot /></row>
+</template>

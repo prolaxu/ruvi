@@ -1,0 +1,556 @@
+//! Drawing [`Frame`]s with `wgpu`: boxes as instanced quads shaded by a signed
+//! distance field (`shaders/box.wgsl`), text with `glyphon`, and pictures in
+//! between, in document order.
+//!
+//! - `types`: boxes and labels
+//! - `frame`: what to draw, and in which order
+//! - `fonts`: fonts and shaped text
+//! - `image`: `<img>` pictures
+//! - `capture`: screenshots
+//! - `drivers`: which Vulkan drivers to load
+
+use crate::Error;
+use bytemuck::{Pod, Zeroable};
+use glyphon::{
+    Cache, Color, ColorMode, Resolution, SwashCache, TextArea, TextAtlas, TextBounds, TextRenderer,
+    Viewport,
+};
+use std::sync::Arc;
+use winit::window::Window;
+
+mod capture;
+mod drivers;
+mod fonts;
+mod frame;
+mod image;
+mod types;
+
+pub(crate) use drivers::select_vulkan_drivers;
+pub(crate) use frame::{Extra, Frame};
+pub use image::{ImageMeta, ImageSrc};
+pub use types::{BoxInstance, Rect, TextLabel};
+
+#[repr(C)]
+#[derive(Copy, Clone, Pod, Zeroable)]
+struct Globals {
+    screen_size: [f32; 2],
+    _pad: [f32; 2],
+}
+
+/// Draws the generated boxes and text into a window with `wgpu`.
+///
+/// Coordinates are logical pixels: the renderer applies the window's scale
+/// factor, so the same layout is sharp on HiDPI screens. Colors are sRGB, like
+/// CSS hex colors, whatever the surface format.
+pub(crate) struct Renderer {
+    surface: wgpu::Surface<'static>,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    config: wgpu::SurfaceConfiguration,
+    pipeline: wgpu::RenderPipeline,
+    bind_group: wgpu::BindGroup,
+    globals_buf: wgpu::Buffer,
+    instance_buf: wgpu::Buffer,
+    instance_cap: usize,
+    scratch: Vec<BoxInstance>,
+    /// True when the surface is sRGB, so the sRGB input colors must be linearized first.
+    linearize: bool,
+    background: [f32; 4],
+    fonts: fonts::Text,
+    swash: SwashCache,
+    viewport: Viewport,
+    atlas: TextAtlas,
+    text: TextRenderer,
+    /// Text of the layers above the page (overlays).
+    text_top: TextRenderer,
+    /// Box and label ranges drawn after everything else, in order.
+    layers: &'static [crate::Layer],
+    images: image::Images,
+    /// Last, so the surface above is dropped before the window it draws to.
+    window: Arc<Window>,
+}
+
+const INITIAL_INSTANCES: usize = 256;
+
+impl Renderer {
+    /// Opens the GPU for `window`. Prefers Vulkan, falls back to OpenGL.
+    pub fn new(window: Arc<Window>) -> Result<Self, Error> {
+        let size = window.inner_size();
+        // Vulkan alone first: also loading OpenGL costs ~25 MB of driver
+        // libraries for nothing. OpenGL is the fallback.
+        let mut found = None;
+        for backends in [wgpu::Backends::PRIMARY, wgpu::Backends::GL] {
+            let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+                backends,
+                ..Default::default()
+            });
+            let surface = instance
+                .create_surface(window.clone())
+                .map_err(Error::Surface)?;
+            let adapter =
+                pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                    power_preference: wgpu::PowerPreference::LowPower,
+                    compatible_surface: Some(&surface),
+                    force_fallback_adapter: false,
+                }));
+            if let Some(adapter) = adapter {
+                found = Some((surface, adapter));
+                break;
+            }
+        }
+        let (surface, adapter) = found.ok_or(Error::NoAdapter)?;
+        let (device, queue) = pollster::block_on(adapter.request_device(
+            &wgpu::DeviceDescriptor {
+                label: Some("rui"),
+                required_limits:
+                    wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
+                // Small allocation blocks: the default reserves big ones for
+                // speed, which cost this tiny UI 100+ MB of driver memory.
+                memory_hints: wgpu::MemoryHints::MemoryUsage,
+                ..Default::default()
+            },
+            None,
+        ))
+        .map_err(Error::Device)?;
+
+        // Prefer a non-sRGB surface so sRGB colors can be written as-is.
+        let caps = surface.get_capabilities(&adapter);
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| !f.is_srgb())
+            .or_else(|| caps.formats.first().copied())
+            .ok_or(Error::NoAdapter)?;
+        let linearize = format.is_srgb();
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format,
+            width: size.width.max(1),
+            height: size.height.max(1),
+            present_mode: wgpu::PresentMode::AutoVsync,
+            alpha_mode: caps
+                .alpha_modes
+                .first()
+                .copied()
+                .unwrap_or(wgpu::CompositeAlphaMode::Auto),
+            view_formats: vec![],
+            desired_maximum_frame_latency: 2,
+        };
+        surface.configure(&device, &config);
+
+        let globals_buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("rui globals"),
+            size: std::mem::size_of::<Globals>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("rui globals"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("rui globals"),
+            layout: &bgl,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: globals_buf.as_entire_binding(),
+            }],
+        });
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("rui box shader"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/box.wgsl").into()),
+        });
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("rui boxes"),
+            bind_group_layouts: &[&bgl],
+            push_constant_ranges: &[],
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("rui boxes"),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_main"),
+                buffers: &[wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<BoxInstance>() as u64,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &wgpu::vertex_attr_array![
+                        0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4,
+                        4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4
+                    ],
+                }],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_main"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview: None,
+            cache: None,
+        });
+
+        let images = image::Images::new(&device, &bgl, format, linearize);
+        let instance_buf = make_instance_buf(&device, INITIAL_INSTANCES);
+        let cache = Cache::new(&device);
+        let viewport = Viewport::new(&device, &cache);
+        let color_mode = if linearize {
+            ColorMode::Accurate
+        } else {
+            ColorMode::Web
+        };
+        let mut atlas = TextAtlas::with_color_mode(&device, &queue, &cache, format, color_mode);
+        let text = TextRenderer::new(&mut atlas, &device, wgpu::MultisampleState::default(), None);
+        let text_top =
+            TextRenderer::new(&mut atlas, &device, wgpu::MultisampleState::default(), None);
+
+        Ok(Self {
+            window,
+            surface,
+            device,
+            queue,
+            config,
+            pipeline,
+            bind_group,
+            globals_buf,
+            instance_buf,
+            instance_cap: INITIAL_INSTANCES,
+            scratch: Vec::new(),
+            linearize,
+            background: [0.0, 0.0, 0.0, 1.0],
+            fonts: fonts::Text::new(),
+            swash: SwashCache::new(),
+            viewport,
+            atlas,
+            text,
+            text_top,
+            layers: &[],
+            images,
+        })
+    }
+
+    pub fn window(&self) -> &Arc<Window> {
+        &self.window
+    }
+
+    /// The window's scale factor (physical pixels per logical pixel).
+    pub fn scale(&self) -> f32 {
+        self.window.scale_factor() as f32
+    }
+
+    /// The drawable size in logical pixels.
+    pub fn size(&self) -> (f32, f32) {
+        let s = self.scale();
+        (self.config.width as f32 / s, self.config.height as f32 / s)
+    }
+
+    /// Sets the sRGB color the window is cleared to before each frame.
+    pub fn set_background(&mut self, color: [f32; 4]) {
+        self.background = color;
+    }
+
+    /// Call when the window's physical size changes.
+    pub fn resize(&mut self, width: u32, height: u32) {
+        if width > 0 && height > 0 && (width, height) != (self.config.width, self.config.height) {
+            self.config.width = width;
+            self.config.height = height;
+            self.surface.configure(&self.device, &self.config);
+        }
+    }
+
+    /// Measures text with the real fonts.
+    pub fn fonts(&mut self) -> &mut dyn crate::engine::Fonts {
+        &mut self.fonts
+    }
+
+    /// Starts the list of pictures to draw this frame.
+    pub fn begin_images(&mut self) {
+        self.images.begin();
+    }
+
+    /// Box `index` shows `src` this frame (loaded the first time).
+    pub fn show_image(&mut self, index: usize, src: crate::ImageSrc<'_>, fit: u8) {
+        self.images.show(&self.device, &self.queue, index, src, fit);
+    }
+
+    /// Draws one frame to the window and presents it.
+    pub fn render(&mut self, frame: &Frame) -> Result<(), Error> {
+        let surface = match self.surface.get_current_texture() {
+            Ok(f) => f,
+            Err(wgpu::SurfaceError::OutOfMemory) => return Err(Error::OutOfMemory),
+            Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+                // The compositor changed something under us: reconfigure and try again next frame.
+                self.surface.configure(&self.device, &self.config);
+                self.window.request_redraw();
+                return Ok(());
+            }
+            // Timeout or a transient error: skip this frame.
+            Err(_) => return Ok(()),
+        };
+        let view = surface.texture.create_view(&Default::default());
+        self.draw(frame, &view)?;
+        self.window.pre_present_notify();
+        surface.present();
+        Ok(())
+    }
+
+    /// The box and label ranges drawn above the rest (overlays), in order.
+    pub fn set_layers(&mut self, layers: &'static [crate::Layer]) {
+        self.layers = layers;
+    }
+
+    fn draw(&mut self, frame: &Frame, target: &wgpu::TextureView) -> Result<(), Error> {
+        let texts = &frame.texts;
+        let scale = self.scale();
+        let (pw, ph) = (self.config.width, self.config.height);
+        let (lw, lh) = (pw as f32 / scale, ph as f32 / scale);
+
+        // Logical -> physical pixels, and sRGB -> linear when the surface needs it.
+        self.scratch.clear();
+        let on_screen = |b: &BoxInstance| {
+            let [x, y, w, h] = b.rect;
+            // Room for the shadow, which reaches past the box.
+            let m = b.style[1] * 2.0 + b.style[2].abs() + b.style[3].abs();
+            w > 0.0 && h > 0.0 && x - m < lw && y - m < lh && x + w + m > 0.0 && y + h + m > 0.0
+        };
+        let layers = self.layers;
+        let convert = |b: &BoxInstance| {
+            let mut b = *b;
+            for v in b
+                .rect
+                .iter_mut()
+                .chain(b.style.iter_mut())
+                .chain(b.clip.iter_mut())
+                .chain(b.extra[..2].iter_mut())
+            {
+                *v *= scale;
+            }
+            if self.linearize {
+                b.bg_color_start = srgb_to_linear(b.bg_color_start);
+                b.bg_color_end = srgb_to_linear(b.bg_color_end);
+                b.shadow_color = srgb_to_linear(b.shadow_color);
+                b.border_color = srgb_to_linear(b.border_color);
+            }
+            b
+        };
+        // Where pictures go between the boxes: (boxes before it, instance).
+        let mut splits: Vec<(usize, usize)> = Vec::new();
+        let (scratch, images) = (&mut self.scratch, &mut self.images);
+        let mut put = |index: Option<usize>, b: &BoxInstance| {
+            if !on_screen(b) {
+                return scratch.len();
+            }
+            let c = convert(b);
+            scratch.push(c);
+            if let Some(k) = index.and_then(|i| images.push(i, &c)) {
+                splits.push((scratch.len(), k));
+            }
+            scratch.len()
+        };
+        let mut base_boxes = 0;
+        frame.paint_page(layers, &mut |i, b| base_boxes = put(i, b));
+        frame.paint_overlays(layers, &mut |i, b| {
+            put(i, b);
+        });
+        self.images.prepare(&self.device, &self.queue);
+        if self.scratch.len() > self.instance_cap {
+            self.instance_cap = self.scratch.len().next_power_of_two();
+            self.instance_buf = make_instance_buf(&self.device, self.instance_cap);
+        }
+        if !self.scratch.is_empty() {
+            self.queue
+                .write_buffer(&self.instance_buf, 0, bytemuck::cast_slice(&self.scratch));
+        }
+        self.queue.write_buffer(
+            &self.globals_buf,
+            0,
+            bytemuck::bytes_of(&Globals {
+                screen_size: [pw as f32, ph as f32],
+                _pad: [0.0; 2],
+            }),
+        );
+
+        // Shape any text not seen before, then borrow the cached buffers for this frame.
+        let visible = |t: &&TextLabel| {
+            let clip = t.clip.unwrap_or(Rect::new(0.0, 0.0, lw, lh));
+            !t.text.is_empty() && clip.w > 0.0 && clip.h > 0.0 && t.y < lh.min(clip.y + clip.h)
+        };
+        for t in texts.iter().filter(visible) {
+            self.fonts.shape_label(t);
+        }
+        let (system, shaped) = self.fonts.split();
+        // Drop labels whose (now known) height is above the window.
+        let visible = |t: &&TextLabel| {
+            visible(t) && {
+                let h = shaped.get(t).height.max(t.size * 1.5);
+                t.y + h * t.scale > t.clip.map_or(0.0, |c| c.y.max(0.0))
+            }
+        };
+        let text_in_layer = |i: usize| layers.iter().any(|l| l.has_text(i));
+        let area = |t: &TextLabel| {
+            let buffer = &shaped.get(t).buffer;
+            let clip = t.clip.unwrap_or(Rect::new(0.0, 0.0, lw, lh));
+            TextArea {
+                buffer,
+                left: t.x * scale,
+                top: t.y * scale,
+                scale: scale * t.scale,
+                bounds: TextBounds {
+                    left: (clip.x * scale).floor() as i32,
+                    top: (clip.y * scale).floor() as i32,
+                    right: ((clip.x + clip.w) * scale).ceil() as i32,
+                    bottom: ((clip.y + clip.h) * scale).ceil() as i32,
+                },
+                default_color: to_color(t.color),
+                custom_glyphs: &[],
+            }
+        };
+        let areas = texts
+            .iter()
+            .enumerate()
+            .filter(|&(i, t)| !text_in_layer(i) && visible(&t))
+            .map(|(_, t)| area(t));
+        let top_areas = texts
+            .iter()
+            .enumerate()
+            .filter(|&(i, t)| text_in_layer(i) && visible(&t))
+            .map(|(_, t)| area(t));
+        self.viewport.update(
+            &self.queue,
+            Resolution {
+                width: pw,
+                height: ph,
+            },
+        );
+        self.text
+            .prepare(
+                &self.device,
+                &self.queue,
+                system,
+                &mut self.atlas,
+                &self.viewport,
+                areas,
+                &mut self.swash,
+            )
+            .map_err(|e| Error::Text(e.to_string()))?;
+        self.text_top
+            .prepare(
+                &self.device,
+                &self.queue,
+                system,
+                &mut self.atlas,
+                &self.viewport,
+                top_areas,
+                &mut self.swash,
+            )
+            .map_err(|e| Error::Text(e.to_string()))?;
+
+        let mut clear = self.background;
+        if self.linearize {
+            clear = srgb_to_linear(clear);
+        }
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("rui frame"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: clear[0] as f64,
+                            g: clear[1] as f64,
+                            b: clear[2] as f64,
+                            a: clear[3] as f64,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            let draw_boxes = |pass: &mut wgpu::RenderPass, range: std::ops::Range<usize>| {
+                if range.is_empty() {
+                    return;
+                }
+                pass.set_pipeline(&self.pipeline);
+                pass.set_bind_group(0, &self.bind_group, &[]);
+                pass.set_vertex_buffer(0, self.instance_buf.slice(..));
+                pass.draw(0..6, range.start as u32..range.end as u32);
+            };
+            // Boxes in order, each picture right after its own box.
+            let draw_all = |pass: &mut wgpu::RenderPass, range: std::ops::Range<usize>| {
+                let mut at = range.start;
+                for &(pos, k) in splits
+                    .iter()
+                    .filter(|s| s.0 > range.start && s.0 <= range.end)
+                {
+                    draw_boxes(pass, at..pos);
+                    self.images.draw(pass, &self.bind_group, k);
+                    at = pos;
+                }
+                draw_boxes(pass, at..range.end);
+            };
+            draw_all(&mut pass, 0..base_boxes);
+            self.text
+                .render(&self.atlas, &self.viewport, &mut pass)
+                .map_err(|e| Error::Text(e.to_string()))?;
+            if base_boxes < self.scratch.len() {
+                draw_all(&mut pass, base_boxes..self.scratch.len());
+                self.text_top
+                    .render(&self.atlas, &self.viewport, &mut pass)
+                    .map_err(|e| Error::Text(e.to_string()))?;
+            }
+        }
+        self.queue.submit(Some(encoder.finish()));
+        self.images.end();
+        self.atlas.trim();
+
+        self.fonts.end();
+        Ok(())
+    }
+}
+
+fn make_instance_buf(device: &wgpu::Device, cap: usize) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("rui boxes"),
+        size: (cap * std::mem::size_of::<BoxInstance>()) as u64,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
+
+fn srgb_to_linear(c: [f32; 4]) -> [f32; 4] {
+    let f = |v: f32| {
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    [f(c[0]), f(c[1]), f(c[2]), c[3]]
+}
+
+fn to_color(c: [f32; 4]) -> Color {
+    let b = c.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+    Color::rgba(b[0], b[1], b[2], b[3])
+}

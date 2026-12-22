@@ -1,0 +1,16 @@
+<import src="rui:kit/inputs/field" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub bad: bool,
+    pub silent: bool,
+}
+</rscript>
+
+<template title="field">
+    <col class="gap-4">
+        <field label="Email" hint="Work address" :error="page.bad" error-message="Not an email"><text>control</text></field>
+        <field v-if="page.silent" label="Code" hint="Six digits" error><text>control</text></field>
+    </col>
+</template>

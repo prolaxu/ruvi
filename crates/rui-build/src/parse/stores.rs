@@ -89,6 +89,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     name: "init".into(),
                     index: None,
                     nested: None,
+                    event: None,
                     outer: false,
                     row: false,
                     fallible: m.fallible,

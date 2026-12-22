@@ -4,6 +4,7 @@ members = [
     "crates/rui",
     "crates/rui-build",
     "crates/rui-macros",
+    "crates/rui-tests",
     "examples/counter",
     "examples/rs-process-manager",
     "examples/notes",

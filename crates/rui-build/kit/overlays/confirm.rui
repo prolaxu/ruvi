@@ -1,0 +1,40 @@
+<!-- Ask before doing something: <confirm v-model="ui.ask" title="Delete note?"
+     message="This can't be undone." ok="Delete" color="negative" @ok="notes.delete"/> -->
+<import src="rui:theme" />
+<import src="rui:kit/buttons/btn" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub model: bool,
+    pub title: String,
+    #[rui(default = "")]
+    pub message: String,
+    #[rui(default = "OK")]
+    pub ok: String,
+    #[rui(default = "Cancel")]
+    pub cancel: String,
+    #[rui(default = "$primary")]
+    pub color: rui::Color,
+}
+
+#[derive(rui::Emits)]
+pub enum Emits {
+    Ok,
+}
+</rscript>
+
+<template>
+    <overlay v-if="model" @close="model = false">
+        <col class="w-[420] rounded-2xl bg-surface border border-line shadow-lift">
+            <col class="p-5 gap-2">
+                <text class="h2">{{ title }}</text>
+                <text v-if="message != ''" class="body text-muted">{{ message }}</text>
+            </col>
+            <row class="px-4 pb-4 gap-2 justify-end">
+                <btn flat :label="cancel" color="text" @click="model = false" />
+                <btn :label="ok" :color="color" @click="model = false; $emit('ok')" />
+            </row>
+        </col>
+    </overlay>
+</template>

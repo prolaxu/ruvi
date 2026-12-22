@@ -62,6 +62,14 @@ pub struct Method {
     pub opaque: bool,
 }
 
+/// An event a component sends: `Saved`, or `Picked(i32)` with a value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Event {
+    pub name: String,
+    /// What `$event` is in its handler; `Other` if that can't be read.
+    pub value: Option<RustTy>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     /// A store, with the name `.rui` files use for it.
@@ -70,8 +78,8 @@ pub enum Kind {
     /// A component's props, like Vue's `defineProps`.
     Props,
     /// A component's events, like Vue's `defineEmits`: an enum, whose
-    /// variants are read as `fields` (`ValueChanged` is `value-changed`).
-    Emits,
+    /// variants are its events (`ValueChanged` is `value-changed`).
+    Emits(Vec<Event>),
     Other,
 }
 
@@ -266,22 +274,21 @@ fn rui_text(e: &syn::Expr) -> String {
 }
 
 fn read_emits(en: &syn::ItemEnum, s: &Source) -> Struct {
+    let event = |v: &syn::Variant| Event {
+        name: snake(&v.ident.to_string()).replace('_', "-"),
+        value: match &v.fields {
+            Fields::Unit => None,
+            Fields::Unnamed(f) if f.unnamed.len() == 1 => Some(classify(&f.unnamed[0].ty)),
+            _ => Some(RustTy::Other),
+        },
+    };
+    let events = en.variants.iter().map(event).collect();
     Struct {
         name: en.ident.to_string(),
-        kind: Kind::Emits,
+        kind: Kind::Emits(events),
         public: public(&en.vis),
         generic: false,
-        fields: en
-            .variants
-            .iter()
-            .map(|v| Field {
-                name: snake(&v.ident.to_string()).replace('_', "-"),
-                public: true,
-                ty: RustTy::Other,
-                max: None,
-                default: None,
-            })
-            .collect(),
+        fields: Vec::new(),
         methods: Vec::new(),
         file: s.file.to_string(),
         line: s.line + en.ident.span().start().line - 1,

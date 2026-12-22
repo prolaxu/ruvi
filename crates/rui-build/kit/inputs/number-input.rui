@@ -1,0 +1,34 @@
+<!-- − 3 +, for a number: <number-input v-model="cart.qty" min="1" max="9"/> -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub model: f32,
+    #[rui(default = 1)]
+    pub step: f32,
+    #[rui(default = 0)]
+    pub min: f32,
+    #[rui(default = 100)]
+    pub max: f32,
+    #[rui(default = "")]
+    pub label: String,
+}
+</rscript>
+
+<template>
+    <row class="w-fit gap-2 items-center">
+        <text v-if="label != ''" class="text-sm text-muted">{{ label }}</text>
+        <row class="w-fit rounded-[10] border border-line bg-surface-2 items-center">
+            <box class="w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" @click="model = clamp(snap(model - step, step, model), min, max)">
+                <text class="text-base text-text">−</text>
+            </box>
+            <box class="w-12 h-9 justify-center items-center">
+                <text class="text-sm font-semibold text-text">{{ model }}</text>
+            </box>
+            <box class="w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" @click="model = clamp(snap(model + step, step, model), min, max)">
+                <text class="text-base text-text">+</text>
+            </box>
+        </row>
+    </row>
+</template>

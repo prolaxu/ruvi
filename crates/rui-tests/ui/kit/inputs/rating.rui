@@ -1,0 +1,16 @@
+<import src="rui:kit/inputs/rating" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub stars: i32,
+    pub hearts: i32,
+}
+</rscript>
+
+<template title="rating">
+    <col class="gap-4">
+        <rating v-model="page.stars" />
+        <rating v-model="page.hearts" color="negative" />
+    </col>
+</template>

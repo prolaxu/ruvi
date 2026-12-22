@@ -1,0 +1,15 @@
+<!-- A key on the keyboard: <kbd label="Ctrl"/>. -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub label: String,
+}
+</rscript>
+
+<template>
+    <box class="w-fit px-1.5 py-0.5 rounded-md bg-surface-2 border border-line">
+        <text class="text-xs font-semibold text-muted">{{ label }}</text>
+    </box>
+</template>

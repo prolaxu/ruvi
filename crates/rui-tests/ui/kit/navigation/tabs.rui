@@ -1,0 +1,20 @@
+<import src="rui:kit/navigation/tabs" />
+<import src="rui:kit/navigation/tab" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub tab: String,
+}
+</rscript>
+
+<template title="tabs">
+    <col class="gap-4">
+        <tabs>
+            <tab v-model="page.tab" name="mail" label="Mail" />
+            <tab v-model="page.tab" name="files" label="Files" />
+        </tabs>
+        <tabs align="center"><tab v-model="page.tab" name="mid" label="Mid" /></tabs>
+        <tabs align="right"><tab v-model="page.tab" name="end" label="End" /></tabs>
+    </col>
+</template>

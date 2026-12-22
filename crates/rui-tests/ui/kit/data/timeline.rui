@@ -1,0 +1,8 @@
+<import src="rui:kit/data/timeline" />
+<import src="rui:kit/data/timeline-entry" />
+
+<template title="timeline">
+    <col class="gap-4">
+        <timeline><timeline-entry title="Ordered" /><timeline-entry title="Shipped" /></timeline>
+    </col>
+</template>

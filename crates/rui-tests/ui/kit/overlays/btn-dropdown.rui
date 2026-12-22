@@ -1,0 +1,21 @@
+<import src="rui:kit/overlays/btn-dropdown" />
+<import src="rui:kit/overlays/menu-item" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub exported: String,
+}
+</rscript>
+
+<template title="btn-dropdown">
+    <col class="gap-4">
+        <btn-dropdown label="Export">
+            <menu-item label="PDF" @click="page.exported = 'pdf'" />
+        </btn-dropdown>
+        <btn-dropdown label="Import"><menu-item label="CSV" /></btn-dropdown>
+        <btn-dropdown label="Red" color="negative" text-color="warning"><text>R</text></btn-dropdown>
+        <btn-dropdown label="Flat" flat><text>F</text></btn-dropdown>
+        <btn-dropdown label="Line" outline><text>L</text></btn-dropdown>
+    </col>
+</template>

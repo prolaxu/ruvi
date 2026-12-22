@@ -1,0 +1,166 @@
+//! The tables `rui-build` generates about a UI: what is clickable, animated,
+//! repeated, scrolled or drawn on top. The runtime never changes them.
+
+/// Build-time facts about a UI that the runtime needs for interaction.
+#[derive(Debug)]
+pub struct Meta {
+    /// `id` of each box, by box index.
+    pub box_ids: &'static [Option<&'static str>],
+    /// Transition time of each box in seconds; 0 snaps.
+    pub transitions: &'static [f32],
+    /// Boxes with hover or press styles, in document order.
+    pub interactive: &'static [Interactive],
+    /// sRGB color of the keyboard focus ring.
+    pub focus_color: [f32; 4],
+    /// Where each `<list>`'s slots are among the boxes.
+    pub lists: &'static [ListMeta],
+    /// Overlays: drawn above the page and hit first, in order.
+    pub layers: &'static [Layer],
+    /// `<img>` boxes.
+    pub images: &'static [crate::ImageMeta],
+    /// `<scroll>` areas.
+    pub scrolls: &'static [ScrollArea],
+}
+
+/// A `<scroll>` box and the boxes and labels that scroll inside it.
+#[derive(Debug)]
+pub struct ScrollArea {
+    pub index: usize,
+    pub boxes: (usize, usize),
+    pub texts: (usize, usize),
+}
+
+/// An `<overlay>`'s boxes and labels. Its first box is the backdrop; while
+/// that has a size the layer is open and, unless it is `passive` or a
+/// tooltip, takes every click.
+#[derive(Debug)]
+pub struct Layer {
+    pub boxes: (usize, usize),
+    pub texts: (usize, usize),
+    /// Placed against the window, so page scrolling doesn't move it.
+    pub fixed: bool,
+    /// A tooltip: shown only while the pointer is over this box.
+    pub hover: Option<usize>,
+    /// A toast: the page and overlays under it stay usable.
+    pub passive: bool,
+    /// A menu: a click anywhere inside it closes it, like one on the backdrop.
+    pub auto_close: bool,
+}
+
+impl Layer {
+    /// Whether box `i` is part of this overlay.
+    pub fn has_box(&self, i: usize) -> bool {
+        (self.boxes.0..self.boxes.1).contains(&i)
+    }
+
+    /// Whether label `i` is part of this overlay.
+    pub fn has_text(&self, i: usize) -> bool {
+        (self.texts.0..self.texts.1).contains(&i)
+    }
+}
+
+/// The boxes of a `<list>`: `max` slots of `stride` boxes from `first_box`.
+#[derive(Debug)]
+pub struct ListMeta {
+    pub first_box: usize,
+    pub stride: usize,
+    pub max: usize,
+    /// A virtual list: the distance from one row to the next. 0 otherwise.
+    pub pitch: f32,
+    /// A list inside another list's rows (nested `v-for`): the outer list.
+    /// `first_box` is then in the outer list's first row, and each outer
+    /// row has its own copy of this list.
+    pub parent: Option<usize>,
+}
+
+impl Meta {
+    /// The list row (slot) box `index` belongs to, if it is inside a
+    /// `<list>` row. In a virtual list, add the window's first row.
+    pub fn item_of(&self, index: usize) -> Option<usize> {
+        self.slot_of(index).map(|(_, s)| s)
+    }
+
+    /// The list (by `lists` index) and slot box `index` is in: the
+    /// innermost list. For a nested list the slot counts across the outer
+    /// rows: outer row `o`, inner slot `j` is `o * max + j`.
+    pub fn slot_of(&self, index: usize) -> Option<(usize, usize)> {
+        let within = |l: &ListMeta, i: usize| {
+            let end = l.first_box + l.stride * l.max;
+            (l.stride > 0 && (l.first_box..end).contains(&i)).then(|| (i - l.first_box) / l.stride)
+        };
+        let mut found = None;
+        for (k, l) in self.lists.iter().enumerate() {
+            match l.parent {
+                None => {
+                    if found.is_none() {
+                        found = within(l, index).map(|s| (k, s));
+                    }
+                }
+                Some(p) => {
+                    let o = &self.lists[p];
+                    let Some(row) = within(o, index) else {
+                        continue;
+                    };
+                    if let Some(j) = within(l, index - row * o.stride) {
+                        return Some((k, row * l.max + j));
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// Box `index` (in the first row of `list`, if any) and its copies in
+    /// every row.
+    pub fn copies(&self, index: usize, list: Option<usize>) -> Vec<usize> {
+        let Some(l) = list.and_then(|l| self.lists.get(l)) else {
+            return vec![index];
+        };
+        let inner = (0..l.max).map(|j| index + j * l.stride);
+        match l.parent.and_then(|p| self.lists.get(p)) {
+            None => inner.collect(),
+            Some(o) => (0..o.max)
+                .flat_map(|r| inner.clone().map(move |i| i + r * o.stride))
+                .collect(),
+        }
+    }
+}
+
+/// A drop shadow: offset, blur and sRGB color.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Shadow {
+    pub x: f32,
+    pub y: f32,
+    pub blur: f32,
+    pub color: [f32; 4],
+}
+
+/// How one box reacts to the pointer and keyboard.
+#[derive(Clone, Debug)]
+pub struct Interactive {
+    /// Clicks report this; boxes with an id are also reachable with Tab.
+    pub id: Option<&'static str>,
+    /// Index of the box itself.
+    pub index: usize,
+    /// Box and label index ranges of its subtree (itself included), which
+    /// scale and lift with it.
+    pub boxes: (usize, usize),
+    pub texts: (usize, usize),
+    pub hover_bg: Option<([f32; 4], [f32; 4])>,
+    pub press_bg: Option<([f32; 4], [f32; 4])>,
+    pub hover_shadow: Option<Shadow>,
+    pub hover_border: Option<[f32; 4]>,
+    pub hover_scale: f32,
+    pub press_scale: f32,
+    /// Pixels the subtree rises while hovered.
+    pub hover_lift: f32,
+    /// Ripple color, or `None` for no ripple.
+    pub ripple: Option<[f32; 4]>,
+    /// Seconds for hover changes.
+    pub transition: f32,
+    /// It has `@drag`: pressing it captures the pointer, and every move
+    /// reports where the pointer is across it.
+    pub drag: bool,
+    /// A `v-model` text box: pressing it places the caret.
+    pub edit: bool,
+}

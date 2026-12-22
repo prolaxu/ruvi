@@ -1,0 +1,8 @@
+<import src="rui:kit/display/empty-state" />
+
+<template title="empty-state">
+    <col class="gap-4">
+        <empty-state title="No notes" note="Write one" />
+        <empty-state title="Nothing" />
+    </col>
+</template>

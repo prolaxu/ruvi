@@ -1,0 +1,36 @@
+<!-- Pick one value from a list: <select v-model="ui.size" label="Size">
+     <select-option v-model="ui.size" value="s" label="Small"/>...</select>.
+     `display` is what the closed field shows (by default the value). -->
+<import src="rui:theme" />
+<import src="rui:kit/overlays/menu" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub model: String,
+    #[rui(default = "")]
+    pub label: String,
+    #[rui(default = "")]
+    pub display: String,
+}
+
+/// Its own state: one copy per use.
+#[derive(rui::Store)]
+pub struct RuiSelect {
+    pub open: bool,
+}
+</rscript>
+
+<template>
+    <box class="w-full">
+        <row class="px-3.5 gap-2 rounded-[10] items-center border border-line bg-surface-2 hover:border-[#3a4a75]"
+             :height="label == '' ? 42 : 52" @click="open = !open">
+            <col class="gap-0.5">
+                <text v-if="label != ''" class="text-[11] font-semibold" :color="open ? $primary : $muted">{{ label }}</text>
+                <text class="text-sm text-text">{{ display != '' ? display : model }}</text>
+            </col>
+            <icon :name="open ? 'expand_less' : 'expand_more'" class="text-sm text-muted" />
+        </row>
+        <menu v-model="open"><slot /></menu>
+    </box>
+</template>

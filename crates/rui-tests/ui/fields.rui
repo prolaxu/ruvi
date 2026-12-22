@@ -1,0 +1,24 @@
+<!-- Text fields and keyboard focus. -->
+<rscript>
+#[derive(rui::Store)]
+pub struct Form {
+    pub name: String,
+    pub city: String,
+    #[rui(default = "one two")]
+    pub bio: String,
+    pub sent: u32,
+    pub edits: u32,
+}
+</rscript>
+
+<template title="fields">
+    <col class="gap-4 p-4">
+        <text>Name</text>
+        <box class="w-80 h-10" v-model="form.name" maxlength="5" @submit="form.sent += 1" @change="form.edits += 1">
+            <text>{{ form.name }}</text>
+        </box>
+        <box class="w-80 h-10" v-model="form.city"><text>{{ form.city }}</text></box>
+        <box class="w-80 h-40" v-model="form.bio" multiline><text class="whitespace-normal">{{ form.bio }}</text></box>
+        <box class="w-40 h-10" @click="form.sent += 10"><text>Send</text></box>
+    </col>
+</template>

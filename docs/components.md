@@ -10,6 +10,8 @@
 <toggle v-model="prefs.dark" label="Dark mode" />
 ```
 
+Each component is a file like one of yours, `crates/rui-build/kit/<section>/<component>.rui`: its `Props`, `Emits` and state in `<rscript>`, then its `<template>`. `<import src="rui:kit" />` brings them all; a section (`rui:kit/buttons`) or one component (`rui:kit/buttons/btn`) can be imported alone.
+
 Conventions:
 - Flags are bare: `flat`, `outline`, `dense`, `rounded`.
 - Colors are token names: `color="primary"`, `positive`, `negative`, `warning`, `info`, `secondary`, `dark`, or your own.
@@ -19,7 +21,7 @@ Conventions:
 
 | Status | Meaning |
 | --- | --- |
-| ✅ | done, in `crates/rui-build/kit/` (one file per section) |
+| ✅ | done, in `crates/rui-build/kit/` (one file per component) |
 | 🟡 | needs a compiler feature first |
 | 🔴 | needs a runtime feature first |
 
@@ -33,7 +35,7 @@ Conventions:
 | Inline handlers: `@click="on = !on"`, `n += 1`, `a = b; store.save()` | ✅ | small components |
 | `v-model` on components (a `model` prop) | ✅ | checkbox, toggle, radio, tabs… |
 | Named slots with fallback content (`<slot name="x">…</slot>`, `<template #x>`) | ✅ | card, layout, banner |
-| Component events (`emits="remove"`, `$emit('remove')`, `@remove` at the use site) | ✅ | chip, dialog |
+| Component events (`emits="remove"`, `$emit('remove')`, `@remove` at the use site), with a value (`Picked(i32)`, `$event`) | ✅ | chip, dialog |
 | Bare flags (`<btn flat/>`) and color names (`color="primary"`) | ✅ | every component |
 | Fixed `:class` entries overriding base utilities (`'h-8': dense`) | ✅ | size and style modifiers |
 | `v-if` on a component's root | ✅ | tab-panel |
@@ -41,7 +43,7 @@ Conventions:
 | Snapshots scrolled down (`RUI_SNAPSHOT_SCROLL`) | ✅ | testing long pages |
 | A component with its own state inside `v-for` (also nested): one copy of its store per row, `ui.expansion_item_1[row]` from Rust | ✅ | a list of expansion items |
 | `v-for` inside `v-for`, two deep: `v-for="t in g.tasks"` in `v-for="(g, gi) in s.groups"`; both items and indexes readable; `s.move(gi, ti)` actions; `g.tasks.len` | ✅ | tree, grid of a list, calendar, kanban |
-| Overlay layer: `<overlay v-if position @close auto-close hover>`, drawn on top, modal, Esc closes | ✅ | dialog, drawer, menu, select, notify, confirm, tooltip |
+| Overlay layer: `<overlay v-if position @close auto-close hover passive>`, drawn on top, modal (unless `passive`), Esc closes | ✅ | dialog, drawer, menu, select, notify, confirm, tooltip |
 | Handlers and props resolved where they're written (fallthrough `@click`, `$emit` through a child) | ✅ | btn-dropdown, confirm |
 | Hover snapshots (`RUI_SNAPSHOT_CURSOR=x,y`) | ✅ | testing tooltips |
 | Drag input: `@drag="..."` with `$event.x` / `$event.y` (0 to 1 across the box) | ✅ | slider, range |
@@ -74,7 +76,7 @@ Conventions:
 
 | Component | Status | Notes |
 | --- | --- | --- |
-| btn | ✅ | `color`, `text-color`, `flat`, `outline`, `unelevated`, `rounded`, `dense`, `size`, `loading` |
+| btn | ✅ | `color`, `text-color`, `flat`, `outline`, `unelevated`, `rounded`, `dense`, `size`, `loading` (ignores clicks) |
 | btn-group | ✅ | |
 | btn-toggle, btn-option | ✅ | one choice of several |
 | btn with an icon | ✅ | `icon`, `icon-right`, `round` for icon-only |
@@ -149,7 +151,7 @@ Conventions:
 | banner | ✅ | `color`, `dense`, `#action` |
 | dialog | ✅ | `v-model`, `persistent`, `position`, `width` |
 | confirm | ✅ | `title`, `message`, `ok`, `cancel`, `color`; sends `ok` |
-| notify (toast) | ✅ | `v-model`, `message`, `caption`, `color`, `position`; auto-hide after a delay needs a timer (🔴) |
+| notify (toast) | ✅ | the page stays usable; `v-model`, `message`, `caption`, `color`, `position`; auto-hide after a delay needs a timer (🔴) |
 | tooltip | ✅ | `text`, `above`; inside a `<box>` |
 | popup-proxy, popover | 🔴 | overlay |
 | inner-loading | 🔴 | overlay, animation |

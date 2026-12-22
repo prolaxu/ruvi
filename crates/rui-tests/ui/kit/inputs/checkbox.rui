@@ -1,0 +1,17 @@
+<import src="rui:kit/inputs/checkbox" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub on: bool,
+    pub red: bool,
+    pub more: bool,
+}
+</rscript>
+
+<template title="checkbox">
+    <col class="gap-4">
+        <checkbox v-model="page.on" label="Sync" />
+        <checkbox v-if="page.more" v-model="page.red" label="Red" color="negative" dense />
+    </col>
+</template>

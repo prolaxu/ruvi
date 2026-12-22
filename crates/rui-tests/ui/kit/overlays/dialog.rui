@@ -1,0 +1,18 @@
+<import src="rui:kit/overlays/dialog" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub open: bool,
+    pub stuck: bool,
+    pub low: bool,
+}
+</rscript>
+
+<template title="dialog">
+    <col class="gap-4">
+        <dialog v-model="page.open"><box class="bg-surface p-4"><text>Hello</text></box></dialog>
+        <dialog v-model="page.stuck" persistent><box class="bg-surface p-4"><text>Answer me</text></box></dialog>
+        <dialog v-model="page.low" position="bottom" width="300"><box class="bg-surface p-4"><text>Low</text></box></dialog>
+    </col>
+</template>

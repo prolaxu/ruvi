@@ -1,0 +1,20 @@
+<import src="rui:kit/sliders/range" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub lo: f32,
+    pub hi: f32,
+    #[rui(default = 2000.0)]
+    pub from: f32,
+    #[rui(default = 2010.0)]
+    pub to: f32,
+}
+</rscript>
+
+<template title="range">
+    <col class="gap-4">
+        <range :lo="page.lo" :hi="page.hi" label="Price" />
+        <range :lo="page.from" :hi="page.to" label="Year" min="2000" max="2020" step="5" color="negative" />
+    </col>
+</template>

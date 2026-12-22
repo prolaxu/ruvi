@@ -1,0 +1,8 @@
+<import src="rui:kit/layout/toolbar" />
+
+<template title="toolbar">
+    <col class="gap-4">
+        <toolbar id="bar"><text>Inbox</text></toolbar>
+        <toolbar id="dense" dense color="primary"><text>Dense</text></toolbar>
+    </col>
+</template>

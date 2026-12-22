@@ -139,7 +139,8 @@ These defaults apply to every rui app, with no setup:
 - **Drivers:** Vulkan is tried first, and OpenGL is loaded only if Vulkan fails. The Vulkan loader is limited to drivers for the GPUs in the machine (from `/sys/class/drm`), so unused Mesa drivers and LLVM aren't loaded. It is left alone if you set any `VK_LOADER_*`, `VK_DRIVER_FILES` or `VK_ICD_FILENAMES` variable yourself.
 - **Fonts:** the system font list is indexed, but a font file is read only when text first uses it. No thread pool is started for it.
 - **Text and lists:** text is shaped once per distinct string and size, then cached. Hidden list slots and off-screen boxes and text are skipped when drawing.
-- **State:** after an event, only bindings whose inputs changed are recomputed, through getters too. If nothing changed, nothing is laid out or drawn.
+- **State:** after an event, only bindings whose inputs changed are recomputed, through getters too. If nothing changed, nothing is laid out or drawn; if only colors, borders or corners did, the page is redrawn without a layout.
+- **Generated code:** plain Rust functions with every fixed value worked out at build time. Labels are rewritten in place and a layout shares one buffer, so updates hardly touch the heap.
 
 The process manager example uses about 100 MB of memory, mostly the NVIDIA driver, and 6 threads. It refreshes its full process table every second. Per tick, the UI work (copying into stores, diffing, layout) takes about 0.2 ms; reading `/proc` takes about 8 ms; total CPU is 1–4% of one core, mostly drawing.
 
@@ -155,10 +156,11 @@ The process manager example uses about 100 MB of memory, mostly the NVIDIA drive
 
 | Path | What it is |
 | --- | --- |
-| `crates/rui-build` | The compiler: `.rui` → Rust, used from `build.rs`. `src/parse/` reads files, `src/codegen/` writes Rust, `kit/` is the built-in component kit (one file per section). Also the `rui-check` and `rui-new` tools. |
+| `crates/rui-build` | The compiler: `.rui` → Rust, used from `build.rs`. `src/parse/` reads files, `src/codegen/` writes Rust, `kit/` is the built-in component kit (one file per component). Also the `rui-check` and `rui-new` tools. |
 | `crates/rui` | The runtime: the window and event loop (`src/app/`), layout helpers, animation, and drawing boxes (one instanced SDF shader), text (`glyphon`) and images. Also the helpers in the [guide](docs/guide.md#utilities). |
+| `crates/rui-tests` | Behavior tests, with a page and a test for every kit component. |
 | `crates/rui-macros` | `#[derive(rui::Store)]` and `#[derive(rui::Item)]`. |
-| `examples/gallery` | Every kit component on one page. |
+| `examples/gallery` | Every kit component; the sidebar switches between sections. |
 | `examples/counter` | A store in its own file, one component per file, getters, actions with an index. |
 | `examples/notes` | A SQLite notes app in one `.rui` file, built from `rui:kit`. |
 | `examples/rs-process-manager` | A Linux process manager: live charts and a sortable, filterable process table. |

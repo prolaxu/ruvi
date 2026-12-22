@@ -1,0 +1,20 @@
+<import src="rui:kit/overlays/notify" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub saved: bool,
+    pub lost: bool,
+    pub clicks: u32,
+    pub under: u32,
+}
+</rscript>
+
+<template title="notify">
+    <col class="gap-4">
+        <box class="w-40" @click="page.clicks += 1"><text>Page</text></box>
+        <box class="h-20 w-full" @click="page.under += 1" />
+        <notify v-model="page.saved" message="Saved" caption="Just now" />
+        <notify v-model="page.lost" message="Offline" icon="warning" color="negative" position="bottom" />
+    </col>
+</template>

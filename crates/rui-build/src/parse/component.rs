@@ -75,11 +75,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 return Err(self.err(node, format!("component '{name}' declares its props in #[derive(rui::Props)]; drop props=\"...\" here")));
             }
             for f in fields {
-                // As in Vue, a bool prop without a default is false.
-                let default = f
-                    .default
-                    .clone()
-                    .or_else(|| (f.ty == RustTy::Bool).then(|| "false".to_string()));
+                // As in Vue, a bool prop without a default is false; but
+                // `model` is what v-model binds, so it is always needed.
+                let flag = f.ty == RustTy::Bool && f.name != "model";
+                let default = f.default.clone().or(flag.then(|| "false".to_string()));
                 props.push((f.name.clone(), default));
                 types.insert(f.name.clone(), f.ty.clone());
             }
@@ -125,15 +124,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if declared.emits.is_some() && node.attribute("emits").is_some() {
             return Err(self.err(node, format!("component '{name}' declares its events in #[derive(rui::Emits)]; drop emits=\"...\" here")));
         }
-        let mut emits = Vec::new();
-        let listed = declared.emits.clone().unwrap_or_else(|| {
+        let emits = declared.emits.clone().unwrap_or_else(|| {
             node.attribute("emits")
                 .unwrap_or("")
                 .split_whitespace()
-                .map(str::to_string)
+                .map(|e| rust::Event {
+                    name: e.to_string(),
+                    value: None,
+                })
                 .collect()
         });
-        for e in listed.iter().map(String::as_str) {
+        for e in emits.iter().map(|e| e.name.as_str()) {
             if !e
                 .chars()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
@@ -151,7 +152,6 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     ),
                 ));
             }
-            emits.push(e.to_string());
         }
         self.components.insert(
             name,
@@ -238,21 +238,33 @@ impl<'a, 'input> Ctx<'a, 'input> {
             {
                 continue; // the use site's own
             }
-            if let Some(ev) = a
-                .name
-                .strip_prefix('@')
-                .filter(|e| emits.iter().any(|x| x == e))
-            {
+            let event = a.name.strip_prefix('@');
+            if let Some(ev) = event.and_then(|e| emits.iter().find(|x| x.name == e)) {
                 // Parsed here, where its names mean what the use site means.
                 let value = if a.outer {
                     a.value.clone()
                 } else {
                     self.sub(&a.value)
                 };
-                let act = self.action(node, &a.name, &value)?;
-                events.insert(ev.to_string(), act);
+                let payload = ev.value.as_ref().and_then(var_type).map(|(ty, _)| {
+                    let n = self.handlers.get() + 1;
+                    self.handlers.set(n);
+                    Payload { n, ty }
+                });
+                let around = self.payload.replace(payload);
+                let action = self.action(node, &a.name, &value);
+                self.payload.set(around);
+                let handler = Handler {
+                    action: action?,
+                    value: payload,
+                };
+                events.insert(ev.name.clone(), handler);
                 continue;
             }
+            // `v-model` binds the prop `model`; `v-model:title`, `title`.
+            let named = base.strip_prefix("v-model:");
+            let base = named.unwrap_or(base);
+            let model = named.is_some() || base == "v-model";
             let prop = if base == "v-model" {
                 "model".to_string()
             } else {
@@ -264,14 +276,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     let events = if emits.is_empty() {
                         "it emits none".to_string()
                     } else {
-                        format!("its events are: {}", emits.join(", "))
+                        format!("its events are: {}", event_names(&emits))
                     };
                     return Err(self.err(
                         node,
                         format!("component '{tag}' has no event '{ev}'; {events} (and @click goes on its root)"),
                     ));
                 }
-                if !is_element_attr(base) {
+                if named.is_some() || !is_element_attr(base) {
                     let list: Vec<&str> = declared.iter().map(|(p, _)| p.as_str()).collect();
                     return Err(self.err(
                         node,
@@ -307,7 +319,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 });
                 continue;
             }
-            let p = if a.name.starts_with(':') || base == "v-model" {
+            let p = if a.name.starts_with(':') || model {
                 let expr = if a.outer {
                     a.value.clone()
                 } else {
@@ -436,6 +448,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
         self.frames.pop();
         r
     }
+}
+
+/// `saved, value-changed`, for messages.
+pub(super) fn event_names(events: &[rust::Event]) -> String {
+    let names: Vec<&str> = events.iter().map(|e| e.name.as_str()).collect();
+    names.join(", ")
 }
 
 /// A prop given as text: a literal expression for it.

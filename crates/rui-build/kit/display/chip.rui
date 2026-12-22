@@ -1,0 +1,38 @@
+<!-- A compact element: <chip label="Rust" removable @remove="tags.drop(i)"/>.
+     `selected` fills it; `clickable` gives it hover and press. -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub label: String,
+    #[rui(default = "")]
+    pub icon: String,
+    #[rui(default = "$primary")]
+    pub color: rui::Color,
+    pub selected: bool,
+    pub outline: bool,
+    pub dense: bool,
+    #[rui(default = true)]
+    pub clickable: bool,
+    pub removable: bool,
+}
+
+#[derive(rui::Emits)]
+pub enum Emits {
+    Remove,
+}
+</rscript>
+
+<template>
+    <row class="w-fit h-8 px-3.5 gap-1.5 rounded-full items-center border border-line"
+         :class="{ 'h-6 px-2.5': dense, 'hover:border-[#3a4a75] press:scale-95': clickable }"
+         :bg="selected ? color : outline ? #00000000 : $surface-2">
+        <icon v-if="icon != ''" :name="icon" class="text-xs" :color="selected ? $on-primary : $muted" />
+        <text class="text-[13] font-medium" :class="{ 'text-xs': dense }"
+              :color="selected ? $on-primary : $text">{{ label }}</text>
+        <box v-if="removable" class="w-4 h-4 rounded-full justify-center items-center hover:bg-white/10" @click="$emit('remove')">
+            <icon name="close" class="text-[10]" :color="selected ? $on-primary : $muted" />
+        </box>
+    </row>
+</template>

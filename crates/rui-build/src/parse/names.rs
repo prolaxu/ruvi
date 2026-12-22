@@ -1,0 +1,213 @@
+//! The words of the `.rui` language: which attributes and tags there are,
+//! names that are taken, defaults and limits. Keep the editor's `schema.js`
+//! in step.
+
+pub(super) const STYLE_ATTRS: &[&str] = &[
+    "width",
+    "height",
+    "min-width",
+    "max-width",
+    "min-height",
+    "padding",
+    "margin",
+    "gap",
+    "radius",
+    "bg",
+    "shadow",
+    "border",
+    "align",
+    "justify",
+    "wrap",
+    "transition",
+    "hover-bg",
+    "press-bg",
+    "hover-shadow",
+    "hover-border",
+    "hover-scale",
+    "press-scale",
+    "hover-lift",
+    "ripple",
+];
+pub(super) const TEXT_STYLE_ATTRS: &[&str] = &["size", "color", "weight", "wrap"];
+/// Attributes every layout element takes besides its style.
+pub(super) const ELEMENT_ATTRS: &[&str] = &[
+    "id",
+    "class",
+    "v-if",
+    "v-else-if",
+    "v-else",
+    "v-show",
+    "v-for",
+    "virtual",
+];
+/// What a box with `v-model` also takes.
+pub(super) const INPUT_ATTRS: &[&str] = &[
+    "v-model",
+    "@submit",
+    "@change",
+    "maxlength",
+    "autofocus",
+    "multiline",
+];
+pub(super) const UI_ATTRS: &[&str] = &[
+    "title",
+    "width",
+    "height",
+    "min-width",
+    "min-height",
+    "bg",
+    "resizable",
+    "focus-color",
+];
+pub(super) const BUILTIN_TAGS: &[&str] = &[
+    "template",
+    "style",
+    "import",
+    "rscript",
+    "color",
+    "gradient",
+    "shadow",
+    "class",
+    "component",
+    "slot",
+    "overlay",
+    "icon",
+    "img",
+    "scroll",
+    "row",
+    "col",
+    "box",
+    "text",
+];
+/// Declarations allowed directly in `<ui>` and `<module>`.
+pub(super) const DECL_TAGS: &[&str] = &["import", "rscript", "style", "component", "template"];
+/// Upper bound on a list's `max`, to keep the box arrays sane.
+pub(super) const MAX_LIST: usize = 10_000;
+/// The most row slots a list inside a list may have in all (outer max
+/// times inner max).
+pub(super) const MAX_NESTED: usize = 4000;
+/// Rows a virtual list keeps: enough to fill a tall window with short rows.
+pub(super) const VIRTUAL_SLOTS: usize = 64;
+/// Components nested deeper than this are taken to be recursive.
+pub(super) const MAX_DEPTH: usize = 32;
+pub(super) const INTERACTION_ATTRS: &[&str] = &[
+    "hover-bg",
+    "press-bg",
+    "hover-shadow",
+    "hover-border",
+    "hover-scale",
+    "press-scale",
+    "hover-lift",
+    "ripple",
+    "@click",
+    "@drag",
+];
+
+pub(super) const DEFAULT_TEXT_SIZE: f32 = 16.0;
+pub(super) const DEFAULT_TEXT_COLOR: [f32; 4] = [0.973, 0.980, 0.988, 1.0];
+/// Clickable elements get these unless they say otherwise.
+pub(super) const DEFAULT_PRESS_SCALE: f32 = 0.97;
+pub(super) const DEFAULT_RIPPLE: [f32; 4] = [1.0, 1.0, 1.0, 0.22];
+pub(super) const DEFAULT_TRANSITION_MS: f32 = 160.0;
+
+/// Names the generated `UiState` already uses, plus keywords.
+pub(super) const RESERVED: &[&str] = &[
+    "new",
+    "default",
+    "layout",
+    "boxes",
+    "texts",
+    "meta",
+    "dirty",
+    "sync",
+    "action",
+    "len",
+    "as",
+    "break",
+    "const",
+    "continue",
+    "crate",
+    "else",
+    "enum",
+    "extern",
+    "false",
+    "fn",
+    "for",
+    "if",
+    "impl",
+    "in",
+    "let",
+    "loop",
+    "match",
+    "mod",
+    "move",
+    "mut",
+    "pub",
+    "ref",
+    "return",
+    "self",
+    "Self",
+    "static",
+    "struct",
+    "super",
+    "trait",
+    "true",
+    "type",
+    "unsafe",
+    "use",
+    "where",
+    "while",
+    "async",
+    "await",
+    "dyn",
+    "abstract",
+    "become",
+    "box",
+    "do",
+    "final",
+    "macro",
+    "override",
+    "priv",
+    "typeof",
+    "unsized",
+    "virtual",
+    "yield",
+    "try",
+    "gen",
+    "and",
+    "or",
+    "not",
+    "focused",
+    "focus",
+    "focused_input",
+    "key",
+    "transparent",
+];
+
+/// In the XML handed to roxmltree, `@name` and `:name` attributes are
+/// spelled with these (valid XML name) characters, one for one so columns
+/// stay right.
+pub(super) const EVENT: char = '\u{C0}';
+pub(super) const BIND: char = '\u{C1}';
+/// `#name` on a `<template>` filling a named slot.
+pub(super) const SLOT: char = '\u{C2}';
+
+/// Attributes that can't follow state, so `:key="1 color"` just fills in props.
+pub(super) const TEXT_BOUND: &[&str] = &[
+    "border",
+    "hover-border",
+    "padding",
+    "margin",
+    "shadow",
+    "hover-shadow",
+    "radius",
+    "gap",
+];
+
+/// Props that take a color, where a token's bare name works: `color="primary"`.
+pub(super) const COLOR_PROPS: &[&str] = &["color", "text_color", "tone", "fg", "bg", "track"];
+
+/// Every file is a list of sections (`<import>`, `<rscript>`, `<style>`,
+/// `<component>`, `<template>`), as in a Vue single-file component. XML
+/// wants one root, so the text is wrapped in this before parsing.
+pub(super) const WRAP: &str = "<rui-file>";

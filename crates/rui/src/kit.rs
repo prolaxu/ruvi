@@ -354,6 +354,18 @@ pub mod fmt {
             (100.0 * part as f64 / whole as f64) as f32
         }
     }
+
+    /// The nearest of `from`, `from + step`, `from + 2 * step`, ... to `x`,
+    /// as written in decimals: steps of 0.1 give 0.7, not 0.70000005.
+    pub fn snap(x: f32, step: f32, from: f32) -> f32 {
+        if step <= 0.0 || !(x - from).is_finite() {
+            return x;
+        }
+        // An f32 prints as the shortest decimal that means it.
+        let exact = |v: f32| v.to_string().parse().unwrap_or(v as f64);
+        let steps = ((x - from) / step).round() as f64;
+        (exact(from) + steps * exact(step)) as f32
+    }
 }
 
 // ------------------------------------------------------------------ colors
@@ -438,6 +450,17 @@ pub mod color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snap_counts_in_decimals() {
+        for n in 0..=100 {
+            let want: f32 = format!("{}.{}", n / 10, n % 10).parse().expect("a number");
+            assert_eq!(fmt::snap(n as f32 * 0.1, 0.1, 0.0), want);
+        }
+        assert_eq!(fmt::snap(7.0, 5.0, 1.0), 6.0, "counted from 1");
+        assert_eq!(fmt::snap(0.8, 0.1, 0.7), 0.8);
+        assert_eq!(fmt::snap(3.3, 0.0, 0.0), 3.3, "no steps");
+    }
 
     fn press<'a>(key: &'a Key, text: Option<&'a str>, ctrl: bool) -> KeyPress<'a> {
         KeyPress {

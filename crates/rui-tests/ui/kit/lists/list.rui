@@ -1,0 +1,10 @@
+<import src="rui:kit/lists/list" />
+
+<template title="list">
+    <col class="gap-4">
+        <list id="bordered" bordered><text>One</text></list>
+        <list><text>Two</text></list>
+        <list padding><text>Three</text></list>
+        <list id="ruled" separator><text>Four</text><text>Five</text></list>
+    </col>
+</template>

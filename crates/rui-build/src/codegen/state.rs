@@ -155,6 +155,9 @@ impl Gen {
                 "        s.rui_focus = ::std::option::Option::Some({k});"
             ));
         }
+        if !self.fixed(ui).is_empty() {
+            self.line("        s.rui_start();");
+        }
         self.line(format!("        s.rui_apply(&[true; {n}]);"));
         // The previous state starts equal to the state, so lists that start
         // with items must be written in full once.
@@ -176,6 +179,7 @@ impl Gen {
         self.line("    }");
         self.focus_api(ui);
         self.editing_fn(ui);
+        self.start(ui);
         self.apply(ui);
         for li in 0..ui.lists.len() {
             if self.spans.iter().any(|sp| sp.list == li) {
@@ -229,7 +233,16 @@ impl Gen {
                 "        if c[{i}] {{ self.rui_prev.{p}.clone_from(&self.{p}); }}"
             ));
         }
-        self.line("        self.rui_dirty = true;");
+        let laid_out = self.layout_slots(ui);
+        if laid_out.len() == n {
+            self.line("        self.rui_dirty = true;");
+        } else if !laid_out.is_empty() {
+            self.line("        // The rest only changes how things are drawn.");
+            self.line(format!(
+                "        self.rui_dirty |= {};",
+                Self::changed(&laid_out)
+            ));
+        }
         self.line("        true");
         self.line("    }");
         self.action(ui);
@@ -253,59 +266,100 @@ impl Gen {
         self.line("}");
     }
 
+    /// Every write outside lists, with what it reads.
+    fn writes(&self, ui: &Ui) -> Vec<(Vec<Expr>, String)> {
+        let mut out = Vec::new();
+        for (i, b) in ui.boxes.iter().enumerate().filter(|(_, b)| !b.in_list) {
+            out.extend(self.write_box(b, &format!("self.rui_boxes[{i}]")));
+        }
+        for (i, t) in ui.texts.iter().enumerate().filter(|(_, t)| !t.in_list) {
+            if let Some(e) = &t.bind_color {
+                let c = self.code(e, At::Method);
+                out.push((vec![e.clone()], format!("self.rui_texts[{i}].color = {c};")));
+            }
+            if t.is_bound() {
+                let write = self.write_label(&format!("self.rui_texts[{i}].text"), &t.template);
+                out.push((t.reads().cloned().collect(), write));
+            }
+        }
+        out
+    }
+
+    /// The writes that read no state.
+    fn fixed(&self, ui: &Ui) -> Vec<String> {
+        self.writes(ui)
+            .into_iter()
+            .filter(|(reads, _)| reads.iter().all(Expr::is_const))
+            .map(|(_, write)| write)
+            .collect()
+    }
+
+    /// `rui_start`: what no state changes, like the initials of a fixed name.
+    fn start(&mut self, ui: &Ui) {
+        let fixed = self.fixed(ui);
+        if fixed.is_empty() {
+            return;
+        }
+        self.line("");
+        self.line("    /// Writes what no state changes: once, at the start.");
+        self.line("    fn rui_start(&mut self) {");
+        for write in &fixed {
+            self.line(format!("        {write}"));
+        }
+        self.line("    }");
+    }
+
+    /// The change slots that take part in the layout: lists, texts, and all
+    /// that layout code reads. The others only change how things are drawn.
+    pub(super) fn layout_slots(&self, ui: &Ui) -> Vec<usize> {
+        let mut out: Vec<usize> = (0..ui.lists.len()).map(|li| ui.list_slot(li)).collect();
+        let laid_out = self.laid_out.borrow();
+        for e in ui.texts.iter().flat_map(|t| t.reads()).chain(&*laid_out) {
+            let deps = ui.deps(e, None);
+            if deps.is_empty() && !e.is_const() {
+                // A getter that reads no field: no telling when it changes.
+                return (0..ui.slot_count()).collect();
+            }
+            out.extend(deps);
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
     /// Writes every binding whose inputs changed (`c`, one flag per slot).
     pub(super) fn apply(&mut self, ui: &Ui) {
         let n = ui.slot_count();
         self.line("");
         self.line("    #[allow(unused_variables)]");
         self.line(format!("    fn rui_apply(&mut self, c: &[bool; {n}]) {{"));
-        for (i, b) in ui.boxes.iter().enumerate() {
-            let Some(e) = &b.bind_bg else { continue };
-            if b.in_list {
-                continue;
+        // Everything that reads the same state goes under one test.
+        let mut groups: Vec<(Vec<usize>, Vec<String>)> = Vec::new();
+        for (reads, write) in self.writes(ui) {
+            if reads.iter().all(Expr::is_const) {
+                continue; // in `rui_start`
             }
-            let cond = Self::changed(&ui.deps(e, None));
-            let e = self.code(e, At::Method);
-            self.line(format!(
-                "        if {cond} {{ let x = {e}; self.rui_boxes[{i}].bg_color_start = x; self.rui_boxes[{i}].bg_color_end = x; }}"
-            ));
+            let mut deps: Vec<usize> = reads.iter().flat_map(|e| ui.deps(e, None)).collect();
+            deps.sort_unstable();
+            deps.dedup();
+            match groups.iter_mut().find(|(d, _)| *d == deps) {
+                Some((_, g)) => g.push(write),
+                None => groups.push((deps, vec![write])),
+            }
         }
-        for (i, t) in ui.texts.iter().enumerate() {
-            if t.in_list {
-                continue;
+        for (deps, writes) in groups {
+            self.line(format!("        if {} {{", Self::changed(&deps)));
+            for write in writes {
+                self.line(format!("            {write}"));
             }
-            if let Some(e) = &t.bind_color {
-                let cond = Self::changed(&ui.deps(e, None));
-                let e = self.code(e, At::Method);
-                self.line(format!(
-                    "        if {cond} {{ self.rui_texts[{i}].color = {e}; }}"
-                ));
-            }
-            if t.is_bound() {
-                let mut deps = Vec::new();
-                for seg in &t.template {
-                    if let Segment::Expr { expr, .. } = seg {
-                        deps.extend(ui.deps(expr, None));
-                    }
-                }
-                deps.sort_unstable();
-                deps.dedup();
-                let cond = Self::changed(&deps);
-                let s = self.format_call(&t.template);
-                self.line(format!("        if {cond} {{"));
-                self.line(format!("            let s = {s};"));
-                self.line(format!(
-                    "            if self.rui_texts[{i}].text != s.as_str() {{ self.rui_texts[{i}].text = ::std::borrow::Cow::Owned(s); }}"
-                ));
-                self.line("        }");
-            }
+            self.line("        }");
         }
         for (li, l) in ui.lists.iter().enumerate() {
             // The list itself, plus anything else its item bindings read.
             let mut deps = vec![ui.list_slot(li)];
             for sp in self.spans.iter().filter(|sp| sp.list == li) {
                 for b in &ui.boxes[sp.boxes.0..sp.boxes.1] {
-                    if let Some(e) = &b.bind_bg {
+                    for e in b.bound() {
                         deps.extend(ui.deps(e, Some(li)));
                     }
                 }
@@ -313,10 +367,8 @@ impl Gen {
                     if let Some(e) = &t.bind_color {
                         deps.extend(ui.deps(e, Some(li)));
                     }
-                    for seg in &t.template {
-                        if let Segment::Expr { expr, .. } = seg {
-                            deps.extend(ui.deps(expr, Some(li)));
-                        }
+                    for e in t.reads() {
+                        deps.extend(ui.deps(e, Some(li)));
                     }
                 }
             }
@@ -421,11 +473,9 @@ impl Gen {
                 if skip_box(i) {
                     continue;
                 }
-                if let Some(e) = &ui.boxes[i].bind_bg {
-                    let e = self.code(e, At::Method);
-                    self.line(format!(
-                        "            let x = {e}; let b = &mut self.rui_boxes[{i} + slot * {sb}{bo}]; b.bg_color_start = x; b.bg_color_end = x;"
-                    ));
+                let place = format!("self.rui_boxes[{i} + slot * {sb}{bo}]");
+                for (_, write) in self.write_box(&ui.boxes[i], &place) {
+                    self.line(format!("            {write}"));
                 }
             }
             for i in sp.texts.0..sp.texts.1 {
@@ -440,16 +490,9 @@ impl Gen {
                     ));
                 }
                 if t.is_bound() {
-                    let s = self.format_call(&t.template);
-                    self.line("            {");
-                    self.line(format!("                let s = {s};"));
-                    self.line(format!(
-                        "                let t = &mut self.rui_texts[{i} + slot * {st}{to}];"
-                    ));
-                    self.line("                if t.text != s.as_str() {");
-                    self.line("                    t.text = ::std::borrow::Cow::Owned(s);");
-                    self.line("                }");
-                    self.line("            }");
+                    let place = format!("self.rui_texts[{i} + slot * {st}{to}].text");
+                    let write = self.write_label(&place, &t.template);
+                    self.line(format!("            {write}"));
                 }
             }
             if sp.parent.is_some() {

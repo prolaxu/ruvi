@@ -85,7 +85,8 @@ A file is a list of sections, like a Vue single-file component:
 | `@click="fn"` | `@click="store.action"` | Also `@submit` and `@change` on inputs. Inside `v-for`, `store.action(i)` passes the index. |
 | `v-if` / `v-else-if` / `v-else` | same | A hidden element takes no space and no gap, draws nothing and can't be clicked. |
 | `v-for="(item, i) in list"` | `v-for="(p, i) in store.list"` | The element repeats; siblings' layout applies. `i` is a number in expressions. |
-| `v-model="field"` | `v-model="store.field"` | A text field editing a `String` field. |
+| `v-model="field"` | `v-model="store.field"` | A text field editing a `String` field, or a component's `model` prop. `v-model:title` binds its `title`. |
+| `$emit('picked', id)`, `$event` | same | A component's event and its value, declared as `Picked(i32)`. |
 | props | props | Used by name in expressions: `{{ title }}`, `:bg="tone"`. |
 | `$attrs` fallthrough | same | Attributes that aren't props (`@click`, `id`, `class`, `v-if`, `width`...) go on the component's root. |
 
@@ -133,7 +134,7 @@ Colors, gradients and shadows are your tokens (`bg-danger` is `$danger`), so uti
 
 - **Precedence:** an element's own attributes beat its utilities, which beat its named classes. `class="card pt-0"` keeps the card's other padding.
 - **Classes from utilities:** `<class name="card" apply="p-5 rounded-2xl bg-surface" radius="18"/>`. The class's own attributes beat its `apply`.
-- **Dynamic classes**, as in Vue: `:class="{ 'bg-accent': on, 'bg-danger': failed }"` compiles to `:bg="failed ? $danger : on ? $accent : <the static bg>"`. Only what can be bound changes this way: `bg` and text color.
+- **Dynamic classes**, as in Vue: `:class="{ 'bg-accent': on, 'bg-danger': failed }"` compiles to `:bg="failed ? $danger : on ? $accent : <the static bg>"`. Only what can be bound changes this way: `bg`, `border`, corners (`rounded-…`) and text color. For the rest, switch between two elements with `v-if` and `v-else`.
 - **Breakpoints** change layout: direction, sizes, padding, margin, gap, wrap, justify, align and visibility. Each breakpoint compiles to its own constant layout, picked by one comparison with the window width.
 - **Checked at build time.** A typo suggests the right name (`unknown value 'xxl'; did you mean 'rounded-xl'?`), and two utilities setting the same thing (`rounded rounded-lg`) are an error.
 
@@ -150,7 +151,7 @@ Expressions are compiled to Rust and type-checked at build time:
 | Math | `+`, `-`, `*`, `/`, `%`; `+` also joins text: `'CPU ' + n` |
 | Cases | `match state { 'R' \| 'D': $ok, 'Z': $danger, _: $faint }` (the `_` arm is required, and last) |
 | Format | `bytes(n)` → `1.5 KB`, `thousands(n)` → `1,234`, `duration(secs)` → `3h 2m`, `fixed(n, 1)` → `12.3` |
-| Numbers | `percent(part, whole)`, `round`, `floor`, `ceil`, `abs`, `min(a, b)`, `max(a, b)`, `clamp(x, lo, hi)` |
+| Numbers | `percent(part, whole)`, `round`, `floor`, `ceil`, `abs`, `min(a, b)`, `max(a, b)`, `clamp(x, lo, hi)`, `snap(x, step, from)` (the nearest step, without float noise: `0.7`, not `0.70000005`) |
 | Colors | `alpha(color, 0.5)`, `mix(a, b, t)` |
 
 Keep raw numbers in stores and format them in the template. Then Rust only copies plain facts, comparing numbers costs nothing, and text is formatted only when its value changed.
@@ -239,33 +240,23 @@ pub struct ConfirmButton {
 <confirm-button label="Reset" @confirmed="counter.reset" v-if="counter.count != 0" />
 ```
 
-- **Props.** Each field is a prop: `label` is `label="..."` or `:label="expr"` at the use site, and `{{ label }}` / `:bg="tone"` inside. `#[rui(default = ...)]` gives a default; a `bool` prop defaults to `false` and can be written bare (`<btn flat/>`); any other prop without a default must be given. Values written as text are checked against the field's type at build time: `size="big"` for an `f32` is an error.
+- **Props.** Each field is a prop: `label` is `label="..."` or `:label="expr"` at the use site, and `{{ label }}` / `:bg="tone"` inside. `#[rui(default = ...)]` gives a default; a `bool` prop defaults to `false` and can be written bare (`<btn flat/>`); any other prop without a default must be given. Values written as text are checked against the field's type at build time: `size="big"` for an `f32` is an error. Text, numbers, colors, and flags like `selected` or `loading` can follow state (`:color="note.hot ? $negative : $primary"`). Props that decide a component's shape (`size`, `dense`, `flat`, `align`) are settled when the app is built, so they cost nothing at run time; binding one to state is a build error that names the prop.
 - **Events.** Each variant of the `Emits` enum is an event, in kebab case (`ValueChanged` is `@value-changed`). `$emit('confirmed')` sends it; the use site handles it like `@click`. An event the component doesn't declare is an error at the use site.
+- **Events with a value.** Give the variant a type, `Picked(i32)`, and send it with `$emit('picked', id)`. As in Vue, the handler reads it as `$event` (`@picked="page.at = $event"`), and a method written alone gets it: `@picked="page.pick"` calls `fn pick(&mut self, id: i32)`. In `v-for`, the index comes first: `@picked="page.pick(i, $event)"`. The value is a number, `bool`, `String` or `rui::Color`.
+- **v-model.** A prop named `model` is what `v-model="store.field"` binds; setting it in the component (`model = !model`) changes the field. For more than one, name the prop: `v-model:title="store.title"` binds `title`. (There is no `update:title` event: set the prop.)
 - **State.** A `#[derive(rui::Store)]` in a component is its own state, used by bare name inside (`asking`). Every use gets its own copy, also in `v-for` rows.
 - **Fallthrough.** Attributes that aren't props (`@click`, `id`, `v-if`, `class`, ...) go on the component's root element, as in Vue.
 - `Props` and `Emits` exist only for the compiler: the props are filled in at build time and cost nothing at run time.
 - The short form, `<template props="label tone=$accent" emits="confirmed">`, still works for small components.
-- To keep several components in one file (a library, like the kit), use `<component name="...">` blocks, each with its own `<rscript>` or `props`.
+- To keep several components in one file, use `<component name="...">` blocks, each with its own `<rscript>` or `props`.
 
 ### The built-in kit
 
-`<import src="rui:kit"/>` brings in a dark theme and these components. `rui:theme` is just the theme.
+`<import src="rui:kit"/>` brings in a dark theme and 63 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component list](components.md) has them all with their props, and `cargo run -p gallery` shows them.
 
-| Component | Props (`=` marks a default) |
-| --- | --- |
-| `page` | `max=1080`: a centered column, padded |
-| `heading` | `title sub=` |
-| `card`, `panel` | `width=fill`; `panel` adds a `title` |
-| `labeled` | `label`: a small label above its children |
-| `button`, `ghost-button` | `label width=fit`; `button` takes `tone=$accent fg=$on-accent`, `ghost-button` takes `fg=$text` |
-| `chip` | `label on`: filled while `on` is true |
-| `text-input` | `v-model placeholder= maxlength= width=fill`, `@submit`, `@change`, `autofocus` |
-| `list-row` | `selected=false`: a hoverable row, for `v-for` |
-| `stat`, `meter`, `badge`, `banner` | `label value`; `pct tone`; `text tone`; `text tone` |
-| `empty-state` | `title note=` |
-| `divider` | |
+Import less if you like: `rui:theme` is just the theme, `rui:kit/buttons` one section, and `rui:kit/buttons/btn` one component. Each component is a file like yours, with its props in `<rscript>`, so [its source](../crates/rui-build/kit) is also an example to copy.
 
-Its tokens are `bg`, `surface`, `surface-2`, `line`, `track`, `text`, `muted`, `faint`, `accent`, `on-accent`, `ok`, `warn` and `danger`. Its classes include `h1`, `h2`, `body`, `label` and `sub` for text. Declare a token, class or component with the same name and yours replaces the kit's everywhere, inside its components too: `<style><color name="accent" value="#f472b6"/></style>` recolors every button. If something you pass to a kit component is wrong, the error points at your line.
+The theme's tokens are `bg`, `surface`, `surface-2`, `line`, `track`, `text`, `muted`, `faint`, `accent`, `on-accent`, `ok`, `warn` and `danger`. Its classes include `h1`, `h2`, `body`, `label` and `sub` for text. Declare a token, class or component with the same name and yours replaces the kit's everywhere, inside its components too: `<style><color name="accent" value="#f472b6"/></style>` recolors every button. If something you pass to a kit component is wrong, the error points at your line.
 
 ### Text input
 
@@ -470,3 +461,7 @@ fn confirm_button_asks_before_it_acts() {
 ```
 
 `rui-new` sets this up for a new app, and `examples/counter` tests each of its components this way.
+
+### Testing an app with its own events
+
+`Screen::with_app(ui::UiState::new(), MyApp::default())` also runs your `rui::App`: `tick()` fires its timer, `app()` reads it, and `exited()` tells whether it closed itself. `Screen` can also `hover`, turn the `wheel`, `press` keys (`press_with` for Ctrl and Shift) and read the `clipboard`. It runs the same code as a real window, so a click under an open dialog lands on the dialog's backdrop.

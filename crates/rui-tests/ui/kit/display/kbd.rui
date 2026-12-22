@@ -1,0 +1,7 @@
+<import src="rui:kit/display/kbd" />
+
+<template title="kbd">
+    <col class="gap-4">
+        <kbd label="Ctrl" />
+    </col>
+</template>

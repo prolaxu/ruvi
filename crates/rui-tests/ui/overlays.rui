@@ -1,0 +1,44 @@
+<!-- Dialogs, menus and tooltips on a page taller than the window. -->
+<import src="rui:kit" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub dialog: bool,
+    pub ask: bool,
+    pub menu: bool,
+    pub saved: u32,
+    pub deleted: u32,
+    pub under: u32,
+    pub picked: String,
+}
+</rscript>
+
+<template title="overlays">
+    <col class="gap-4">
+        <btn label="Open dialog" @click="page.dialog = true" />
+        <btn label="Ask" @click="page.ask = true" />
+        <box class="w-fit">
+            <btn label="Menu" @click="page.menu = true" />
+            <menu v-model="page.menu">
+                <menu-item label="Plain" />
+                <menu-item label="Count" @click="page.saved += 1" />
+            </menu>
+        </box>
+        <box class="w-fit"><btn label="Hint" /><tooltip text="A tooltip" /></box>
+        <box class="h-[1500] w-full" @click="page.under += 1"><text>Tall</text></box>
+        <btn label="Open from below" @click="page.dialog = true" />
+
+        <dialog v-model="page.dialog">
+            <card>
+                <text>Dialog title</text>
+                <btn label="Save" @click="page.saved += 1" />
+                <select v-model="page.picked" label="Size">
+                    <select-option v-model="page.picked" value="s" label="Small" />
+                    <select-option v-model="page.picked" value="l" label="Large" />
+                </select>
+            </card>
+        </dialog>
+        <confirm v-model="page.ask" title="Sure?" ok="Delete" @ok="page.deleted += 1" />
+    </col>
+</template>

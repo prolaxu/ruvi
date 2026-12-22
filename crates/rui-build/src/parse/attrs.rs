@@ -12,7 +12,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
         src: &str,
     ) -> Result<(Expr, VarType), Error> {
         let scope = Scope { cx: self };
-        expr::parse(src, &scope).map_err(|m| self.err(node, format!("{key}: {m}")))
+        let e = expr::parse(src, &scope).map_err(|m| self.err(node, format!("{key}: {m}")))?;
+        if key != "border" && e.0.has_border() {
+            return Err(self.err(
+                node,
+                format!("{key}: text can't be joined to a color in '{{{src}}}'; only :border=\"'1 ' + color\" can"),
+            ));
+        }
+        Ok(e)
     }
 
     /// Parses an expression and checks its type.
@@ -70,7 +77,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
     /// `:class="{ 'bg-accent': on }"` and `focus:bg-surface`, as bound
     /// attributes: `:bg="on ? $accent : <the static bg>"`. Only what can be
-    /// bound (`bg`, text `color`) can change this way.
+    /// bound (`bg`, `border`, `radius`, text `color`) can change this way.
     pub(super) fn dynamic_classes(&self, node: XNode) -> Result<Vec<Attr>, String> {
         let plain = self.plain_attrs(node);
         // (utilities, condition), in order: later ones win.
@@ -95,6 +102,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if entries.is_empty() {
             return Ok(Vec::new());
         }
+        let classes = self
+            .expand_classes(
+                &self
+                    .class_names(node)
+                    .into_iter()
+                    .filter(|n| !n.starts_with("focus:"))
+                    .collect::<Vec<_>>(),
+            )?
+            .0;
         // Each attribute: its static value, then (condition, value) pairs.
         let mut by_key: Vec<(String, Vec<(String, String)>)> = Vec::new();
         let t = self.tokens_ref();
@@ -110,15 +126,16 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     return Err(format!("unknown utility '{u}' in :class"));
                 }
             }
-            for (k, v) in ex.finish(&HashMap::new()) {
+            for (k, v) in ex.finish(&classes) {
                 let key = match (node.tag_name().name(), k.as_str()) {
                     ("text", "color") => "color",
-                    (_, "bg") => "bg",
-                    _ => {
-                        return Err(format!(
-                            "'{utils}' sets {k}, which can't change with state; only bg and text color can (use v-if for the rest)"
-                        ))
+                    ("text" | "icon", _) if k != "bg" => {
+                        return Err(self.not_dynamic(utils, &k, cond))
                     }
+                    (_, "bg") => "bg",
+                    (_, "border") => "border",
+                    (_, "radius") => "radius",
+                    _ => return Err(self.not_dynamic(utils, &k, cond)),
                 };
                 match by_key.iter_mut().find(|(k2, _)| k2 == key) {
                     Some((_, v2)) => v2.push((cond.clone(), v)),
@@ -126,15 +143,6 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 }
             }
         }
-        let classes = self
-            .expand_classes(
-                &self
-                    .class_names(node)
-                    .into_iter()
-                    .filter(|n| !n.starts_with("focus:"))
-                    .collect::<Vec<_>>(),
-            )?
-            .0;
         let mut out = Vec::new();
         for (key, cases) in by_key {
             if plain.iter().any(|a| a.name == format!(":{key}")) {
@@ -147,6 +155,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 .or_else(|| classes.get(&key).cloned())
                 .unwrap_or_else(|| match key.as_str() {
                     "color" => utility::hex_of(DEFAULT_TEXT_COLOR),
+                    "border" => "none".into(),
+                    "radius" => "0".into(),
                     _ => "transparent".into(),
                 });
             if base.starts_with('$') && self.grads.contains_key(&base[1..]) {
@@ -154,8 +164,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     "{key} is a gradient, which can't change with state"
                 ));
             }
-            let mut e = base;
+            // A border is text: a width and a color.
+            let value = |v: String| match key.as_str() {
+                "border" => format!("'{v}'"),
+                _ => v,
+            };
+            let mut e = value(base);
             for (cond, v) in cases {
+                let v = value(v);
                 e = format!("({cond}) ? {v} : {e}");
             }
             out.push(Attr {
@@ -568,12 +584,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             return Ok(None);
         };
         if binding(&s).is_some() {
-            return Err(self.err(
-                node,
-                format!(
-                    "{key} can't follow state; only width, height, bg, color, v-if and text can"
-                ),
-            ));
+            return Err(self.err(node, self.must_be_fixed(key, &s)));
         }
         self.number(node, key, &s).map(Some)
     }
@@ -768,6 +779,71 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
     }
 
+    /// A `:border`'s width and color, each following state on its own.
+    pub(super) fn border_expr(
+        &self,
+        node: XNode,
+        e: Expr,
+        src: &str,
+    ) -> Result<(Expr, Expr), Error> {
+        Ok(match e {
+            Expr::Str(s) => {
+                let (w, c) = self.border(node, &s)?;
+                (Expr::Num(w), Expr::Color(c))
+            }
+            Expr::Call(expr::Func::Border, mut args) => {
+                let color = args.pop().expect("a width and a color");
+                match args.pop() {
+                    Some(Expr::Str(w)) => (Expr::Num(self.number(node, "border", &w)?), color),
+                    _ => return Err(self.err(node, "a border's width must be written out, like '1 ' + color")),
+                }
+            }
+            Expr::If(c, a, b) => {
+                let (aw, ac) = self.border_expr(node, *a, src)?;
+                let (bw, bc) = self.border_expr(node, *b, src)?;
+                let pick = |a, b| Expr::If(c.clone(), Box::new(a), Box::new(b)).simplify();
+                (pick(aw, bw), pick(ac, bc))
+            }
+            _ => return Err(self.err(
+                node,
+                format!("border must be 'none' or 'width color', like '1 #334155', or pick between those, not '{src}'"),
+            )),
+        })
+    }
+
+    /// The component and prop, as the app wrote them, whose bound value
+    /// ended up in `src`.
+    pub(super) fn bound_prop(&self, src: &str) -> Option<(String, String)> {
+        let scope = Scope { cx: self };
+        self.frames.iter().find_map(|f| {
+            let follows = |p: &Prop| {
+                src.contains(&p.expr)
+                    && expr::parse(&p.expr, &scope).is_ok_and(|(e, _)| !e.is_const())
+            };
+            let (name, _) = f
+                .props
+                .iter()
+                .filter(|(_, p)| follows(p))
+                .max_by_key(|(n, p)| (p.expr.len(), std::cmp::Reverse(n.as_str())))?;
+            Some((f.site.tag_name().name().to_string(), name.replace('_', "-")))
+        })
+    }
+
+    /// Why `key` can't take the bound value `src`.
+    pub(super) fn must_be_fixed(&self, key: &str, src: &str) -> String {
+        match self.bound_prop(src) {
+            Some((tag, prop)) => fixed_prop(&tag, &prop),
+            None => format!("{key} can't follow state; only width, height, bg, border, radius, color, v-if and text can"),
+        }
+    }
+
+    fn not_dynamic(&self, utils: &str, key: &str, cond: &str) -> String {
+        match self.bound_prop(cond) {
+            Some((tag, prop)) => fixed_prop(&tag, &prop),
+            None => format!("'{utils}' sets {key}, which can't change with state; only bg, border, radius and text color can (use v-if for the rest)"),
+        }
+    }
+
     pub(super) fn border(&self, node: XNode, s: &str) -> Result<(f32, [f32; 4]), Error> {
         let v = s.trim();
         if v == "none" {
@@ -789,6 +865,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
     }
 }
 
+/// For a prop that decides the shape of a component, given a value that changes.
+fn fixed_prop(tag: &str, prop: &str) -> String {
+    format!("<{tag}>'s '{prop}' can't change with state: it is settled when the app is built. Write a fixed value, or switch between two <{tag}>s with v-if and v-else")
+}
+
 /// `!e`.
 pub(super) fn not(e: Expr) -> Expr {
     Expr::Not(Box::new(e))
@@ -802,12 +883,13 @@ pub(super) fn and(a: Expr, b: Expr) -> Expr {
 /// An attribute name as written: `@click`, `:bg`.
 pub(super) fn decode(name: &str) -> String {
     let mut c = name.chars();
-    match c.next() {
-        Some(EVENT) => format!("@{}", c.as_str()),
-        Some(BIND) => format!(":{}", c.as_str()),
-        Some(SLOT) => format!("#{}", c.as_str()),
-        _ => name.to_string(),
-    }
+    let first = match c.next() {
+        Some(EVENT) => "@",
+        Some(BIND) => ":",
+        Some(SLOT) => "#",
+        _ => return name.replace(BIND, ":"),
+    };
+    first.to_string() + &c.as_str().replace(BIND, ":")
 }
 
 /// Whether a layout element takes this attribute (so it can fall through).

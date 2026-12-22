@@ -32,10 +32,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                         .collect::<Result<_, String>>()?,
                     Box::new(map(*other, get)?),
                 ),
-                _ => return Err(
-                    "an icon's :name picks between names written out, like on ? 'check' : 'close'"
-                        .into(),
-                ),
+                _ => return Err(String::new()),
             })
         }
         let get = |n: &str| {
@@ -44,7 +41,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 e => e.to_string(),
             })
         };
-        let e = map(e, &get).map_err(|m| self.err(node, m))?;
+        let e = map(e, &get).map_err(|m| {
+            let m = match (m.is_empty(), self.bound_prop(inner)) {
+                (false, _) => m,
+                (_, Some((tag, prop))) => format!("<{tag}>'s '{prop}' picks between icon names written out, like :{prop}=\"on ? 'check' : 'close'\""),
+                _ => "an icon's :name picks between names written out, like on ? 'check' : 'close'".into(),
+            };
+            self.err(node, m)
+        })?;
         Ok(vec![Segment::Expr {
             expr: e,
             ty: VarType::String,
@@ -295,7 +299,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let mut allowed = ELEMENT_ATTRS.to_vec();
         allowed.extend_from_slice(STYLE_ATTRS);
         allowed.extend_from_slice(INPUT_ATTRS);
-        allowed.extend(["@click", "@drag", "key"]);
+        allowed.extend(["@click", "@drag", "disabled", "key"]);
         if tag == "img" {
             allowed.extend(["src", "fit", "alt"]);
         }
@@ -324,6 +328,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Some(a) => Some(self.event(node, "@drag", &a)?),
             None => None,
         };
+        let action = self.unless_disabled(node, action)?;
+        let drag = self.unless_disabled(node, drag)?;
         let input = self.input(node, id.as_deref(), action.is_some())?;
         let (image, natural) = if tag == "img" {
             let (i, n) = self.img(node)?;
@@ -363,13 +369,33 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if draws {
             let (fill, bind_bg) = match &bg {
                 Some(v) => match binding(v) {
-                    Some(_) => (
-                        Fill::Solid([0.0; 4]),
-                        Some(self.expr_of(node, "bg", v, VarType::Color)?),
-                    ),
+                    Some(_) => match self.expr_of(node, "bg", v, VarType::Color)? {
+                        Expr::Color(c) => (Fill::Solid(c), None),
+                        e => (Fill::Solid([0.0; 4]), Some(e)),
+                    },
                     None => (self.fill(node, v)?, None),
                 },
                 None => (Fill::Solid([0.0; 4]), None),
+            };
+            let (border, bind_border) = match &border {
+                Some(v) if binding(v).is_some() => {
+                    let e = self.expr_of(node, "border", v, VarType::String)?;
+                    match self.border_expr(node, e, v)? {
+                        (Expr::Num(w), Expr::Color(c)) => ((w, c), None),
+                        e => ((0.0, [0.0; 4]), Some(e)),
+                    }
+                }
+                Some(v) => (self.border(node, v)?, None),
+                None => ((0.0, [0.0; 4]), None),
+            };
+            let (radius, bind_radius) = match self.attr(node, "radius") {
+                Some(v) if binding(&v).is_some() => {
+                    match self.expr_of(node, "radius", &v, VarType::F32)? {
+                        Expr::Num(r) => (r, None),
+                        e => (0.0, Some(e)),
+                    }
+                }
+                _ => (self.attr_number(node, "radius")?.unwrap_or(0.0), None),
             };
             let transition = match self.attr_number(node, "transition")? {
                 Some(ms) => ms / 1000.0,
@@ -385,17 +411,16 @@ impl<'a, 'input> Ctx<'a, 'input> {
             self.boxes.push(GenBox {
                 id,
                 bg: fill_pair(fill),
-                radius: self.attr_number(node, "radius")?.unwrap_or(0.0),
+                radius,
                 shadow: match &shadow {
                     Some(v) => self.shadow(node, v)?,
                     None => Shadow::default(),
                 },
-                border: match &border {
-                    Some(v) => self.border(node, v)?,
-                    None => (0.0, [0.0; 4]),
-                },
+                border,
                 transition,
                 bind_bg,
+                bind_border,
+                bind_radius,
                 interact,
                 action,
                 drag,
@@ -690,10 +715,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
         };
         let (color, bind_color) = match self.attr(node, "color") {
             Some(v) => match binding(&v) {
-                Some(_) => (
-                    [0.0; 4],
-                    Some(self.expr_of(node, "color", &v, VarType::Color)?),
-                ),
+                Some(_) => match self.expr_of(node, "color", &v, VarType::Color)? {
+                    Expr::Color(c) => (c, None),
+                    e => ([0.0; 4], Some(e)),
+                },
                 None => match self.fill(node, &v)? {
                     Fill::Solid(c) => (c, None),
                     Fill::Gradient(..) => {

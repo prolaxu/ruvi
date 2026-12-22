@@ -1,0 +1,26 @@
+<!-- A search field with a clear button. -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub model: String,
+    #[rui(default = "Search")]
+    pub placeholder: String,
+}
+</rscript>
+
+<template>
+    <box v-model="model" class="h-[42] px-3.5 rounded-full justify-center border border-line bg-surface-2 hover:border-[#3a4a75] press:scale-100 ripple-none focus:bg-surface">
+        <row class="gap-2 items-center">
+            <icon name="search" class="text-sm text-faint" />
+            <row class="items-center">
+                <text class="text-sm text-text whitespace-nowrap">{{ model }}</text>
+                <text class="text-sm text-faint whitespace-nowrap" v-if="model == ''">{{ placeholder }}</text>
+            </row>
+            <box v-if="model != ''" class="w-6 h-6 rounded-full justify-center items-center hover:bg-white/8" @click="model = ''">
+                <icon name="close" class="text-xs text-muted" />
+            </box>
+        </row>
+    </box>
+</template>

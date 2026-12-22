@@ -1,0 +1,15 @@
+<import src="rui:kit/navigation/steps" />
+<import src="rui:kit/navigation/step" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub at: i32,
+}
+</rscript>
+
+<template title="steps">
+    <col class="gap-4">
+        <steps><step v-model="page.at" index="1" title="Details" /><step v-model="page.at" index="2" title="Pay" last /></steps>
+    </col>
+</template>

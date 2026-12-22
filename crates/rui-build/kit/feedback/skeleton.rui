@@ -1,0 +1,17 @@
+<!-- A gray block standing in while something loads: kind="text", "rect" or "circle". -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    #[rui(default = "text")]
+    pub kind: String,
+    #[rui(default = "100%")]
+    pub width: String,
+}
+</rscript>
+
+<template>
+    <box class="h-3.5 rounded-md bg-white/6" :width="width"
+         :class="{ 'h-24 rounded-xl': kind == 'rect', 'max-w-10 h-10 rounded-full': kind == 'circle' }" />
+</template>

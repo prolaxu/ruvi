@@ -1,0 +1,14 @@
+<import src="rui:kit/inputs/search" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub query: String,
+}
+</rscript>
+
+<template title="search">
+    <col class="gap-4">
+        <search v-model="page.query" placeholder="Find" />
+    </col>
+</template>

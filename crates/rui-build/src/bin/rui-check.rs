@@ -49,8 +49,11 @@ fn main() -> ExitCode {
 fn report(result: Result<(), rui_build::Error>) -> bool {
     match result {
         Ok(()) => true,
-        Err(e @ rui_build::Error::Io { .. }) => {
-            println!("{e}:1:1: error: cannot read the file");
+        Err(rui_build::Error::Io { path, source }) => {
+            println!(
+                "{}:1:1: error: cannot read the file: {source}",
+                path.display()
+            );
             false
         }
         Err(e) => {

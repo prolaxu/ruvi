@@ -198,11 +198,13 @@ impl Gen {
             .iter()
             .map(|o| {
                 format!(
-                    "::rui::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, hover: {:?} }}",
+                    "::rui::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, hover: {:?}, passive: {}, auto_close: {} }}",
                     o.boxes,
                     o.texts,
-                    !matches!(o.place, Place::Anchor | Place::AnchorTop),
-                    o.anchor.filter(|_| o.hover)
+                    ui.overlay_fixed(o),
+                    o.anchor.filter(|_| o.hover),
+                    o.passive,
+                    o.auto_close
                 )
             })
             .collect();

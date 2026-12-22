@@ -1,0 +1,31 @@
+<!-- A one-line text field, with its label inside as in Quasar:
+     <input v-model="form.name" label="Name"/>. `password` hides the text.
+     @submit runs on Enter, @change after each edit; Tab moves on, Esc leaves.
+     Add maxlength and autofocus as on any field. -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub model: String,
+    #[rui(default = "")]
+    pub label: String,
+    #[rui(default = "")]
+    pub placeholder: String,
+    pub password: bool,
+    pub dense: bool,
+}
+</rscript>
+
+<template>
+    <box v-model="model" class="px-3.5 rounded-[10] justify-center border border-line bg-surface-2 hover:border-[#3a4a75] press:scale-100 ripple-none focus:bg-surface"
+         :height="dense || label == '' ? 42 : 52">
+        <col class="gap-0.5">
+            <text v-if="label != ''" class="text-[11] font-semibold" :color="focused ? $primary : $muted">{{ label }}</text>
+            <row class="items-center">
+                <text class="text-sm text-text whitespace-nowrap">{{ password ? mask(model) : model }}</text>
+                <text class="text-sm text-faint whitespace-nowrap" v-if="model == ''">{{ placeholder }}</text>
+            </row>
+        </col>
+    </box>
+</template>

@@ -18,16 +18,13 @@ impl Gen {
         self.line("    let v: &UiState = s;");
         self.line("    let mut cx = ::rui::layout::Cx::new(&mut boxes, &mut texts, measure);");
         self.line("    cx.window = width;");
-        self.line("    let root = ::rui::layout::Stack { row: false, wrap: false, gap: 0.0, justify: ::rui::layout::Justify::Start, align: ::rui::layout::Align::Start };");
+        self.line("    let root = ::rui::layout::Stack { rigid: false, row: false, wrap: false, gap: 0.0, justify: ::rui::layout::Justify::Start, align: ::rui::layout::Align::Start };");
         self.line(
             "    let size = ::rui::layout::stack(v, &mut cx, &root, ROOT_KIDS, width, Some(height));",
         );
-        // Overlays, against the window, after the page.
+        // Overlays, against the window, after the page and the overlay they are in.
         for (o, k) in ui.overlays.iter().zip(overlay_fns) {
-            let show = match &o.show {
-                Some(e) => self.code(e, At::Layout),
-                None => "true".into(),
-            };
+            let show = self.overlay_open(ui, o, At::Layout);
             let anchored = matches!(o.place, Place::Anchor | Place::AnchorTop);
             let side = matches!(o.place, Place::Left | Place::Right);
             let default_w = match o.place {
@@ -231,8 +228,8 @@ impl Gen {
                     };
                     let name = Self::stack_name(k, j);
                     self.line(format!(
-                        "const {name}: ::rui::layout::Stack = ::rui::layout::Stack {{ row: {}, wrap: {}, gap: {:?}, justify: ::rui::layout::Justify::{:?}, align: ::rui::layout::Align::{:?} }};",
-                        vc.row, vc.wrap, vc.gap, vc.justify, vc.align
+                        "const {name}: ::rui::layout::Stack = ::rui::layout::Stack {{ rigid: {}, row: {}, wrap: {}, gap: {:?}, justify: ::rui::layout::Justify::{:?}, align: ::rui::layout::Align::{:?} }};",
+                        matches!(v.height, Height::Px(_) | Height::Expr(_)), vc.row, vc.wrap, vc.gap, vc.justify, vc.align
                     ));
                 }
                 self.line("#[allow(unused_variables, clippy::all, unused_parens)]");

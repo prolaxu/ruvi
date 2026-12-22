@@ -1,0 +1,8 @@
+<import src="rui:kit/data/td" />
+
+<template title="td">
+    <col class="gap-4">
+        <row class="w-80"><td label="Head" header /><td label="Cell" align="right" /></row>
+        <row class="w-80"><td><text>Inside</text></td></row>
+    </col>
+</template>

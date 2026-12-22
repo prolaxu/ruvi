@@ -39,6 +39,7 @@ pub fn generate(ui: &Ui) -> String {
         store_rows: ui.stores.iter().map(|s| s.rows).collect(),
         spans,
         cur_list: std::cell::Cell::new(None),
+        laid_out: std::cell::RefCell::new(Vec::new()),
         text_wrap: ui.texts.iter().map(|t| t.wrap).collect(),
         scroll_of: ui
             .scrolls
@@ -70,6 +71,8 @@ enum At {
 struct Gen {
     out: String,
     next: usize,
+    /// Every expression layout code reads: a change to one needs a layout.
+    laid_out: std::cell::RefCell<Vec<Expr>>,
     lists: Vec<ListDef>,
     vars: Vec<Var>,
     getters: Vec<Getter>,

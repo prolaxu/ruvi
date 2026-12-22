@@ -1,0 +1,22 @@
+<!-- One choice of a <btn-toggle>: it is picked while `model` is its `value`. -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub model: String,
+    pub value: String,
+    pub label: String,
+    #[rui(default = "$primary")]
+    pub color: rui::Color,
+    #[rui(default = "$on-primary")]
+    pub text_color: rui::Color,
+}
+</rscript>
+
+<template>
+    <box class="w-fit h-8 px-3.5 rounded-lg justify-center items-center hover:bg-white/5 press:scale-96"
+         :bg="model == value ? color : #00000000" @click="model = value">
+        <text class="text-[13] font-semibold" :color="model == value ? text_color : $muted">{{ label }}</text>
+    </box>
+</template>

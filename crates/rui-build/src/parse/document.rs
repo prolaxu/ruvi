@@ -173,7 +173,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
             boxes: std::mem::take(&mut self.boxes),
             texts: std::mem::take(&mut self.texts),
             root: nodes,
-            overlays: std::mem::take(&mut self.overlays),
+            overlays: {
+                // In document order: an overlay before the ones inside it, so
+                // those are laid out against it and drawn above it.
+                let mut overlays = std::mem::take(&mut self.overlays);
+                overlays.sort_by_key(|o| o.backdrop);
+                overlays
+            },
             scrolls: std::mem::take(&mut self.scrolls),
         })
     }
@@ -211,6 +217,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                             "<rscript> goes at the top of the file, or first inside a <component>",
                         )),
                     };
+                // The app has a component of this name: the kit's isn't used,
+                // so neither are its props, events and state.
+                if component
+                    .as_ref()
+                    .is_some_and(|c| self.overridden(node, "component", c))
+                {
+                    continue;
+                }
                 let raw = self.raw_scripts[d].get(k).cloned();
                 let body = raw.as_ref().map_or("", |r| r.code.as_str());
                 match node.attribute("src") {
@@ -281,6 +295,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             message: format!("Rust syntax: {msg}"),
         })?;
         self.declared_api(&structs, &local, &inline_files)?;
+        // Most components only declare props: nothing is left to compile.
+        self.scripts
+            .retain(|s| !matches!(s, Script::Inline { code, .. } if code.trim().is_empty()));
         self.stores_from(&structs, &local)
     }
 
@@ -294,9 +311,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         inline_files: &[(usize, String)],
     ) -> Result<(), Error> {
         for st in structs {
-            let what = match st.kind {
+            let what = match &st.kind {
                 rust::Kind::Props => "Props",
-                rust::Kind::Emits => "Emits",
+                rust::Kind::Emits(_) => "Emits",
                 _ => continue,
             };
             let Some(component) = local
@@ -307,12 +324,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 return Err(Self::rust_err(&st.file, st.line, format!("#[derive(rui::{what})] goes in a component's <rscript>: in a file whose <template> is a component, or in a <component>")));
             };
             let d = self.declared.entry(component.clone()).or_default();
-            let twice = match st.kind {
-                rust::Kind::Props => d.props.replace(st.fields.clone()).is_some(),
-                _ => d
-                    .emits
-                    .replace(st.fields.iter().map(|f| f.name.clone()).collect())
-                    .is_some(),
+            let twice = match &st.kind {
+                rust::Kind::Emits(events) => {
+                    if let Some(e) = events
+                        .iter()
+                        .find(|e| e.value.as_ref().is_some_and(|t| var_type(t).is_none()))
+                    {
+                        return Err(Self::rust_err(&st.file, st.line, format!("event '{}' can carry one value: a number, bool, String or rui::Color, like Picked(i32)", e.name)));
+                    }
+                    d.emits.replace(events.clone()).is_some()
+                }
+                _ => d.props.replace(st.fields.clone()).is_some(),
             };
             if twice {
                 return Err(Self::rust_err(

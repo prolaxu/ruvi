@@ -1,0 +1,17 @@
+<!-- Buttons at the bottom of a card; align="left", "right" or "center". -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    #[rui(default = "right")]
+    pub align: String,
+}
+</rscript>
+
+<template>
+    <row class="px-4 pb-4 gap-2 items-center"
+         :class="{ 'justify-end': align == 'right', 'justify-center': align == 'center' }">
+        <slot />
+    </row>
+</template>

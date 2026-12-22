@@ -1,6 +1,7 @@
 //! Components, files, the built-in kit, icons and images.
 
 use super::*;
+use crate::codegen::generate;
 
 #[test]
 fn file_components_and_fallthrough() {
@@ -72,6 +73,40 @@ fn builtin_kit_and_overrides() {
         msg.contains("has no method 'nope'") && !msg.contains("rui:kit"),
         "{msg}"
     );
+}
+
+#[test]
+fn an_app_component_replaces_the_kits() {
+    // Also its declared props, events and state: `select` has all of them.
+    let own = |name: &str| {
+        format!(
+            r#"<import src="rui:kit" /><component name="{name}" props="mine"><text>{{{{ mine }}}}</text></component><template><{name} mine="yes" /></template>"#
+        )
+    };
+    for name in ["btn", "chip", "select"] {
+        let ui = ui(&own(name));
+        assert_eq!(ui.texts[0].literal(), "yes", "{name}");
+        assert!(ui.stores.is_empty(), "{name}");
+    }
+    // As a file, too.
+    let main = r#"<import src="rui:kit" /><import src="btn.rui" /><template><btn mine="yes" /></template>"#;
+    let file = "<rscript>\n#[derive(rui::Props)]\npub struct Props { pub mine: String }\n</rscript><template><text>{{ mine }}</text></template>";
+    let ui = with_files(main, &[("app/btn.rui", file)]).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(ui.texts[0].literal(), "yes");
+}
+
+#[test]
+fn kit_props_are_checked() {
+    let err = |body: &str| {
+        let src = format!(r#"<import src="rui:kit" /><template>{body}</template>"#);
+        fail(&src).0
+    };
+    let e = err(r#"<checkbox label="A" />"#);
+    assert!(e.contains("needs v-model="), "{e}");
+    let e = err(r#"<btn label="A" flat="maybe" />"#);
+    assert!(e.contains("takes true or false"), "{e}");
+    let e = err(r#"<textarea v-model="x" rows="many" />"#);
+    assert!(e.contains("takes a number"), "{e}");
 }
 
 #[test]
@@ -324,4 +359,164 @@ fn props_declared_twice_or_outside_a_component() {
         e.to_string().contains("goes in a component's <rscript>"),
         "{e}"
     );
+}
+
+/// A component whose events carry values, and with two models.
+const PICKER: &str = r#"<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub id: u32,
+    pub title: String,
+}
+
+#[derive(rui::Emits)]
+pub enum Emits {
+    Picked(u32),
+    Named(String),
+    Closed,
+}
+</rscript>
+<template>
+    <col>
+        <row @click="$emit('picked', id)"><text>pick</text></row>
+        <row @click="$emit('named', 'x' + title)"><text>name</text></row>
+        <row @click="title = 'new'; $emit('closed')"><text>{{ title }}</text></row>
+    </col>
+</template>"#;
+
+const PAGE: &str = r#"<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub at: u32,
+    pub name: String,
+}
+
+impl Page {
+    pub fn pick(&mut self, id: u32) {
+        self.at = id;
+    }
+    pub fn rename(&mut self, name: &str) {
+        self.name = name.into();
+    }
+    pub fn reset(&mut self) {}
+}
+</rscript>"#;
+
+fn picker(attrs: &str, part: &str) -> Result<Ui, Error> {
+    let main = format!("{PAGE}<import src=\"picker.rui\" /><template><picker :id=\"page.at\" {attrs} /></template>");
+    with_files(&main, &[("app/picker.rui", part)])
+}
+
+#[test]
+fn events_with_a_value() {
+    let ok = |attrs: &str| {
+        let ui = picker(
+            &format!("title=\"t\" {attrs}"),
+            &PICKER.replace("title = 'new'; ", ""),
+        );
+        generate(&ui.unwrap_or_else(|e| panic!("{attrs}: {e}")))
+    };
+    // A method written alone takes the value, as in Vue; the id keeps its type.
+    for call in ["page.pick", "page.pick($event)"] {
+        let c = ok(&format!("@picked=\"{call}\""));
+        assert!(c.contains("= self.page.at;"), "not through an f32");
+        assert!(c.contains("self.page.pick(ev"), "{call}");
+    }
+    assert!(ok("@named=\"page.rename\"").contains("Into::into(ev"));
+    ok("@named=\"page.name = $event\" @picked=\"page.at = $event * 2\"");
+    assert!(!ok("@picked=\"page.reset\"").contains("let ev"), "not used");
+    ok("@closed=\"page.reset\"");
+
+    let err = |attrs: &str| {
+        let r = picker(
+            &format!("title=\"t\" {attrs}"),
+            &PICKER.replace("title = 'new'; ", ""),
+        );
+        r.map(|_| ()).expect_err(attrs).to_string()
+    };
+    assert!(err("@picked=\"page.rename\"").contains("@picked carries a f32"));
+    assert!(err("@picked=\"page.name = $event\"").contains("is a string but '$event' is a f32"));
+    assert!(err("@closed=\"page.pick($event)\"").contains("carries no value"));
+    assert!(err("@closed=\"page.at = $event\"").contains("carries a value"));
+    assert!(err("@picked=\"page.reset($event)\"").contains("takes no arguments"));
+}
+
+#[test]
+fn emits_are_checked_against_their_declaration() {
+    let err = |from: &str, to: &str| {
+        let part = PICKER.replace(from, to);
+        assert_ne!(part, PICKER, "{from}");
+        let r = picker("v-model:title=\"page.name\"", &part);
+        r.map(|_| ()).expect_err(to).to_string()
+    };
+    assert!(err("'picked', id", "'picked'").contains("write $emit('picked', value)"));
+    assert!(err("'closed'", "'closed', id").contains("carries no value"));
+    assert!(err("'picked', id", "'picked', title").contains("needs a f32"));
+    assert!(err("'closed'", "'update:title', title").contains("set the prop itself"));
+    assert!(err("Picked(u32)", "Picked(u32, u32)").contains("can carry one value"));
+    assert!(err("Picked(u32)", "Picked(Vec<u32>)").contains("can carry one value"));
+}
+
+#[test]
+fn several_models() {
+    let ui = picker("v-model:title=\"page.name\"", PICKER).unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        generate(&ui).contains("self.page.name = "),
+        "the child writes it"
+    );
+    let err = |attrs: &str| {
+        let r = picker(attrs, PICKER);
+        r.map(|_| ()).expect_err(attrs).to_string()
+    };
+    assert!(err("title=\"t\" v-model:nope=\"page.name\"").contains("no prop 'nope'"));
+    assert!(err("title=\"t\" v-model:bg=\"page.name\"").contains("no prop 'bg'"));
+    let (m, _) = fail("<template><box v-model:title=\"a.b\" /></template>");
+    assert!(m.contains("v-model:title"), "{m}");
+}
+
+#[test]
+fn fixed_props_cost_nothing() {
+    let src = app(r#"<tag label="Hi" /><tag :label="sys.status" bold />"#).replace(
+        "</rscript>",
+        r##"</rscript>
+        <component name="tag" props="label bold=false">
+            <col><text>{{ bold ? upper(label) : label }}</text>
+            <text v-if="label != ''">{{ label == 'Hi' && !bold ? 'yes' : 'no' }}</text></col>
+        </component>"##,
+    );
+    let ui = ui(&src);
+    assert_eq!(ui.texts[0].literal(), "Hi", "no longer an expression");
+    assert_eq!(ui.texts[1].literal(), "yes");
+    let c = generate(&ui);
+    assert!(!c.contains("if false") && !c.contains("if true {"), "{c}");
+    assert!(c.contains(r#"!= "")"#), "{c}");
+}
+
+#[test]
+fn a_fixed_prop_given_state_is_named() {
+    let src =
+        |call: &str| app(call).replacen("<template", "<import src=\"rui:kit\" />\n<template", 1);
+    let (m, _) = fail(&src(r#"<btn label="A" :flat="sys.busy" />"#));
+    assert!(m.contains("<btn>'s 'flat' can't change with state"), "{m}");
+    assert!(m.contains("two <btn>s with v-if"), "{m}");
+    let (m, _) = fail(&src(r#"<btn-dropdown label="A" :outline="sys.busy" />"#));
+    assert!(
+        m.contains("<btn-dropdown>'s 'outline'"),
+        "the app's own: {m}"
+    );
+    let (m, _) = fail(&src(r#"<avatar :icon="sys.status" />"#));
+    assert!(
+        m.contains("<avatar>'s 'icon' picks between icon names"),
+        "{m}"
+    );
+    ui(&src(
+        r#"<btn label="A" :color="sys.busy ? $primary : $negative" outline />"#,
+    ));
+
+    let (m, _) = fail(&app(
+        r##"<text>{{ 'a' + (sys.busy ? #fff : #000) }}</text>"##,
+    ));
+    assert!(m.contains("can't be joined to a color"), "{m}");
+    let (m, _) = fail(&app(r#"<box :border="sys.status" />"#));
+    assert!(m.contains("pick between those"), "{m}");
 }

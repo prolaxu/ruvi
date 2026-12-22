@@ -1,0 +1,25 @@
+<!-- A row of a <menu>, with an optional icon and a smaller second line. -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub label: String,
+    #[rui(default = "")]
+    pub caption: String,
+    #[rui(default = "")]
+    pub icon: String,
+    #[rui(default = "$text")]
+    pub color: rui::Color,
+}
+</rscript>
+
+<template>
+    <row class="px-3 py-2 gap-3 rounded-lg items-center hover:bg-white/6 press:scale-98">
+        <icon v-if="icon != ''" :name="icon" class="text-sm text-muted" />
+        <col class="gap-0.5">
+            <text class="text-sm" :color="color">{{ label }}</text>
+            <text v-if="caption != ''" class="text-xs text-muted">{{ caption }}</text>
+        </col>
+    </row>
+</template>

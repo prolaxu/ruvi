@@ -1,0 +1,40 @@
+<!-- Two values, a low and a high: <range :lo="search.min_price" :hi="search.max_price" max="500"/> -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub lo: f32,
+    pub hi: f32,
+    #[rui(default = 0)]
+    pub min: f32,
+    #[rui(default = 100)]
+    pub max: f32,
+    #[rui(default = 1)]
+    pub step: f32,
+    #[rui(default = "")]
+    pub label: String,
+    #[rui(default = "$primary")]
+    pub color: rui::Color,
+}
+</rscript>
+
+<template>
+    <col class="gap-1">
+        <row v-if="label != ''" class="justify-between">
+            <text class="text-sm text-muted">{{ label }}</text>
+            <box class="w-fit"><text class="text-sm font-semibold text-text">{{ lo }} – {{ hi }}</text></box>
+        </row>
+        <box class="h-7 justify-center press:scale-100 ripple-none"
+             @drag="lo = (min + $event.x * (max - min)) * 2 < lo + hi ? clamp(snap(min + $event.x * (max - min), step, min), min, hi) : lo; hi = (min + $event.x * (max - min)) * 2 >= lo + hi ? clamp(snap(min + $event.x * (max - min), step, min), lo, max) : hi">
+            <row class="h-1.5 rounded-full bg-track">
+                <box class="h-1.5" :width="percent(lo - min, max - min) + '%'" />
+                <row class="h-1.5 rounded-full items-center justify-between" :bg="color"
+                     :width="percent(hi - lo, max - min) + '%'">
+                    <box class="w-4 h-4 rounded-full bg-text shadow-card" />
+                    <box class="w-4 h-4 rounded-full bg-text shadow-card" />
+                </row>
+            </row>
+        </box>
+    </col>
+</template>

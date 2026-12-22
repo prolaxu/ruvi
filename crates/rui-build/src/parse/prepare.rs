@@ -54,12 +54,18 @@ pub(super) fn unmark(n: &str) -> (Option<usize>, &str) {
 }
 
 /// `$emit('close')` -> `close`.
-pub(super) fn emitted(stmt: &str) -> Option<&str> {
-    let inner = stmt.strip_prefix("$emit(")?.strip_suffix(')')?.trim();
-    inner
+pub(super) fn emitted(stmt: &str) -> Option<(&str, Option<&str>)> {
+    let inner = stmt.strip_prefix("$emit(")?.strip_suffix(')')?;
+    let (inner, value) = match split_top(inner, ',')[..] {
+        [name] => (name.trim(), None),
+        [name, ..] => (name.trim(), Some(inner[name.len() + 1..].trim())),
+        [] => return None,
+    };
+    let name = inner
         .strip_prefix('\'')
         .and_then(|s| s.strip_suffix('\''))
-        .or_else(|| inner.strip_prefix('"').and_then(|s| s.strip_suffix('"')))
+        .or_else(|| inner.strip_prefix('"').and_then(|s| s.strip_suffix('"')))?;
+    Some((name, value))
 }
 
 /// Splits `s` at `sep` outside quotes and brackets.
@@ -278,7 +284,8 @@ pub(super) fn prepare(src: &str) -> (String, Vec<RawScript>) {
                 };
                 put!(mapped);
                 while i < c.len() && !c[i].is_whitespace() && !"=>/".contains(c[i]) {
-                    put!(c[i]);
+                    // `v-model:title`: XML would take a `:` as a namespace.
+                    put!(if c[i] == ':' { BIND } else { c[i] });
                 }
                 let mut k = i;
                 while k < c.len() && c[k].is_whitespace() {

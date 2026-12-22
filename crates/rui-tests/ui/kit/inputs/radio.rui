@@ -1,0 +1,16 @@
+<import src="rui:kit/inputs/radio" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub size: String,
+}
+</rscript>
+
+<template title="radio">
+    <col class="gap-4">
+        <radio v-model="page.size" val="s" label="Small" />
+        <radio v-model="page.size" val="l" label="Large" />
+        <radio id="red" v-model="page.size" val="r" label="Red" color="negative" />
+    </col>
+</template>

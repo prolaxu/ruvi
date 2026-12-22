@@ -268,6 +268,10 @@ pub struct Overlay {
     pub anchor: Option<usize>,
     /// A tooltip: shown while the pointer is over `anchor`; takes no clicks.
     pub hover: bool,
+    /// A toast: takes only the clicks on it, so the page stays usable.
+    pub passive: bool,
+    /// Any click inside also closes it.
+    pub auto_close: bool,
 }
 
 /// What an event runs: `@click="todos.add"`, `@click="count += 1"`,
@@ -294,6 +298,38 @@ pub enum Step {
         op: String,
         value: Expr,
     },
+    /// `$emit('picked', value)`: the value, for the handler's `$event`.
+    Let(usize, VarType, Expr),
+    /// `:disabled="..."`: runs nothing after it while this holds.
+    StopIf(Expr),
+}
+
+impl Step {
+    /// The expression it works out, if any.
+    pub fn expr(&self) -> Option<&Expr> {
+        match self {
+            Step::Set { value, .. } => Some(value),
+            Step::StopIf(e) | Step::Let(_, _, e) => Some(e),
+            Step::Call(_) => None,
+        }
+    }
+
+    /// Whether it reads `$event` number `n`.
+    pub fn uses_payload(&self, n: usize) -> bool {
+        match self {
+            Step::Call(c) => c.event.is_some_and(|(k, _)| k == n),
+            s => s.uses(|s| matches!(s, Sym::Payload(k, _) if *k == n)),
+        }
+    }
+
+    /// Whether its expression uses a name that `f` picks.
+    fn uses(&self, f: impl Fn(&Sym) -> bool) -> bool {
+        let mut any = false;
+        if let Some(e) = self.expr() {
+            e.each_sym(&mut |s| any |= f(s));
+        }
+        any
+    }
 }
 
 impl Action {
@@ -306,24 +342,15 @@ impl Action {
         self.row
             || self.steps.iter().any(|s| match s {
                 Step::Call(c) => c.index.is_some() || c.row,
-                Step::Set { value, .. } => {
-                    let mut any = false;
-                    value.each_sym(&mut |s| any |= matches!(s, Sym::Item { .. } | Sym::Index(_)));
-                    any
-                }
+                s => s.uses(|s| matches!(s, Sym::Item { .. } | Sym::Index(_))),
             })
     }
 
     /// Whether a step reads the clicked item's fields.
     pub fn uses_item(&self) -> bool {
-        self.steps.iter().any(|s| match s {
-            Step::Set { value, .. } => {
-                let mut any = false;
-                value.each_sym(&mut |s| any |= matches!(s, Sym::Item { .. }));
-                any
-            }
-            Step::Call(_) => false,
-        })
+        self.steps
+            .iter()
+            .any(|s| s.uses(|s| matches!(s, Sym::Item { .. })))
     }
 }
 
@@ -341,6 +368,8 @@ pub struct Call {
     pub nested: Option<String>,
     /// In a nested list: the method takes only the outer row's index.
     pub outer: bool,
+    /// The method's last argument is `$event`: its number and type.
+    pub event: Option<(usize, VarType)>,
     /// On a store with one copy per row: `store` names the row's copy, so
     /// the call needs the clicked row.
     pub row: bool,
@@ -358,12 +387,23 @@ impl Call {
     /// The call on a `UiState` named `base`.
     pub fn call_on(&self, base: &str, i: &str) -> String {
         let s = &self.store;
-        let arg = match (&self.index, &self.nested) {
+        let mut arg = match (&self.index, &self.nested) {
             (None, _) => String::new(),
             (Some(_), Some(_)) => format!("i0, {i}"),
             (Some(_), None) if self.outer => "i0".into(),
             (Some(_), None) => i.into(),
         };
+        if let Some((n, ty)) = self.event {
+            if !arg.is_empty() {
+                arg.push_str(", ");
+            }
+            arg.push_str(&match ty {
+                VarType::F32 => format!("ev{n} as _"),
+                // To a `String`, `&str` or `Cow<str>`.
+                VarType::String => format!("::std::convert::Into::into(ev{n}.as_str())"),
+                _ => format!("ev{n}"),
+            });
+        }
         let mut call = format!("{base}.{s}.{}({arg})", self.name);
         if self.fallible {
             let report = if self.on_error {
@@ -441,6 +481,9 @@ pub struct GenBox {
     /// Seconds.
     pub transition: f32,
     pub bind_bg: Option<Expr>,
+    /// A border that follows state: its width and color.
+    pub bind_border: Option<(Expr, Expr)>,
+    pub bind_radius: Option<Expr>,
     pub interact: Option<Interact>,
     pub action: Option<Action>,
     /// `@drag`: runs while the pointer is pressed on it, with `$event.x/y`.
@@ -494,7 +537,25 @@ pub struct GenText {
     pub copy: bool,
 }
 
+impl GenBox {
+    /// Everything that follows state in how the box is drawn.
+    pub fn bound(&self) -> impl Iterator<Item = &Expr> {
+        self.bind_bg
+            .iter()
+            .chain(self.bind_border.iter().flat_map(|(w, c)| [w, c]))
+            .chain(&self.bind_radius)
+    }
+}
+
 impl GenText {
+    /// The expressions in the content.
+    pub fn reads(&self) -> impl Iterator<Item = &Expr> {
+        self.template.iter().filter_map(|s| match s {
+            Segment::Expr { expr, .. } => Some(expr),
+            Segment::Lit(_) => None,
+        })
+    }
+
     /// Whether the content has any `{...}`.
     pub fn is_bound(&self) -> bool {
         self.template
@@ -550,6 +611,24 @@ pub struct Ui {
 }
 
 impl Ui {
+    /// The innermost overlay that overlay `o` is written in, like the dialog
+    /// around a menu.
+    pub fn overlay_around(&self, o: &Overlay) -> Option<&Overlay> {
+        self.overlays
+            .iter()
+            .rev()
+            .find(|p| p.backdrop < o.backdrop && o.backdrop < p.boxes.1)
+    }
+
+    /// Whether overlay `o` stays put when the page scrolls: it is placed
+    /// against the window, or against something in an overlay that is.
+    pub fn overlay_fixed(&self, o: &Overlay) -> bool {
+        !matches!(o.place, Place::Anchor | Place::AnchorTop)
+            || self
+                .overlay_around(o)
+                .is_some_and(|p| self.overlay_fixed(p))
+    }
+
     /// Change detection works on slots: one per var, one per list, one per
     /// store with `whole`, and one for which input has focus (if any).
     /// Lists with a change slot of their own: those in stores. A nested
@@ -612,7 +691,7 @@ impl Ui {
             Sym::Getter(g) => out.extend(self.getters[*g].deps.iter().map(|d| self.dep_slot(*d))),
             Sym::Item { list, .. } | Sym::Index(list) => out.push(self.list_slot(*list)),
             Sym::Focused(_) => out.push(self.focus_slot()),
-            Sym::Event(_) => {}
+            Sym::Event(_) | Sym::Payload(..) => {}
         });
         out.sort_unstable();
         out.dedup();

@@ -1,0 +1,16 @@
+<import src="rui:kit/buttons/btn-option" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub view: String,
+}
+</rscript>
+
+<template title="btn-option">
+    <col class="gap-4">
+        <btn-option v-model="page.view" value="list" label="List" />
+        <btn-option v-model="page.view" value="grid" label="Grid" />
+        <btn-option v-model="page.view" value="map" label="Map" color="negative" text-color="warning" />
+    </col>
+</template>

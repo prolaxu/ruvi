@@ -1,0 +1,15 @@
+<import src="rui:kit/overlays/confirm" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub ask: bool,
+    pub deleted: u32,
+}
+</rscript>
+
+<template title="confirm">
+    <col class="gap-4">
+        <confirm v-model="page.ask" title="Delete note?" message="For good." ok="Delete" cancel="Keep" color="negative" @ok="page.deleted += 1" />
+    </col>
+</template>

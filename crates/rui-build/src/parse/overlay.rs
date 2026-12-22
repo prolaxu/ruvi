@@ -21,11 +21,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 "@close",
                 "auto-close",
                 "hover",
+                "passive",
                 "key",
             ]
             .contains(&base);
             if !ok {
-                return Err(self.err(node, format!("unknown attribute '{}' on <overlay>; it takes v-if, position, backdrop, @close, auto-close and hover", a.name)));
+                return Err(self.err(node, format!("unknown attribute '{}' on <overlay>; it takes v-if, position, backdrop, @close, auto-close, passive and hover", a.name)));
             }
         }
         if self.alias.is_some() {
@@ -44,12 +45,21 @@ impl<'a, 'input> Ctx<'a, 'input> {
             "bottom-right" => Place::BottomRight,
             "anchor" => Place::Anchor,
             "anchor-top" => Place::AnchorTop,
+            p if binding(p).is_some() => return Err(self.err(node, self.must_be_fixed("position", p))),
             p => return Err(self.err(node, format!("position '{p}' is not one of center, top, bottom, left, right, top-right, bottom-right, anchor, anchor-top"))),
         };
         let anchored = matches!(place, Place::Anchor | Place::AnchorTop);
         let hover = self.has(node, "hover");
         if hover && (!anchored || self.has(node, "@close") || self.has(node, "auto-close")) {
             return Err(self.err(node, "a hover overlay (a tooltip) is placed at its parent, position=\"anchor\" or \"anchor-top\", and has no @close or auto-close"));
+        }
+        // A toast: only what it shows takes clicks.
+        let passive = self.has(node, "passive");
+        if passive && (hover || self.has(node, "auto-close")) {
+            return Err(self.err(
+                node,
+                "a passive overlay leaves the page usable; it can't be hover or auto-close",
+            ));
         }
         let anchor = if anchored {
             Some(clip.ok_or_else(|| self.err(node, "position=\"anchor\" places it under its parent, which must draw: put it inside a <box>"))?)
@@ -67,7 +77,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
         };
         let backdrop_color = match self.raw(node, "backdrop") {
             Some(v) => self.color(node, &v)?,
-            None if anchored || matches!(place, Place::TopRight | Place::BottomRight) => [0.0; 4],
+            None if anchored
+                || passive
+                || matches!(place, Place::TopRight | Place::BottomRight) =>
+            {
+                [0.0; 4]
+            }
             None => [0.0, 0.0, 0.0, 0.55],
         };
         let mut kids = node.children().filter(XNode::is_element);
@@ -86,8 +101,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
             border: (0.0, [0.0; 4]),
             transition: 0.0,
             bind_bg: None,
+            bind_border: None,
+            bind_radius: None,
             // Catches every click outside the content, so the page under it can't be used.
-            interact: (!hover).then(|| Interact {
+            interact: (!hover && !passive).then(|| Interact {
                 hover_bg: None,
                 press_bg: None,
                 hover_shadow: None,
@@ -99,7 +116,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 boxes: (b0, b0 + 1),
                 texts: (t0, t0),
             }),
-            action: close.clone(),
+            action: close.clone().filter(|_| !passive),
             drag: None,
             image: None,
             input: None,
@@ -133,6 +150,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             place,
             anchor,
             hover,
+            passive,
+            auto_close: auto,
         });
         Ok(())
     }
