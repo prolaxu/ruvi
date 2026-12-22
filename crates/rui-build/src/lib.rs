@@ -102,6 +102,31 @@ pub fn compile(path: impl AsRef<Path>) {
     }
 }
 
+/// Compiles every `.rui` file directly in `dir`, each for
+/// `rui::include_ui!("<file stem>")`: the pages that test components, for
+/// example (`rui_build::compile_dir("tests/ui")`). Adding a file reruns the
+/// build script.
+///
+/// On error, prints it and fails the build.
+pub fn compile_dir(dir: impl AsRef<Path>) {
+    let dir = dir.as_ref();
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let mut files: Vec<PathBuf> = match std::fs::read_dir(dir) {
+        Ok(rd) => rd
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|x| x == "rui"))
+            .collect(),
+        Err(e) => {
+            eprintln!("error: cannot read '{}': {e}", dir.display());
+            std::process::exit(1);
+        }
+    };
+    files.sort();
+    for f in files {
+        compile(f);
+    }
+}
+
 /// Compiles `path` into `$OUT_DIR/rui/<file stem>.rs` and returns that path.
 ///
 /// Tells Cargo to rerun the build script when `path` changes.
@@ -132,8 +157,8 @@ pub fn try_compile(path: impl AsRef<Path>) -> Result<PathBuf, Error> {
         }
     }
     let code = codegen::generate(&ui);
-    let stem = path.file_stem().unwrap_or_default();
-    let out = dir.join(stem).with_extension("rs");
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let out = dir.join(format!("{stem}.rs"));
     write_if_changed(&out, &code)?;
     Ok(out)
 }

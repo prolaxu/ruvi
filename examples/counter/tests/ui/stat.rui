@@ -1,0 +1,9 @@
+<!-- Mounts <stat> with and without its optional prop. -->
+<import src="../../ui/components/stat.rui" />
+
+<template title="stat">
+    <col>
+        <stat label="Double" value="10" />
+        <stat label="Step" value="2.5" color="$accent" />
+    </col>
+</template>

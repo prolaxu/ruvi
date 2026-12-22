@@ -64,7 +64,7 @@ fn create(dir: &Path) -> Result<String, String> {
         .map_err(|e| e.to_string())?;
     let path = |c: &str| crates.join(c).display().to_string().replace('\\', "/");
 
-    let files: [(&str, String); 4] = [
+    let files: [(&str, String); 7] = [
         (
             "Cargo.toml",
             format!(
@@ -92,11 +92,11 @@ strip = true
                 build = path("rui-build"),
             ),
         ),
-        (
-            "build.rs",
-            "fn main() {\n    rui_build::compile(\"ui/app.rui\");\n}\n".into(),
-        ),
+        ("build.rs", BUILD_RS.into()),
         ("ui/app.rui", APP_RUI.replace("{TITLE}", &title)),
+        ("ui/components/todo-item.rui", TODO_ITEM_RUI.into()),
+        ("tests/ui/todo-item.rui", TODO_ITEM_TEST_RUI.into()),
+        ("tests/components.rs", COMPONENTS_RS.into()),
         ("src/main.rs", MAIN_RS.into()),
     ];
     for (file, text) in files {
@@ -159,6 +159,7 @@ impl Todos {
 </rscript>
 
 <import src="rui:kit" />
+<import src="components/todo-item.rui" />
 
 <template title="{TITLE}" width="720" height="640" min-width="420" min-height="420" bg="$bg">
     <page max="720">
@@ -173,11 +174,8 @@ impl Todos {
                 </row>
 
                 <col gap="2">
-                    <item v-for="(todo, i) in todos.items" clickable @click="todos.toggle(i)">
-                        <box width="20" height="20" radius="6" border="2 $line"
-                             :bg="todo.done ? $primary : transparent" />
-                        <text class="body" :color="todo.done ? $faint : $text">{{ todo.text }}</text>
-                    </item>
+                    <todo-item v-for="(todo, i) in todos.items" :text="todo.text" :done="todo.done"
+                               @toggle="todos.toggle(i)" />
                 </col>
                 <empty-state v-if="todos.items.len == 0" title="Nothing to do" note="Type above and press Enter." />
             </card-section>
@@ -189,8 +187,100 @@ impl Todos {
 </template>
 "##;
 
+const BUILD_RS: &str = r#"fn main() {
+    rui_build::compile("ui/app.rui");
+    // A page per component that tests mount it on (tests/components.rs).
+    rui_build::compile_dir("tests/ui");
+}
+"#;
+
+const TODO_ITEM_RUI: &str = r##"<!-- <todo-item :text="..." :done="..." @toggle="..."> : one row of the list.
+     A component file is like a Vue SFC: props and events in <rscript>, the
+     look in <template>. -->
+<import src="rui:kit" />
+
+<rscript>
+/// What the parent passes in, like Vue's `defineProps`.
+#[derive(rui::Props)]
+pub struct Props {
+    pub text: String,
+    pub done: bool,
+}
+
+/// What it tells the parent, like Vue's `defineEmits`.
+#[derive(rui::Emits)]
+pub enum Emits {
+    Toggle,
+}
+</rscript>
+
+<template>
+    <item clickable @click="$emit('toggle')">
+        <box width="20" height="20" radius="6" border="2 $line" :bg="done ? $primary : transparent" />
+        <text class="body" :color="done ? $faint : $text">{{ text }}</text>
+    </item>
+</template>
+"##;
+
+const TODO_ITEM_TEST_RUI: &str = r##"<!-- Mounts <todo-item> with props, and counts the events it sends. -->
+<import src="../../ui/components/todo-item.rui" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Events {
+    pub toggled: u32,
+}
+</rscript>
+
+<template title="todo-item">
+    <col>
+        <todo-item text="Buy milk" @toggle="events.toggled += 1" />
+    </col>
+</template>
+"##;
+
+const COMPONENTS_RS: &str = r#"//! Each component on a test page of its own (tests/ui/<component>.rui),
+//! clicked and read the way a user would.
+
+use rui::testing::Screen;
+
+mod todo_item {
+    rui::include_ui!("todo-item");
+}
+
+#[test]
+fn todo_item_sends_toggle() {
+    let mut s = Screen::new(todo_item::UiState::new());
+    assert!(s.shows("Buy milk"));
+    s.click("Buy milk");
+    assert_eq!(s.ui().events.toggled, 1);
+}
+"#;
+
 const MAIN_RS: &str = r#"//! The app is ui/app.rui: state and actions in its <rscript>, the page in
 //! its <template>. This opens it.
 
 rui::main!("app");
+
+#[cfg(test)]
+mod tests {
+    use rui::testing::Screen;
+
+    #[test]
+    fn adds_and_finishes_todos() {
+        let mut s = Screen::new(super::ui::UiState::new());
+        assert!(s.shows("Nothing to do"));
+
+        s.click("What needs doing?");
+        s.type_text("Write tests");
+        s.press(rui::NamedKey::Enter);
+        assert!(s.shows("Write tests"), "{:?}", s.texts());
+        assert!(!s.shows("Nothing to do"));
+
+        s.click("Write tests");
+        assert!(s.ui().todos.items[0].done);
+        s.click("Clear done");
+        assert!(s.ui().todos.items.is_empty());
+    }
+}
 "#;

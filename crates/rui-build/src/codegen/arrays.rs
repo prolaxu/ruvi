@@ -20,7 +20,7 @@ impl Gen {
     }
 
     pub(super) fn initial(&mut self, ui: &Ui) {
-        self.line("#[allow(clippy::all, unused_parens)]");
+        self.line("#[allow(clippy::all, unused_parens, unused_mut)]");
         self.line("fn initial_boxes() -> ::std::vec::Vec<::rui::BoxInstance> {");
         self.line(format!(
             "    let mut b = ::std::vec::Vec::with_capacity({});",
@@ -46,7 +46,7 @@ impl Gen {
         self.line("    b");
         self.line("}");
         self.line("");
-        self.line("#[allow(clippy::all, unused_parens)]");
+        self.line("#[allow(clippy::all, unused_parens, unused_mut)]");
         self.line("fn initial_texts() -> ::std::vec::Vec<::rui::TextLabel> {");
         self.line(format!(
             "    let mut t = ::std::vec::Vec::with_capacity({});",
@@ -76,7 +76,7 @@ impl Gen {
     }
 
     pub(super) fn meta(&mut self, ui: &Ui) {
-        self.line("#[allow(clippy::all, unused_parens)]");
+        self.line("#[allow(clippy::all, unused_parens, unused_mut)]");
         self.line(
             "static META: ::std::sync::LazyLock<::rui::Meta> = ::std::sync::LazyLock::new(|| {",
         );

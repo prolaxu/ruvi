@@ -2,6 +2,7 @@ rui::main!("app");
 
 #[cfg(test)]
 mod tests {
+    use rui::testing::Screen;
     use rui::View;
 
     #[test]
@@ -123,53 +124,25 @@ mod tests {
 
     #[test]
     fn components_in_a_list_keep_state_per_row() {
-        let mut s = super::ui::UiState::new();
-        s.sync();
-        assert_eq!(s.expansion_item_2.len(), 8, "a copy per row slot");
-        // The header's handler: opens the clicked row's item only.
-        let id = (1..400)
-            .map(|n| format!("@{n}"))
-            .find(|id| {
-                let mut t = super::ui::UiState::new();
-                t.action(id, Some(1)) && t.expansion_item_2[1].open
-            })
-            .expect("a handler that opens row 1");
-        assert!(s.action(&id, Some(1)));
-        assert!(s.expansion_item_2[1].open && !s.expansion_item_2[0].open);
-        assert!(s.sync());
-        let measure =
-            &mut |t: &str, size: f32, _: u16, _: f32| [t.len() as f32 * size * 0.5, size * 1.3];
-        s.layout(1000.0, 800.0, measure);
-        // Row 1 ("Later") shows its tasks; row 0 ("Today") does not.
-        let shown = |s: &super::ui::UiState, name: &str| {
-            s.texts()
-                .iter()
-                .filter(|t| t.text == name && t.y > -1.0e6)
-                .count()
-        };
-        assert_eq!(
-            shown(&s, "Plan the release"),
-            2,
-            "in the nested list and the open item"
-        );
-        assert_eq!(shown(&s, "Write the docs"), 1, "only in the nested list");
+        let mut s = Screen::new(super::ui::UiState::new());
+        assert_eq!(s.ui().expansion_item_2.len(), 8, "a copy per row slot");
+        let tasks = s.count("Plan the release");
+        // The expansion items come after the nested lists demo, so the
+        // second "Later" on the page is the second item's header.
+        s.click_nth("Later", 1);
+        let open = &s.ui().expansion_item_2;
+        assert!(open[1].open && !open[0].open, "only the clicked row opens");
+        assert_eq!(s.count("Plan the release"), tasks + 1, "its tasks show");
+        assert_eq!(s.count("Write the docs"), 1, "the other row stays shut");
     }
 
     #[test]
     fn sliders_follow_the_pointer() {
-        let mut s = super::ui::UiState::new();
-        s.sync();
-        // The drag area inside <slider>: the handler that moves the volume.
-        let ids: Vec<String> = (1..200).map(|n| format!("@{n}")).collect();
-        let id = ids
-            .iter()
-            .find(|id| {
-                let mut t = super::ui::UiState::new();
-                t.drag(id, 0.75, 0.5, None) && t.demo.volume == 75
-            })
-            .expect("a drag handler sets the volume");
-        assert!(s.drag(id, 2.0, 0.5, None));
-        assert_eq!(s.demo.volume, 100, "clamped");
+        let mut s = Screen::new(super::ui::UiState::new());
+        s.drag("Volume", 0.75);
+        assert_eq!(s.ui().demo.volume, 75);
+        s.drag("Volume", 2.0);
+        assert_eq!(s.ui().demo.volume, 100, "clamped");
     }
 
     #[test]

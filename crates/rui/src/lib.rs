@@ -54,6 +54,7 @@ pub mod layout;
 mod motion;
 mod render;
 mod scroll;
+pub mod testing;
 mod util;
 
 pub use app::{launch, run, App, Click, Control, Event, View, WindowConfig};

@@ -1,0 +1,16 @@
+<!-- Mounts <confirm-button> with its props and counts the events it sends. -->
+<import src="../../ui/components/confirm-button.rui" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Events {
+    pub confirmed: u32,
+}
+</rscript>
+
+<template title="confirm-button">
+    <col>
+        <confirm-button label="Reset" @confirmed="events.confirmed += 1" />
+        <confirm-button label="Delete" ask="Really?" />
+    </col>
+</template>

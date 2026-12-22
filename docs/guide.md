@@ -65,7 +65,7 @@ A file is a list of sections, like a Vue single-file component:
 | `<import src="..."/>` | Another `.rui` file: its tokens, classes, components and stores. `rui:kit` and `rui:theme` are built in. |
 | `<style>` | `<color>`, `<gradient>` and `<shadow>` tokens, and `<class>`es (which may `apply` utilities). |
 | `<template>` | The layout. In the app's main file it is the window, and takes `title`, `width`, `height`, `min-width`, `min-height`, `bg`, `resizable` and `focus-color`. In an imported file it is a component named after the file. |
-| `<component name="..." props="...">` | A component, for files that hold several. |
+| `<component name="...">` | A component, for files that hold several. |
 
 ```html
 <style>
@@ -196,29 +196,56 @@ There are no setters and nothing to refresh by hand.
 
 Each file is read once, however many files import it, so a file can import what it uses. Paths are relative to the importing file.
 
-A file with a `<template>` is a component named after the file, as in Vue. `components/stat-card.rui`:
+A file with a `<template>` is a component named after the file, like a Vue single-file component. Its `<rscript>` declares what it takes and sends, like `defineProps` and `defineEmits`, and can give it state of its own. `components/confirm-button.rui`:
 
 ```html
 <import src="../theme.rui" />
+<import src="action-button.rui" />
 
-<template props="title tone=$accent">
-    <box class="card" :bg="tone">
-        <text class="label">{{ title }}</text>
-        <slot />
-    </box>
+<rscript>
+/// What the parent passes in, like Vue's `defineProps`.
+#[derive(rui::Props)]
+pub struct Props {
+    pub label: String,
+    #[rui(default = "Sure?")]
+    pub ask: String,
+}
+
+/// What it tells the parent, like Vue's `defineEmits`.
+#[derive(rui::Emits)]
+pub enum Emits {
+    Confirmed,
+}
+
+/// Its own state: each <confirm-button> has one.
+#[derive(rui::Store)]
+pub struct ConfirmButton {
+    pub asking: bool,
+}
+</rscript>
+
+<template>
+    <row class="w-fit gap-2">
+        <action-button v-if="!asking" :label="label" @click="asking = true" />
+        <action-button v-if="asking" :label="ask" @click="asking = false; $emit('confirmed')" />
+        <action-button v-if="asking" label="No" @click="asking = false" />
+    </row>
 </template>
 ```
 
 ```html
-<import src="components/stat-card.rui" />
+<import src="components/confirm-button.rui" />
 ...
-<stat-card title="CPU"><text>{{ fixed(system.cpu, 0) }}%</text></stat-card>
-<stat-card :title="system.swap_label" tone="$warn" v-if="system.has_swap" id="swap" />
+<confirm-button label="Reset" @confirmed="counter.reset" v-if="counter.count != 0" />
 ```
 
-- `props` lists the prop names. `name=value` gives a default; a prop with no default must be given. An empty default (`sub=`) makes it optional.
-- A static prop (`title="CPU"`) is text, a token, a color or a number; a bound one (`:title="..."`) is an expression.
-- To keep several components in one file (a library, like the kit), use `<component name="..." props="...">` blocks.
+- **Props.** Each field is a prop: `label` is `label="..."` or `:label="expr"` at the use site, and `{{ label }}` / `:bg="tone"` inside. `#[rui(default = ...)]` gives a default; a `bool` prop defaults to `false` and can be written bare (`<btn flat/>`); any other prop without a default must be given. Values written as text are checked against the field's type at build time: `size="big"` for an `f32` is an error.
+- **Events.** Each variant of the `Emits` enum is an event, in kebab case (`ValueChanged` is `@value-changed`). `$emit('confirmed')` sends it; the use site handles it like `@click`. An event the component doesn't declare is an error at the use site.
+- **State.** A `#[derive(rui::Store)]` in a component is its own state, used by bare name inside (`asking`). Every use gets its own copy, also in `v-for` rows.
+- **Fallthrough.** Attributes that aren't props (`@click`, `id`, `v-if`, `class`, ...) go on the component's root element, as in Vue.
+- `Props` and `Emits` exist only for the compiler: the props are filled in at build time and cost nothing at run time.
+- The short form, `<template props="label tone=$accent" emits="confirmed">`, still works for small components.
+- To keep several components in one file (a library, like the kit), use `<component name="...">` blocks, each with its own `<rscript>` or `props`.
 
 ### The built-in kit
 
@@ -370,3 +397,76 @@ fn main() -> Result<(), rui::Error> {
 ```
 
 `examples/rs-process-manager` is built this way. `rui::run(window, state, |ui, event, control| ...)` is the lowest level: one closure gets every [`Event`](reference.md#events).
+
+## Testing
+
+`rui::testing::Screen` runs a UI without a window and drives it the way a user would, like Vue Test Utils: find what is shown by its text, click it, type, drag, then check the state and the screen.
+
+```rust
+#[cfg(test)]
+mod tests {
+    use rui::testing::Screen;
+
+    #[test]
+    fn adds_a_todo() {
+        let mut s = Screen::new(super::ui::UiState::new());
+        s.click("What needs doing?"); // focuses the input
+        s.type_text("Write tests");
+        s.press(rui::NamedKey::Enter);
+        assert!(s.shows("Write tests"));
+        s.click("Write tests");
+        assert!(s.ui().todos.items[0].done);
+    }
+}
+```
+
+| Method | Does |
+| --- | --- |
+| `click(text)`, `click_nth(text, n)` | Clicks the label showing `text` (the `n`th from the top): the element under it with `@click` runs its handler. |
+| `type_text(text)`, `press(NamedKey)` | Types into the focused text field. |
+| `drag(label, x)` | Drags the slider labeled `label` to `x`, 0 to 1 across it. |
+| `shows(text)`, `count(text)`, `texts()` | What is shown: hidden (`v-if`) and clipped labels are not. |
+| `ui()`, `ui_mut()` then `update()` | The state, to check it or change it. |
+| `resize(w, h)` | Another window size (`md:` styles start at 768). |
+
+### Testing a component
+
+Mount a component on a test page of its own, with the props you want to test, as Vue Test Utils' `mount(Component, { props })` does. A store on the page counts the events it sends. `tests/ui/confirm-button.rui`:
+
+```html
+<import src="../../ui/components/confirm-button.rui" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Events {
+    pub confirmed: u32,
+}
+</rscript>
+
+<template title="confirm-button">
+    <col>
+        <confirm-button label="Reset" @confirmed="events.confirmed += 1" />
+    </col>
+</template>
+```
+
+Compile the test pages in `build.rs` with `rui_build::compile_dir("tests/ui")`, and include each one in `tests/components.rs`:
+
+```rust
+use rui::testing::Screen;
+
+mod confirm_button {
+    rui::include_ui!("confirm-button");
+}
+
+#[test]
+fn confirm_button_asks_before_it_acts() {
+    let mut s = Screen::new(confirm_button::UiState::new());
+    s.click("Reset");
+    assert_eq!(s.ui().events.confirmed, 0, "asking does not confirm");
+    s.click("Sure?");
+    assert_eq!(s.ui().events.confirmed, 1);
+}
+```
+
+`rui-new` sets this up for a new app, and `examples/counter` tests each of its components this way.

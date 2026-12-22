@@ -33,7 +33,7 @@ So a new feature usually means:
 | Module | What it does |
 | --- | --- |
 | `prepare` | Turns `.rui` text into XML `roxmltree` can read (Vue shorthands like `:attr` and `@click`, `{{ }}` text) and loads imported files, including the built-in `rui:` modules. |
-| `document` | The top-level sections: `<template>`, `<rscript>`, `<style>` and tokens. |
+| `document` | The top-level sections: `<template>`, `<rscript>`, `<style>` and tokens. It links each `<rscript>` to its component and takes the component's `Props` / `Emits` (blanked from the compiled Rust). |
 | `stores` | Stores from `<rscript>` structs (read with `syn` in `rust.rs`): fields, lists, getters, actions. A component's own store gets one copy per use, or per list row. |
 | `component` | Components are expanded at each use site, with their props, slots, events and fallthrough attributes. |
 | `element` | The layout tree: `row`, `col`, `box`, `text`, `icon`, `img`, `scroll`, `v-if` chains, sizes and interaction. |
@@ -72,6 +72,7 @@ Change tracking works on **slots**: one per store field, one per list, one per s
 | `image.rs` | PNG and JPEG decoding, textures, drawing pictures in order. |
 | `edit.rs` | The caret, selection and editing keys of text fields. |
 | `kit.rs`, `util.rs` | Helpers for app code (`assign`, `TextInput`, `Items`, formatting). |
+| `testing.rs` | `Screen`: runs a `View` without a window for tests, hit-testing clicks as the event loop does. |
 
 A frame:
 
@@ -89,4 +90,4 @@ A frame:
 | An attribute on elements | The attribute lists in `parse/mod.rs`, reading it in `parse/element.rs` or `parse/attrs.rs`, a field in `model.rs`, its code in `codegen/`, and `editors/vscode-rui/schema.js`. |
 | A runtime feature | A small function in `crates/rui`, called by generated code, with the data it needs in `Meta`. |
 
-Every change gets a test: compiler output and errors in `crates/rui-build/src/tests/`, behavior in an example's tests (they run the generated code headless), and a look at a screenshot (`RUI_SNAPSHOT=out.ppm cargo run -p gallery`).
+Every change gets a test: compiler output and errors in `crates/rui-build/src/tests/`, behavior with `rui::testing::Screen` in an example's tests (a component on its own page in `tests/ui/`, as in `examples/counter`), and a look at a screenshot (`RUI_SNAPSHOT=out.ppm cargo run -p gallery`).
