@@ -114,7 +114,7 @@ const cases = [
   ['bound width ranks numbers first', base + '<template><box :width="|', (r) => ['sys.count', 'sys.load', 'sys.procs.len'].includes(first(r))],
   ['v-if values', base + '<template><box v-if="|', (r) => first(r) === 'sys.hot'],
   [':attr names', base + '<template><box :|', (r) => labels(r).includes(':bg') && labels(r).includes(':width') && !labels(r).includes(':id')],
-  ['@event names', base + '<template><box @|', (r) => labels(r).join() === '@click,@submit,@change,@drag'],
+  ['@event names', base + '<template><box @|', (r) => ['@click', '@submit', '@change', '@drag', '@drag.parent', '@contextmenu', '@keydown.enter'].every((l) => labels(r).includes(l)) && labels(r).every((l) => l.startsWith('@'))],
   ['attrs of box', base + '<template><box pad|', (r) => ['padding', 'hover-bg', 'v-if', 'v-for', '@click', 'v-model'].every((l) => labels(r).includes(l)) && !labels(r).includes('size')],
   ['present attrs left out', base + '<template><box v-if="x" |', (r) => !labels(r).includes('v-if')],
   ['attrs of text', base + '<template><text |', (r) => labels(r).includes('weight') && !labels(r).includes('padding')],

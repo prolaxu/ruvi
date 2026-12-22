@@ -138,3 +138,22 @@ fn an_overlay_goes_with_the_element_it_is_in() {
     s.click("Open dialog");
     assert!(s.ui().page.dialog, "and it no longer covers the page");
 }
+
+/// Skipped where there is no GPU to draw with, as on some CI machines.
+#[test]
+fn a_test_can_take_a_screenshot() {
+    let mut s = screen();
+    s.click("Menu");
+    let path = std::env::temp_dir().join(format!("rui-shot-{}.png", std::process::id()));
+    match s.screenshot(&ui::WINDOW, &path) {
+        Err(rui::Error::NoAdapter) => return,
+        r => r.expect("drawn"),
+    }
+    let png = std::fs::read(&path).expect("written");
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(&png[1..4], b"PNG");
+    let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().expect("four"));
+    assert_eq!((side(16), side(20)), (1000, 800));
+    s.click("Count");
+    assert_eq!(s.ui().page.saved, 1, "and the test goes on");
+}

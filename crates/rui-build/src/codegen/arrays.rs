@@ -161,6 +161,7 @@ impl Gen {
                     self.line(format!("        ripple: {},", opt(it.ripple)));
                     self.line(format!("        transition: {:?},", b.transition));
                     self.line(format!("        drag: {},", b.drag.is_some()));
+                    self.line(format!("        drag_back: {},", b.drag_back));
                     self.line(format!("        edit: {},", b.input.is_some()));
                     let id = |id: Option<&String>| format!("{id:?}");
                     self.line(format!(

@@ -1,0 +1,28 @@
+<!-- Two panes side by side, with a bar to drag between them:
+     <splitter v-model="page.split"><template #before>...</template><template #after>...</template></splitter>.
+     `model` is how much the first one has, in percent. The left and right keys move the bar too. -->
+<import src="rui:theme" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub model: f32,
+    #[rui(default = 10)]
+    pub min: f32,
+    #[rui(default = 90)]
+    pub max: f32,
+    pub disable: bool,
+}
+</rscript>
+
+<template>
+    <row bg="transparent">
+        <box class="overflow-hidden" :width="clamp(model, min, max) + '%'"><slot name="before" /></box>
+        <box class="w-3 h-full min-h-10 items-center rounded hover:bg-white/8 press:scale-100 ripple-none" :disabled="disable"
+             @keydown.left="model = clamp(model - 5, min, max)" @keydown.right="model = clamp(model + 5, min, max)"
+             @drag.parent="model = clamp($event.x * 100, min, max)">
+            <box class="w-px h-full bg-line" />
+        </box>
+        <box class="overflow-hidden"><slot name="after" /></box>
+    </row>
+</template>

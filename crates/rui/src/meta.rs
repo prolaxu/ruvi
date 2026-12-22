@@ -200,6 +200,9 @@ pub struct Interactive {
     /// It has `@drag`: pressing it captures the pointer, and every move
     /// reports where the pointer is across it.
     pub drag: bool,
+    /// How many boxes before it the one the drag is measured across is:
+    /// 0 for itself, more for `@drag.parent`.
+    pub drag_back: usize,
     /// A `v-model` text box: pressing it places the caret.
     pub edit: bool,
     /// Id of its `@keydown` handlers: keys pressed on it or on what is in it.

@@ -1,5 +1,6 @@
 use super::*;
 
+page!(th, "th");
 page!(markup_table, "markup-table");
 page!(tr, "tr");
 page!(td, "td");
@@ -32,6 +33,7 @@ fn tr() {
 fn td() {
     let s = td::screen();
     assert!(s.shows("Inside"));
+    assert!(s.shows("42"), "a number");
     assert!(label(&s, "Head").weight > label(&s, "Cell").weight);
     let cell = label(&s, "Cell");
     // "Cell" is four half-size characters wide in tests.
@@ -64,4 +66,17 @@ fn timeline_entry() {
     // The page has 16 between its entries.
     let next = label(&s, "Ordered").y - 16.0;
     assert!(lines.len() == 1 && near(lines[0], next), "{lines:?} {next}");
+}
+
+#[test]
+fn th() {
+    let mut s = th::screen();
+    let color = |s: &Screen<th::UiState>, t: &str| label(s, t).color;
+    assert_eq!(color(&s, "Name"), th::colors::TEXT);
+    assert_eq!(color(&s, "Size"), th::colors::MUTED);
+    s.click("Name");
+    assert!(s.ui().page.down);
+    s.click("Size");
+    assert_eq!(color(&s, "Size"), th::colors::TEXT);
+    assert!(label(&s, "Size").x > 250.0, "align=right");
 }

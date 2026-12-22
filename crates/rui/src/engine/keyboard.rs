@@ -187,15 +187,17 @@ impl<V: View> Engine<V> {
             }
             Key::Named(
                 k @ (NamedKey::PageUp | NamedKey::PageDown | NamedKey::Home | NamedKey::End),
-            ) if plain && self.scroll.can_scroll() => {
-                let page = self.scroll.page();
-                match k {
-                    NamedKey::PageUp => self.scroll.scroll_by(-page),
-                    NamedKey::PageDown => self.scroll.scroll_by(page),
-                    NamedKey::Home => self.scroll.scroll_to(0.0),
-                    _ => self.scroll.scroll_to(f32::MAX),
+            ) if plain => {
+                if let Some(s) = self.scroll_for_keys() {
+                    let page = s.page();
+                    match k {
+                        NamedKey::PageUp => s.scroll_by(-page),
+                        NamedKey::PageDown => s.scroll_by(page),
+                        NamedKey::Home => s.scroll_to(0.0),
+                        _ => s.scroll_to(f32::MAX),
+                    }
+                    self.redraw = true;
                 }
-                self.redraw = true;
             }
             Key::Named(NamedKey::Enter | NamedKey::Space) if plain && self.motion.focus_visible => {
                 // Not if it is gone, like the button that closed its dialog.

@@ -6,3 +6,4 @@
 <import src="rui:kit/lists/item-section" />
 <import src="rui:kit/lists/item-label" />
 <import src="rui:kit/lists/expansion-item" />
+<import src="rui:kit/lists/tree-item" />

@@ -4,6 +4,8 @@ description = "A SQLite notes app built from rui:kit: the UI is .rui, the Rust i
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
 publish = false
 default-run = "notes"
 

@@ -4,5 +4,6 @@
 <import src="rui:kit/data/markup-table" />
 <import src="rui:kit/data/tr" />
 <import src="rui:kit/data/td" />
+<import src="rui:kit/data/th" />
 <import src="rui:kit/data/timeline" />
 <import src="rui:kit/data/timeline-entry" />

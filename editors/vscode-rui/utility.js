@@ -109,6 +109,7 @@ function expand(u, t) {
   if (body === 'w-full') return one('width', 'fill');
   if (body === 'w-fit') return one('width', 'fit');
   if (body === 'h-full') return one('height', 'fill');
+  if (body === 'h-screen') return one('height', 'screen');
   if ((head === 'w' || head === 'h') && rest.includes('/')) {
     const [a, b] = rest.split('/').map(Number);
     return b > 0 && isFinite(a) ? one(head === 'w' ? 'width' : 'height', `${num((a / b) * 100)}%`) : undefined;
@@ -189,7 +190,7 @@ function names(variant, t) {
   for (const p of ['p', 'px', 'py', 'pt', 'pr', 'pb', 'pl', 'm', 'mx', 'my', 'mt', 'mr', 'mb', 'ml', 'gap', 'w', 'h', 'min-w', 'min-h']) {
     for (const n of ['0', '0.5', '1', '1.5', '2', '3', '4', '5', '6', '8', '10', '12', '16']) out.push(`${p}-${n}`);
   }
-  out.push('w-full', 'w-fit', 'h-full', 'w-1/2', 'w-1/3', 'w-2/3', 'w-1/4');
+  out.push('w-full', 'w-fit', 'h-full', 'h-screen', 'w-1/2', 'w-1/3', 'w-2/3', 'w-1/4');
   Object.keys(MAX_WIDTHS).forEach((w) => out.push(`max-w-${w}`));
   out.push('max-h-40', 'max-h-60', 'max-h-80', 'max-h-96', 'max-h-screen', 'overflow-hidden', 'text-center', 'whitespace-nowrap');
   out.push('flex-row', 'flex-col', 'flex-wrap', 'hidden', 'block');

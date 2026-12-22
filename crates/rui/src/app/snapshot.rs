@@ -1,19 +1,24 @@
-//! `RUI_SNAPSHOT=out.ppm`: draw one frame to a file and exit.
+//! `RUI_SNAPSHOT=out.png`: draw one frame to a file and exit, without a
+//! window or a desktop. [`shoot`] also takes the screenshots of tests.
 
-use super::View;
+use super::{Control, Event, View, WindowConfig};
 use crate::engine::{Engine, Fonts};
+use crate::render::Renderer;
+use crate::Error;
 use std::ffi::OsString;
 
 /// What to draw, from the `RUI_SNAPSHOT*` variables.
 #[derive(Debug, Default)]
 pub(super) struct Snapshot {
-    pub path: OsString,
+    path: OsString,
     /// `RUI_SNAPSHOT_SCROLL=600`: the page scrolled down that far.
     scroll: Option<f32>,
     /// `RUI_SNAPSHOT_AREA=300`: every `<scroll>` area scrolled that far.
     area: Option<f32>,
     /// `RUI_SNAPSHOT_CURSOR=x,y`: the pointer there, for tooltips.
     cursor: Option<(f32, f32)>,
+    /// `RUI_SNAPSHOT_SCALE=2`: as on a HiDPI screen.
+    scale: Option<f32>,
 }
 
 impl Snapshot {
@@ -25,12 +30,13 @@ impl Snapshot {
             path: std::env::var_os("RUI_SNAPSHOT")?,
             scroll: number("RUI_SNAPSHOT_SCROLL"),
             area: number("RUI_SNAPSHOT_AREA"),
+            scale: number("RUI_SNAPSHOT_SCALE").filter(|s| (0.1..=8.0).contains(s)),
             cursor: var("RUI_SNAPSHOT_CURSOR").and_then(|v| pair(&v, ',')),
         })
     }
 
     /// Scrolls and points as asked, before the frame is made.
-    pub fn set_up<V: View>(&self, engine: &mut Engine<V>, fonts: &mut dyn Fonts) {
+    fn set_up<V: View>(&self, engine: &mut Engine<V>, fonts: &mut dyn Fonts) {
         // Lay out first, to know how far things scroll.
         engine.layout(fonts);
         engine.jump_to(self.scroll, self.area);
@@ -38,6 +44,41 @@ impl Snapshot {
             engine.set_cursor(at);
         }
     }
+
+    /// Starts the app, draws one frame of it and writes it out.
+    pub fn take<V: View>(
+        &self,
+        config: &WindowConfig,
+        mut engine: Engine<V>,
+        handler: &mut dyn FnMut(&mut V, Event<'_>, &mut Control),
+    ) -> Result<(), Error> {
+        let mut r = Renderer::offscreen(engine.size(), self.scale.unwrap_or(1.0))?;
+        engine.deliver(Event::Start, handler);
+        self.set_up(&mut engine, r.fonts());
+        shoot(&mut r, config, &mut engine, self.path.as_ref())
+    }
+}
+
+/// Draws the next frame of `engine` to the file `path`.
+pub(crate) fn shoot<V: View>(
+    r: &mut Renderer,
+    config: &WindowConfig,
+    engine: &mut Engine<V>,
+    path: &std::path::Path,
+) -> Result<(), Error> {
+    r.set_background(config.background);
+    r.set_layers(engine.meta().layers);
+    make_frame(engine, r, 0.0);
+    r.capture(&engine.frame)?.write(path)
+}
+
+/// Makes a frame `dt` seconds after the last one and hands the renderer its
+/// pictures. Returns true while something is moving.
+pub(super) fn make_frame<V: View>(engine: &mut Engine<V>, r: &mut Renderer, dt: f32) -> bool {
+    let moving = engine.frame(dt, r.fonts());
+    r.begin_images();
+    engine.images(|index, src, fit| r.show_image(index, src, fit));
+    moving
 }
 
 /// Two values split by `sep`, like `800x600`.

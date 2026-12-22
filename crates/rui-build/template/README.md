@@ -4,6 +4,7 @@ A [rui](__RUI__/../../README.md) app: Vue-style `.rui` files, with Rust in place
 
 ```sh
 cargo run     # open it
+rui-dev       # open it, and again after every change (cargo install --path <rui>/crates/rui-build)
 cargo test    # test it, without a window
 ```
 

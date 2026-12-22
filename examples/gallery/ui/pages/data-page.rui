@@ -1,25 +1,46 @@
-<!-- Data: tables and timelines. -->
+<!-- Data: a table that sorts, a tree, panes and timelines. -->
 <import src="rui:kit" />
+<rscript src="../stores/people.rs" />
+<rscript src="../stores/files.rs" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct DataPage {
+    #[rui(default = 40)]
+    pub split: f32,
+}
+</rscript>
 
 <template>
     <section title="Data">
         <markup-table>
             <tr header>
-                <td header label="Name" />
-                <td header label="Role" />
-                <td header label="Score" align="right" width="80" />
+                <th label="Name" :sorted="people.by == 'name'" :descending="people.down" @click="people.sort_name" />
+                <th label="Role" :sorted="people.by == 'role'" :descending="people.down" @click="people.sort_role" />
+                <th label="Score" align="right" width="80" :sorted="people.by == 'score'" :descending="people.down" @click="people.sort_score" />
             </tr>
-            <tr clickable>
-                <td label="Ada" />
-                <td label="Engineer" />
-                <td label="98" align="right" width="80" />
-            </tr>
-            <tr clickable active>
-                <td label="Alan" />
-                <td label="Mathematician" />
-                <td label="95" align="right" width="80" />
+            <tr v-for="(p, i) in people.all" clickable :active="p.name == people.picked" @click="people.pick(i)">
+                <td :label="p.name" />
+                <td :label="p.role" />
+                <td :label="p.score" align="right" width="80" />
             </tr>
         </markup-table>
+        <card>
+            <splitter v-model="split" min="25" max="75">
+                <template #before>
+                    <col class="p-2">
+                        <tree-item v-for="(f, i) in files.shown" :label="f.name" :level="f.level" :open="f.open" :leaf="f.leaf"
+                                   :selected="f.name == files.picked" @toggled="files.toggle(i)" @click="files.pick(i)" />
+                    </col>
+                </template>
+                <template #after>
+                    <col class="p-4 gap-1">
+                        <text class="text-sm font-semibold text-text">{{ files.picked }}</text>
+                        <text class="text-xs text-muted">Drag the bar between the panes.</text>
+                    </col>
+                </template>
+            </splitter>
+        </card>
         <timeline>
             <timeline-entry title="Ordered" subtitle="Monday" />
             <timeline-entry title="Shipped" subtitle="Tuesday" color="info" />

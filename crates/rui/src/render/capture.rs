@@ -12,8 +12,21 @@ pub(crate) struct Image {
 }
 
 impl Image {
-    /// Writes the image as a binary PPM (alpha is dropped).
-    pub fn write_ppm(&self, path: impl AsRef<std::path::Path>) -> Result<(), Error> {
+    /// Writes the image as a PNG, or as a binary PPM (without alpha) if
+    /// `path` ends in `.ppm`.
+    pub fn write(&self, path: impl AsRef<std::path::Path>) -> Result<(), Error> {
+        let path = path.as_ref();
+        if path.extension().map_or(true, |e| e != "ppm") {
+            let file = std::io::BufWriter::new(std::fs::File::create(path)?);
+            let mut png = png::Encoder::new(file, self.width, self.height);
+            png.set_color(png::ColorType::Rgba);
+            png.set_depth(png::BitDepth::Eight);
+            let mut to = png.write_header().map_err(std::io::Error::other)?;
+            to.write_image_data(&self.rgba)
+                .map_err(std::io::Error::other)?;
+            to.finish().map_err(std::io::Error::other)?;
+            return Ok(());
+        }
         let mut out = format!("P6\n{} {}\n255\n", self.width, self.height).into_bytes();
         out.reserve(self.rgba.len() / 4 * 3);
         for px in self.rgba.chunks_exact(4) {

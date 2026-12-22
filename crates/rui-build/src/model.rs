@@ -119,6 +119,8 @@ pub enum Height {
     Expr(Expr),
     /// A share of the height the parent has left.
     Fill,
+    /// The window's.
+    Screen,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -516,6 +518,8 @@ pub struct GenBox {
     pub action: Option<Action>,
     /// `@drag`: runs while the pointer is pressed on it, with `$event.x/y`.
     pub drag: Option<Action>,
+    /// `@drag.parent`: how many boxes before it its parent is.
+    pub drag_back: usize,
     /// An `<img>`: what it shows.
     pub image: Option<Img>,
     /// For an `input` box: its index into `Ui::inputs`, and its click id.

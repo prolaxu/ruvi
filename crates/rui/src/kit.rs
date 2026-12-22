@@ -325,7 +325,6 @@ pub mod fmt {
         out
     }
 
-    /// A rough duration: `42s`, `5m`, `3h 2m`, `2d 1h`.
     /// The first letter of the first two words, upper case: `Ada Lovelace` -> `AL`.
     pub fn initials(name: &str) -> String {
         name.split_whitespace()
@@ -335,6 +334,7 @@ pub mod fmt {
             .collect()
     }
 
+    /// A rough duration: `42s`, `5m`, `3h 2m`, `2d 1h`.
     pub fn duration(secs: f64) -> String {
         let s = secs.max(0.0) as u64;
         let (d, h, m) = (s / 86_400, s / 3600 % 24, s / 60 % 60);
@@ -418,6 +418,50 @@ pub mod color {
             b'A'..=b'F' => c - b'A' + 10,
             _ => panic!("invalid hex digit in color"),
         }
+    }
+
+    /// `#rrggbb`, or `#rrggbbaa` if it isn't solid.
+    pub fn to_hex(c: Color) -> String {
+        let [r, g, b, a] = c.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+        match a {
+            255 => format!("#{r:02x}{g:02x}{b:02x}"),
+            _ => format!("#{r:02x}{g:02x}{b:02x}{a:02x}"),
+        }
+    }
+
+    /// Reads `#rrggbb` and the other forms [`hex`] takes, at run time, with or
+    /// without the `#`. `None` if it isn't a color.
+    pub fn parse(s: &str) -> Option<Color> {
+        let s = s.trim();
+        let s = s.strip_prefix('#').unwrap_or(s);
+        let ok = matches!(s.len(), 3 | 4 | 6 | 8) && s.bytes().all(|b| b.is_ascii_hexdigit());
+        ok.then(|| hex(&format!("#{s}")))
+    }
+
+    /// A color from its hue (0 to 360), saturation and brightness (0 to 1).
+    pub fn from_hsv(hue: f32, saturation: f32, value: f32) -> Color {
+        let (s, v) = (saturation.clamp(0.0, 1.0), value.clamp(0.0, 1.0));
+        let channel = |n: f32| {
+            let k = (n + hue.rem_euclid(360.0) / 60.0) % 6.0;
+            v - v * s * k.min(4.0 - k).clamp(0.0, 1.0)
+        };
+        [channel(5.0), channel(3.0), channel(1.0), 1.0]
+    }
+
+    /// The hue (0 to 360), saturation and brightness (0 to 1) of a color.
+    pub fn to_hsv([r, g, b, _]: Color) -> [f32; 3] {
+        let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+        let d = max - min;
+        let hue = if d <= 0.0 {
+            0.0
+        } else if max == r {
+            60.0 * ((g - b) / d).rem_euclid(6.0)
+        } else if max == g {
+            60.0 * ((b - r) / d + 2.0)
+        } else {
+            60.0 * ((r - g) / d + 4.0)
+        };
+        [hue, if max > 0.0 { d / max } else { 0.0 }, max]
     }
 
     /// The same color with alpha `a`.
@@ -529,6 +573,23 @@ mod tests {
         assert_eq!(s.header("name", "Name"), "Name ↑");
         assert_eq!(s.header("cpu", "CPU"), "CPU");
         assert_eq!(s.order(Ordering::Less), Ordering::Less);
+    }
+
+    #[test]
+    fn colors_go_to_hsv_and_hex_and_back() {
+        for hex in [
+            "#ff0000", "#00ff00", "#1e90ff", "#8b5cf6", "#000000", "#ffffff",
+        ] {
+            let c = color::parse(hex).expect("a color");
+            let [h, s, v] = color::to_hsv(c);
+            assert_eq!(color::to_hex(color::from_hsv(h, s, v)), hex);
+        }
+        assert_eq!(color::to_hsv(color::hex("#0000ff")), [240.0, 1.0, 1.0]);
+        assert_eq!(color::parse(" f00 "), Some(color::hex("#f00")));
+        assert_eq!(color::to_hex(color::hex("#ff000080")), "#ff000080");
+        for bad in ["", "#12", "red", "#ggg", "ééé"] {
+            assert_eq!(color::parse(bad), None, "{bad}");
+        }
     }
 
     #[test]

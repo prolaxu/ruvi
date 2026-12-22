@@ -1,5 +1,7 @@
-<!-- An app frame: <template #header>, <template #drawer> (a side column,
-     shown from md up), the page in the default slot, and <template #footer>. -->
+<!-- An app frame as tall as the window: <template #header>, <template #drawer>
+     (a side column, shown from md up), the page in the default slot, and
+     <template #footer>. The page and the drawer scroll on their own; the rest
+     stays in place. Make it the outermost element. -->
 <import src="rui:theme" />
 
 <rscript>
@@ -11,13 +13,13 @@ pub struct Props {
 </rscript>
 
 <template>
-    <col height="fill">
+    <col class="h-screen">
         <slot name="header" />
         <row height="fill">
-            <col class="hidden md:flex p-3 gap-1" :width="drawer_width">
+            <scroll class="hidden md:flex h-full p-3 gap-1" :width="drawer_width">
                 <slot name="drawer" />
-            </col>
-            <col class="h-full"><slot /></col>
+            </scroll>
+            <scroll class="h-full"><slot /></scroll>
         </row>
         <slot name="footer" />
     </col>

@@ -325,6 +325,16 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 } else {
                     self.localize(&self.sub(&a.value))
                 };
+                // A number for a text prop is written out, as `{{ n }}` is.
+                let text = !model && matches!(types.get(&prop), Some(RustTy::Text { .. }));
+                let number = || {
+                    let e = expr::parse(&expr, &Scope { cx: self });
+                    matches!(e, Ok((_, VarType::F32)))
+                };
+                let expr = match text && number() {
+                    true => format!("('' + ({expr}))"),
+                    false => expr,
+                };
                 Prop { expr, text: None }
             } else {
                 self.check_static(node, &a)?;

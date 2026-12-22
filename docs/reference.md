@@ -39,7 +39,7 @@ These go on `row`, `col` and `box`, or in a `<class>`. Attributes on the element
 | --- | --- |
 | `width` | `fill` (default: the available width; flexible in a row), `fit` (as wide as the content, but no wider than there is room for if it can wrap), a number, `50%`, or bound: `:width="x"`, `:width="x + '%'"`. |
 | `min-width`, `max-width` | Numbers. In a wrapping row, `min-width` is where the element wraps; it never pushes content past the window edge. |
-| `height` | Default: the content height. Also a number, `:height="x"`, or `fill`: a share of the parent's leftover height, and at least the content. |
+| `height` | Default: the content height. Also a number, `:height="x"`, `fill`: a share of the parent's leftover height, and at least the content (a `<scroll>` takes just its share), or `screen`: as tall as the window. |
 | `min-height` | Number. Content shorter than it is lined up in it by `justify` / `align`. |
 | `max-height` | On a `<scroll>`: a number, or `screen`. |
 | `overflow` | `hidden` cuts everything inside off at the rounded edge. |
@@ -78,7 +78,7 @@ Any of these makes a box interactive:
 | `hover-lift` | Pixels the box rises on hover. |
 | `ripple` | A color, `true`, or `none`. |
 | `@click` | An action: `store.name`, or `store.name(i)` inside `v-for`. See [Stores](guide.md#stores-are-rust). |
-| `@drag` | Runs while the pointer is pressed on the box: `$event.x` and `$event.y` are 0 to 1 across it, `$event.start` is true when it begins. |
+| `@drag` | Runs while the pointer is pressed on the box: `$event.x` and `$event.y` are 0 to 1 across it, `$event.start` is true when it begins. `@drag.parent` measures across its parent instead, for a handle that moves in it. |
 | `@keydown.<key>` | Runs when the key is pressed while this element, or one in it, has the focus: `@keydown.enter`, `@keydown.ctrl.s`. The page's outermost element also hears keys when nothing has the focus, so shortcuts go there. Keys are `a`-`z`, `0`-`9`, `left`, `right`, `up`, `down`, `home`, `end`, `page-up`, `page-down`, `enter`, `space`, `esc`, `delete`, `backspace` and `insert`, after any of `ctrl.`, `alt.` and `shift.`. A text field keeps the keys it uses itself. |
 | `@contextmenu` | Runs on a right click, like `@click`. |
 | `:disabled` | A condition: while it is true, the element takes no clicks, drags, keys or focus, and doesn't react to the pointer. |
@@ -147,4 +147,4 @@ With `rui::launch`, each of these calls the `App` method of the same name. `view
 | Esc | Hide the focus ring. Once it is hidden, Esc goes to your app. |
 | Arrows, Home / End, Ctrl+A/C/X/V | Move the caret and edit, in a text field. |
 | Up / Down | Move in an open menu or list of choices. In the kit, arrows also change a focused slider, range, number or rating. |
-| Page Up / Page Down / Home / End | Scroll. |
+| Page Up / Page Down / Home / End | Scroll the area the focus is in, else the page. |

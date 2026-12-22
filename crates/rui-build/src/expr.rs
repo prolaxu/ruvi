@@ -119,6 +119,7 @@ pub enum Func {
     Lower,
     /// `initials(name)`: `Ada Lovelace` -> `AL`.
     Initials,
+    Hex,
     /// `'1 ' + color` where the color follows state: a border, and only that.
     /// Its width as text, and its color.
     Border,
@@ -148,6 +149,7 @@ const FUNCS: &[(&str, &[VarType], VarType)] = {
         ("upper", &[String], String),
         ("lower", &[String], String),
         ("initials", &[String], String),
+        ("hex", &[Color], String),
     ]
 };
 
@@ -582,6 +584,7 @@ impl Parser<'_> {
             "upper" => Func::Upper,
             "lower" => Func::Lower,
             "initials" => Func::Initials,
+            "hex" => Func::Hex,
             _ => Func::Mix,
         };
         Ok((Expr::Call(func, args), ret))
@@ -930,6 +933,7 @@ impl Expr {
                     Func::Upper => format!("{OWNED}(({}).to_uppercase())", a[0]),
                     Func::Lower => format!("{OWNED}(({}).to_lowercase())", a[0]),
                     Func::Border => unreachable!("borders are split into width and color"),
+                    Func::Hex => format!("{OWNED}(::rui::color::to_hex({}))", a[0]),
                     Func::Initials => format!("{OWNED}(::rui::fmt::initials(&{}))", a[0]),
                 }
             }

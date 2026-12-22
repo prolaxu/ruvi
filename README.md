@@ -178,3 +178,7 @@ These are deliberate, for now:
 ## Develop
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE), © 2026 Laxman Adhikari. The icon font built into rui is Font Awesome 4.7, under the [SIL Open Font License](crates/rui/assets/ICONS-LICENSE.md).

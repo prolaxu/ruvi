@@ -18,12 +18,14 @@ First version.
 - Elements: `row`, `col`, `box`, `text`, `icon` (874 names), `img` (PNG, JPEG), `scroll`, `overlay`.
 
 - `@keydown.<key>` with modifiers, `@contextmenu`, `opacity`, `arc`, `animate-spin` and `animate-pulse`; `<overlay timeout>` and `position="pointer"`.
+- `h-screen`, `@drag.parent`, and `hex(color)`; `rui::color` converts to and from HSV and hex.
 - `:disabled` also stops keys, focus and hover. A handler given to a component runs after the component's own instead of replacing it, as in Vue.
 - An overlay closes with the `v-if` around it; before, a dialog stayed on screen when its page was hidden.
 
 ### Runtime
 
 - Input methods (IME), for Chinese, Japanese and other languages.
+- Page Up, Page Down, Home and End scroll the area the focus is in, or the main one when the page itself doesn't scroll.
 - Up and down move in open menus, and a menu or dialog that closes gives the focus back.
 - GPU drawing with `wgpu`: rounded boxes, gradients, shadows, text, images.
 - Text editing with a caret, selection, the clipboard and multi-line fields.
@@ -34,15 +36,19 @@ First version.
 
 ### Kit
 
-- 71 Quasar-style components in `rui:kit`: buttons, inputs, lists, cards, tabs, dialogs, drawers, menus, selects, sliders and more.
+- 75 Quasar-style components in `rui:kit`: buttons, inputs, lists, cards, tabs, dialogs, drawers, menus, selects, sliders and more.
 
 - One file per component, each with its own `Props` and `<template>`; import one alone with `<import src="rui:kit/buttons/btn" />`. Props are checked: `rows="many"` or a missing `v-model` is a build error.
 
 - New: `spinner`, `circular-progress`, `fab`, `popover`, `context-menu`, `autocomplete`, `date` and `time`. `notify` closes by itself, `skeleton` pulses, `btn loading` shows a spinner.
+- New: `splitter`, `color-picker`, `tree-item`, and `th`, a table header that sorts.
+- `<layout>` is as tall as the window: its header, drawer and footer stay in place while the page scrolls.
 - `disable` on every button and input; arrow keys for `slider`, `range`, `number-input` and `rating`.
 
 ### Testing
 
+- `rui-dev` runs an app again after every change you save.
+- `RUI_SNAPSHOT=out.png` draws without opening a window, and writes a PNG. `Screen::screenshot` does the same from a test, after its clicks.
 - `Screen::right_click`, `wait`, `ime_preedit` and `ime_commit`.
 - `rui::testing::Screen`: drive a UI without a window by what it shows (`click("Save")`, `type_text`, `drag`, `shows`), like Vue Test Utils.
 - `place_of`, `drawn` and `drag_from` show and test what is on screen after scrolling.

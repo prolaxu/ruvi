@@ -28,6 +28,38 @@ impl<V: View> Engine<V> {
             })
     }
 
+    /// What Page Up, Page Down, Home and End scroll: the area the focus is
+    /// in, else the page, else the biggest area on screen, which is the page
+    /// in an app whose bars stay in place.
+    pub(super) fn scroll_for_keys(&mut self) -> Option<&mut Scroll> {
+        let meta = self.view.meta();
+        let focus = self.motion.focus.map(|k| meta.interactive[k].index);
+        let around = focus.and_then(|i| {
+            let mut areas = self.areas_of(i);
+            areas.find(|&k| self.areas[k].can_scroll())
+        });
+        let area = match around {
+            None if self.scroll.can_scroll() && self.top_layer().map_or(true, |l| !l.fixed) => {
+                return Some(&mut self.scroll)
+            }
+            None => self.main_area(),
+            found => found,
+        };
+        area.map(|k| &mut self.areas[k])
+    }
+
+    /// The biggest `<scroll>` area that can scroll now.
+    fn main_area(&self) -> Option<usize> {
+        let meta = self.view.meta();
+        let size = |k: usize| {
+            let b = self.view.boxes().get(meta.scrolls[k].index);
+            b.map_or(0.0, |b| b.rect[2] * b.rect[3])
+        };
+        (0..self.areas.len())
+            .filter(|&k| self.areas[k].can_scroll() && self.reachable(meta.scrolls[k].index))
+            .max_by(|&a, &b| size(a).total_cmp(&size(b)))
+    }
+
     /// Moves each virtual list's window to the rows around what is on
     /// screen. Returns true if one moved (then lay out again, snapping).
     pub(super) fn update_windows(&mut self) -> bool {

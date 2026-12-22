@@ -356,6 +356,7 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
         ("w", "full") => Some(("width", "fill".into())),
         ("w", "fit") => Some(("width", "fit".into())),
         ("h", "full") => Some(("height", "fill".into())),
+        ("h", "screen") => Some(("height", "screen".into())),
         ("w" | "h", n) if n.contains('/') => {
             let (a, b) = n.split_once('/').unwrap_or_default();
             match (a.parse::<f32>(), b.parse::<f32>()) {

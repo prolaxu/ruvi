@@ -7,7 +7,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// `@click="store.action"`: a `pub fn action(&mut self)` of a store, or
     /// inside `v-for`, one that takes the item's index: `store.open(i)`.
     pub(super) fn action(&self, node: XNode, key: &str, src: &str) -> Result<Action, Error> {
-        self.in_drag.set(key == "@drag");
+        self.in_drag.set(key.starts_with("@drag"));
         let r = self.action_steps(node, key, src);
         self.in_drag.set(false);
         r

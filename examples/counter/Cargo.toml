@@ -4,6 +4,8 @@ description = "rui's state management in one small app: a store, getters, action
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
 publish = false
 
 [dependencies]

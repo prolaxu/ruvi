@@ -1,5 +1,6 @@
 use super::*;
 
+page!(splitter, "splitter");
 page!(page, "page");
 page!(layout, "layout");
 page!(toolbar, "toolbar");
@@ -33,6 +34,28 @@ fn layout() {
         !s.shows("Drawer") && s.shows("Page"),
         "no drawer on a narrow window"
     );
+}
+
+#[test]
+fn only_the_page_of_a_layout_scrolls() {
+    use rui::{Key, ModifiersState, NamedKey};
+    let mut s = layout::screen();
+    let footer = label(&s, "Footer").y;
+    assert!(footer > 750.0, "at the bottom of the window: {footer}");
+    s.ui_mut().page.tall = true;
+    s.update();
+    let y = |s: &Screen<layout::UiState>, t: &str| s.place_of(t).map(|r| r.y);
+    let stays = ["Header", "Drawer", "Footer"].map(|t| y(&s, t));
+    let end = y(&s, "End");
+    s.press_with(ModifiersState::empty(), Key::Named(NamedKey::End));
+    assert!(s.ui().page.tall && y(&s, "End") < end, "the End key");
+    assert!(y(&s, "End").is_some_and(|y| y < footer), "all of it");
+    assert_eq!(["Header", "Drawer", "Footer"].map(|t| y(&s, t)), stays);
+    s.press(NamedKey::Home);
+    s.point_at(600.0, 400.0);
+    s.wheel(300.0);
+    assert!(y(&s, "Page") < Some(0.0), "the wheel over the page");
+    assert_eq!(["Header", "Drawer", "Footer"].map(|t| y(&s, t)), stays);
 }
 
 #[test]
@@ -77,4 +100,24 @@ fn heading() {
 fn section() {
     let s = section::screen();
     assert_eq!(s.texts(), ["Account", "Your details", "Inside"]);
+}
+
+#[test]
+fn splitter() {
+    use rui::NamedKey;
+    let mut s = splitter::screen();
+    // The page is 1000 wide; the bar is after the first pane.
+    let bar = |s: &Screen<splitter::UiState>| label(s, "Right").x - 6.0;
+    assert!(near(bar(&s), 506.0), "{}", bar(&s));
+    s.drag_at((506.0, 5.0), (700.0, 5.0));
+    let at = s.ui().page.at;
+    assert!(near(at, 70.0), "measured across both panes: {at}");
+    s.press(NamedKey::ArrowLeft);
+    assert!(near(s.ui().page.at, at - 5.0), "the left key");
+    s.drag_at((bar(&s), 5.0), (990.0, 5.0));
+    assert_eq!(s.ui().page.at, 80.0, "max");
+    let two = label(&s, "Two");
+    let (x, y) = (two.x - 6.0, two.y + 5.0);
+    s.drag_at((x, y), (700.0, y));
+    assert_eq!(s.ui().page.off, 50.0, "disabled");
 }

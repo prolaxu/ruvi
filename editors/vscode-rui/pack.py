@@ -19,6 +19,7 @@ FILES = [
     "syntaxes/rui.tmLanguage.json",
     "snippets/rui.json",
     "README.md",
+    "LICENSE",
 ]
 
 pkg = json.loads((HERE / "package.json").read_text())

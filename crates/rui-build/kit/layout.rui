@@ -10,3 +10,4 @@
 <import src="rui:kit/layout/separator" />
 <import src="rui:kit/layout/heading" />
 <import src="rui:kit/layout/section" />
+<import src="rui:kit/layout/splitter" />

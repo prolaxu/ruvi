@@ -166,6 +166,11 @@ impl<V: View> Engine<V> {
         control
     }
 
+    /// The window's size in logical pixels.
+    pub fn size(&self) -> (f32, f32) {
+        self.size
+    }
+
     /// Brings the UI up to date with the state.
     pub fn sync(&mut self) {
         // A change of colors only is drawn without laying out again.
@@ -270,16 +275,16 @@ impl<V: View> Engine<V> {
         }
     }
 
-    /// Scrolls the page to `page` and every `<scroll>` area to `areas`, at once.
+    /// Scrolls the page (or, if it doesn't scroll, the biggest area) to `page` and every `<scroll>` area to `areas`, at once.
     pub fn jump_to(&mut self, page: Option<f32>, areas: Option<f32>) {
-        if let Some(y) = page {
-            self.scroll.jump_to(y);
-        }
         if let Some(y) = areas {
             for a in &mut self.areas {
                 a.jump_to(y);
                 a.scroll_to(y); // shows the scrollbar
             }
+        }
+        if let (Some(y), Some(s)) = (page, self.scroll_for_keys()) {
+            s.jump_to(y);
         }
         self.replace = true;
     }

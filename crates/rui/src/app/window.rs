@@ -2,7 +2,7 @@
 //! draws its frames. Nothing is decided here, so it stays small: this is the
 //! part tests can't run.
 
-use super::snapshot::Snapshot;
+use super::snapshot::{make_frame, pair, Snapshot};
 use super::{Control, Event, View, WindowConfig};
 use crate::engine::{Clipboard, Engine};
 use crate::render::Renderer;
@@ -20,16 +20,23 @@ const WHEEL_LINE: f32 = 60.0;
 /// The longest step an animation takes, after a stall.
 const MAX_STEP: f32 = 1.0 / 20.0;
 
-pub(super) fn run<V, F>(config: WindowConfig, view: V, handler: F) -> Result<(), Error>
+pub(super) fn run<V, F>(mut config: WindowConfig, view: V, mut handler: F) -> Result<(), Error>
 where
     V: View + 'static,
     F: FnMut(&mut V, Event<'_>, &mut Control) + 'static,
 {
     crate::render::select_vulkan_drivers();
-    let event_loop = EventLoop::new().map_err(Error::EventLoop)?;
-    event_loop.set_control_flow(ControlFlow::Wait);
+    let size = std::env::var("RUI_WINDOW_SIZE").ok();
+    if let Some((w, h)) = size.and_then(|v| pair(&v, 'x')) {
+        (config.width, config.height) = (w, h);
+    }
     let reduced = std::env::var_os("RUI_REDUCED_MOTION").is_some_and(|v| v != "0");
     let size = (config.width as f32, config.height as f32);
+    if let Some(snapshot) = Snapshot::from_env() {
+        return snapshot.take(&config, Engine::new(view, size, reduced), &mut handler);
+    }
+    let event_loop = EventLoop::new().map_err(Error::EventLoop)?;
+    event_loop.set_control_flow(ControlFlow::Wait);
     let mut shell = Shell {
         engine: Engine::new(view, size, reduced),
         config,
@@ -108,22 +115,24 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
     /// After every event: asks for a frame and shows the right cursor, if
     /// the engine wants them changed.
     fn update_window(&mut self) {
-        let Some(r) = &self.renderer else { return };
+        let Some(w) = self.renderer.as_ref().and_then(Renderer::window) else {
+            return;
+        };
         if self.engine.redraw {
-            r.window().request_redraw();
+            w.request_redraw();
         }
         let caret = self.engine.caret();
         if caret.is_some() != self.typing.is_some() {
-            r.window().set_ime_allowed(caret.is_some());
+            w.set_ime_allowed(caret.is_some());
         }
-        if let Some([x, y, w, h]) = caret.filter(|_| caret != self.typing) {
+        if let Some([x, y, width, height]) = caret.filter(|_| caret != self.typing) {
             let at = LogicalPosition::new(x, y);
-            r.window().set_ime_cursor_area(at, LogicalSize::new(w, h));
+            w.set_ime_cursor_area(at, LogicalSize::new(width, height));
         }
         self.typing = caret;
         if self.engine.pointer != self.pointer {
             self.pointer = self.engine.pointer;
-            r.window().set_cursor(if self.pointer {
+            w.set_cursor(if self.pointer {
                 CursorIcon::Pointer
             } else {
                 CursorIcon::Default
@@ -136,15 +145,6 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         event_loop.exit();
     }
 
-    /// Makes a frame `dt` seconds after the last one and hands the renderer
-    /// its pictures. Returns true while something is moving.
-    fn make_frame(engine: &mut Engine<V>, r: &mut Renderer, dt: f32) -> bool {
-        let moving = engine.frame(dt, r.fonts());
-        r.begin_images();
-        engine.images(|index, src, fit| r.show_image(index, src, fit));
-        moving
-    }
-
     fn draw(&mut self) -> Result<(), Error> {
         let Some(r) = &mut self.renderer else {
             return Ok(());
@@ -153,7 +153,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         let dt = self
             .last_frame
             .map_or(0.0, |t| (now - t).as_secs_f32().min(MAX_STEP));
-        let moving = Self::make_frame(&mut self.engine, r, dt);
+        let moving = make_frame(&mut self.engine, r, dt);
         r.render(&self.engine.frame)?;
         self.last_frame = moving.then_some(now);
         Ok(())
@@ -161,13 +161,9 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
 
     fn open(&mut self, event_loop: &ActiveEventLoop) -> Result<(), Error> {
         let c = &self.config;
-        let (w, h) = std::env::var("RUI_WINDOW_SIZE")
-            .ok()
-            .and_then(|v| super::snapshot::pair(&v, 'x'))
-            .unwrap_or((c.width, c.height));
         let attrs = Window::default_attributes()
             .with_title(c.title)
-            .with_inner_size(LogicalSize::new(w, h))
+            .with_inner_size(LogicalSize::new(c.width, c.height))
             .with_min_inner_size(LogicalSize::new(c.min_width.max(1), c.min_height.max(1)))
             .with_resizable(c.resizable);
         let window = Arc::new(event_loop.create_window(attrs).map_err(Error::Window)?);
@@ -178,13 +174,6 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         self.engine.resize(w, h);
         self.renderer = Some(renderer);
         self.deliver(event_loop, Some(Event::Start));
-
-        if let (Some(snapshot), Some(r)) = (Snapshot::from_env(), &mut self.renderer) {
-            snapshot.set_up(&mut self.engine, r.fonts());
-            Self::make_frame(&mut self.engine, r, 0.0);
-            r.capture(&self.engine.frame)?.write_ppm(&snapshot.path)?;
-            event_loop.exit();
-        }
         Ok(())
     }
 }

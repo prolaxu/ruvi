@@ -303,7 +303,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let mut allowed = ELEMENT_ATTRS.to_vec();
         allowed.extend_from_slice(STYLE_ATTRS);
         allowed.extend_from_slice(INPUT_ATTRS);
-        allowed.extend(["@click", "@drag", "@contextmenu", "disabled", "key"]);
+        allowed.extend([
+            "@click",
+            "@drag",
+            "@drag.parent",
+            "@contextmenu",
+            "disabled",
+            "key",
+        ]);
         if tag == "img" {
             allowed.extend(["src", "fit", "alt"]);
         }
@@ -328,9 +335,20 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Some(a) => Some(self.event(node, "@click", &a)?),
             None => None,
         };
-        let drag = match self.raw(node, "@drag") {
-            Some(a) => Some(self.event(node, "@drag", &a)?),
-            None => None,
+        let (drag, drag_back) = match (self.raw(node, "@drag"), self.raw(node, "@drag.parent")) {
+            (Some(_), Some(_)) => {
+                return Err(self.err(node, "use @drag or @drag.parent, not both"));
+            }
+            (Some(a), None) => (Some(self.event(node, "@drag", &a)?), 0),
+            (None, Some(a)) => {
+                let parent = clip.filter(|p| *p >= self.row_box);
+                let Some(parent) = parent else {
+                    return Err(self.err(node, "@drag.parent measures across the element's parent, which must draw: put it in a <box>, inside the same v-for row if there is one"));
+                };
+                let a = self.event(node, "@drag.parent", &a)?;
+                (Some(a), self.boxes.len() - parent)
+            }
+            (None, None) => (None, 0),
         };
         let action = self.unless_disabled(node, action)?;
         let drag = self.unless_disabled(node, drag)?;
@@ -472,6 +490,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 interact,
                 action,
                 drag,
+                drag_back,
                 image,
                 input: input.map(|k| (k, self.inputs[k].id.clone())),
                 in_list: false,

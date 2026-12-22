@@ -39,7 +39,7 @@ Conventions:
 | Bare flags (`<btn flat/>`) and color names (`color="primary"`) | ✅ | every component |
 | Fixed `:class` entries overriding base utilities (`'h-8': dense`) | ✅ | size and style modifiers |
 | `v-if` on a component's root | ✅ | tab-panel |
-| Functions `mask`, `initials`, `len`, `upper`, `lower` | ✅ | password, avatar |
+| Functions `mask`, `initials`, `len`, `upper`, `lower`, `hex` | ✅ | password, avatar, color-picker |
 | Snapshots scrolled down (`RUI_SNAPSHOT_SCROLL`) | ✅ | testing long pages |
 | A component with its own state inside `v-for` (also nested): one copy of its store per row, `ui.expansion_item_1[row]` from Rust | ✅ | a list of expansion items |
 | `v-for` inside `v-for`, two deep: `v-for="t in g.tasks"` in `v-for="(g, gi) in s.groups"`; both items and indexes readable; `s.move(gi, ti)` actions; `g.tasks.len` | ✅ | tree, grid of a list, calendar, kanban |
@@ -66,13 +66,13 @@ Conventions:
 | Component | Status | Notes |
 | --- | --- | --- |
 | page | ✅ | centered column, `max` width |
-| layout | ✅ | `#header`, `#drawer` (shown from md up), `#footer` |
+| layout | ✅ | as tall as the window: `#header`, `#drawer` (shown from md up) and `#footer` stay in place, the page scrolls |
 | toolbar, toolbar-title | ✅ | |
 | space | ✅ | pushes what follows to the end of a row |
 | separator | ✅ | `vertical`, `spaced` |
 | heading, section | ✅ | |
 | card, card-section, card-actions | ✅ | `flat`, `bordered`, `align` |
-| splitter | 🟡 | drag works; needs a drag measured against the parent, not the handle |
+| splitter | ✅ | `#before`, `#after`; `v-model` in percent, `min`, `max`; drag or arrow keys. Side by side only |
 | scroll-area | ✅ | `<scroll>` with a height or `max-h-…`; one can hold another |
 | drawer | ✅ | `v-model`, `side` left or right, over the page |
 
@@ -106,7 +106,7 @@ Conventions:
 | range | ✅ | `:lo` and `:hi` (two fields), `min`, `max`, `step` |
 | date | ✅ | a calendar; the value is `"2026-03-09"`; weeks start on Monday. Not inside a `v-for` |
 | time | ✅ | the value is `"14:30"`; `step` for the minutes |
-| color | 🟡 | an `hsv()` function |
+| color-picker | ✅ | the value is a `rui::Color`: hue, saturation and brightness sliders, hex, swatches |
 | file picker | 🔴 | system dialog |
 
 ## List and data
@@ -119,8 +119,8 @@ Conventions:
 | timeline, timeline-entry | ✅ | `color`, `last` |
 | linear-progress | ✅ | `value` 0 to 1 |
 | stat | ✅ | |
-| table from data (columns from a list) | 🟡 | nested `v-for` |
-| tree | 🟡 | nested `v-for` |
+| table from data | ✅ | `<tr v-for>`; `<th>` is a header that sorts: `sorted`, `descending`, `@click` |
+| tree-item | ✅ | a row per open node, from one list: `level`, `open`, `leaf`, `selected`; sends `toggled` |
 | virtual-scroll | ✅ | `virtual` on a `v-for` of fixed-height rows inside a `<scroll>` |
 | circular-progress | ✅ | `value` 0 to 1, `size`, `thickness`, `indeterminate`; holds a label |
 
@@ -163,9 +163,8 @@ Conventions:
 
 ## Next
 
-- **color:** an `hsv()` function, then a palette with `@drag`.
-- **splitter:** a drag measured against the parent, not the handle.
+- Gradients that run sideways, for a palette to drag in.
+- **splitter:** panes above each other.
 - **inner-loading:** an element drawn over its sibling.
-- **tree, table from data:** the compiler side (nested `v-for`) is ready.
 - **file picker:** the system's dialog, which needs a new dependency.
 - A `<scroll>` inside `v-for`.

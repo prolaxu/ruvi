@@ -10,6 +10,7 @@ use std::time::Duration;
 use winit::keyboard::{Key, ModifiersState};
 
 mod snapshot;
+pub(crate) use snapshot::shoot;
 mod view;
 mod window;
 
@@ -208,8 +209,8 @@ pub(crate) fn handle<V>(app: &mut impl App<V>, ui: &mut V, event: Event<'_>, ctl
 /// Content taller than the window scrolls with the wheel, Page Up/Down and
 /// Home/End, and Tab scrolls the focused element into view.
 ///
-/// Environment: `RUI_SNAPSHOT=out.ppm` renders one frame to that file and
-/// exits (`RUI_SNAPSHOT_SCROLL=px` scrolls it first);
+/// Environment: `RUI_SNAPSHOT=out.png` renders one frame to that file and
+/// exits, without opening a window (`RUI_SNAPSHOT_SCROLL=px` scrolls it first);
 /// `RUI_WINDOW_SIZE=800x600` overrides the initial size;
 /// `RUI_REDUCED_MOTION=1` turns animations off.
 pub fn run<V, F>(config: WindowConfig, view: V, handler: F) -> Result<(), Error>

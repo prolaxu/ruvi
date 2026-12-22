@@ -124,12 +124,12 @@ impl<V: View> Engine<V> {
         )
     }
 
-    /// Reports the pointer's place across the box being dragged.
+    /// Reports the pointer's place across the box being dragged, or its parent.
     fn drag_to(&mut self, start: bool) {
         let Some(k) = self.dragging else { return };
         let it = &self.view.meta().interactive[k];
         let Some(id) = it.id else { return };
-        let (x, y) = self.across(it.index);
+        let (x, y) = self.across(it.index - it.drag_back);
         if self.view.drag(id, x, y, start, self.item_of(it.index)) {
             self.sync();
         }

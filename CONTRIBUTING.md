@@ -24,7 +24,7 @@ node editors/vscode-rui/test/run.js
 
 Debug builds leave out most debug info, to keep them small: each test program holds all of `wgpu`. Set `debug = true` in `[profile.dev]` to step through one in a debugger.
 
-For a change you can see, look at it too: `RUI_SNAPSHOT=out.ppm cargo run -p gallery` renders one frame to a file (`RUI_SNAPSHOT_SCROLL=1200` scrolls first, `RUI_SNAPSHOT_CURSOR=x,y` hovers).
+For a change you can see, look at it too: `RUI_SNAPSHOT=out.png cargo run -p gallery` renders one frame to a file, without opening a window (`RUI_SNAPSHOT_SCROLL=1200` scrolls first, `RUI_SNAPSHOT_CURSOR=x,y` hovers).
 
 ## Conventions
 

@@ -1,5 +1,6 @@
 use super::*;
 
+page!(tree_item, "tree-item");
 page!(list, "list");
 page!(item, "item");
 page!(item_section, "item-section");
@@ -72,4 +73,28 @@ fn expansion_item() {
     );
     s.click("First");
     assert!(!s.shows("Inside one"));
+}
+
+#[test]
+fn tree_item() {
+    let mut s = tree_item::screen();
+    let file = |name: &str| tree_item::File {
+        name: name.into(),
+        level: 0,
+        open: false,
+        leaf: false,
+    };
+    s.ui_mut().files.shown = vec![file("src"), file("docs")];
+    s.update();
+    s.click("src");
+    assert_eq!(s.ui().files.picked, 0);
+    assert!(!s.shows("main.rs"), "the row only picks it");
+    assert_eq!(label(&s, "src").color, tree_item::colors::PRIMARY);
+    let y = label(&s, "src").y + 5.0;
+    s.click_at(12.0, y);
+    assert!(s.shows("main.rs"), "the arrow opens it");
+    let indent = label(&s, "main.rs").x - label(&s, "src").x;
+    assert!(near(indent, 18.0), "{indent}");
+    s.click_at(12.0, y);
+    assert!(!s.shows("main.rs"));
 }

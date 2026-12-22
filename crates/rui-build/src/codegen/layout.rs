@@ -274,7 +274,7 @@ impl Gen {
                     let name = Self::stack_name(k, j);
                     self.line(format!(
                         "const {name}: ::rui::layout::Stack = ::rui::layout::Stack {{ rigid: {}, row: {}, wrap: {}, gap: {:?}, justify: ::rui::layout::Justify::{:?}, align: ::rui::layout::Align::{:?} }};",
-                        matches!(v.height, Height::Px(_) | Height::Expr(_)), vc.row, vc.wrap, vc.gap, vc.justify, vc.align
+                        matches!(v.height, Height::Px(_) | Height::Expr(_) | Height::Screen), vc.row, vc.wrap, vc.gap, vc.justify, vc.align
                     ));
                 }
                 self.line("#[allow(unused_variables, clippy::all, unused_parens)]");
@@ -456,6 +456,7 @@ impl Gen {
                 }
                 Height::Px(h) => format!("{h:?}_f32"),
                 Height::Expr(e) => format!("{}.max(0.0)", self.code(e, At::Layout)),
+                Height::Screen => "cx.height".into(),
                 _ => format!(
                     "ah.map_or(0.0, |ah| (ah - {:?}).max(0.0))",
                     m.top + m.bottom
@@ -477,6 +478,7 @@ impl Gen {
                 Height::Auto => None,
                 Height::Px(h) => Some(format!("{h:?}_f32")),
                 Height::Expr(e) => Some(format!("{}.max(0.0)", self.code(e, At::Layout))),
+                Height::Screen => Some("cx.height".into()),
                 Height::Fill => {
                     // Known only when the parent has a height to share out.
                     self.line(format!(

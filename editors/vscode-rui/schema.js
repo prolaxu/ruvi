@@ -10,7 +10,7 @@ const values = {
   align: ['start', 'center', 'end'],
   justify: ['start', 'center', 'end', 'between'],
   width: ['fill', 'fit'],
-  height: ['fill'],
+  height: ['fill', 'screen'],
   weight: ['normal', 'medium', 'semibold', 'bold', '100', '200', '300', '400', '500', '600', '700', '800', '900'],
   shadow: ['none'],
   ripple: ['true', 'none'],
@@ -91,6 +91,7 @@ const events = {
     `@keydown.${k}`,
     { doc: 'Runs when the key is pressed while this element, or one in it, has the focus. Letters, digits and `ctrl.`, `alt.`, `shift.` work too: `@keydown.ctrl.s`. On the outermost element, also when nothing has the focus.', kind: 'action' },
   ])),
+  '@drag.parent': { doc: 'Like `@drag`, but measured across the parent box: for a handle that moves in it.', kind: 'action' },
   '@drag': { doc: 'Runs while the pointer is pressed on the box and moves: `@drag="volume = $event.x * 100"`. `$event.x` and `$event.y` are 0 to 1 across the box.', kind: 'action' },
 };
 
@@ -225,6 +226,7 @@ const functions = {
   bytes: { sig: 'bytes(n) -> string', doc: 'A byte count, readable: `1536` → `1.5 KB`.' },
   thousands: { sig: 'thousands(n) -> string', doc: 'Groups digits: `1234567` → `1,234,567`.' },
   duration: { sig: 'duration(secs) -> string', doc: 'A length of time: `3h 2m`.' },
+  hex: { sig: 'hex(color) -> string', doc: 'A color as `#rrggbb`.' },
   fixed: { sig: 'fixed(n, decimals) -> string', doc: 'A number with that many decimals (a literal 0–9).' },
   percent: { sig: 'percent(part, whole) -> f32', doc: '`part` as a percentage of `whole`; 0 when `whole` is 0.' },
   round: { sig: 'round(n) -> f32', doc: 'The nearest whole number.' },

@@ -265,3 +265,22 @@ fn every_section_fits_a_narrow_window() {
         }
     }
 }
+
+#[test]
+fn the_table_sorts_and_the_tree_opens() {
+    let mut s = Screen::with_size(ui::UiState::new(), 1100.0, 900.0);
+    s.click("Data");
+    let y = |s: &Screen<ui::UiState>, t: &str| s.place_of(t).map(|r| r.y);
+    assert!(y(&s, "Alan") < y(&s, "Grace"));
+    s.click("Score");
+    assert!(y(&s, "Alan") < y(&s, "Grace") && y(&s, "Grace") < y(&s, "Ada"));
+    s.click("Score");
+    assert!(y(&s, "Ada") < y(&s, "Grace"), "and the other way");
+    s.ui_mut().files.toggle(1);
+    s.ui_mut().files.toggle(2);
+    s.update();
+    assert!(s.shows("home.rui"));
+    s.ui_mut().files.toggle(1);
+    s.update();
+    assert!(!s.shows("home.rui") && !s.shows("app.rui") && s.shows("Cargo.toml"));
+}

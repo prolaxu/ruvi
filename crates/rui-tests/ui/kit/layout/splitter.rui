@@ -1,0 +1,24 @@
+<import src="rui:kit/layout/splitter" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    #[rui(default = 50)]
+    pub at: f32,
+    #[rui(default = 50)]
+    pub off: f32,
+}
+</rscript>
+
+<template title="splitter">
+    <col class="gap-4">
+        <splitter v-model="page.at" min="20" max="80">
+            <template #before><text>Left</text></template>
+            <template #after><text>Right</text></template>
+        </splitter>
+        <splitter v-model="page.off" disable>
+            <template #before><text>One</text></template>
+            <template #after><text>Two</text></template>
+        </splitter>
+    </col>
+</template>

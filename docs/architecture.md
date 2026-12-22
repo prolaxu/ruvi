@@ -111,6 +111,6 @@ A frame:
 | A program (`rui-check`) | `crates/rui-build/tests/` |
 | An app or its components | The example's `tests/`, with component pages in `tests/ui/` (as in `examples/counter`) |
 
-How it looks is checked with a screenshot (`RUI_SNAPSHOT=out.ppm cargo run -p gallery`).
+How it looks is checked with a screenshot (`RUI_SNAPSHOT=out.png cargo run -p gallery`).
 
 Every prop and event of a kit component must be used on its page in `crates/rui-tests/ui/kit/`; `every_prop_and_event_is_used` fails otherwise. Assert what it does, not only that it compiles.

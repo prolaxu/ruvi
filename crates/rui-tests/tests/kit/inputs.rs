@@ -1,6 +1,7 @@
 use super::*;
 use rui::NamedKey;
 
+page!(color_picker, "color-picker");
 page!(input, "input");
 page!(textarea, "textarea");
 page!(field, "field");
@@ -232,8 +233,10 @@ fn date() {
 /// weekday column.
 #[test]
 fn dates_are_right() {
-    let mut cal = date::RuiDate::default();
-    cal.from = "1899-12-01".into();
+    let mut cal = date::RuiDate {
+        from: "1899-12-01".into(),
+        ..Default::default()
+    };
     cal.show();
     let mut last = String::new();
     for _ in 0..400 * 12 {
@@ -307,4 +310,27 @@ fn disabled_inputs() {
     let [x, y, w, h] = by_id(&s, "off")[0].rect;
     s.click_at(x + w / 2.0, y + h / 2.0);
     assert_eq!(s.ui().page.off, 0.0);
+}
+
+#[test]
+fn color_picker() {
+    let hex = |s: &Screen<color_picker::UiState>| rui::color::to_hex(s.ui().page.tint);
+    let mut s = color_picker::screen();
+    s.click("Tint");
+    s.click("Set");
+    assert_eq!(hex(&s), "#1e90ff", "opening and closing changes nothing");
+    s.click("Tint");
+    s.click("Hex");
+    s.type_text("#22c55e");
+    assert_eq!(hex(&s), "#1e90ff", "not until Set");
+    s.click("Set");
+    assert_eq!(hex(&s), "#22c55e");
+    assert!(s.shows("#22c55e") && !s.shows("Set"));
+    s.click("Tint");
+    s.ui_mut().color_picker_1.brightness = 0.0;
+    s.update();
+    s.click("Set");
+    assert_eq!(hex(&s), "#000000", "the sliders");
+    s.click("Off");
+    assert!(!s.shows("Set"));
 }

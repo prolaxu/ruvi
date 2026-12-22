@@ -213,6 +213,8 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) clips: Vec<(usize, usize)>,
     /// The corner radius the element being parsed has from its parent's `*:rounded-…`.
     pub(super) child_radius: Option<f32>,
+    /// The first box of the `v-for` row being parsed.
+    pub(super) row_box: usize,
     /// Parsing a `@drag` handler, where `$event.x` and `$event.y` work.
     pub(super) in_drag: std::cell::Cell<bool>,
     /// Parsing the handler of an event with a value: what `$event` is.
@@ -265,6 +267,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             bp: std::cell::Cell::new(0.0),
             handlers: std::cell::Cell::new(0),
             in_drag: std::cell::Cell::new(false),
+            row_box: 0,
             payload: std::cell::Cell::new(None),
             windows: 0,
             scrolls: Vec::new(),

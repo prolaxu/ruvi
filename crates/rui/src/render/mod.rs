@@ -43,7 +43,6 @@ struct Globals {
 /// factor, so the same layout is sharp on HiDPI screens. Colors are sRGB, like
 /// CSS hex colors, whatever the surface format.
 pub(crate) struct Renderer {
-    surface: wgpu::Surface<'static>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
@@ -66,53 +65,26 @@ pub(crate) struct Renderer {
     /// Box and label ranges drawn after everything else, in order.
     layers: &'static [crate::Layer],
     images: image::Images,
-    /// Last, so the surface above is dropped before the window it draws to.
+    /// The window it draws to; `None` for screenshots.
+    shown: Option<Shown>,
+    /// Physical pixels per logical one, without a window to say.
+    scale: f32,
+}
+
+struct Shown {
+    /// First, so it is dropped before the window it draws to.
+    surface: wgpu::Surface<'static>,
     window: Arc<Window>,
 }
 
 const INITIAL_INSTANCES: usize = 256;
 
 impl Renderer {
-    /// Opens the GPU for `window`. Prefers Vulkan, falls back to OpenGL.
+    /// Opens the GPU for `window`.
     pub fn new(window: Arc<Window>) -> Result<Self, Error> {
-        let size = window.inner_size();
-        // Vulkan alone first: also loading OpenGL costs ~25 MB of driver
-        // libraries for nothing. OpenGL is the fallback.
-        let mut found = None;
-        for backends in [wgpu::Backends::PRIMARY, wgpu::Backends::GL] {
-            let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-                backends,
-                ..Default::default()
-            });
-            let surface = instance
-                .create_surface(window.clone())
-                .map_err(Error::Surface)?;
-            let adapter =
-                pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-                    power_preference: wgpu::PowerPreference::LowPower,
-                    compatible_surface: Some(&surface),
-                    force_fallback_adapter: false,
-                }));
-            if let Some(adapter) = adapter {
-                found = Some((surface, adapter));
-                break;
-            }
-        }
-        let (surface, adapter) = found.ok_or(Error::NoAdapter)?;
-        let (device, queue) = pollster::block_on(adapter.request_device(
-            &wgpu::DeviceDescriptor {
-                label: Some("rui"),
-                required_limits:
-                    wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
-                // Small allocation blocks: the default reserves big ones for
-                // speed, which cost this tiny UI 100+ MB of driver memory.
-                memory_hints: wgpu::MemoryHints::MemoryUsage,
-                ..Default::default()
-            },
-            None,
-        ))
-        .map_err(Error::Device)?;
-
+        let (adapter, surface) = adapter_for(Some(&window))?;
+        let surface = surface.ok_or(Error::NoAdapter)?;
+        let (device, queue) = open_device(&adapter)?;
         // Prefer a non-sRGB surface so sRGB colors can be written as-is.
         let caps = surface.get_capabilities(&adapter);
         let format = caps
@@ -122,23 +94,45 @@ impl Renderer {
             .find(|f| !f.is_srgb())
             .or_else(|| caps.formats.first().copied())
             .ok_or(Error::NoAdapter)?;
-        let linearize = format.is_srgb();
-        let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        let alpha_mode = caps.alpha_modes.first().copied();
+        let size = window.inner_size();
+        let config = config(
+            (size.width, size.height),
             format,
-            width: size.width.max(1),
-            height: size.height.max(1),
-            present_mode: wgpu::PresentMode::AutoVsync,
-            alpha_mode: caps
-                .alpha_modes
-                .first()
-                .copied()
-                .unwrap_or(wgpu::CompositeAlphaMode::Auto),
-            view_formats: vec![],
-            desired_maximum_frame_latency: 2,
-        };
+            alpha_mode.unwrap_or(wgpu::CompositeAlphaMode::Auto),
+        );
         surface.configure(&device, &config);
+        Ok(Self::with(
+            device,
+            queue,
+            config,
+            Some(Shown { surface, window }),
+            1.0,
+        ))
+    }
 
+    /// Opens the GPU without a window or a desktop, to [`Renderer::capture`]
+    /// frames of `size` logical pixels.
+    pub fn offscreen(size: (f32, f32), scale: f32) -> Result<Self, Error> {
+        let (adapter, _) = adapter_for(None)?;
+        let (device, queue) = open_device(&adapter)?;
+        let config = config(
+            ((size.0 * scale) as u32, (size.1 * scale) as u32),
+            wgpu::TextureFormat::Rgba8Unorm,
+            wgpu::CompositeAlphaMode::Auto,
+        );
+        Ok(Self::with(device, queue, config, None, scale))
+    }
+
+    fn with(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        config: wgpu::SurfaceConfiguration,
+        shown: Option<Shown>,
+        scale: f32,
+    ) -> Self {
+        let format = config.format;
+        let linearize = format.is_srgb();
         let globals_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("rui globals"),
             size: std::mem::size_of::<Globals>() as u64,
@@ -222,9 +216,9 @@ impl Renderer {
         let text_top =
             TextRenderer::new(&mut atlas, &device, wgpu::MultisampleState::default(), None);
 
-        Ok(Self {
-            window,
-            surface,
+        Self {
+            shown,
+            scale,
             device,
             queue,
             config,
@@ -244,16 +238,18 @@ impl Renderer {
             text_top,
             layers: &[],
             images,
-        })
+        }
     }
 
-    pub fn window(&self) -> &Arc<Window> {
-        &self.window
+    /// The window it draws to, unless it is off-screen.
+    pub fn window(&self) -> Option<&Window> {
+        self.shown.as_ref().map(|s| &*s.window)
     }
 
     /// The window's scale factor (physical pixels per logical pixel).
     pub fn scale(&self) -> f32 {
-        self.window.scale_factor() as f32
+        self.window()
+            .map_or(self.scale, |w| w.scale_factor() as f32)
     }
 
     /// The drawable size in logical pixels.
@@ -272,7 +268,9 @@ impl Renderer {
         if width > 0 && height > 0 && (width, height) != (self.config.width, self.config.height) {
             self.config.width = width;
             self.config.height = height;
-            self.surface.configure(&self.device, &self.config);
+            if let Some(s) = &self.shown {
+                s.surface.configure(&self.device, &self.config);
+            }
         }
     }
 
@@ -293,13 +291,16 @@ impl Renderer {
 
     /// Draws one frame to the window and presents it.
     pub fn render(&mut self, frame: &Frame) -> Result<(), Error> {
-        let surface = match self.surface.get_current_texture() {
+        let Some(shown) = &self.shown else {
+            return Ok(());
+        };
+        let surface = match shown.surface.get_current_texture() {
             Ok(f) => f,
             Err(wgpu::SurfaceError::OutOfMemory) => return Err(Error::OutOfMemory),
             Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
                 // The compositor changed something under us: reconfigure and try again next frame.
-                self.surface.configure(&self.device, &self.config);
-                self.window.request_redraw();
+                shown.surface.configure(&self.device, &self.config);
+                shown.window.request_redraw();
                 return Ok(());
             }
             // Timeout or a transient error: skip this frame.
@@ -307,7 +308,9 @@ impl Renderer {
         };
         let view = surface.texture.create_view(&Default::default());
         self.draw(frame, &view)?;
-        self.window.pre_present_notify();
+        if let Some(w) = self.window() {
+            w.pre_present_notify();
+        }
         surface.present();
         Ok(())
     }
@@ -527,6 +530,64 @@ impl Renderer {
 
         self.fonts.end();
         Ok(())
+    }
+}
+
+/// A GPU that can draw to `window`, or to nothing in particular. Vulkan
+/// alone first: also loading OpenGL costs ~25 MB of driver libraries for
+/// nothing. OpenGL is the fallback.
+fn adapter_for(
+    window: Option<&Arc<Window>>,
+) -> Result<(wgpu::Adapter, Option<wgpu::Surface<'static>>), Error> {
+    for backends in [wgpu::Backends::PRIMARY, wgpu::Backends::GL] {
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+            backends,
+            ..Default::default()
+        });
+        let surface = window.map(|w| instance.create_surface(w.clone()));
+        let surface = surface.transpose().map_err(Error::Surface)?;
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::LowPower,
+            compatible_surface: surface.as_ref(),
+            force_fallback_adapter: false,
+        }));
+        if let Some(adapter) = adapter {
+            return Ok((adapter, surface));
+        }
+    }
+    Err(Error::NoAdapter)
+}
+
+fn open_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue), Error> {
+    pollster::block_on(adapter.request_device(
+        &wgpu::DeviceDescriptor {
+            label: Some("rui"),
+            required_limits:
+                wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
+            // Small allocation blocks: the default reserves big ones for
+            // speed, which cost this tiny UI 100+ MB of driver memory.
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            ..Default::default()
+        },
+        None,
+    ))
+    .map_err(Error::Device)
+}
+
+fn config(
+    (width, height): (u32, u32),
+    format: wgpu::TextureFormat,
+    alpha_mode: wgpu::CompositeAlphaMode,
+) -> wgpu::SurfaceConfiguration {
+    wgpu::SurfaceConfiguration {
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        format,
+        width: width.max(1),
+        height: height.max(1),
+        present_mode: wgpu::PresentMode::AutoVsync,
+        alpha_mode,
+        view_formats: vec![],
+        desired_maximum_frame_latency: 2,
     }
 }
 

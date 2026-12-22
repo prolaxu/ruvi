@@ -1,0 +1,16 @@
+<import src="rui:kit/data/th" />
+
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub down: bool,
+    pub by_size: bool,
+}
+</rscript>
+
+<template title="th">
+    <row class="w-80">
+        <th label="Name" :sorted="!page.by_size" :descending="page.down" @click="page.by_size = false; page.down = !page.down" />
+        <th label="Size" :sorted="page.by_size" align="right" @click="page.by_size = true" />
+    </row>
+</template>

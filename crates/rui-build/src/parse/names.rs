@@ -107,6 +107,7 @@ pub(super) const INTERACTION_ATTRS: &[&str] = &[
     "ripple",
     "@click",
     "@drag",
+    "@drag.parent",
     "@contextmenu",
 ];
 /// The keys of `@keydown.<key>`, besides letters and digits.

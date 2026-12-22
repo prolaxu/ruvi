@@ -1,0 +1,103 @@
+<!-- A color: <color-picker v-model="theme.accent" label="Accent"/>, where `accent` is a rui::Color. -->
+<import src="rui:theme" />
+<import src="rui:kit/inputs/input" />
+<import src="rui:kit/sliders/slider" />
+
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub model: rui::Color,
+    #[rui(default = "")]
+    pub label: String,
+    pub disable: bool,
+}
+
+/// Its own state: what is picked in the open panel.
+#[derive(rui::Store)]
+pub struct RuiColor {
+    pub open: bool,
+    /// What the sliders are set from.
+    pub from: rui::Color,
+    pub hue: f32,
+    pub saturation: f32,
+    pub brightness: f32,
+    /// What is typed as `#rrggbb`.
+    pub typed: String,
+}
+
+impl RuiColor {
+    pub fn read(&mut self) {
+        let [h, s, v] = rui::color::to_hsv(self.from);
+        self.hue = h.round();
+        self.saturation = (s * 100.0).round();
+        self.brightness = (v * 100.0).round();
+        self.typed.clear();
+        self.open = true;
+    }
+
+    /// Moves the sliders to a color as soon as it is typed out.
+    pub fn read_typed(&mut self) {
+        if let Some(c) = rui::color::parse(&self.typed) {
+            let typed = std::mem::take(&mut self.typed);
+            self.from = c;
+            self.read();
+            self.typed = typed;
+        }
+    }
+
+    pub fn picked(&self) -> rui::Color {
+        // As given, until a slider moves: whole steps would round it.
+        let [h, s, v] = rui::color::to_hsv(self.from);
+        let now = [self.hue, self.saturation, self.brightness];
+        if now == [h.round(), (s * 100.0).round(), (v * 100.0).round()] {
+            return self.from;
+        }
+        rui::color::from_hsv(self.hue, self.saturation / 100.0, self.brightness / 100.0)
+    }
+}
+</rscript>
+
+<template>
+    <box class="w-full">
+        <row class="px-3.5 gap-2.5 rounded-[10] items-center border border-line bg-surface-2 hover:border-[#3a4a75]"
+             :height="label == '' ? 42 : 52" :disabled="disable" :opacity="disable ? 0.5 : 1" @click="from = model; read()">
+            <box class="gap-0.5">
+                <text v-if="label != ''" class="text-[11] font-semibold whitespace-nowrap" :color="open ? $primary : $muted">{{ label }}</text>
+                <text class="text-sm whitespace-nowrap text-text">{{ hex(model) }}</text>
+            </box>
+            <box class="w-6 h-6 rounded-md border border-line" :bg="model" />
+        </row>
+        <overlay v-if="open" position="anchor" @close="open = false">
+            <col class="w-72 p-4 gap-3 rounded-xl bg-surface-2 border border-line shadow-lift">
+                <row class="gap-3 items-center">
+                    <box class="w-[52] h-[52] rounded-lg border border-line" :bg="picked" />
+                    <input v-model="typed" label="Hex" :placeholder="hex(picked)" @change="read_typed" />
+                </row>
+                <slider v-model="hue" max="360" label="Hue" />
+                <slider v-model="saturation" label="Saturation" />
+                <slider v-model="brightness" label="Brightness" />
+                <row class="justify-between">
+                    <box class="w-7 h-7 rounded-md border border-line" bg="#ef4444" @click="from = #ef4444; read()" />
+                    <box class="w-7 h-7 rounded-md border border-line" bg="#f97316" @click="from = #f97316; read()" />
+                    <box class="w-7 h-7 rounded-md border border-line" bg="#f59e0b" @click="from = #f59e0b; read()" />
+                    <box class="w-7 h-7 rounded-md border border-line" bg="#22c55e" @click="from = #22c55e; read()" />
+                    <box class="w-7 h-7 rounded-md border border-line" bg="#14b8a6" @click="from = #14b8a6; read()" />
+                    <box class="w-7 h-7 rounded-md border border-line" bg="#06b6d4" @click="from = #06b6d4; read()" />
+                </row>
+                <row class="justify-between">
+                    <box class="w-7 h-7 rounded-md border border-line" bg="#3b82f6" @click="from = #3b82f6; read()" />
+                    <box class="w-7 h-7 rounded-md border border-line" bg="#8b5cf6" @click="from = #8b5cf6; read()" />
+                    <box class="w-7 h-7 rounded-md border border-line" bg="#ec4899" @click="from = #ec4899; read()" />
+                    <box class="w-7 h-7 rounded-md border border-line" bg="#64748b" @click="from = #64748b; read()" />
+                    <box class="w-7 h-7 rounded-md border border-line" bg="#ffffff" @click="from = #ffffff; read()" />
+                    <box class="w-7 h-7 rounded-md border border-line" bg="#000000" @click="from = #000000; read()" />
+                </row>
+                <row class="justify-end">
+                    <box class="w-fit h-9 px-4 rounded-lg justify-center bg-primary" @click="model = picked; open = false">
+                        <text class="text-sm font-semibold text-on-primary">Set</text>
+                    </box>
+                </row>
+            </col>
+        </overlay>
+    </box>
+</template>

@@ -391,6 +391,7 @@ mod tests {
         ripple: Some([1.0, 1.0, 1.0, 0.5]),
         transition: 0.15,
         drag: false,
+        drag_back: 0,
         edit: false,
         keys: None,
         context: None,

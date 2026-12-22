@@ -17,6 +17,8 @@ pub struct InputsPage {
     pub qty: i32,
     #[rui(default = 4)]
     pub stars: i32,
+    #[rui(default = rui::color::hex("#8b9bff"))]
+    pub tint: rui::Color,
     #[rui(default = 40)]
     pub volume: i32,
     #[rui(default = 20.0)]
@@ -84,6 +86,7 @@ impl InputsPage {
                 <number-input v-model="qty" min="1" max="9" label="Qty" />
                 <rating v-model="stars" />
                 <slider id="volume" v-model="volume" label="Volume" />
+                <color-picker v-model="tint" label="Colour" />
                 <range :lo="lo" :hi="hi" step="5" label="Price" />
             </col>
         </row>

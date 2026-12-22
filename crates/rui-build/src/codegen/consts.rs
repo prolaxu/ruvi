@@ -69,6 +69,7 @@ impl Gen {
             match sc {
                 // A file of its own: a real module, so `//!` docs and `use`s work.
                 Script::Linked(p) => {
+                    self.line("#[allow(clippy::duplicate_mod)]");
                     self.line(format!("#[path = {:?}]", p.display().to_string()));
                     self.line(format!("mod rui_script_{k};"));
                 }

@@ -181,6 +181,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         let (b0, t0) = (self.boxes.len(), self.texts.len());
         let nested = self.alias.is_some();
+        let outer_row = std::mem::replace(&mut self.row_box, b0);
         if nested && self.has(node, "virtual") {
             return Err(self.err(node, "a list inside another list's rows can't be virtual"));
         }
@@ -203,6 +204,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Ok(item)
         })();
         self.for_node = outer_for;
+        self.row_box = outer_row;
         self.alias = self.outer.take();
         let item = r?;
         let (b1, t1) = (self.boxes.len(), self.texts.len());

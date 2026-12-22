@@ -647,6 +647,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if t == "fill" {
             return Ok(Height::Fill);
         }
+        if t == "screen" {
+            return Ok(Height::Screen);
+        }
         if t == "auto" {
             return Ok(Height::Auto);
         }

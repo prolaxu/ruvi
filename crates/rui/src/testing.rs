@@ -102,6 +102,25 @@ impl<V: View, A: App<V>> Screen<V, A> {
         }
     }
 
+    /// Writes what is on screen to a PNG file, to look at while debugging a
+    /// test: `s.screenshot(&ui::WINDOW, "menu.png")`. It is drawn with the
+    /// real fonts, on the GPU but without a window. An `Err` if there is no
+    /// GPU, even a software one.
+    pub fn screenshot(
+        &mut self,
+        window: &crate::WindowConfig,
+        path: impl AsRef<std::path::Path>,
+    ) -> Result<(), crate::Error> {
+        let (w, h) = self.engine.size();
+        let mut r = crate::render::Renderer::offscreen((w, h), 1.0)?;
+        // Laid out again with real text sizes, and then back.
+        self.engine.resize(w, h);
+        let done = crate::app::shoot(&mut r, window, &mut self.engine, path.as_ref());
+        self.engine.resize(w, h);
+        self.update();
+        done
+    }
+
     /// Resizes the window, as dragging its edge would.
     pub fn resize(&mut self, width: f32, height: f32) {
         self.engine.resize(width, height);
@@ -282,6 +301,14 @@ impl<V: View, A: App<V>> Screen<V, A> {
         self.point_at(b.x + b.w * from.clamp(0.001, 0.999), y);
         self.press_button();
         self.point_at(b.x + b.w * to, y);
+        self.release_button();
+    }
+
+    /// Presses at one point of the window, moves to another and lets go.
+    pub fn drag_at(&mut self, from: (f32, f32), to: (f32, f32)) {
+        self.point_at(from.0, from.1);
+        self.press_button();
+        self.point_at(to.0, to.1);
         self.release_button();
     }
 

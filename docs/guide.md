@@ -75,7 +75,8 @@ cargo run -p rs-process-manager
 Environment variables:
 
 - `RUI_WINDOW_SIZE=800x600`: start at this size.
-- `RUI_SNAPSHOT=out.ppm`: render one frame to a file and exit.
+- `cargo run -p rui-build --bin rui-dev -- -p counter`: run an app again after every change you save. While a change has an error, the app that is open stays. (`cargo install --path crates/rui-build` once, and it is just `rui-dev` in your app's folder.) What comes next is in [devkit.md](devkit.md).
+- `RUI_SNAPSHOT=out.png`: draw one frame to a PNG file and exit, without opening a window. `RUI_WINDOW_SIZE=800x600` sets its size, `RUI_SNAPSHOT_SCROLL=600` scrolls it first, `RUI_SNAPSHOT_CURSOR=x,y` hovers, and `RUI_SNAPSHOT_SCALE=2` draws it sharper. In a test, `screen.screenshot(&ui::WINDOW, "menu.png")` saves what is on screen after your clicks.
 - `RUI_REDUCED_MOTION=1`: turn animations off.
 
 
@@ -131,7 +132,7 @@ Static attributes are plain text (`bg="#fff"`, `width="50%"`); write `:` to bind
 | --- | --- |
 | `p-4`, `px-2`, `py-1`, `pt-0`, `pr-`, `pb-`, `pl-`; `m-…` | `padding`, `margin` (×4 px; `0.5` steps, `px` = 1, `[13]` = 13) |
 | `gap-3` | `gap` |
-| `w-64`, `w-full`, `w-fit`, `w-1/2`, `h-10`, `h-full` | `width`, `height` |
+| `w-64`, `w-full`, `w-fit`, `w-1/2`, `h-10`, `h-full`, `h-screen` | `width`, `height` |
 | `min-w-48`, `max-w-xl` (`xs` … `7xl`), `min-h-…` | `min-width`, `max-width`, `min-height` |
 | `max-h-80`, `max-h-screen` | `max-height`, on a `<scroll>` (`screen`: the window, less a margin) |
 | `overflow-hidden` | `overflow`: cuts what is inside off at the rounded edge |
@@ -281,7 +282,7 @@ pub struct ConfirmButton {
 
 ### The built-in kit
 
-`<import src="rui:kit"/>` brings in a dark theme and 71 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component list](components.md) has them all with their props, and `cargo run -p gallery` shows them.
+`<import src="rui:kit"/>` brings in a dark theme and 75 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component list](components.md) has them all with their props, and `cargo run -p gallery` shows them.
 
 Import less if you like: `rui:theme` is just the theme, `rui:kit/buttons` one section, and `rui:kit/buttons/btn` one component. Each component is a file like yours, with its props in `<rscript>`, so [its source](../crates/rui-build/kit) is also an example to copy.
 
