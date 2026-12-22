@@ -79,6 +79,7 @@ const events = {
   '@click': { doc: 'Calls a store action when clicked: `@click="notes.save"`. Inside `v-for` an action may take the index: `@click="notes.open(i)"` for `pub fn open(&mut self, index: usize)`. An action may return a `Result`; errors go to the store\'s `on_error`.', kind: 'action' },
   '@submit': { doc: 'With `v-model`: the action to call on Enter.', kind: 'action' },
   '@change': { doc: 'With `v-model`: the action to call after each edit that changes the text.', kind: 'action' },
+  disabled: { doc: 'While true, `@click` and `@drag` do nothing: `:disabled="saving"`.', bare: true },
   '@drag': { doc: 'Runs while the pointer is pressed on the box and moves: `@drag="volume = $event.x * 100"`. `$event.x` and `$event.y` are 0 to 1 across the box.', kind: 'action' },
 };
 
@@ -179,6 +180,7 @@ const elements = {
       backdrop: { doc: 'Backdrop color, or `none`.', kind: 'color' },
       '@close': { doc: 'Runs on Esc or a click outside it.', kind: 'action' },
       'auto-close': { doc: 'Also closes after a click inside it (menus). Takes no value.', bare: true },
+      passive: { doc: 'A toast: only what it shows takes clicks, so the page under it stays usable. Takes no value.', bare: true },
       hover: { doc: 'A tooltip: shown while the pointer is over its parent. Takes no value.', bare: true },
     },
     children: [...LAYOUT, 'slot'],

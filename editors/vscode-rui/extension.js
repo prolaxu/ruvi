@@ -185,8 +185,12 @@ function declaredApi(code) {
       }
       (api ||= { props: [], emits: [] }).props = props;
     } else if (m[1] === 'enum' && /derive\s*\([^)]*\bEmits\b/.test(head)) {
-      const emits = [...body.matchAll(/(?:^|[,{\s])([A-Z]\w*)\s*(?=,|$)/g)].map((v) => snake(v[1]).replace(/_/g, '-'));
-      (api ||= { props: [], emits: [] }).emits = emits;
+      // `Saved`, or `Picked(i32)` with a value.
+      const variants = [...body.matchAll(/(?:^|[,{\s])([A-Z]\w*)\s*(?:\(\s*([^)]*?)\s*\))?\s*(?=,|$)/g)];
+      const named = variants.map((v) => [snake(v[1]).replace(/_/g, '-'), v[2]]);
+      api ||= { props: [], emits: [] };
+      api.emits = named.map((v) => v[0]);
+      api.values = Object.fromEntries(named.filter((v) => v[1]));
     }
   }
   return api;
@@ -203,6 +207,7 @@ function apiOf(raw, bodies, range) {
   return {
     props: apis.flatMap((x) => x.props),
     emits: apis.flatMap((x) => x.emits),
+    values: Object.assign({}, ...apis.map((x) => x.values)),
   };
 }
 
@@ -256,11 +261,11 @@ function index(raw, file, out = emptyIndex(), main = true) {
     } else if (!parent && tag === 'component' && name) {
       const end = raw.indexOf('</component', m.index);
       const api = apiOf(raw, bodies, [m.index, end < 0 ? raw.length : end]);
-      out.components.push({ name, props: api ? api.props : parseProps(attrOf(attrs, 'props')), emits: api ? api.emits : (attrOf(attrs, 'emits') || '').split(/\s+/).filter(Boolean), at, file });
+      out.components.push({ name, props: api ? api.props : parseProps(attrOf(attrs, 'props')), values: api?.values, emits: api ? api.emits : (attrOf(attrs, 'emits') || '').split(/\s+/).filter(Boolean), at, file });
     } else if (!parent && tag === 'template' && (attrOf(attrs, 'props') !== undefined || apiOf(raw, bodies))) {
       // A file component: named after its file.
       const api = apiOf(raw, bodies);
-      out.components.push({ name: path.basename(file, '.rui'), props: api ? api.props : parseProps(attrOf(attrs, 'props')), emits: api ? api.emits : (attrOf(attrs, 'emits') || '').split(/\s+/).filter(Boolean), at: m.index + 1, file });
+      out.components.push({ name: path.basename(file, '.rui'), props: api ? api.props : parseProps(attrOf(attrs, 'props')), values: api?.values, emits: api ? api.emits : (attrOf(attrs, 'emits') || '').split(/\s+/).filter(Boolean), at: m.index + 1, file });
     } else if (!parent && tag === 'import') {
       const src = attrOf(attrs, 'src');
       if (src) out.imports.push({ src, at: m.index + m[0].indexOf(src), file });
@@ -358,7 +363,7 @@ function context(raw, offset) {
     ctx.typingTagName = /^<\/?[A-Za-z][\w-]*$|^<\/?$/.test(tagText);
     const quotes = (tagText.match(/"/g) || []).length;
     if (quotes % 2 === 1) {
-      const vm = /([:@]?[A-Za-z][\w-]*)\s*=\s*"([^"]*)$/.exec(tagText);
+      const vm = /([:@]?[A-Za-z][\w:-]*)\s*=\s*"([^"]*)$/.exec(tagText);
       if (vm) {
         ctx.attr = vm[1];
         ctx.value = vm[2];
@@ -418,7 +423,7 @@ function attrsOf(ctx, idx) {
   const comp = idx && idx.components.find((c) => c.name === ctx.tag);
   if (comp) {
     const props = Object.fromEntries(comp.props.map((p) => [p.name, { doc: `Prop of \`<${comp.name}>\`${p.def !== undefined ? `, default \`${p.def}\`` : ', required'}.`, prop: true }]));
-    const events = Object.fromEntries((comp.emits || []).map((e) => [`@${e}`, { doc: `Event of \`<${comp.name}>\`: sent with \`$emit('${e}')\`.` }]));
+    const events = Object.fromEntries((comp.emits || []).map((e) => [`@${e}`, { doc: `Event of \`<${comp.name}>\`: sent with \`$emit('${e}'${comp.values?.[e] ? ', value' : ''})\`.${comp.values?.[e] ? ` \`$event\` is its \`${comp.values[e]}\`.` : ''}` }]));
     return { ...props, ...events, ...schema.fallthrough };
   }
   const el = schema.element(ctx.tag, ctx.parent);
@@ -663,6 +668,9 @@ function provideCompletion(doc, pos) {
     if (ctx.attr === 'v-model') {
       return idx.vars.filter((v) => v.editable).map((v) => item(v.path, vscode.CompletionItemKind.Variable, `\`String\` field this text field edits`));
     }
+    if (ctx.attr.startsWith('v-model:')) {
+      return idx.vars.map((v) => item(v.path, vscode.CompletionItemKind.Variable, 'Field this prop reads and writes'));
+    }
     if (ctx.attr === 'v-for') {
       const m = /\bin\s+([\w.]*)$/.exec(ctx.value);
       if (m) {
@@ -743,9 +751,9 @@ function symbolAt(doc, pos) {
   if ((m = at(/<\/?([A-Za-z][\w-]*)/g))) return { kind: 'tag', name: m[1] };
   // In an expression: `{{ }}`, or the value of a bound attribute, an event, v-for or v-model.
   const before = line.slice(0, pos.character);
-  const valueOf = at(/([:@]?[A-Za-z][\w-]*)\s*=\s*"([^"]*)"/g);
+  const valueOf = at(/([:@]?[A-Za-z][\w:-]*)\s*=\s*"([^"]*)"/g);
   const inValue = valueOf && pos.character > valueOf.index + valueOf[0].indexOf('"');
-  const exprValue = inValue && (schema.isExpr(valueOf[1]) || /^(@|v-for$|v-model$)/.test(valueOf[1]));
+  const exprValue = inValue && (schema.isExpr(valueOf[1]) || /^(@|v-for$|v-model(:|$))/.test(valueOf[1]));
   if (exprValue || before.lastIndexOf('{{') > before.lastIndexOf('}}')) {
     if ((m = at(/(?<![$#\w.'])[A-Za-z_]\w*(?:\.\w+)*/g))) return { kind: 'path', name: m[0] };
     return undefined;

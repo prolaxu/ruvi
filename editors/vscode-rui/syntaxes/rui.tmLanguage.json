@@ -207,7 +207,7 @@
           "contentName": "meta.embedded.expression.rui"
         },
         {
-          "begin": "(?<![\\w-])(v-model)\\s*(=)\\s*(\")",
+          "begin": "(?<![\\w-])(v-model(?::[\\w-]+)?)\\s*(=)\\s*(\")",
           "beginCaptures": {
             "1": {
               "name": "keyword.other.model.rui"

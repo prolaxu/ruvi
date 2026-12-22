@@ -23,6 +23,7 @@ const grammarPath = require('path').join(__dirname, '..', 'syntaxes', 'rui.tmLan
     `<box @click="notes.open(i)" v-if="count != 0 and not busy" :bg="x > 80 ? $danger : #ffffff0a" v-else autofocus>`,
     `<text>Load {{ fixed(sys.cpu, 1) }}% {{ p.name }} {{ notes.all.len }}</text>`,
     `<row v-for="(p, i) in table.procs" v-model="notes.title" class="card" />`,
+    `<picker v-model:title="notes.title" @picked="notes.open($event)" />`,
     `<chip label="All" :on="!table.only_mine" />`,
     `<text :color="n % 2 == 0 ? 'even' : 'odd'" />`,
     `<rscript src="stores.rs" />`,
@@ -55,6 +56,8 @@ const grammarPath = require('path').join(__dirname, '..', 'syntaxes', 'rui.tmLan
       want('{{', 'punctuation.section.embedded'); want('fixed', 'support.function.builtin'); want('len', 'support.function'); want('name', 'variable.other.property');
     } else if (line.startsWith('<row')) {
       want('v-for', 'keyword.control.loop'); want('in', 'keyword.control.in'); want('v-model', 'keyword.other.model'); want('card', 'entity.name.type');
+    } else if (line.startsWith('<picker')) {
+      want('v-model:title', 'keyword.other.model'); want('picked', 'entity.other.attribute-name.event');
     } else if (line.startsWith('<chip')) {
       want('chip', 'support.class.component'); want('on', 'entity.other.attribute-name.bound');
     } else if (line.startsWith('<text :color')) {

@@ -65,6 +65,7 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     for f in FILES:
         z.write(HERE / f, f"extension/{f}")
     # The built-in rui:kit modules, for completion and go to definition.
-    for f in sorted((HERE / "../../crates/rui-build/kit").glob("*.rui")):
-        z.write(f, f"extension/kit/{f.name}")
+    kit = HERE / "../../crates/rui-build/kit"
+    for f in sorted(kit.rglob("*.rui")):
+        z.write(f, f"extension/kit/{f.relative_to(kit).as_posix()}")
 print(out)

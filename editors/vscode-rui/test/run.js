@@ -122,6 +122,8 @@ const cases = [
   ['actions', base + '<template><box @click="|', (r) => labels(r).join() === 'sys.reset,sys.open(i)'],
   ['index action uses the alias index', base + '<template><row v-for="(p, n) in sys.procs" @click="|', (r) => labels(r).includes('sys.open(n)')],
   ['v-model offers String fields', base + '<template><box v-model="|', (r) => labels(r).join() === 'sys.status'],
+  ['v-model with a name offers every field', base + '<template><stat-card v-model:label="|', (r) => ['sys.status', 'sys.load'].every((l) => labels(r).includes(l))],
+  ['events with a value', '<component name="pick"><rscript>\n#[derive(rui::Emits)]\npub enum Emits { Picked(i32), Closed }\n</rscript><row/></component>' + base + '<template><pick |', (r) => labels(r).includes('@picked') && labels(r).includes('@closed')],
   ['v-for lists', base + '<template><row v-for="p in |', (r) => labels(r).join() === 'sys.procs'],
   ['v-for snippet', base + '<template><row v-for="|', (r) => labels(r).join() === '(proc, i) in sys.procs'],
   ['v-for alias fields', base + '<template><row v-for="(p, i) in sys.procs"><text>{{ |', (r) => ['p.name', 'p.cpu', 'i'].every((l) => labels(r).includes(l))],
