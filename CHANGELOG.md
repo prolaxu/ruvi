@@ -48,6 +48,8 @@ First version.
 - `<btn :color>`, `<badge :color :outline>`, `<radio :color>`, `<step :color>`, `<confirm :color>`, `<card :bordered>` and `<input>` / `<select>` with a bound `:label` work with state.
 - Sliders, ranges and number inputs with fractional steps show `0.7`, not `0.70000005`, and count from `min`.
 - `<card-section caption>` without a title shows the caption; a `<field error>` without a message keeps its hint. `<item-label lines>`, which did nothing, is gone.
+- `<card-actions>` keeps clear of a separator above it, and an active `<item>` in a list with separators has the right tint.
+- A checked `<checkbox>` is its color to the edge. `<timeline-entry>`'s line reaches the next entry, and `last` leaves it out.
 - `items-center` in a row of fixed height centers what is taller than it, so slider and range knobs sit on their track.
 - `skeleton kind="circle"` is a circle, a `textarea`'s placeholder is on the first line, and a `banner`'s action is at its end.
 - A label hidden by `v-if` or `v-for` shows again when it isn't inside a box with a background or border.

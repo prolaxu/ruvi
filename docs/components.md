@@ -111,7 +111,7 @@ Conventions:
 | list, item, item-section, item-label | ✅ | `bordered`, `separator`, `clickable`, `active`, `dense`, `side`, `avatar`, `caption`, `header` |
 | expansion-item | ✅ | keeps its own open state |
 | markup-table, tr, td | ✅ | `header`, `clickable`, `active`, `align`, `width` |
-| timeline, timeline-entry | ✅ | |
+| timeline, timeline-entry | ✅ | `color`, `last` |
 | linear-progress | ✅ | `value` 0 to 1 |
 | stat | ✅ | |
 | table from data (columns from a list) | 🟡 | nested `v-for` |

@@ -15,7 +15,8 @@ pub struct Props {
 
 <template>
     <row class="w-fit gap-2.5 py-1 items-center press:scale-97" :class="{ 'py-0 gap-2': dense }" @click="model = !model">
-        <box class="w-[18] h-[18] rounded-[5] border-2 border-faint justify-center items-center" :bg="model ? color : #00000000">
+        <box class="w-[18] h-[18] rounded-[5] justify-center items-center"
+             :border="'2 ' + (model ? color : $faint)" :bg="model ? color : #00000000">
             <icon v-if="model" name="check" class="text-[11] text-on-primary" />
         </box>
         <text v-if="label != ''" class="text-sm text-text">{{ label }}</text>

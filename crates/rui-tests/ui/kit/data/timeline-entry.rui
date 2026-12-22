@@ -3,6 +3,6 @@
 <template title="timeline-entry">
     <col class="gap-4">
         <timeline-entry title="Shipped" subtitle="Today"><text>By train</text></timeline-entry>
-        <timeline-entry title="Ordered" color="negative" />
+        <timeline-entry title="Ordered" color="negative" last />
     </col>
 </template>

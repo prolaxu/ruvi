@@ -390,7 +390,7 @@ impl Demo {
                 <timeline>
                     <timeline-entry title="Ordered" subtitle="Monday" />
                     <timeline-entry title="Shipped" subtitle="Tuesday" color="info" />
-                    <timeline-entry title="Delivered" subtitle="Today" color="positive" />
+                    <timeline-entry title="Delivered" subtitle="Today" color="positive" last />
                 </timeline>
             </section>
         </page>

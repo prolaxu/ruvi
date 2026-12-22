@@ -58,4 +58,10 @@ fn timeline_entry() {
     let red = s.ui().boxes().iter();
     let red = red.filter(|b| b.bg_color_start == timeline_entry::colors::NEGATIVE);
     assert_eq!(red.count(), 1, "color");
+    let lines = s.ui().boxes().iter();
+    let lines = lines.filter(|b| b.bg_color_start == timeline_entry::colors::LINE);
+    let lines: Vec<_> = lines.map(|b| b.rect[1] + b.rect[3]).collect();
+    // The page has 16 between its entries.
+    let next = label(&s, "Ordered").y - 16.0;
+    assert!(lines.len() == 1 && near(lines[0], next), "{lines:?} {next}");
 }

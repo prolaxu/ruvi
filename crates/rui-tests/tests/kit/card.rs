@@ -33,4 +33,5 @@ fn card_actions() {
     let s = card_actions::screen();
     assert!(label(&s, "Right").x > 800.0, "at the end by default");
     assert!(label(&s, "Left").x < 100.0);
+    assert!(label(&s, "Right").y >= 12.0, "clear of a separator above");
 }

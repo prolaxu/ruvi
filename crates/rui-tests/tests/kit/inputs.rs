@@ -80,6 +80,10 @@ fn checkbox() {
     s.click("Sync");
     assert!(s.ui().page.on);
     assert_eq!(s.texts().len(), 2, "a check mark");
+    let filled = checkbox::colors::PRIMARY;
+    let mut boxes = s.ui().boxes().iter();
+    let tick = boxes.find(|b| b.bg_color_start == filled).expect("filled");
+    assert_eq!(tick.border_color, filled, "to its edge");
     s.click("Sync");
     assert!(!s.ui().page.on);
 

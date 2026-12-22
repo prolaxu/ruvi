@@ -28,10 +28,12 @@ fn item() {
     assert_eq!(s.ui().page.opened, 1);
     assert_eq!(around(&s, "Inbox").bg_color_start, item::colors::SURFACE);
     let active = around(&s, "Active").bg_color_start;
-    assert_eq!(active[..3], item::colors::PRIMARY[..3], "tinted");
-    assert!(active[3] < 1.0);
+    let tint = |c| rui::color::mix(item::colors::SURFACE, c, 0.14);
+    let same = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.01);
+    assert!(same(active, tint(item::colors::PRIMARY)), "{active:?}");
+    assert_eq!(active[3], 1.0, "a list's lines don't shine through");
     let hot = around(&s, "Hot");
-    assert_eq!(hot.bg_color_start[..3], item::colors::NEGATIVE[..3]);
+    assert!(same(hot.bg_color_start, tint(item::colors::NEGATIVE)));
     assert!(hot.rect[3] < around(&s, "Active").rect[3], "dense");
 }
 
