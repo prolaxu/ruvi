@@ -47,5 +47,16 @@ fn write_search_and_delete_notes() {
     // An empty title is refused with a message.
     s.click("Save");
     assert!(s.shows("Give the note a title first."));
+
+    // However many there are, the list has them all.
+    let store = notes::db::Db::open(&db.to_string_lossy()).expect("opens");
+    for n in 0..600 {
+        store.create(&format!("Note {n}"), "").expect("saved");
+    }
+    s.ui_mut().notes.query.clear();
+    s.click("New note");
+    assert_eq!(s.ui().notes.all.len(), 601);
+    assert!(s.shows("Note 599") && !s.shows("Note 0"));
+    s.check();
     let _ = std::fs::remove_file(&db);
 }

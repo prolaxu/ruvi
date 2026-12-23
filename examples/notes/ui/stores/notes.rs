@@ -9,7 +9,6 @@ type Result<T = ()> = std::result::Result<T, rusqlite::Error>;
 
 #[derive(rui::Store)]
 pub struct Notes {
-    #[rui(max = 500)]
     pub all: Vec<Row>,
     pub total: usize,
     pub query: String,
@@ -52,7 +51,7 @@ impl Notes {
         let q = Query::new(&self.query);
         self.total = all.len();
         let shown = all.iter().rev().filter(|n| q.any([&*n.title, &*n.body]));
-        rui::assign(&mut self.all, shown.take(Self::ALL_MAX), |n| Row {
+        rui::assign(&mut self.all, shown, |n| Row {
             id: n.id,
             title: n.title.clone(),
             preview: rui::preview(&n.body, 38),

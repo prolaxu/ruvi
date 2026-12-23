@@ -7,7 +7,6 @@ use rui::Items;
 pub struct Todos {
     /// What is typed in the field.
     pub draft: String,
-    #[rui(max = 200)]
     pub items: Vec<Todo>,
 }
 

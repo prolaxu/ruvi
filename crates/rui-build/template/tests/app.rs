@@ -36,3 +36,21 @@ fn pages_share_the_store() {
     s.click("Back to the list");
     assert!(s.shows("Write tests"));
 }
+
+#[test]
+fn a_long_list_shows_every_todo() {
+    let mut s = Screen::new(ui::UiState::new());
+    for n in 0..300 {
+        s.ui_mut().todos.draft = format!("Todo {n}");
+        s.ui_mut().todos.add();
+    }
+    s.update();
+    s.check();
+    assert!(s.shows("Todo 0") && !s.shows("Todo 299"));
+    s.hover("Todo 0");
+    // Taller rows than expected make it longer as it goes.
+    for _ in 0..5 {
+        s.wheel(100_000.0);
+    }
+    assert!(s.shows("Todo 299"), "{:?}", s.texts());
+}

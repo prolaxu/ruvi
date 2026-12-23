@@ -6,14 +6,14 @@
     <card width="340">
         <card-section title="All notes">
             <search v-model="notes.query" @change="notes.load" />
-            <col gap="2">
-                <item v-for="(n, i) in notes.all" clickable @click="notes.open(i)" :active="n.selected">
+            <scroll class="max-h-[440] gap-0.5">
+                <item v-for="(n, i) in notes.all" virtual clickable @click="notes.open(i)" :active="n.selected">
                     <item-section>
                         <item-label :label="n.title" />
                         <item-label caption :label="n.preview" />
                     </item-section>
                 </item>
-            </col>
+            </scroll>
             <empty-state v-if="notes.all.len == 0"
                          :title="notes.searching ? 'No matches' : 'No notes yet'"
                          :note="notes.searching ? 'Try another search.' : 'Write one on the right.'" />
