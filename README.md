@@ -1,6 +1,6 @@
 # rui
 
-A small UI library for Linux desktop apps. If you know Vue, you know how to write it: a `.rui` file has a `<template>`, an `<rscript>` with the state in plain Rust, and a `<style>`. It is compiled to Rust at build time and drawn on the GPU with `wgpu`.
+A small UI library for native apps: Linux first, and Windows, macOS, Android and iOS. If you know Vue, you know how to write it: a `.rui` file has a `<template>`, an `<rscript>` with the state in plain Rust, and a `<style>`. It is compiled to Rust at build time and drawn on the GPU with `wgpu`.
 
 ```text
 app.rui  ──(build.rs: rui-build)──▶  generated Rust  ──(cargo build)──▶  binary
@@ -183,7 +183,7 @@ These are deliberate, for now:
 - A `<text>`'s size and color don't change with window width; only its visibility does (`md:hidden`).
 - Store fields are plain values, other stores, or `Vec`s of items; a `Vec` of numbers or text needs an item struct around them.
 - Windows don't share stores; they send each other values.
-- Made for and tested on Linux (Vulkan, with an OpenGL fallback). It builds for Windows and macOS, but nobody has tried it there.
+- Made on Linux, and most tried there. What works on [Windows, macOS, Android and iOS](docs/platforms.md), and what doesn't yet.
 
 ## Develop
 

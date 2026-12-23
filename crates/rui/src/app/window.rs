@@ -4,10 +4,11 @@
 
 use super::link::Link;
 use super::snapshot::{make_frame, pair, Snapshot};
+use super::system::{modifier, shortcuts, Room, SystemClipboard, PHONE};
 use super::{Control, Event, View, WindowConfig};
 use crate::asks::Opened;
 use crate::background::Bell;
-use crate::engine::{Clipboard, Engine};
+use crate::engine::{Clipboard, Engine, Phase};
 use crate::render::Renderer;
 use crate::Error;
 use std::any::Any;
@@ -15,7 +16,7 @@ use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize};
-use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, NamedKey};
 use winit::window::{CursorIcon, Icon, Window, WindowAttributes, WindowId};
@@ -30,6 +31,11 @@ const REOPEN_WAIT: Duration = Duration::from_millis(200);
 const TELL: Duration = Duration::from_millis(200);
 /// The longest step an animation takes, after a stall.
 const MAX_STEP: f32 = 1.0 / 20.0;
+/// No event tells that a phone's keyboard comes or goes. So rui looks: often
+/// while it should be on its way, and now and then while one types.
+const KEYBOARD_MOVES: Duration = Duration::from_millis(1200);
+const LOOK_SOON: Duration = Duration::from_millis(60);
+const LOOK_LATER: Duration = Duration::from_millis(500);
 
 pub(super) fn run<V, F>(mut config: WindowConfig, view: V, mut handler: F) -> Result<(), Error>
 where
@@ -54,7 +60,14 @@ where
         super::link::headless(Engine::new(view, size, true), &mut handler);
         return Ok(());
     }
-    let event_loop = EventLoop::with_user_event().build();
+    #[cfg_attr(not(target_os = "android"), allow(unused_mut))]
+    let mut event_loop = EventLoop::with_user_event();
+    #[cfg(target_os = "android")]
+    if let Some(app) = super::android::app() {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+        event_loop.with_android_app(app);
+    }
+    let event_loop = event_loop.build();
     let event_loop: EventLoop<Wake> = event_loop.map_err(Error::EventLoop)?;
     let proxy = event_loop.create_proxy();
     Bell::here().on_ring(move || {
@@ -100,6 +113,8 @@ pub(crate) trait Win {
     /// Opens it, if it isn't yet.
     fn open(&mut self, event_loop: &ActiveEventLoop, proxy: &Proxy) -> Result<(), Error>;
     fn event(&mut self, event: WindowEvent);
+    /// The system takes the window away for now: the app is in the background.
+    fn pause(&mut self);
     /// A screen reader started, or wants something done.
     fn reader(&mut self, event: accesskit_winit::WindowEvent);
     /// Background work has something, if it `rung`, or `rui-dev` does.
@@ -209,6 +224,10 @@ impl ApplicationHandler<Wake> for Windows {
         self.update(event_loop);
     }
 
+    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        self.all.iter_mut().for_each(|w| w.pause());
+    }
+
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         self.with(event_loop, id, |w| w.event(event));
     }
@@ -235,30 +254,6 @@ fn named(attrs: WindowAttributes, _: &str) -> WindowAttributes {
     attrs
 }
 
-/// The desktop's clipboard, opened when first used.
-struct SystemClipboard(Option<arboard::Clipboard>);
-
-impl SystemClipboard {
-    fn open(&mut self) -> Option<&mut arboard::Clipboard> {
-        if self.0.is_none() {
-            self.0 = arboard::Clipboard::new().ok();
-        }
-        self.0.as_mut()
-    }
-}
-
-impl Clipboard for SystemClipboard {
-    fn get(&mut self) -> Option<String> {
-        self.open()?.get_text().ok()
-    }
-
-    fn set(&mut self, text: String) {
-        if let Some(c) = self.open() {
-            let _ = c.set_text(text);
-        }
-    }
-}
-
 /// What wakes the event loop besides the window.
 pub(crate) enum Wake {
     /// Background work has something, or `rui-dev` does.
@@ -279,6 +274,12 @@ struct Shell<V, F> {
     /// Open while the window is.
     renderer: Option<Renderer>,
     window: Weak<Window>,
+    /// The window while the app is in the background, on Android.
+    paused: Option<Arc<Window>>,
+    /// How much of the window there is to draw on.
+    room: Room,
+    /// Until when the phone's keyboard may be on its way.
+    keyboard: Option<Instant>,
     /// To the desktop's screen reader, if one runs.
     reader: Option<accesskit_winit::Adapter>,
     /// When it was last told what is on screen.
@@ -324,10 +325,13 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             handler,
             renderer: None,
             window: Weak::new(),
+            paused: None,
+            room: Room::default(),
+            keyboard: None,
             reader: None,
             told: None,
             reopened: 0,
-            clipboard: SystemClipboard(None),
+            clipboard: SystemClipboard::default(),
             last_frame: None,
             tick: None,
             next_tick: None,
@@ -387,6 +391,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         let caret = self.engine.caret();
         if caret.is_some() != self.typing.is_some() {
             w.set_ime_allowed(caret.is_some());
+            self.keyboard = PHONE.then(|| Instant::now() + KEYBOARD_MOVES);
         }
         if let Some([x, y, width, height]) = caret.filter(|_| caret != self.typing) {
             let at = LogicalPosition::new(x, y);
@@ -475,11 +480,59 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         Ok(())
     }
 
+    /// Looks how much of the window is free, and lays out again if that
+    /// changed.
+    fn fit(&mut self) {
+        let Some(r) = &mut self.renderer else { return };
+        let Some(room) = r.window().map(Room::of).filter(|&n| n != self.room) else {
+            return;
+        };
+        self.room = room;
+        r.resize(room);
+        let (width, height) = r.size();
+        self.engine.resize(width, height);
+        self.deliver(Some(Event::Resize { width, height }));
+        self.update_window();
+    }
+
+    /// When to look for the phone's keyboard again.
+    fn look_for_keyboard(&mut self, now: Instant) -> Option<Instant> {
+        if !PHONE {
+            return None;
+        }
+        let moving = self.keyboard.is_some_and(|until| now < until);
+        if !moving && self.typing.is_none() {
+            // Once more, to see where it ended.
+            if self.keyboard.take().is_some() {
+                self.fit();
+            }
+            return None;
+        }
+        self.fit();
+        Some(now + if moving { LOOK_SOON } else { LOOK_LATER })
+    }
+
+    /// The back button or gesture of Android: closes what Escape closes. With
+    /// nothing to close the app goes to the background, as others do.
+    fn back(&mut self) {
+        let Some(r) = &mut self.renderer else { return };
+        let escape = Key::Named(NamedKey::Escape);
+        let left = self
+            .engine
+            .key(&escape, None, r.fonts(), &mut self.clipboard);
+        if left.is_some() {
+            self.deliver(left);
+            #[cfg(target_os = "android")]
+            super::android::leave();
+        }
+    }
+
     /// Draws with `renderer` from now on.
     fn show(&mut self, mut renderer: Renderer) {
         renderer.set_background(self.config.background);
         renderer.set_meta(self.engine.meta());
         let (w, h) = renderer.size();
+        self.room = renderer.room();
         self.engine.resize(w, h);
         self.renderer = Some(renderer);
     }
@@ -665,11 +718,25 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Win for Shell<V, F> {
     }
 
     fn open(&mut self, event_loop: &ActiveEventLoop, proxy: &Proxy) -> Result<(), Error> {
-        if self.renderer.is_none() {
+        if let Some(window) = self.paused.take() {
+            // The state is as it was, so the next frame shows that.
+            self.show(Renderer::new(window)?);
+            self.engine.redraw = true;
+            self.update_window();
+        } else if self.renderer.is_none() {
             self.start(event_loop, proxy)?;
             self.update_window();
         }
         Ok(())
+    }
+
+    fn pause(&mut self) {
+        // Elsewhere the surface stays, and winit says so once, at the start.
+        if cfg!(target_os = "android") {
+            self.last_frame = None;
+            self.typing = None;
+            self.paused = self.renderer.take().and_then(Renderer::into_window);
+        }
     }
 
     fn event(&mut self, event: WindowEvent) {
@@ -740,8 +807,10 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Win for Shell<V, F> {
         if let (Some(link), Some(r)) = (&mut self.link, &mut self.renderer) {
             look = link.look(&mut self.engine, r.fonts(), now);
         }
+        let keyboard = self.look_for_keyboard(now);
         let tick = self.next_tick.filter(|_| !frozen);
-        tick.into_iter().chain(self.wake).chain(look).min()
+        let all = [tick, self.wake, look, keyboard];
+        all.into_iter().flatten().min()
     }
 
     fn end(&mut self) -> Option<End> {
@@ -765,7 +834,12 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         let event = match event {
             WindowEvent::CloseRequested => Some(Event::Close),
             WindowEvent::Resized(size) => {
-                r.resize(size.width, size.height);
+                let room = Room::new((size.width, size.height), [0; 4]);
+                self.room = match PHONE {
+                    true => r.window().map_or(room, Room::of),
+                    false => room,
+                };
+                r.resize(self.room);
                 let (width, height) = r.size();
                 engine.resize(width, height);
                 Some(Event::Resize { width, height })
@@ -805,6 +879,29 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
                 let at = (position.x as f32 / scale, position.y as f32 / scale);
                 engine.pointer_moved(at, r.fonts())
             }
+            WindowEvent::Touch(t) => {
+                let phase = match t.phase {
+                    TouchPhase::Started => Phase::Down,
+                    TouchPhase::Moved => Phase::Moved,
+                    TouchPhase::Ended => Phase::Up,
+                    TouchPhase::Cancelled => Phase::Lost,
+                };
+                let [left, top, ..] = self.room.covered.map(|v| v as f32);
+                let scale = r.scale();
+                let at = (
+                    (t.location.x as f32 - left) / scale,
+                    (t.location.y as f32 - top) / scale,
+                );
+                let out = engine.touch(phase, t.id, at, Instant::now(), r.fonts());
+                // A tap in the field brings back a keyboard that was closed.
+                if PHONE && matches!(out, Some(Event::Click { .. })) && self.typing.is_some() {
+                    if let Some(w) = r.window() {
+                        w.set_ime_allowed(true);
+                        self.keyboard = Some(Instant::now() + KEYBOARD_MOVES);
+                    }
+                }
+                out
+            }
             WindowEvent::CursorLeft { .. } => engine.pointer_left(),
             WindowEvent::MouseInput {
                 state,
@@ -834,7 +931,26 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
                 None
             }
             WindowEvent::ModifiersChanged(m) => {
-                engine.modifiers = m.state();
+                engine.modifiers = shortcuts(m.state());
+                None
+            }
+            // winit doesn't say on Android which of these are down.
+            WindowEvent::KeyboardInput { event, .. }
+                if cfg!(target_os = "android") && modifier(&event.logical_key).is_some() =>
+            {
+                let key = modifier(&event.logical_key).unwrap_or_default();
+                engine
+                    .modifiers
+                    .set(key, event.state == ElementState::Pressed);
+                None
+            }
+            WindowEvent::KeyboardInput { event, .. }
+                if event.logical_key == Key::Named(NamedKey::BrowserBack)
+                    && cfg!(target_os = "android") =>
+            {
+                if event.state == ElementState::Pressed {
+                    self.back();
+                }
                 None
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {

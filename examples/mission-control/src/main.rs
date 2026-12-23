@@ -1,3 +1,6 @@
+// No console window beside the app on Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use mission_control::{app::MissionControl, ui};
 
 /// `mission-control [live|traces|board|graph] [nodes]`: the page to open, and

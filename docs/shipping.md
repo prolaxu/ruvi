@@ -36,7 +36,7 @@ The icon itself goes to `/usr/share/icons/hicolor/256x256/apps/org.example.Notes
 
 ## What it needs
 
-- Linux with Wayland or X11. Apps also build for Windows and macOS, but that is untested: try yours well before you ship it there.
+- On Linux, Wayland or X11. For other systems see [platforms](platforms.md).
 - For `rui::Files`, a desktop portal (`xdg-desktop-portal`, which GNOME and KDE have) or `zenity`.
 - Vulkan, or else OpenGL ES 3 through EGL. Mesa has both, and a software Vulkan for machines without a GPU (`mesa-vulkan-drivers` on Debian and Ubuntu).
 - Fonts: rui uses the system's, and ships only the icons. A minimal container has none; depend on one, like `fonts-dejavu-core`.

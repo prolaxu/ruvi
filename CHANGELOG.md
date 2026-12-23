@@ -4,6 +4,15 @@
 
 First version.
 
+### Platforms
+
+- Windows, macOS, Android and iOS beside Linux. See `docs/platforms.md` for what each can't do yet.
+- `rui-pack` makes an `.apk` for Android, without Gradle or Java code, and an `.app` for the iOS simulator. `rui::mobile!(run)` in `src/lib.rs` lets Android start the app.
+- Fingers: a tap clicks, a swipe scrolls and glides on, a long press is `@contextmenu`, and `@drag` follows. `Screen::tap`, `swipe` and `long_press` do it in tests.
+- Apps stay clear of a phone's bars, notch and keyboard, keep their state in the background, and close what is open with Android's Back.
+- `rui::data_dir("my-app")`: where an app keeps its files, on every system.
+- Cmd does on a Mac what Ctrl does elsewhere.
+
 ### Language
 
 - Vue-style `.rui` files: `<template>`, `<rscript>` (Rust, inline or `src=`), `<style>`, imports and components with props, slots, events and their own state.
@@ -116,6 +125,7 @@ First version.
 
 ### Fixed
 
+- `rui-dev` runs the program `cargo run` would when a package has several, not the one that was compiled last.
 - The theme's `muted` and `faint` are lighter, to be readable on every surface. Rating stars, chip remove buttons, breadcrumbs and table headers are at least 24 px to click.
 - A `v-for` inside a `dialog`, `drawer`, `menu`, `select` or any `<overlay>` no longer crashes the app.
 - Long labels wrap instead of vanishing or running out of the window: `checkbox`, `toggle`, `radio`, `btn`, `chip`, `badge` and anything else `w-fit`. In a row that is too narrow, labels wrap first, down to their longest word; then `w-fit` boxes shrink. `tabs`, `breadcrumbs` and `card-actions` go on to a new line.

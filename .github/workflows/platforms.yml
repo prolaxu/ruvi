@@ -1,0 +1,73 @@
+# rui on the systems that aren't Linux, for real: its tests, a window on
+# Windows and macOS, the iOS simulator, and a package for Android. Minutes on
+# these machines cost more, so not on every push: `ci.yml` compiles for them.
+name: Platforms
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [testable-kit, platforms]
+    paths: ["crates/**", "examples/counter/**", "ci/**", "Cargo.*", ".github/workflows/platforms.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p counter --locked
+      - run: ci/window.ps1 windows.png
+      - run: cargo test -p rui -p rui-build -p rui-tests -p counter -p notes --locked --no-fail-fast
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: windows
+          path: windows.png*
+
+  # One machine for both: they share most of what is compiled.
+  apple:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p counter --locked
+      - run: ci/window-mac.sh macos.png
+      - run: ci/ios.sh ios.png
+        if: ${{ !cancelled() }}
+      - run: cargo test -p rui -p rui-build -p rui-tests -p counter -p notes --locked --no-fail-fast
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: apple
+          path: |
+            macos.png*
+            ios.png*
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo run -q -p rui-build --bin rui-pack -- android -p counter

@@ -1,0 +1,65 @@
+# Platforms
+
+The same `.rui` files and Rust make an app for each of these.
+
+| | Draws with | Started with | How it was tried |
+| --- | --- | --- | --- |
+| Linux | Vulkan, or OpenGL | `cargo run` | Every day, and in CI: real windows and a screen reader. |
+| Windows | Direct3D 12 or Vulkan, or OpenGL | `cargo run` | Not run yet. |
+| macOS | Metal | `cargo run` | Not run yet. |
+| Android 8 and newer | Vulkan, or OpenGL | `rui-pack android --run` | By hand on an emulator with Android 16, with OpenGL. Not yet on a real phone, nor with Vulkan. |
+| iOS 14 and newer | Metal | `rui-pack ios --run` | Not run yet. |
+
+## One app for all of them
+
+`src/lib.rs` has the app and a function that runs it, as a new app from `rui-new` does:
+
+```rust
+pub fn run() -> Result<(), rui::Error> {
+    rui::launch(ui::WINDOW, ui::UiState::new(), ())
+}
+rui::mobile!(run);
+```
+
+`main` calls `run()`; Android has no `main`, and `rui::mobile!` is how it starts the app.
+
+- **Files** go in `rui::data_dir("my-app")`, which is the right folder on each system. An app on a phone isn't started in a folder it can write to.
+- **Layout**: a phone is about 400 pixels wide. Use `flex-wrap`, `w-full` and the `md:` variants, and test with `Screen::with_size(state, 400.0, 800.0)`.
+- **Fingers**: a tap clicks, a swipe scrolls, a long press is `@contextmenu`, and `@drag` follows the finger. There is no `hover:` and no tooltip. `screen.tap("Save")`, `screen.swipe(from, to)` and `screen.long_press("Save")` do the same in tests.
+- **Shortcuts**: `@keydown.ctrl.s` is Cmd+S on a Mac.
+
+## Android
+
+```sh
+cargo install --path crates/rui-build
+rustup target add aarch64-linux-android x86_64-linux-android
+
+rui-pack android --run       # on the phone or emulator that is connected
+rui-pack android --release   # an .apk for arm64 phones, to give to others
+```
+
+It needs the Android SDK with build tools, a platform and the NDK 28 or newer; Android Studio's SDK Manager has them all. There is no Gradle project and no Java code. Title, `app-id` and `icon` (a PNG) are the window's. What the app prints is in `adb logcat`, under `RustStdoutStderr`.
+
+Set `RUI_KEYSTORE` and `RUI_KEYSTORE_PASSWORD` to sign with your own key. Without them it is signed with the key for debug builds, which is fine to try it, but not to publish. Google Play wants an `.aab`, which `rui-pack` doesn't make yet.
+
+Back does what Escape does: it closes a dialog or a menu. With nothing open the app goes to the background.
+
+## iOS
+
+```sh
+rustup target add aarch64-apple-ios-sim
+rui-pack ios --run    # in the simulator that is open
+```
+
+It needs a Mac with Xcode. `--target aarch64-apple-ios` makes an app for a real phone, which you have to sign yourself with `codesign` and a certificate from Apple.
+
+## What doesn't work yet
+
+- **Phones**
+  - Typing is by single letters: no suggestions, swiping over keys, emoji, or scripts the keyboard composes, like Japanese.
+  - No handles to select text with, and no menu to copy or paste. The shortcuts of a connected keyboard work.
+  - `rui::Files` has no dialogs to show, and answers as if the user cancelled.
+  - One window: `rui::open_window` is for desktops.
+  - Screen readers can't read an app on Android.
+- **iOS**: the keyboard covers the lower part of the page, and what is copied stays in the app.
+- **`rui-dev`**, the dev tools with hot reload, needs Linux or another Unix, and is only tried on Linux.

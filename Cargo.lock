@@ -2804,6 +2804,7 @@ dependencies = [
  "gif",
  "glyphon",
  "image-webp",
+ "jni",
  "jpeg-decoder",
  "png",
  "pollster",

@@ -93,6 +93,30 @@ pub fn check_str(source: &str, file: &str) -> Result<(), Error> {
     parse::parse_with(source, file, &|p: &Path| std::fs::read_to_string(p), true).map(|_| ())
 }
 
+/// What a window says about its app, for tools that package it.
+pub struct About {
+    pub title: String,
+    /// `app-id`, if it has one.
+    pub app_id: Option<String>,
+    /// The absolute path of `icon`, if it has one.
+    pub icon: Option<PathBuf>,
+}
+
+/// Reads the window at `path`.
+pub fn about(path: impl AsRef<Path>) -> Result<About, Error> {
+    let path = path.as_ref();
+    let source = std::fs::read_to_string(path).map_err(|source| Error::Io {
+        path: path.into(),
+        source,
+    })?;
+    let ui = parse::parse(&source, &path.display().to_string())?;
+    Ok(About {
+        title: ui.title,
+        app_id: ui.app_id,
+        icon: ui.icon,
+    })
+}
+
 /// Compiles `path` (relative to the crate root) for `rui::include_ui!`.
 ///
 /// On error, prints it and fails the build. Use [`try_compile`] to handle

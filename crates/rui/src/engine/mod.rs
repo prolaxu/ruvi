@@ -39,7 +39,10 @@ mod regions;
 mod scroll;
 mod scrolling;
 mod text;
+mod touch;
 mod undo;
+
+pub(crate) use touch::{Phase, LONG_PRESS};
 
 /// Measures text: the renderer with the real fonts, tests with an estimate.
 pub(crate) trait Fonts {
@@ -90,6 +93,8 @@ pub(crate) struct Engine<V> {
     dragging: Option<usize>,
     /// Where the pointer was at the last step of the drag.
     drag_from: (f32, f32),
+    /// The finger on the screen, if there is one.
+    finger: Option<touch::Finger>,
     /// Selecting text with the mouse in the focused text box.
     selecting: bool,
     /// When and where the last press was, for double-clicks.
@@ -144,6 +149,7 @@ impl<V: View> Engine<V> {
             pressing: false,
             dragging: None,
             drag_from: (0.0, 0.0),
+            finger: None,
             selecting: false,
             last_press: None,
             hscroll: (None, 0.0),
@@ -164,6 +170,8 @@ impl<V: View> Engine<V> {
 
     /// The window's new size in logical pixels.
     pub fn resize(&mut self, width: f32, height: f32) {
+        // An on-screen keyboard came up: not over what is typed in.
+        self.follow |= height < self.size.1 && self.view.editing().is_some();
         self.size = (width, height);
         self.resized = true;
         self.redraw = true;

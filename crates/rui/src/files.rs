@@ -3,6 +3,7 @@
 use crate::Background;
 use std::cell::RefCell;
 use std::collections::VecDeque;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Weak;
@@ -35,6 +36,8 @@ use winit::window::Window;
 ///     }
 /// }
 /// ```
+///
+/// Phones have no such dialogs: there it is as if the user cancelled.
 ///
 /// Call it in an action, on the UI's thread. In a test no dialog opens:
 /// [`crate::testing::Screen::choose_files`] says what is chosen.
@@ -112,6 +115,18 @@ impl Files {
             to.sender().send(chosen.unwrap_or_default());
             return;
         }
+        self.dialog(kind, to);
+    }
+
+    /// Phones have no dialogs that give a path.
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    fn dialog(self, _: Kind, to: &Background<Vec<PathBuf>>) {
+        eprintln!("rui: there are no file dialogs on a phone");
+        to.sender().send(Vec::new());
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn dialog(self, kind: Kind, to: &Background<Vec<PathBuf>>) {
         let mut d = rfd::AsyncFileDialog::new();
         if let Some(t) = self.title {
             d = d.set_title(t);
@@ -138,6 +153,7 @@ impl Files {
     }
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn wait<T: 'static>(
     to: &Background<Vec<PathBuf>>,
     dialog: impl Future<Output = Option<T>> + Send + 'static,

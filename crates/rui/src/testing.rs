@@ -25,7 +25,7 @@ use crate::asks::{NewWindow, Opened};
 use crate::background::Bell;
 use crate::dev::{Issue, Level};
 use crate::edit::{Geometry, Line};
-use crate::engine::{Clipboard, Engine, Fonts};
+use crate::engine::{Clipboard, Engine, Fonts, Phase, LONG_PRESS};
 use crate::{App, Event, Key, ModifiersState, NamedKey, TextLabel, View};
 use std::time::{Duration, Instant};
 
@@ -460,6 +460,41 @@ impl<V: View, A: App<V>> Screen<V, A> {
         self.point_at(x, y);
         self.press_button();
         self.release_button();
+    }
+
+    /// Taps the first label showing `text` with a finger.
+    pub fn tap(&mut self, text: &str) {
+        let at = self.scroll_to(text, 0);
+        self.finger(Phase::Down, at);
+        self.finger(Phase::Up, at);
+    }
+
+    /// Holds a finger on the first label showing `text` until it counts as a
+    /// right click, then lifts it.
+    pub fn long_press(&mut self, text: &str) {
+        let at = self.scroll_to(text, 0);
+        self.finger(Phase::Down, at);
+        self.now += LONG_PRESS;
+        self.update();
+        self.finger(Phase::Up, at);
+    }
+
+    /// Moves a finger over the screen, from one point of the window to
+    /// another, and lifts it: scrolls what is there.
+    pub fn swipe(&mut self, from: (f32, f32), to: (f32, f32)) {
+        self.finger(Phase::Down, from);
+        for n in 1..=8 {
+            let part = n as f32 / 8.0;
+            self.now += Duration::from_millis(16);
+            let at = |a: f32, b: f32| a + (b - a) * part;
+            self.finger(Phase::Moved, (at(from.0, to.0), at(from.1, to.1)));
+        }
+        self.finger(Phase::Up, to);
+    }
+
+    fn finger(&mut self, phase: Phase, at: (f32, f32)) {
+        let event = self.engine.touch(phase, 0, at, self.now, &mut Estimate);
+        self.deliver(event);
     }
 
     /// Moves the pointer onto the label showing `text`, for hover styles and

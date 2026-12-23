@@ -28,6 +28,7 @@ mod rowpops;
 mod scrolling;
 mod showing;
 mod spaces;
+mod touch;
 mod uneven;
 mod utilities;
 mod windows;

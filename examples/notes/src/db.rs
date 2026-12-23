@@ -92,7 +92,13 @@ fn map_note(row: &rusqlite::Row<'_>) -> rusqlite::Result<Note> {
 }
 
 pub fn db_path() -> String {
-    env::var("NOTES_DB").unwrap_or_else(|_| "notes.db".to_string())
+    let own = || {
+        // Phones have no folder one starts an app in.
+        let phone = cfg!(any(target_os = "android", target_os = "ios"));
+        let dir = phone.then(|| rui::data_dir("notes")).flatten();
+        dir.unwrap_or_default().join("notes.db")
+    };
+    env::var("NOTES_DB").unwrap_or_else(|_| own().display().to_string())
 }
 
 #[cfg(test)]

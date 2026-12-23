@@ -9,6 +9,7 @@
 //! - `capture`: screenshots
 //! - `drivers`: which Vulkan drivers to load
 
+use crate::app::system::Room;
 use crate::Error;
 use bytemuck::{Pod, Zeroable};
 use glyphon::{
@@ -82,6 +83,9 @@ pub(crate) struct Renderer {
     fault: Fault,
     /// Last, so it is let go when the rest is gone.
     _alone: Option<MutexGuard<'static, ()>>,
+    /// What the system covers of the window, and nothing is drawn on but the
+    /// background: left, top, right, bottom.
+    covered: [u32; 4],
 }
 
 /// Held by the only off-screen renderer there is. Tests run in threads, and
@@ -120,9 +124,9 @@ impl Renderer {
             .or_else(|| caps.formats.first().copied())
             .ok_or(Error::NoAdapter)?;
         let alpha_mode = caps.alpha_modes.first().copied();
-        let size = window.inner_size();
+        let room = Room::of(&window);
         let config = config(
-            (size.width, size.height),
+            room.size,
             format,
             alpha_mode.unwrap_or(wgpu::CompositeAlphaMode::Auto),
         );
@@ -132,7 +136,9 @@ impl Renderer {
             return Err(Error::NoAdapter);
         }
         let shown = Some(Shown { surface, window });
-        Ok(Self::with((device, queue, fault), config, shown, 1.0))
+        let mut new = Self::with((device, queue, fault), config, shown, 1.0);
+        new.covered = room.covered;
+        Ok(new)
     }
 
     /// Opens the GPU without a window or a desktop, to [`Renderer::capture`]
@@ -263,6 +269,7 @@ impl Renderer {
             raised: &[],
             images,
             _alone: None,
+            covered: [0; 4],
         }
     }
 
@@ -297,10 +304,15 @@ impl Renderer {
             .map_or(self.scale, |w| w.scale_factor() as f32)
     }
 
+    /// The window's size and what is covered of it.
+    pub fn room(&self) -> Room {
+        Room::new((self.config.width, self.config.height), self.covered)
+    }
+
     /// The drawable size in logical pixels.
     pub fn size(&self) -> (f32, f32) {
-        let s = self.scale();
-        (self.config.width as f32 / s, self.config.height as f32 / s)
+        let (s, (w, h)) = (self.scale(), self.room().free());
+        (w as f32 / s, h as f32 / s)
     }
 
     /// Sets the sRGB color the window is cleared to before each frame.
@@ -308,8 +320,10 @@ impl Renderer {
         self.background = color;
     }
 
-    /// Call when the window's physical size changes.
-    pub fn resize(&mut self, width: u32, height: u32) {
+    /// Call when the window's physical size, or what is covered, changes.
+    pub fn resize(&mut self, room: Room) {
+        let (width, height) = room.size;
+        self.covered = room.covered;
         if width > 0 && height > 0 && (width, height) != (self.config.width, self.config.height) {
             self.config.width = width;
             self.config.height = height;
@@ -377,7 +391,7 @@ impl Renderer {
     fn draw(&mut self, frame: &Frame, target: &wgpu::TextureView) -> Result<(), Error> {
         let texts = &frame.texts;
         let scale = self.scale();
-        let (pw, ph) = (self.config.width, self.config.height);
+        let (pw, ph) = self.room().free();
         let (lw, lh) = (pw as f32 / scale, ph as f32 / scale);
 
         // Shape any text not seen before, then borrow the cached buffers for this frame.
@@ -605,6 +619,9 @@ impl Renderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
+            // All is laid out in what is free of the window.
+            let [left, top, ..] = self.covered.map(|v| v as f32);
+            pass.set_viewport(left, top, pw as f32, ph as f32, 0.0, 1.0);
             let draw_boxes = |pass: &mut wgpu::RenderPass, range: std::ops::Range<usize>| {
                 if range.is_empty() {
                     return;

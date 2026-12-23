@@ -51,6 +51,10 @@ mod rows;
 pub mod testing;
 mod util;
 
+#[cfg(target_os = "android")]
+#[doc(hidden)]
+pub use app::android::start as __android;
+pub use app::system::data_dir;
 pub use app::{launch, run, App, Click, Control, Drag, Effects, Event, View, WindowConfig};
 pub use aria::{Aria, AriaMeta, Role};
 pub use asks::{close, copy, exit, focus, focus_all, open_window, Opened};
@@ -80,6 +84,9 @@ pub use rui_macros::{Emits, Item, Props, Store};
 pub use util::{clip, preview, Items, Query};
 #[doc(hidden)]
 pub use util::{cut as __cut, report};
+#[cfg(target_os = "android")]
+#[doc(hidden)]
+pub use winit::platform::android::activity::AndroidApp as __AndroidApp;
 
 /// Key types for matching [`Event::Key`].
 pub use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -99,6 +106,31 @@ macro_rules! main {
 
         fn main() -> ::std::result::Result<(), $crate::Error> {
             $crate::launch(ui::WINDOW, ui::UiState::new(), ())
+        }
+    };
+}
+
+/// Lets Android start the app. Put it in `src/lib.rs`, with the function that
+/// runs the app; on other systems, iOS too, it does nothing, and `main` runs
+/// it.
+///
+/// ```ignore
+/// pub fn run() -> Result<(), rui::Error> {
+///     rui::launch(ui::WINDOW, ui::UiState::new(), ())
+/// }
+/// rui::mobile!(run);
+/// ```
+///
+/// `rui-pack` builds the library the way Android wants it. To do that
+/// yourself, make it a `cdylib` too.
+#[macro_export]
+macro_rules! mobile {
+    ($run:path) => {
+        #[cfg(target_os = "android")]
+        #[allow(unsafe_code)]
+        #[unsafe(no_mangle)]
+        fn android_main(app: $crate::__AndroidApp) {
+            $crate::__android(app, $run)
         }
     };
 }

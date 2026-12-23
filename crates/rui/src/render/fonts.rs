@@ -312,6 +312,9 @@ const MONO_FAMILIES: &[&str] = &[
     "Ubuntu Mono",
     "Liberation Mono",
     "FreeMono",
+    "Menlo",
+    "Consolas",
+    "Droid Sans Mono",
     "Courier New",
 ];
 
@@ -319,6 +322,9 @@ const MONO_FAMILIES: &[&str] = &[
 /// be installed, which makes each weight fall back to an unrelated font.
 const SANS_FAMILIES: &[&str] = &[
     "Inter",
+    // What Windows, macOS and iOS use themselves, or close to it.
+    "Segoe UI",
+    "Helvetica Neue",
     "Noto Sans",
     "Cantarell",
     "Ubuntu",
@@ -343,6 +349,12 @@ const ICON_FAMILY: &str = "FontAwesome";
 fn font_system() -> FontSystem {
     let mut scan = glyphon::fontdb::Database::new();
     scan.load_system_fonts();
+    // Where phones keep them, which it doesn't know.
+    match std::env::consts::OS {
+        "android" => scan.load_fonts_dir("/system/fonts"),
+        "ios" => scan.load_fonts_dir("/System/Library/Fonts"),
+        _ => {}
+    }
     let mut db = glyphon::fontdb::Database::new();
     // The icons of `<icon name="...">`, drawn as text with weight 0.
     // Read from the binary, not copied to the heap.

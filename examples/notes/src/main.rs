@@ -4,8 +4,9 @@
 //! cargo run -p notes
 //! ```
 
-use notes::ui;
+// No console window beside the app on Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() -> Result<(), rui::Error> {
-    rui::launch(ui::WINDOW, ui::UiState::new(), ())
+    notes::run()
 }

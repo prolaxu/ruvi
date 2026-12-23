@@ -5,6 +5,9 @@
 //! db-client --sample       makes a small shop to try things on, and opens it
 //! ```
 
+// No console window beside the app on Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use db_client::db::{Kind, Target};
 use db_client::{sample, saved, ui, App};
 use std::path::PathBuf;

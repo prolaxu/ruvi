@@ -61,7 +61,7 @@ impl<V: View> Engine<V> {
     /// Closes the overlays whose `timeout` is over. Returns when to look
     /// again. The time stops while the pointer is on one.
     pub fn timers(&mut self, now: Instant) -> Option<Instant> {
-        let mut next: Option<Instant> = None;
+        let mut next = self.hold(now);
         for (k, l) in self.view.meta().layers.iter().enumerate() {
             if l.timeout <= 0.0 {
                 continue;

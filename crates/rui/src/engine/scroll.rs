@@ -7,6 +7,10 @@ use crate::{BoxInstance, TextLabel};
 const BAR_SECONDS: f32 = 1.0;
 const BAR_FADE: f32 = 0.3;
 const EASE_SECONDS: f32 = 0.18;
+/// How quickly a thrown page slows down: to a third in this many seconds.
+const GLIDE_SECONDS: f32 = 0.4;
+/// Slower than this, in pixels a second, it stops.
+const SLOWEST: f32 = 20.0;
 /// Space kept around an element scrolled into view.
 const REVEAL_MARGIN: f32 = 24.0;
 
@@ -21,6 +25,8 @@ pub(crate) struct Scroll {
     view_h: f32,
     content_h: f32,
     bar_left: f32,
+    /// How fast it goes on by itself after a swipe, in pixels a second.
+    speed: f32,
     pub reduced: bool,
 }
 
@@ -81,7 +87,28 @@ impl Scroll {
             return;
         }
         self.target = y.clamp(0.0, self.max);
+        self.speed = 0.0;
         self.bar_left = BAR_SECONDS;
+    }
+
+    /// Goes with a finger, by `dy` at once.
+    pub fn pull(&mut self, dy: f32) {
+        if self.can_scroll() {
+            self.jump_to(self.offset + dy);
+            self.bar_left = BAR_SECONDS;
+        }
+    }
+
+    /// Goes on by itself, slower and slower.
+    pub fn throw(&mut self, speed: f32) {
+        if self.can_scroll() && !self.reduced {
+            self.speed = speed;
+        }
+    }
+
+    /// Stops what [`Scroll::throw`] began. True if it was still going.
+    pub fn stop(&mut self) -> bool {
+        std::mem::take(&mut self.speed).abs() > SLOWEST
     }
 
     /// Goes to `y` at once: no easing, no scrollbar.
@@ -105,6 +132,17 @@ impl Scroll {
 
     /// Advances easing and the scrollbar fade. Returns true while either moves.
     pub fn step(&mut self, dt: f32) -> bool {
+        if self.speed != 0.0 {
+            let on = self.offset + self.speed * dt;
+            self.offset = on.clamp(0.0, self.max);
+            self.target = self.offset;
+            self.speed *= (-dt / GLIDE_SECONDS).exp();
+            self.bar_left = BAR_SECONDS;
+            if self.speed.abs() < SLOWEST || self.offset != on {
+                self.speed = 0.0;
+            }
+            return true;
+        }
         let gap = self.target - self.offset;
         if self.reduced || gap.abs() < 0.25 {
             self.offset = self.target;
@@ -192,6 +230,32 @@ impl Scroll {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_thrown_page_goes_on_and_stops() {
+        let mut s = Scroll::new(false);
+        s.set_extent(500.0, 5000.0);
+        s.pull(100.0);
+        assert_eq!(s.offset, 100.0, "with the finger, at once");
+        s.throw(1000.0);
+        let mut frames = 0;
+        while s.speed != 0.0 {
+            s.step(1.0 / 60.0);
+            frames += 1;
+            assert!(frames < 300, "it stops by itself");
+        }
+        assert!((400.0..600.0).contains(&s.offset), "{}", s.offset);
+        s.throw(1000.0);
+        assert!(s.stop() && !s.stop(), "a finger stops it");
+        // At the end there is nowhere to go.
+        s.throw(1.0e6);
+        s.step(1.0 / 60.0);
+        assert_eq!((s.offset, s.speed), (4500.0, 0.0));
+        let mut calm = Scroll::new(true);
+        calm.set_extent(500.0, 5000.0);
+        calm.throw(1000.0);
+        assert!(!calm.stop(), "not with reduced motion");
+    }
 
     fn scroll() -> Scroll {
         let mut s = Scroll::default();

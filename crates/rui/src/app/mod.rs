@@ -3,6 +3,7 @@
 //!
 //! - `view`: the interface between generated code and the runtime
 //! - `window`: the real windows, each driving the headless `engine`
+//! - `system`, `android`: what differs from one system to the next
 //! - `link`: the connection to `rui-dev`, in debug builds
 //! - `bench`: `RUI_BENCH`, how long frames take
 //! - `snapshot`: `RUI_SNAPSHOT`, one frame to a file
@@ -11,9 +12,12 @@ use crate::Error;
 use std::time::Duration;
 use winit::keyboard::{Key, ModifiersState};
 
+#[cfg(target_os = "android")]
+pub(crate) mod android;
 mod bench;
 mod link;
 mod snapshot;
+pub(crate) mod system;
 pub(crate) use snapshot::shoot;
 mod view;
 mod window;

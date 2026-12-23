@@ -81,17 +81,19 @@ jobs:
       - name: a screen reader can read and use it
         run: ci/reader.sh
 
-  # Nothing is run there, but the library and its apps stay buildable.
+  # Only compiled, which is quick; `platforms.yml` runs it there.
   other-systems:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-pc-windows-msvc, aarch64-apple-darwin
+          targets: x86_64-pc-windows-msvc, aarch64-apple-darwin, aarch64-apple-ios, aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
       - run: RUSTFLAGS="-D warnings" cargo check -p rui -p counter --locked --target x86_64-pc-windows-msvc
       - run: RUSTFLAGS="-D warnings" cargo check -p rui -p counter --locked --target aarch64-apple-darwin
+      - run: RUSTFLAGS="-D warnings" cargo check -p rui -p counter --locked --target aarch64-apple-ios
+      - run: RUSTFLAGS="-D warnings" cargo check -p rui -p counter --locked --target aarch64-linux-android
 
   # `rust-version` in Cargo.toml.
   oldest-rust:
