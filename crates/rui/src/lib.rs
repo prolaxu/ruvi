@@ -33,12 +33,14 @@
 //! ```
 
 mod app;
+mod aria;
 mod asks;
 mod background;
 pub mod dev;
 pub mod edit;
 mod engine;
 mod error;
+mod files;
 mod into_text;
 mod kit;
 #[doc(hidden)]
@@ -49,16 +51,20 @@ pub mod testing;
 mod util;
 
 pub use app::{launch, run, App, Click, Control, Drag, Effects, Event, View, WindowConfig};
-pub use asks::{copy, focus, focus_all};
+pub use aria::{Aria, AriaMeta, Role};
+pub use asks::{copy, exit, focus, focus_all};
 pub use background::{Background, Sender};
-pub use edit::{Editing, Sel};
+pub use edit::{__rows_in, Editing, Sel};
 pub use error::Error;
+pub use files::Files;
 #[doc(hidden)]
 pub use into_text::{__set, __text, __write, IntoText};
 pub use kit::color::Color;
 pub use kit::{assign, color, edit, fmt, KeyPress, Selection, Sort, TextInput};
 #[doc(hidden)]
-pub use kit::{rows_changed as __rows_changed, see_rows as __see_rows};
+pub use kit::{
+    key as __key, rekey as __rekey, rows_changed as __rows_changed, see_rows as __see_rows,
+};
 pub use meta::{
     Animate, ClipBox, Effect, Interactive, Layer, ListMeta, Meta, Raised, ScrollArea, Shadow,
 };

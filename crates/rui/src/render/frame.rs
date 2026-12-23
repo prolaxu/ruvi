@@ -79,6 +79,7 @@ mod tests {
 
     fn layer(boxes: (usize, usize)) -> Layer {
         Layer {
+            host: (0, 0),
             boxes,
             texts: (0, 0),
             fixed: true,

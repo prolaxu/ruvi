@@ -18,29 +18,31 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.90"
 authors = ["Laxman Adhikari"]
 license = "MIT"
+repository = "https://github.com/prolaxu/ruvi"
 readme = "README.md"
 keywords = ["gui", "ui", "wgpu", "vue", "declarative"]
 categories = ["gui"]
 
-# For the library crates (the examples call libc and keep the defaults).
+# For every crate but the examples that call libc.
 [workspace.lints.rust]
 unsafe_code = "deny"
 
 [workspace.dependencies]
-rui = { path = "crates/rui" }
-rui-build = { path = "crates/rui-build" }
-rui-macros = { path = "crates/rui-macros" }
-rui-net = { path = "crates/rui-net" }
+# The version is for crates.io, where the path is dropped. Keep it the same as
+# `workspace.package.version`.
+rui = { path = "crates/rui", version = "0.1.0" }
+rui-build = { path = "crates/rui-build", version = "0.1.0" }
+rui-macros = { path = "crates/rui-macros", version = "0.1.0" }
 winit = "0.30"
-wgpu = "24"
+wgpu = "30"
 bytemuck = { version = "1.21", features = ["derive"] }
 pollster = "0.4"
-glyphon = "0.8"
+glyphon = "0.12"
 roxmltree = "0.20"
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled", "fallible_uint"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 mysql = { version = "28", default-features = false, features = ["minimal-rust", "rustls-tls"] }
 

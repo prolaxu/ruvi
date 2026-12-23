@@ -7,6 +7,7 @@
 //! through two small traits, [`Fonts`] and [`Clipboard`], and as arguments
 //! (the time, the window's size).
 //!
+//! - `access`: what a screen reader is told, and what it can do
 //! - `audit`: finds problems in what is shown, for tests and the dev tools
 //! - `hit`: what is at a point
 //! - `inspect`: which element is where, for the dev tools
@@ -26,6 +27,7 @@ use scroll::Scroll;
 use std::time::Instant;
 use winit::keyboard::ModifiersState;
 
+mod access;
 mod audit;
 mod effects;
 mod hit;
@@ -208,10 +210,8 @@ impl<V: View> Engine<V> {
         self.redraw |= self.view.dirty();
         // A text box that is disabled while typed in stops taking keys.
         if self.view.off().contains(&true) {
-            let id = self.view.editing().map(|e| e.id);
-            let mut boxes = self.view.meta().interactive.iter();
-            let field = boxes.find(|it| it.edit && it.id == id);
-            if id.is_some() && field.is_some_and(|it| self.is_off(it.index)) {
+            let field = self.typing_in().map(|k| &self.view.meta().interactive[k]);
+            if field.is_some_and(|it| self.is_off(it.index)) {
                 self.view.action("", None);
                 self.redraw |= self.view.sync();
             }
@@ -305,16 +305,23 @@ impl<V: View> Engine<V> {
     /// A text box that is no longer shown, like one in a dialog that closed,
     /// gives up the keyboard.
     fn leave_hidden(&mut self) {
-        let Some(id) = self.view.editing().map(|e| e.id) else {
-            return;
-        };
-        let mut all = self.view.meta().interactive.iter();
-        let field = all.find(|it| it.edit && it.id == Some(id));
+        let field = self.typing_in().map(|k| &self.view.meta().interactive[k]);
         let rect = field.and_then(|it| self.view.boxes().get(it.index));
         if rect.is_some_and(|b| b.rect[2] <= 0.0) {
             self.view.action("", None);
             self.sync();
         }
+    }
+
+    /// The text box that has the keyboard, by its place in
+    /// `Meta::interactive`. `None` too for a row of a virtual list that has
+    /// scrolled away.
+    pub(super) fn typing_in(&mut self) -> Option<usize> {
+        let (id, item) = self.view.editing().map(|e| (e.id, e.item))?;
+        let mut all = self.view.meta().interactive.iter();
+        all.position(|it| {
+            it.edit && it.id == Some(id) && (item.is_none() || self.item_of(it.index) == item)
+        })
     }
 
     /// The `<img>` boxes on screen: calls `show(box, source, fit)` for each.

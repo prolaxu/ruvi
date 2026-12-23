@@ -51,6 +51,27 @@ pub struct Editing<'a> {
     pub label: Option<usize>,
     /// The box's id, as its clicks report it.
     pub id: &'static str,
+    /// In a list, the row it is in: every row's box has the same id.
+    pub item: Option<usize>,
+}
+
+/// `todos.items[2].text` as `focus` takes it: `todos.items[].text` and the
+/// rows, `[2]`.
+#[doc(hidden)]
+pub fn __rows_in(path: &str) -> (String, Vec<usize>) {
+    let (mut out, mut rows) = (String::with_capacity(path.len()), Vec::new());
+    let mut rest = path;
+    while let Some((before, (row, after))) = rest
+        .split_once('[')
+        .and_then(|(b, r)| Some((b, r.split_once(']')?)))
+    {
+        out.push_str(before);
+        out.push_str("[]");
+        rows.extend(row.trim().parse::<usize>());
+        rest = after;
+    }
+    out.push_str(rest);
+    (out, rows)
 }
 
 /// What a key did to the text.

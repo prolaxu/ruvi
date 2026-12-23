@@ -1,7 +1,17 @@
 <!-- <meter> : a thin bar `pct` percent full. -->
 <import src="../theme.rui" />
 
-<template props="pct fill">
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    /// 0 to 100.
+    pub pct: f32,
+    /// A color or a gradient.
+    pub fill: rui::Color,
+}
+</rscript>
+
+<template>
     <box class="meter" margin="20 0 0 0">
         <box :width="pct + '%'" height="6" radius="3" :bg="fill" />
     </box>

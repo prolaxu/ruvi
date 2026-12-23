@@ -21,7 +21,7 @@ impl<V: View> Engine<V> {
     }
 
     /// The open toasts drawn above `top_layer`, topmost first.
-    fn toasts(&self) -> impl Iterator<Item = &'static Layer> + '_ {
+    pub(super) fn toasts(&self) -> impl Iterator<Item = &'static Layer> + '_ {
         let under = self.top_layer().map_or(0, |l| l.boxes.0);
         let layers = self.view.meta().layers.iter().rev();
         layers.filter(move |l| l.passive && l.boxes.0 >= under && self.is_open(l))
@@ -36,7 +36,7 @@ impl<V: View> Engine<V> {
     /// Whether input can get to box `i`: it is in the open overlay on top, or
     /// there is none, or it is in a toast; and it isn't part of a tooltip.
     pub(super) fn reachable(&self, i: usize) -> bool {
-        (self.top_layer().map_or(true, |l| l.has_box(i)) || self.toasts().any(|l| l.has_box(i)))
+        (self.top_layer().is_none_or(|l| l.has_box(i)) || self.toasts().any(|l| l.has_box(i)))
             && !self
                 .view
                 .meta()

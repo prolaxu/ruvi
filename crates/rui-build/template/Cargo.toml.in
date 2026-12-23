@@ -5,10 +5,10 @@ edition = "2021"
 publish = false
 
 [dependencies]
-rui = { path = "__RUI__" }
+rui = __RUI__
 
 [build-dependencies]
-rui-build = { path = "__RUI_BUILD__" }
+rui-build = __RUI_BUILD__
 
 # Its own workspace, so it builds wherever it is.
 [workspace]

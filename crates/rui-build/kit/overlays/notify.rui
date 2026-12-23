@@ -23,14 +23,14 @@ pub struct Props {
 </rscript>
 
 <template>
-    <overlay v-if="model" :position="position" passive :timeout="timeout" @close="model = false">
+    <overlay role="status" v-if="model" :position="position" passive :timeout="timeout" @close="model = false">
         <row class="w-[340] px-4 py-3 gap-3 rounded-xl items-center bg-surface-2 border border-line shadow-lift">
             <icon :name="icon" class="text-lg" :color="color" />
             <col class="gap-0.5">
                 <text class="text-sm font-medium text-text">{{ message }}</text>
                 <text v-if="caption != ''" class="text-xs text-muted">{{ caption }}</text>
             </col>
-            <box class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-white/8" @click="model = false">
+            <box class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-white/8" aria-label="Close" @click="model = false">
                 <icon name="close" class="text-xs text-muted" />
             </box>
         </row>

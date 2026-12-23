@@ -68,6 +68,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let store = self.lists[outer.list].store;
         self.lists.push(ListDef {
             name: field.to_string(),
+            item: ty,
+            computed: self.lists[outer.list].computed,
             max: max.unwrap_or(100),
             store,
             members,
@@ -75,6 +77,47 @@ impl<'a, 'input> Ctx<'a, 'input> {
             parent: Some(outer.list),
         });
         Ok(self.lists.len() - 1)
+    }
+
+    /// `:key="t.id"` on a `v-for` of `t`, as the code after the item: `.id`.
+    /// `:key="i"` is as good as none.
+    fn row_key(
+        &self,
+        node: XNode,
+        item: &str,
+        index: Option<&str>,
+        list: usize,
+    ) -> Result<Option<String>, Error> {
+        let Some(key) = self.attrs(node).into_iter().find(|a| a.name == ":key") else {
+            return match self.has(node, "key") {
+                true => Err(self.err(node, format!("key is bound: :key=\"{item}.id\""))),
+                false => Ok(None),
+            };
+        };
+        let src = key.value.trim();
+        if index == Some(src) {
+            return Ok(None);
+        }
+        let l = &self.lists[list];
+        let field = src.strip_prefix(item).and_then(|f| f.strip_prefix('.'));
+        let found = field.and_then(|f| l.members.iter().find(|m| m.name == f));
+        match found {
+            Some(m) if m.ty != VarType::Color => Ok(Some(match m.call {
+                true => format!(".{}()", m.name),
+                false => format!(".{}", m.name),
+            })),
+            _ => {
+                let ok = l.members.iter().filter(|m| m.ty != VarType::Color);
+                let have: Vec<_> = ok.map(|m| format!("{item}.{}", m.name)).collect();
+                Err(self.err(
+                    node,
+                    format!(
+                        "key is what no other item has, like an id: one of {}, not '{src}'",
+                        have.join(", ")
+                    ),
+                ))
+            }
+        }
     }
 
     /// An element with `v-for="(item, i) in store.list"`: the element itself
@@ -178,6 +221,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if node.has_tag_name("slot") {
             return Err(self.err(node, "v-for can't be on a <slot/>; wrap it in a <col>"));
         }
+        let key = self.row_key(node, &item, index.as_deref(), list)?;
         let (b0, t0) = (self.boxes.len(), self.texts.len());
         let nested = self.alias.is_some();
         let outer_row = std::mem::replace(&mut self.row_box, b0);
@@ -185,7 +229,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
             return Err(self.err(node, "a list inside another list's rows can't be virtual"));
         }
         self.outer = self.alias.take();
-        self.alias = Some(Alias { item, index, list });
+        self.alias = Some(Alias {
+            item,
+            index,
+            list,
+            key,
+        });
         let outer_for = self.for_node.replace(node);
         let around = self.in_virtual;
         self.in_virtual |= outer_for.is_some_and(|n| self.has(n, "virtual"));
@@ -264,7 +313,16 @@ impl<'a, 'input> Ctx<'a, 'input> {
             self.lists[list].max
         };
         let (sb, st) = (b1 - b0, t1 - t0);
+        // Every row's <scroll> scrolls on its own.
+        let mut areas = self.scrolls.clone();
+        areas.retain(|a| (b0..b1).contains(&a.index));
         for i in 1..max {
+            self.scrolls.extend(areas.iter().map(|a| ScrollArea {
+                index: a.index + i * sb,
+                boxes: (a.boxes.0 + i * sb, a.boxes.1 + i * sb),
+                texts: (a.texts.0 + i * st, a.texts.1 + i * st),
+                ..*a
+            }));
             for j in b0..b1 {
                 let mut b = self.boxes[j].clone();
                 b.copy = true;

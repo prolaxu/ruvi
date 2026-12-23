@@ -119,6 +119,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
 
         let (title, width, height, min_width, min_height, resizable, background, focus_color);
+        let (mut app_id, mut icon) = (None, None);
         let mut nodes = Vec::new();
         let mut no_effects = [Expr::Bool(false), Expr::Bool(false)];
         if let Some(root) = window {
@@ -137,6 +138,16 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 }
             };
             title = root.attribute("title").unwrap_or("rui").to_string();
+            app_id = root.attribute("app-id").map(str::to_string);
+            if let Some(id) = app_id.as_deref().filter(|id| !is_app_id(id)) {
+                return Err(self.err(
+                    root,
+                    format!("app-id is letters, digits, '-', '_' and '.', like 'org.example.Notes', not '{id}'"),
+                ));
+            }
+            if let Some(src) = root.attribute("icon") {
+                icon = Some(self.picture(root, src)?.0);
+            }
             background = match root.attribute("bg") {
                 Some(v) => self.color(root, v)?,
                 None => [0.059, 0.090, 0.165, 1.0],
@@ -163,6 +174,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             source_name: self.names[0].clone(),
             files: Vec::new(),
             title,
+            app_id,
+            icon,
             width,
             height,
             min_width,
@@ -194,7 +207,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 overlays.sort_by_key(|o| o.backdrop);
                 overlays
             },
-            scrolls: std::mem::take(&mut self.scrolls),
+            scrolls: {
+                // An inner one after those around it.
+                self.scrolls.sort_by_key(|a| a.index);
+                std::mem::take(&mut self.scrolls)
+            },
             clips: {
                 // Around before inside.
                 let mut clips = std::mem::take(&mut self.clips);
@@ -251,28 +268,27 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 }
                 let raw = self.raw_scripts[d].get(k).cloned();
                 let body = raw.as_ref().map_or("", |r| r.code.as_str());
+                // `import "stores/notes.rs";` is `<rscript src="stores/notes.rs"/>`.
+                let imports = raw.iter().flat_map(|r| &r.imports);
+                for import in imports {
+                    let Ok(want) = &import.what else { continue };
+                    if want.src.ends_with(".rs") {
+                        self.link(d, &want.src, &mut codes)
+                            .map_err(|message| Error::Schema {
+                                file: self.names[d].clone(),
+                                line: import.line,
+                                col: import.col,
+                                message,
+                            })?;
+                    }
+                }
                 match node.attribute("src") {
                     Some(src) => {
                         if !body.trim().is_empty() {
                             return Err(self.err(node, "an <rscript src=\"...\"> has no code of its own; put it in the file"));
                         }
-                        let dir = self.paths[d]
-                            .parent()
-                            .map(Path::to_path_buf)
-                            .unwrap_or_default();
-                        let path = normalize(&dir.join(src));
-                        let path = std::path::absolute(&path).unwrap_or(path);
-                        // A store in its own file is shared, like a Pinia
-                        // store: one, however many files use it.
-                        if self.linked.contains(&path) {
-                            continue;
-                        }
-                        let code = (self.load)(&path).map_err(|e| {
-                            self.err(node, format!("cannot read '{}': {e}", path.display()))
-                        })?;
-                        codes.push((code, path.display().to_string(), 1));
-                        self.scripts.push(Script::Linked(path.clone()));
-                        self.linked.push(path);
+                        self.link(d, src, &mut codes)
+                            .map_err(|m| self.err(node, m))?;
                     }
                     None => {
                         let Some(raw) = raw else { continue };
@@ -295,7 +311,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                             file: self.names[d].clone(),
                             line: line as u32,
                             col: col as u32,
-                            message,
+                            message: late_import(&code, line).unwrap_or(message),
                         })?;
                         if let Some(rust) = expanded {
                             code = rust;
@@ -331,11 +347,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 line: *line,
             })
             .collect();
-        let structs = rust::read(&sources).map_err(|(file, line, col, msg)| Error::Schema {
-            file,
-            line: line as u32,
-            col: col as u32,
-            message: format!("Rust syntax: {msg}"),
+        let structs = rust::read(&sources).map_err(|(file, line, col, msg)| {
+            let mut all = codes.iter().filter(|c| c.1 == file);
+            let late = all.find_map(|c| late_import(&c.0, line));
+            Error::Schema {
+                file,
+                line: line as u32,
+                col: col as u32,
+                message: late.unwrap_or(format!("Rust syntax: {msg}")),
+            }
         })?;
         self.declared_api(&structs, &local, &inline_files)?;
         // Most components only declare props: nothing is left to compile.
@@ -345,6 +365,27 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if setup {
             self.root_local = self.stores.iter().position(|s| s.ty == "Setup");
         }
+        Ok(())
+    }
+
+    /// Reads the Rust file `src` names, from file `d`. A store in its own
+    /// file is shared, like a Pinia store: one, however many files use it.
+    fn link(
+        &mut self,
+        d: usize,
+        src: &str,
+        codes: &mut Vec<(String, String, usize)>,
+    ) -> Result<(), String> {
+        let dir = self.paths[d].parent();
+        let path = full(&locate(src, dir.unwrap_or(Path::new("")), self.load)?);
+        if self.linked.contains(&path) {
+            return Ok(());
+        }
+        let code =
+            (self.load)(&path).map_err(|e| format!("cannot read '{}': {e}", path.display()))?;
+        codes.push((code, path.display().to_string(), 1));
+        self.scripts.push(Script::Linked(path.clone()));
+        self.linked.push(path);
         Ok(())
     }
 
@@ -373,11 +414,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
             let d = self.declared.entry(component.clone()).or_default();
             let twice = match &st.kind {
                 rust::Kind::Emits(events) => {
-                    if let Some(e) = events
-                        .iter()
-                        .find(|e| e.value.as_ref().is_some_and(|t| var_type(t).is_none()))
-                    {
-                        return Err(Self::rust_err(&st.file, st.line, format!("event '{}' can carry one value: a number, bool, String or rui::Color, like Picked(i32)", e.name)));
+                    // An item's struct may be in the app's files, which
+                    // aren't there when a component is checked alone.
+                    let carries =
+                        |t: &RustTy| matches!(t, RustTy::Named(_)) || var_type(t).is_some();
+                    if let Some(e) = events.iter().find(|e| !e.values.iter().all(carries)) {
+                        return Err(Self::rust_err(&st.file, st.line, format!("event '{}' can carry numbers, bools, String, rui::Color and a list's items, like Picked(i32) or Moved(i32, i32)", e.name)));
                     }
                     d.emits.replace(events.clone()).is_some()
                 }
@@ -534,7 +576,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
 /// `code` with lines `a..=b` (1-based) emptied, so the lines after keep
 /// their numbers.
 /// `todo-item` -> `TodoItem`.
-fn camel(name: &str) -> String {
+pub(super) fn camel(name: &str) -> String {
     let words = name.split(['-', '_', '.']);
     let each = words.map(|w| {
         let mut c = w.chars();
@@ -542,6 +584,13 @@ fn camel(name: &str) -> String {
         first.unwrap_or_default() + c.as_str()
     });
     each.collect()
+}
+
+/// The message for an `import` under other code, where it isn't one.
+fn late_import(code: &str, line: usize) -> Option<String> {
+    let text = code.lines().nth(line.checked_sub(1)?)?.trim_start();
+    text.starts_with("import ")
+        .then(|| "imports go first in an <rscript>, above the rest of its code".to_string())
 }
 
 fn blank_lines(code: &str, (a, b): (usize, usize)) -> String {
@@ -562,4 +611,10 @@ fn declares_api(code: &str) -> bool {
             .split(|c: char| !(c.is_alphanumeric() || c == '_'))
             .any(|w| w == "Props" || w == "Emits")
     })
+}
+
+/// Whether `id` can name a `.desktop` file and a window.
+fn is_app_id(id: &str) -> bool {
+    let ok = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+    !id.is_empty() && !id.starts_with('.') && id.chars().all(ok)
 }

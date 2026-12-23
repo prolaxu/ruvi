@@ -1,7 +1,15 @@
 <!-- <stat-card> : a card with a title, a note on the right, and its content below. -->
 <import src="../theme.rui" />
 
-<template props="title note">
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub title: String,
+    pub note: String,
+}
+</rscript>
+
+<template>
     <box class="stat">
         <row justify="between" align="center">
             <text class="eyebrow">{{ title }}</text>

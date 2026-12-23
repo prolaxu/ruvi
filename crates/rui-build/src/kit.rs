@@ -118,6 +118,18 @@ pub fn source(name: &str) -> Option<&'static str> {
     MODULES.iter().find(|(n, _)| *n == name).map(|(_, s)| *s)
 }
 
+/// The module of component `name` in `from`: `btn` in `rui:kit` is
+/// `rui:kit/buttons/btn`.
+pub fn component(from: &str, name: &str) -> Option<&'static str> {
+    names().find(|m| {
+        let own = m
+            .strip_prefix(from)
+            .is_some_and(|r| r.is_empty() || r.starts_with('/'));
+        // Sections are `rui:kit/inputs`; components are one deeper.
+        own && m.matches('/').count() == 2 && m.rsplit('/').next() == Some(name)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;

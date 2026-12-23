@@ -6,7 +6,8 @@
 //! cd ~/code/my-app && cargo run
 //! ```
 //!
-//! The app depends on this checkout of rui by path.
+//! The app depends on rui by path if this was built from a checkout of it,
+//! and else on the version from crates.io.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -65,19 +66,14 @@ fn create(dir: &Path) -> Result<String, String> {
         .map(|w| w[..1].to_uppercase() + &w[1..])
         .collect::<Vec<_>>()
         .join(" ");
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .ok_or("cannot find rui's crates")?
-        .canonicalize()
-        .map_err(|e| e.to_string())?;
-    let path = |c: &str| crates.join(c).display().to_string().replace('\\', "/");
+    let from = |c: &str| dependency(Path::new(env!("CARGO_MANIFEST_DIR")), c);
 
     let fill = |text: &str| {
         text.replace("__NAME__", &name)
             .replace("__CRATE__", &name.replace('-', "_"))
             .replace("__TITLE__", &title)
-            .replace("__RUI__", &path("rui"))
-            .replace("__RUI_BUILD__", &path("rui-build"))
+            .replace("__RUI__", &from("rui"))
+            .replace("__RUI_BUILD__", &from("rui-build"))
     };
     for (file, text) in TEMPLATE {
         let p: PathBuf = dir.join(file);
@@ -87,6 +83,16 @@ fn create(dir: &Path) -> Result<String, String> {
         std::fs::write(&p, fill(text)).map_err(|e| format!("{}: {e}", p.display()))?;
     }
     Ok(name)
+}
+
+/// What a new app's `Cargo.toml` says for rui's `name`: the folder beside
+/// this crate's own, `here`, or this version if `cargo install` built it.
+fn dependency(here: &Path, name: &str) -> String {
+    let beside = here.parent().map(|crates| crates.join(name));
+    match beside.and_then(|p| p.canonicalize().ok()) {
+        Some(p) => format!("{{ path = {:?} }}", p.display().to_string()),
+        None => format!("{:?}", env!("CARGO_PKG_VERSION")),
+    }
 }
 
 /// The new app's files, from `template/`. The first two have other names
@@ -113,6 +119,18 @@ const TEMPLATE: &[(&str, &str)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn depends_on_rui_where_it_is() {
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let path = dependency(here, "rui");
+        assert!(
+            path.starts_with("{ path = ") && path.contains("rui"),
+            "{path}"
+        );
+        let installed = dependency(Path::new("/nowhere/rui-build-0.1.0"), "rui");
+        assert_eq!(installed, format!("{:?}", env!("CARGO_PKG_VERSION")));
+    }
 
     /// No file is forgotten, and every `.rui` in it checks.
     #[test]

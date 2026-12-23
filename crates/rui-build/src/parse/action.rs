@@ -21,29 +21,26 @@ impl<'a, 'input> Ctx<'a, 'input> {
             if stmt.is_empty() {
                 continue;
             }
-            if let Some((ev, value)) = emitted(stmt) {
-                let (value, handler) = self.emit(node, key, ev, value)?;
-                if let Some(h) = handler {
+            if let Some((ev, values)) = emitted(stmt) {
+                if let Some(h) = self.emit(node, key, ev, &values, &mut steps)? {
                     emitted_list = emitted_list.or(h.action.list);
-                    if let (Some(p), Some(e)) = (h.value, value) {
-                        if h.action.steps.iter().any(|s| s.uses_payload(p.n)) {
-                            steps.push(Step::Let(p.n, p.ty, e));
-                        }
-                    }
                     steps.extend(h.action.steps.iter().cloned());
                 }
                 any_emit = true;
                 continue;
             }
-            let step = match assignment(stmt) {
-                Some((lhs, op, rhs)) => self.set(node, key, lhs, &op, &rhs)?,
+            match assignment(stmt) {
+                Some((lhs, op, rhs)) => {
+                    let list = self.set(node, key, lhs, &op, &rhs, &mut steps)?;
+                    emitted_list = emitted_list.or(list);
+                    any_emit = true;
+                }
                 None => {
                     let (values, call) = self.call(node, key, stmt)?;
                     steps.extend(values);
-                    Step::Call(call)
+                    steps.push(Step::Call(call));
                 }
-            };
-            steps.push(step);
+            }
         }
         if steps.is_empty() && !any_emit {
             return Err(self.err(node, format!("{key} is empty")));
@@ -74,16 +71,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
         })
     }
 
-    /// `$emit('picked', value)`: the value, checked against the component's
-    /// declaration, and the use site's handler if it gave one.
-    #[allow(clippy::type_complexity)]
+    /// `$emit('picked', value)`: the use site's handler if it gave one, with
+    /// the values it reads, checked against the component's declaration,
+    /// worked out in `steps`.
     fn emit(
         &self,
         node: XNode,
         key: &str,
         ev: &str,
-        value: Option<&str>,
-    ) -> Result<(Option<Expr>, Option<&Handler>), Error> {
+        given: &[&str],
+        steps: &mut Vec<Step>,
+    ) -> Result<Option<&Handler>, Error> {
         let Some(frame) = self.frames.last() else {
             return Err(self.err(node, format!("{key}: $emit only works inside a component")));
         };
@@ -99,18 +97,92 @@ impl<'a, 'input> Ctx<'a, 'input> {
             };
             return Err(self.err(node, format!("{key}: this component doesn't list '{ev}' in its Emits; its events are: {have}{hint}")));
         };
-        let want = event.value.as_ref().and_then(var_type).map(|(t, _)| t);
-        let e = match (want, value) {
-            (None, None) => None,
-            (Some(ty), Some(src)) => Some(self.expr_src(node, key, src, ty)?),
-            (Some(ty), None) => {
-                return Err(self.err(node, format!("{key}: '{ev}' carries a {}: write $emit('{ev}', value)", ty.name())))
+        let want: Vec<ValTy> = event
+            .values
+            .iter()
+            .filter_map(|t| self.val_type(t))
+            .collect();
+        if given.len() != want.len() {
+            let carries = || {
+                let each: Vec<String> = want.iter().map(|t| format!("a {}", t.name())).collect();
+                each.join(" and ")
+            };
+            let message = match (want.len(), given.len()) {
+                (0, _) => format!("{key}: '{ev}' carries no value; declare its type in #[derive(rui::Emits)], like Picked(i32)"),
+                (1, _) => format!("{key}: '{ev}' carries {}: write $emit('{ev}', value)", carries()),
+                (n, _) => format!("{key}: '{ev}' carries {}: write $emit('{ev}', {})", carries(), vec!["value"; n].join(", ")),
+            };
+            return Err(self.err(node, message));
+        }
+        let handler = frame.events.get(ev);
+        for (k, (src, ty)) in given.iter().zip(&want).enumerate() {
+            let n = handler.map_or(0, |h| h.values[k].n);
+            let step = self.value(node, key, src, ty, n)?;
+            if handler.is_some_and(|h| h.action.steps.iter().any(|s| s.uses_payload(n))) {
+                steps.push(step);
             }
-            (None, Some(_)) => {
-                return Err(self.err(node, format!("{key}: '{ev}' carries no value; declare its type in #[derive(rui::Emits)], like Picked(i32)")))
-            }
+        }
+        Ok(handler)
+    }
+
+    /// What a value of this type is when an event carries it or a method
+    /// takes it. `None`: neither can.
+    pub(super) fn val_type(&self, t: &RustTy) -> Option<ValTy> {
+        let known = |n: &String| self.structs.iter().any(|s| s.name == *n);
+        match t {
+            RustTy::Named(n) if known(n) => Some(ValTy::Item(n.clone())),
+            RustTy::Ref(n) if known(n) => Some(ValTy::ItemRef(n.clone())),
+            t => var_type(t).map(|(t, _)| ValTy::Is(t)),
+        }
+    }
+
+    /// The step that works out `src` as value `n`, which must be a `want`.
+    fn value(
+        &self,
+        node: XNode,
+        key: &str,
+        src: &str,
+        want: &ValTy,
+        n: usize,
+    ) -> Result<Step, Error> {
+        let name = match want {
+            ValTy::Is(ty) => return Ok(Step::Let(n, *ty, self.expr_src(node, key, src, *ty)?)),
+            ValTy::Item(name) | ValTy::ItemRef(name) => name,
         };
-        Ok((e, frame.events.get(ev)))
+        match self.item_value(src) {
+            Some((from, have)) if have == *name => Ok(Step::LetItem(n, from)),
+            Some((_, have)) => Err(self.err(
+                node,
+                format!("{key}: '{src}' is a {have} but this needs a {name}"),
+            )),
+            None => Err(self.err(
+                node,
+                format!("{key}: this needs a {name}, the item of a v-for, not '{src}'"),
+            )),
+        }
+    }
+
+    /// A list item by its name in `v-for`, or as an event's value: where it
+    /// is, and its struct.
+    pub(super) fn item_value(&self, src: &str) -> Option<(ItemFrom, String)> {
+        let src = src.trim();
+        let src = src
+            .strip_prefix('(')
+            .and_then(|s| s.strip_suffix(')'))
+            .unwrap_or(src);
+        if let Some(axis) = src.strip_prefix("$event") {
+            let payload = self.payload.borrow();
+            let (p, _, field) = self.event_part(&payload, axis).ok()?;
+            return match &p.ty {
+                ValTy::Item(name) if field.is_empty() => {
+                    Some((ItemFrom::Payload(p.n), name.clone()))
+                }
+                _ => None,
+            };
+        }
+        let mut around = self.alias.iter().chain(&self.outer);
+        let a = around.find(|a| a.item == src)?;
+        Some((ItemFrom::Row(a.list), self.lists[a.list].item.clone()))
     }
 
     /// Whether a step uses component state that has a copy per row.
@@ -119,8 +191,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
         steps.iter().any(|st| {
             let mut any = match st {
                 Step::Call(c) => c.row,
-                Step::Set { var, .. } => per_row(self.vars[*var].store),
-                Step::StopIf(_) | Step::Let(..) => false,
+                Step::Set { target, .. } => match target.sym {
+                    Sym::Var(v) => per_row(self.vars[v].store),
+                    _ => false,
+                },
+                Step::StopIf(_) | Step::Let(..) | Step::LetItem(..) => false,
             };
             if let Some(e) = st.expr() {
                 e.each_sym(&mut |s| match s {
@@ -208,7 +283,106 @@ impl<'a, 'input> Ctx<'a, 'input> {
         Ok(a)
     }
 
-    /// `count += 1`, `on = !on`, `draft = ''`: changes a store field.
+    /// What setting `src` changes, and the expression that reads it: a
+    /// store's field, a field of a `v-for` item, or whatever the use site
+    /// bound to a prop.
+    pub(super) fn writer(
+        &self,
+        node: XNode,
+        key: &str,
+        src: &str,
+    ) -> Result<(Writer, String), Error> {
+        if let Some((frame, name)) = marked(src) {
+            let f = &self.frames[frame];
+            let p = &f.props[name];
+            return match &p.writer {
+                Some(w) => Ok((w.clone(), p.expr.clone())),
+                None => Err(self.cant_set(f, name, p)),
+            };
+        }
+        let path = self.local(src.trim());
+        let writer = Writer {
+            target: Some(self.target(node, key, &path)?),
+            ..Writer::default()
+        };
+        Ok((writer, path))
+    }
+
+    /// Why a component can't change its prop `name`: as in Vue, what the use
+    /// site only gives it is the use site's.
+    fn cant_set(&self, f: &Frame<'a, 'input>, name: &str, p: &Prop) -> Error {
+        let tag = f.site.tag_name().name();
+        let attr = name.replace('_', "-");
+        let model = match name {
+            "model" => "v-model".to_string(),
+            _ => format!("v-model:{attr}"),
+        };
+        let given = match (&p.text, p.missing) {
+            (_, Some(true)) => String::new(),
+            (Some(_), _) => format!(", which {attr}=\"...\" only gives it"),
+            (None, _) => format!(", which :{attr}=\"...\" only gives it"),
+        };
+        self.err(
+            f.site,
+            format!("<{tag}> changes its prop '{attr}'{given}; bind it with {model}=\"store.field\", or take the change with @update:{attr}=\"...\""),
+        )
+    }
+
+    /// The field that `path` names, to be changed.
+    pub(super) fn target(&self, node: XNode, key: &str, path: &str) -> Result<Target, Error> {
+        let scope = Scope { cx: self };
+        let (sym, ty) = scope
+            .path(path)
+            .map_err(|m| self.err(node, format!("{key}: {m}")))?;
+        let getter = || {
+            self.err(
+                node,
+                format!(
+                    "{key}: '{path}' is a getter, worked out from other fields; set those instead"
+                ),
+            )
+        };
+        let (access, editable) = match &sym {
+            Sym::Var(v) => (self.vars[*v].access, self.vars[*v].editable),
+            Sym::Getter(_) => return Err(getter()),
+            Sym::Item { call: true, field, .. } if !field.ends_with(".len") => {
+                return Err(getter())
+            }
+            Sym::Item {
+                list,
+                field,
+                access,
+                call: false,
+                ..
+            } => {
+                let l = &self.lists[*list];
+                if l.computed {
+                    return Err(self.err(
+                        node,
+                        format!("{key}: '{}' is computed, so a change to '{path}' would be lost; change the list it is worked out from", l.name),
+                    ));
+                }
+                let mut all = l.members.iter();
+                let m = all.find(|m| m.name == *field && !m.call);
+                (*access, m.is_some_and(|m| m.editable))
+            }
+            _ => {
+                return Err(self.err(
+                    node,
+                    format!("{key}: only a store's own field, or a field of a v-for item, can be set, not '{path}'"),
+                ))
+            }
+        };
+        Ok(Target {
+            sym,
+            ty,
+            access,
+            editable,
+        })
+    }
+
+    /// `count += 1`, `on = !on`, `draft = ''`: changes a store field, in
+    /// `steps`. The list whose row the use site's handlers need, if any.
     pub(super) fn set(
         &self,
         node: XNode,
@@ -216,58 +390,74 @@ impl<'a, 'input> Ctx<'a, 'input> {
         lhs: &str,
         op: &str,
         rhs: &str,
-    ) -> Result<Step, Error> {
-        let scope = Scope { cx: self };
-        let var = match scope.path(lhs.trim()) {
-            Ok((Sym::Var(v), _)) => v,
-            Ok((Sym::Getter(_), _)) => {
-                return Err(self.err(
-                    node,
-                    format!(
-                    "{key}: '{lhs}' is a getter, worked out from other fields; set those instead"
-                ),
-                ))
-            }
-            Ok(_) => {
-                return Err(self.err(
-                    node,
-                    format!("{key}: only a store's own field can be set, not '{lhs}'"),
-                ))
-            }
-            Err(m) => return Err(self.err(node, format!("{key}: {m}"))),
-        };
-        let v = &self.vars[var];
+        steps: &mut Vec<Step>,
+    ) -> Result<Option<usize>, Error> {
+        let (w, read) = self.writer(node, key, lhs)?;
+        let name = marked(lhs).map_or(lhs.trim(), |m| m.1);
+        let (now, want) = self.parse_expr(node, key, &read)?;
         let (value, ty) = self.parse_expr(node, key, rhs)?;
-        if ty != v.ty {
+        if ty != want {
             return Err(self.err(
                 node,
                 format!(
-                    "{key}: '{lhs}' is a {} but '{}' is a {}",
-                    v.ty.name(),
+                    "{key}: '{name}' is a {} but '{}' is a {}",
+                    want.name(),
                     rhs.trim(),
                     ty.name()
                 ),
             ));
         }
-        match (v.ty, op) {
+        match (want, op) {
             (_, "=") => {}
             (VarType::F32, "+=" | "-=" | "*=" | "/=") => {}
             (VarType::String, "+=") => {}
             _ => {
                 return Err(self.err(
                     node,
-                    format!("{key}: {op} doesn't work on a {}", v.ty.name()),
+                    format!("{key}: {op} doesn't work on a {}", want.name()),
                 ))
             }
         }
-        if v.ty == VarType::String && !v.editable && !(op == "=" && value.fold().is_some()) {
-            return Err(self.err(node, format!("{key}: '{lhs}' is a &str in Rust, so it can only be set to fixed text like '...'; make it a String to set it to anything")));
+        let fixed = op == "=" && value.fold().is_some();
+        let owned = w.target.as_ref().is_none_or(|t| t.editable);
+        if want == VarType::String && !owned && !fixed {
+            return Err(self.err(node, format!("{key}: '{name}' is a &str in Rust, so it can only be set to fixed text like '...'; make it a String to set it to anything")));
         }
-        Ok(Step::Set {
-            var,
-            op: op.to_string(),
-            value,
-        })
+        let value = match w.trim && want == VarType::String && op == "=" {
+            true => Expr::Call(expr::Func::Trim, vec![value]),
+            false => value,
+        };
+        // What it will be, for `@update:name`.
+        let next = || {
+            let op = match (op, want) {
+                ("+=", VarType::String) => expr::BinOp::Concat,
+                ("+=", _) => expr::BinOp::Add,
+                ("-=", _) => expr::BinOp::Sub,
+                ("*=", _) => expr::BinOp::Mul,
+                ("/=", _) => expr::BinOp::Div,
+                _ => return value.clone(),
+            };
+            Expr::Bin(op, Box::new(now.clone()), Box::new(value.clone()))
+        };
+        for h in &w.updates {
+            let n = h.values[0].n;
+            if h.action.steps.iter().any(|s| s.uses_payload(n)) {
+                steps.push(Step::Let(n, want, next()));
+            }
+        }
+        if let Some(target) = w.target {
+            steps.push(Step::Set {
+                target,
+                op: op.to_string(),
+                value: value.clone(),
+            });
+        }
+        let mut list = None;
+        for h in &w.updates {
+            list = list.or(h.action.list);
+            steps.extend(h.action.steps.iter().cloned());
+        }
+        Ok(list)
     }
 
     /// `store.method`, `store.method(i)` or `store.method(i, value, ...)`:
@@ -337,30 +527,34 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         // In the handler of an event with a value, the last argument can be
         // that value; as in Vue, a method written alone gets it too.
-        let (mut m_args, mut args, mut event) = (m.args.as_slice(), args, None);
+        let (mut m_args, mut args) = (m.args.as_slice(), args);
+        let mut event: Vec<(usize, ValTy)> = Vec::new();
         let mut steps = Vec::new();
         let mut values = Vec::new();
         let last = args.map(|a| a.rsplit(',').next().unwrap_or("").trim());
-        let payload = self.payload.get();
-        let fits =
-            |p: Payload| matches!(m_args, [t] if var_type(t).is_some_and(|(t, _)| t == p.ty));
-        match payload {
-            None if last == Some("$event") => {
+        let payload = self.payload.borrow();
+        let fits = |t: &RustTy, p: &Payload| match (self.val_type(t), &p.ty) {
+            (Some(ValTy::Item(a) | ValTy::ItemRef(a)), ValTy::Item(b)) => a == *b,
+            (Some(ValTy::Is(a)), ValTy::Is(b)) => a == *b,
+            _ => false,
+        };
+        let give = |t: &RustTy, p: &Payload| (p.n, self.val_type(t).expect("it fits"));
+        match payload.as_slice() {
+            [] if last == Some("$event") => {
                 return Err(self.err(
                     node,
                     format!("{key} carries no value, so there is no $event"),
                 ))
             }
-            Some(p)
-                if last == Some("$event")
-                    || (args.is_none()
-                        && m_args.len() == 1
-                        && (self.alias.is_none() || fits(p))) =>
+            [p] if last == Some("$event")
+                || (args.is_none()
+                    && m_args.len() == 1
+                    && (self.alias.is_none() || fits(&m_args[0], p))) =>
             {
                 let Some((t, rest)) = m_args.split_last() else {
                     return Err(self.err(node, format!("{key}: {ty}::{name} takes no arguments")));
                 };
-                if !var_type(t).is_some_and(|(t, _)| t == p.ty) {
+                if !fits(t, p) {
                     return Err(self.err(
                         node,
                         format!(
@@ -370,11 +564,27 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     ));
                 }
                 m_args = rest;
-                event = Some((p.n, p.ty));
+                event.push(give(t, p));
                 args = args.and_then(|a| a.rsplit_once(',')).map(|(a, _)| a.trim());
+            }
+            // Written alone, a method gets them all.
+            [_, _, ..] if args.is_none() && m_args.len() == payload.len() => {
+                if let Some(k) = (0..m_args.len()).find(|&k| !fits(&m_args[k], &payload[k])) {
+                    return Err(self.err(
+                        node,
+                        format!(
+                            "{key}: value {} it carries is a {}, but argument {0} of {ty}::{name} is not one",
+                            k + 1,
+                            payload[k].ty.name()
+                        ),
+                    ));
+                }
+                event.extend(m_args.iter().zip(payload.iter()).map(|(t, p)| give(t, p)));
+                m_args = &[];
             }
             _ => {}
         }
+        drop(payload);
         // Whatever comes after the indexes is worked out just before the call.
         if let Some(given) = args.filter(|a| !a.is_empty()) {
             let given: Vec<&str> = split_top(given, ',').into_iter().map(str::trim).collect();
@@ -395,7 +605,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 (true, _) => 1,
             };
             // Without the index's name in `v-for`, the message below says it.
-            let plain = given.len() == m_args.len() && m_args.iter().all(|t| var_type(t).is_some());
+            let plain =
+                given.len() == m_args.len() && m_args.iter().all(|t| self.val_type(t).is_some());
             // Only indexes, of a list of this store: they must be the right
             // ones, in order, which is checked below.
             let named = |g: &&str| {
@@ -406,11 +617,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
             let only_indexes = given.iter().all(named) && of_store(first);
             if plain && indexes < given.len() && !only_indexes {
                 for (src, t) in given[indexes..].iter().zip(&m_args[indexes..]) {
-                    let (want, _) = var_type(t).expect("checked");
-                    let e = self.expr_src(node, key, src, want)?;
+                    let want = self.val_type(t).expect("checked");
                     let n = self.handlers.get() + 1;
                     self.handlers.set(n);
-                    steps.push(Step::Let(n, want, e));
+                    steps.push(self.value(node, key, src, &want, n)?);
                     values.push((n, want));
                 }
                 m_args = &m_args[..indexes];
@@ -427,7 +637,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
         }
         // How the value is written after the indexes, for messages.
-        let tail = if event.is_some() { ", $event" } else { "" };
+        let tail = if event.is_empty() { "" } else { ", $event" };
         let n_args = match m_args {
             [] => 0,
             [RustTy::Num { .. }] => 1,
@@ -436,7 +646,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 return Err(self.err(
                     node,
                     format!(
-                        "{key}: write what {ty}::{name} takes, like {store}.{name}({}); it can take numbers, bools, text and colors",
+                        "{key}: write what {ty}::{name} takes, like {store}.{name}({}); it can take numbers, bools, text, colors and list items",
                         vec!["..."; m_args.len()].join(", ")
                     ),
                 ))
@@ -484,7 +694,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             if given != want {
                 return Err(self.err(node, format!("{key}: write {store}.{name}({want}{tail}); name the indexes in both v-for, like v-for=\"(g, gi) in ...\" and v-for=\"(t, ti) in g.tasks\"")));
             }
-        } else if let Some(args) = args.or(event.map(|_| "")) {
+        } else if let Some(args) = args.or((!event.is_empty()).then_some("")) {
             match (args, n_args) {
                 ("", 0) => {}
                 (x, 1) if x == want => {}

@@ -16,7 +16,7 @@ impl Image {
     /// `path` ends in `.ppm`.
     pub fn write(&self, path: impl AsRef<std::path::Path>) -> Result<(), Error> {
         let path = path.as_ref();
-        if path.extension().map_or(true, |e| e != "ppm") {
+        if path.extension().is_none_or(|e| e != "ppm") {
             let file = std::io::BufWriter::new(std::fs::File::create(path)?);
             let mut png = png::Encoder::new(file, self.width, self.height);
             png.set_color(png::ColorType::Rgba);
@@ -29,7 +29,7 @@ impl Image {
         }
         let mut out = format!("P6\n{} {}\n255\n", self.width, self.height).into_bytes();
         out.reserve(self.rgba.len() / 4 * 3);
-        for px in self.rgba.chunks_exact(4) {
+        for px in self.rgba.as_chunks::<4>().0 {
             out.extend_from_slice(&px[..3]);
         }
         std::fs::write(path, out)?;
@@ -57,12 +57,18 @@ impl Renderer {
         })
     }
 
+    /// Waits until the GPU has done all it was given.
+    fn wait(&self) -> Result<(), Error> {
+        let done = self.device.poll(wgpu::PollType::wait_indefinitely());
+        done.map(|_| ()).map_err(|e| Error::Lost(e.to_string()))
+    }
+
     /// Draws `frame` off-screen and waits for the GPU to finish, for
     /// measuring.
     pub fn draw_and_wait(&mut self, frame: &Frame) -> Result<(), Error> {
         let view = self.target().create_view(&Default::default());
         self.draw(frame, &view)?;
-        self.device.poll(wgpu::Maintain::Wait);
+        self.wait()?;
         Ok(())
     }
 
@@ -99,7 +105,7 @@ impl Renderer {
         buf.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
-        self.device.poll(wgpu::Maintain::Wait);
+        self.wait()?;
         rx.recv().map_err(|_| Error::OutOfMemory)?.map_err(|e| {
             Error::Io(std::io::Error::other(format!(
                 "could not read the frame back: {e}"
@@ -107,6 +113,7 @@ impl Renderer {
         })?;
 
         let data = buf.slice(..).get_mapped_range();
+        let data = data.map_err(|e| Error::Io(std::io::Error::other(e.to_string())))?;
         let bgra = matches!(
             self.config.format,
             wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
@@ -114,7 +121,7 @@ impl Renderer {
         let mut rgba = Vec::with_capacity((w * h * 4) as usize);
         for y in 0..h {
             let line = &data[(y * row) as usize..(y * row + w * 4) as usize];
-            for p in line.chunks_exact(4) {
+            for p in line.as_chunks::<4>().0 {
                 rgba.extend_from_slice(&if bgra {
                     [p[2], p[1], p[0], p[3]]
                 } else {

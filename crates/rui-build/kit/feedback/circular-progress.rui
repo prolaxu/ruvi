@@ -21,7 +21,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <box arc="1" :width="size" :height="size" :border="thickness + ' ' + track">
+    <box role="progressbar" :aria-valuenow="round(value * 100)" aria-valuemin="0" aria-valuemax="100" arc="1" :width="size" :height="size" :border="thickness + ' ' + track">
         <box class="justify-center items-center transition" :class="{ 'animate-spin': indeterminate }" :height="size"
              :arc="indeterminate ? 0.25 : value" :border="thickness + ' ' + color"><slot /></box>
     </box>

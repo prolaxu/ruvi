@@ -33,6 +33,46 @@ pub struct Var {
     pub editable: bool,
 }
 
+/// What an assignment or a text box changes: a store's field, or a field of
+/// the item of a `v-for` row.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Target {
+    /// `Sym::Var` or `Sym::Item`.
+    pub sym: Sym,
+    pub ty: VarType,
+    pub access: Access,
+    /// A `String` field (not a `&str`).
+    pub editable: bool,
+}
+
+/// What an event carries, or a method takes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ValTy {
+    Is(VarType),
+    /// An item of a list, by its struct's name.
+    Item(String),
+    /// The same for a method that takes a `&Row`.
+    ItemRef(String),
+}
+
+impl ValTy {
+    pub fn name(&self) -> &str {
+        match self {
+            ValTy::Is(t) => t.name(),
+            ValTy::Item(name) | ValTy::ItemRef(name) => name,
+        }
+    }
+}
+
+/// Where a list item that is passed on comes from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ItemFrom {
+    /// The `v-for` row of this list.
+    Row(usize),
+    /// `$event` number `n`.
+    Payload(usize),
+}
+
 /// A getter: a `pub fn name(&self) -> T` method of a store.
 #[derive(Clone, Debug)]
 pub struct Getter {
@@ -73,6 +113,17 @@ pub struct Store {
     /// A component's store inside `v-for`: one per row slot of this list,
     /// in a `Vec` of this many.
     pub rows: Option<(usize, usize)>,
+    /// `:key` on that `v-for`: its state goes where the item goes.
+    pub key: Option<RowKey>,
+}
+
+/// What an item is known by when its list changes: a member of the item, as
+/// code (`.id`). In a nested list, of the outer item too. Without one, a row
+/// is known by its place.
+#[derive(Clone, Debug, Default)]
+pub struct RowKey {
+    pub outer: Option<String>,
+    pub own: Option<String>,
 }
 
 /// Rust from a `<rscript>`: inline code (with the file it is written to) or a
@@ -253,6 +304,10 @@ pub struct ListNode {
 #[derive(Clone, Debug)]
 pub struct ListDef {
     pub name: String,
+    /// The struct its items are.
+    pub item: String,
+    /// Worked out from other state after every change, with `computed`.
+    pub computed: bool,
     /// `#[rui(max = N)]`: how many items the UI has room for.
     pub max: usize,
     pub store: usize,
@@ -272,6 +327,8 @@ pub struct Member {
     pub ty: VarType,
     pub access: Access,
     pub call: bool,
+    /// A `String` field, which `v-model` can edit.
+    pub editable: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -286,6 +343,10 @@ pub struct Container {
     pub justify: Justify,
     pub align: Align,
     pub padding: Edges,
+    /// Those that follow state, instead: the gap and that between lines, and
+    /// the padding at the top, right, bottom and left.
+    pub bind_gap: Option<Box<[Expr; 2]>>,
+    pub bind_padding: Option<Box<[Expr; 4]>>,
     /// The box this container draws, if any.
     pub box_index: Option<usize>,
     pub children: Vec<Node>,
@@ -372,12 +433,14 @@ pub enum Step {
     Call(Call),
     /// `field = value`, `field += value`, ...: `op` is `=`, `+=`, `-=`, `*=`, `/=`.
     Set {
-        var: usize,
+        target: Target,
         op: String,
         value: Expr,
     },
     /// `$emit('picked', value)`: the value, for the handler's `$event`.
     Let(usize, VarType, Expr),
+    /// The same for a list item.
+    LetItem(usize, ItemFrom),
     /// `:disabled="..."`: runs nothing after it while this holds.
     StopIf(Expr),
 }
@@ -388,7 +451,7 @@ impl Step {
         match self {
             Step::Set { value, .. } => Some(value),
             Step::StopIf(e) | Step::Let(_, _, e) => Some(e),
-            Step::Call(_) => None,
+            Step::Call(_) | Step::LetItem(..) => None,
         }
     }
 
@@ -396,8 +459,22 @@ impl Step {
     pub fn uses_payload(&self, n: usize) -> bool {
         match self {
             Step::Call(c) => c.values.iter().any(|(k, _)| *k == n),
-            s => s.uses(|s| matches!(s, Sym::Payload(k, _) if *k == n)),
+            Step::LetItem(_, from) => *from == ItemFrom::Payload(n),
+            s => s.uses(
+                |s| matches!(s, Sym::Payload(k, _) | Sym::PayloadField { n: k, .. } if *k == n),
+            ),
         }
+    }
+
+    /// Whether it reads the clicked row's item.
+    pub fn reads_item(&self) -> bool {
+        matches!(self, Step::LetItem(_, ItemFrom::Row(_)))
+            || self.uses(|s| matches!(s, Sym::Item { .. }))
+    }
+
+    /// Whether it changes the clicked row's item.
+    fn sets_item(&self) -> bool {
+        matches!(self, Step::Set { target, .. } if matches!(target.sym, Sym::Item { .. }))
     }
 
     /// Whether its expression uses a name that `f` picks.
@@ -420,15 +497,13 @@ impl Action {
         self.row
             || self.steps.iter().any(|s| match s {
                 Step::Call(c) => c.index.is_some() || c.row,
-                s => s.uses(|s| matches!(s, Sym::Item { .. } | Sym::Index(_))),
+                s => s.reads_item() || s.sets_item() || s.uses(|s| matches!(s, Sym::Index(_))),
             })
     }
 
     /// Whether a step reads the clicked item's fields.
     pub fn uses_item(&self) -> bool {
-        self.steps
-            .iter()
-            .any(|s| s.uses(|s| matches!(s, Sym::Item { .. })))
+        self.steps.iter().any(Step::reads_item)
     }
 }
 
@@ -448,7 +523,7 @@ pub struct Call {
     pub outer: bool,
     /// What it is given after the indexes, each worked out by a `Step::Let`
     /// before it: its number and type.
-    pub values: Vec<(usize, VarType)>,
+    pub values: Vec<(usize, ValTy)>,
     /// On a store with one copy per row: `store` names the row's copy, so
     /// the call needs the clicked row.
     pub row: bool,
@@ -480,9 +555,13 @@ impl Call {
                 arg.push_str(", ");
             }
             arg.push_str(&match ty {
-                VarType::F32 => format!("ev{n} as _"),
+                ValTy::Is(VarType::F32) => format!("ev{n} as _"),
                 // To a `String`, `&str` or `Cow<str>`.
-                VarType::String => format!("::std::convert::Into::into(ev{n}.as_str())"),
+                ValTy::Is(VarType::String) => {
+                    format!("::std::convert::Into::into(ev{n}.as_str())")
+                }
+                ValTy::Item(_) => format!("ev{n}.clone()"),
+                ValTy::ItemRef(_) => format!("&ev{n}"),
                 _ => format!("ev{n}"),
             });
         }
@@ -514,9 +593,19 @@ impl Call {
 /// A box with `v-model="store.field"`: an editable, focusable text field.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Input {
-    /// The string var it edits.
-    pub var: usize,
-    /// Its path as written, for `UiState::focus`.
+    /// The `String` it edits. `None`: it shows `value`, and `updates` are
+    /// told what was typed.
+    pub target: Option<Target>,
+    pub value: Expr,
+    /// `@update:model` handlers: each is given the text, as `$event` number
+    /// `n`, after an edit.
+    pub updates: Vec<(usize, Action)>,
+    /// `v-model.trim`: no spaces around it once the keyboard leaves it.
+    pub trim: bool,
+    /// The (innermost) list whose rows it is in.
+    pub list: Option<usize>,
+    /// Its path, for `UiState::focus`: `notes.title`, or in a row
+    /// `todos.items[].text`.
     pub path: String,
     /// The id its clicks report.
     pub id: String,
@@ -600,6 +689,8 @@ pub struct GenBox {
     /// A border that follows state: its width and color.
     pub bind_border: Option<(Expr, Expr)>,
     pub bind_radius: Option<Expr>,
+    /// A shadow that follows state: its x, y, blur and color.
+    pub bind_shadow: Option<[Expr; 4]>,
     pub interact: Option<Interact>,
     pub action: Option<Action>,
     /// `@drag`: runs while the pointer is pressed on it, with `$event.x/y`.
@@ -633,8 +724,19 @@ pub struct GenBox {
     pub keys: Option<(String, Vec<(String, Action)>)>,
     /// `@contextmenu`.
     pub context: Option<(String, Action)>,
+    /// `role` and `aria-*`.
+    pub aria: Option<Aria>,
     /// The element it draws, in `Ui::origins`.
     pub origin: Option<usize>,
+}
+
+/// What a screen reader is told about a box.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Aria {
+    /// The name of its `rui::Role`.
+    pub role: Option<&'static str>,
+    /// Fields of `rui::Aria`, and what they are.
+    pub fields: Vec<(&'static str, VarType, Expr)>,
 }
 
 impl GenBox {
@@ -696,6 +798,7 @@ impl GenBox {
             .iter()
             .chain(self.bind_border.iter().flat_map(|(w, c)| [w, c]))
             .chain(&self.bind_radius)
+            .chain(self.bind_shadow.iter().flatten())
             .chain(&self.opacity)
             .chain(&self.arc)
             .chain(&self.line)
@@ -737,6 +840,10 @@ pub struct Ui {
     /// Every file read, for `cargo:rerun-if-changed`.
     pub files: Vec<std::path::PathBuf>,
     pub title: String,
+    /// `app-id`; the crate's name if not given.
+    pub app_id: Option<String>,
+    /// `icon="icon.png"`: embedded in the app; absolute path.
+    pub icon: Option<std::path::PathBuf>,
     pub width: f32,
     pub height: f32,
     pub min_width: f32,
@@ -873,7 +980,7 @@ impl Ui {
             Sym::Getter(g) => out.extend(self.getters[*g].deps.iter().map(|d| self.dep_slot(*d))),
             Sym::Item { list, .. } | Sym::Index(list) => out.push(self.list_slot(*list)),
             Sym::Focused(_) => out.push(self.focus_slot()),
-            Sym::Event(_) | Sym::Payload(..) | Sym::Space(_) => {}
+            Sym::Event(_) | Sym::Payload(..) | Sym::PayloadField { .. } | Sym::Space(_) => {}
         });
         out.sort_unstable();
         out.dedup();

@@ -1,9 +1,9 @@
 <!-- <todo-item :text="..." :done="..." @toggle="..."> : one row of the list.
      A component file is like a Vue SFC: props and events in <rscript>, the
      look in <template>. -->
-<import src="../theme.rui" />
-
 <rscript>
+import "../theme.rui";
+
 /// What the parent passes in, like Vue's `defineProps`.
 #[derive(rui::Props)]
 pub struct Props {

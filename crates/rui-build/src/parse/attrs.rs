@@ -140,7 +140,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     return Err(format!("unknown utility '{u}' in :class"));
                 }
             }
+            for (side, v) in PADDING.iter().zip(ex.padding_sides()) {
+                let Some(v) = v else { continue };
+                match by_key.iter_mut().find(|(k, _)| k == side) {
+                    Some((_, all)) => all.push((cond.clone(), v)),
+                    None => by_key.push((side.to_string(), vec![(cond.clone(), v)])),
+                }
+            }
             for (k, v) in ex.finish(&classes) {
+                if k == "padding" && !matches!(node.tag_name().name(), "text" | "icon") {
+                    continue; // side by side, above
+                }
                 let key = match (node.tag_name().name(), k.as_str()) {
                     ("text", "color") => "color",
                     ("text" | "icon", _) if k != "bg" => {
@@ -150,6 +160,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     (_, "border") => "border",
                     (_, "radius") => "radius",
                     (_, "opacity") => "opacity",
+                    (_, "shadow") => "shadow",
+                    (_, "gap") => "gap",
+                    (_, "gap-x") => "gap-x",
+                    (_, "gap-y") => "gap-y",
                     _ => return Err(self.not_dynamic(utils, &k, cond)),
                 };
                 if v.starts_with("linear(") {
@@ -173,10 +187,27 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 .find(|a| a.name == key)
                 .map(|a| a.value.clone())
                 .or_else(|| classes.get(&key).cloned())
+                .or_else(|| {
+                    // `gap-2` with a `gap-x-4` that follows state, and `p-2`
+                    // with a `pl-4`.
+                    let side = PADDING.iter().position(|s| *s == key);
+                    let around = match side {
+                        Some(_) => "padding",
+                        None if key.starts_with("gap-") => "gap",
+                        None => return None,
+                    };
+                    let own = plain.iter().find(|a| a.name == around);
+                    let v = own.map(|a| &a.value).or_else(|| classes.get(around))?;
+                    Some(match side {
+                        Some(i) => utility::num(utility::css_sides(v)[i]),
+                        None => v.clone(),
+                    })
+                })
                 .unwrap_or_else(|| match key.as_str() {
                     "color" => utility::hex_of(DEFAULT_TEXT_COLOR),
-                    "border" => "none".into(),
+                    "border" | "shadow" => "none".into(),
                     "radius" => "0".into(),
+                    k if k.starts_with("gap") || k.starts_with("padding") => "0".into(),
                     "opacity" => "1".into(),
                     _ => "transparent".into(),
                 });
@@ -187,7 +218,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
             // A border is text: a width and a color.
             let value = |v: String| match key.as_str() {
-                "border" => format!("'{v}'"),
+                "border" | "shadow" => format!("'{v}'"),
                 _ => v,
             };
             let mut e = value(base);
@@ -199,6 +230,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 name: format!(":{key}"),
                 value: e,
                 outer: true,
+                trim: false,
                 action: None,
             });
         }
@@ -209,11 +241,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
     pub(super) fn plain_attrs(&self, node: XNode) -> Vec<Attr> {
         let mut out: Vec<Attr> = node
             .attributes()
-            .map(|a| Attr {
-                name: decode(a.name()),
-                value: a.value().to_string(),
-                outer: false,
-                action: None,
+            .map(|a| {
+                let name = decode(a.name());
+                let bare = name.strip_suffix(".trim");
+                let bare = bare.filter(|n| n.starts_with("v-model"));
+                Attr {
+                    trim: bare.is_some(),
+                    name: bare.map_or(name.clone(), str::to_string),
+                    value: a.value().to_string(),
+                    outer: false,
+                    action: None,
+                }
             })
             .collect();
         if let Some(f) = self.frames.last() {
@@ -244,8 +282,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// name becomes its value.
     pub(super) fn sub(&self, s: &str) -> String {
         match self.frames.last() {
-            Some(f) if !f.props.is_empty() => subst_props(s, &f.props),
+            Some(f) if !f.props.is_empty() => {
+                subst_words(s, &f.props, false, Some(self.frames.len() - 1))
+            }
             _ => s.to_string(),
+        }
+    }
+
+    /// The same for what a `v-model` binds: a prop's name stands for the
+    /// prop, not for its value, since it is changed.
+    pub(super) fn sub_model(&self, s: &str) -> String {
+        match self.frames.last() {
+            Some(f) if f.props.contains_key(s.trim()) => prop_mark(self.frames.len() - 1, s.trim()),
+            _ => self.sub(s),
         }
     }
 
@@ -270,10 +319,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 }
             }
         }
-        let src = if a.outer {
-            a.value.clone()
-        } else {
-            self.sub(&a.value)
+        let src = match a.outer {
+            true => a.value.clone(),
+            false if a.name.starts_with("v-model") => self.sub_model(&a.value),
+            false => self.sub(&a.value),
         };
         if !a.name.starts_with(':') {
             return Some(src);
@@ -286,7 +335,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             },
             // `:border="1 color"` in a component: not an expression, but the
             // props filled in give a fixed value.
-            Err(_) if TEXT_BOUND.contains(&key) => Some(src),
+            Err(_) if TEXT_BOUND.contains(&key) && !src.contains('?') => Some(src),
             Err(_) => Some(format!("{{{src}}}")),
         }
     }
@@ -501,6 +550,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
             let known = allowed.contains(&base)
                 || (base.starts_with("@keydown.") && allowed.contains(&"@click"));
             if !known {
+                if let Some(m) = base.strip_prefix("v-model.") {
+                    return Err(self.err(
+                        node,
+                        format!("v-model.{m} is not something v-model does; it has .trim"),
+                    ));
+                }
                 let old = match base {
                     "@keydown" => Some("say which key: @keydown.enter=\"store.action\""),
                     "on-click" => Some("write @click=\"store.action\""),
@@ -719,9 +774,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
     }
 
     pub(super) fn edges(&self, node: XNode, key: &str) -> Result<Edges, Error> {
-        let Some(s) = self.attr(node, key) else {
-            return Ok(Edges::default());
-        };
+        match self.attr(node, key) {
+            Some(s) => self.edges_of(node, key, &s),
+            None => Ok(Edges::default()),
+        }
+    }
+
+    fn edges_of(&self, node: XNode, key: &str, s: &str) -> Result<Edges, Error> {
         let vals = s
             .split_whitespace()
             .map(|v| self.number(node, key, v))
@@ -851,6 +910,97 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
     }
 
+    /// A `:shadow`'s x, y, blur and color, each following state.
+    pub(super) fn shadow_expr(&self, node: XNode, e: Expr, src: &str) -> Result<[Expr; 4], Error> {
+        match e {
+            Expr::Str(s) => {
+                let s = self.shadow(node, &s)?;
+                Ok([
+                    Expr::Num(s.x),
+                    Expr::Num(s.y),
+                    Expr::Num(s.blur),
+                    Expr::Color(s.color),
+                ])
+            }
+            Expr::If(c, a, b) => {
+                let a = self.shadow_expr(node, *a, src)?;
+                let b = self.shadow_expr(node, *b, src)?;
+                Ok(pick(&c, a, b))
+            }
+            _ => Err(self.err(
+                node,
+                format!("a shadow that follows state picks between fixed ones, like \"on ? '0 4 12 #00000066' : 'none'\", not '{src}'"),
+            )),
+        }
+    }
+
+    /// `gap`, `gap-x` or `gap-y`, which can follow state.
+    pub(super) fn space(&self, node: XNode, key: &str) -> Result<Option<Expr>, Error> {
+        let Some(v) = self.attr(node, key).filter(|v| binding(v).is_some()) else {
+            return Ok(self.attr_number(node, key)?.map(Expr::Num));
+        };
+        self.expr_of(node, key, &v, VarType::F32).map(Some)
+    }
+
+    /// The padding, and that which follows state: a number, or a text to
+    /// pick, like `:padding="small ? '4 8' : '12 16'"`.
+    pub(super) fn padding(&self, node: XNode) -> Result<(Edges, Option<[Expr; 4]>), Error> {
+        let all = self.attr(node, "padding");
+        let mut sides = match all.as_deref().and_then(binding) {
+            None => {
+                let e = self.edges(node, "padding")?;
+                [e.top, e.right, e.bottom, e.left].map(Expr::Num)
+            }
+            Some(src) => {
+                let (e, _) = self.parse_expr(node, "padding", src)?;
+                self.padding_expr(node, e, src)?
+            }
+        };
+        for (side, key) in sides.iter_mut().zip(PADDING) {
+            if let Some(v) = self.space(node, key)? {
+                *side = v;
+            }
+        }
+        let fixed = |i: usize| match sides[i] {
+            Expr::Num(n) => Some(n),
+            _ => None,
+        };
+        if let (Some(top), Some(right), Some(bottom), Some(left)) =
+            (fixed(0), fixed(1), fixed(2), fixed(3))
+        {
+            let e = Edges {
+                top,
+                right,
+                bottom,
+                left,
+            };
+            return Ok((e, None));
+        }
+        Ok((Edges::default(), Some(sides)))
+    }
+
+    fn padding_expr(&self, node: XNode, e: Expr, src: &str) -> Result<[Expr; 4], Error> {
+        let (e, ty) = match e {
+            Expr::Str(s) => {
+                let e = self.edges_of(node, "padding", &s)?;
+                return Ok([e.top, e.right, e.bottom, e.left].map(Expr::Num));
+            }
+            Expr::If(c, a, b) => {
+                let a = self.padding_expr(node, *a, src)?;
+                let b = self.padding_expr(node, *b, src)?;
+                return Ok(pick(&c, a, b));
+            }
+            e => (e, self.parse_expr(node, "padding", src)?.1),
+        };
+        match ty {
+            VarType::F32 => Ok(std::array::from_fn(|_| e.clone())),
+            _ => Err(self.err(
+                node,
+                format!("padding is a number, or a text to pick like \"small ? '4 8' : '12 16'\", not '{src}'"),
+            )),
+        }
+    }
+
     /// A `:border`'s width and color, each following state on its own.
     pub(super) fn border_expr(
         &self,
@@ -905,14 +1055,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
     pub(super) fn must_be_fixed(&self, key: &str, src: &str) -> String {
         match self.bound_prop(src) {
             Some((tag, prop)) => fixed_prop(&tag, &prop),
-            None => format!("{key} can't follow state; only width, height, bg, border, radius, opacity, color, places, v-if and text can"),
+            None => format!("{key} can't follow state; only width, height, padding, gap, bg, border, shadow, radius, opacity, color, places, v-if and text can"),
         }
     }
 
     fn not_dynamic(&self, utils: &str, key: &str, cond: &str) -> String {
         match self.bound_prop(cond) {
             Some((tag, prop)) => fixed_prop(&tag, &prop),
-            None => format!("'{utils}' sets {key}, which can't change with state; only bg, border, radius, opacity and text color can (use v-if for the rest)"),
+            None => format!("'{utils}' sets {key}, which can't change with state; only padding, gap, bg, border, shadow, radius, opacity and text color can (use v-if for the rest)"),
         }
     }
 
@@ -990,11 +1140,32 @@ pub(super) fn decode(name: &str) -> String {
     first.to_string() + &c.as_str().replace(BIND, ":")
 }
 
+/// The padding of each side, as attributes of their own.
+const PADDING: [&str; 4] = [
+    "padding-top",
+    "padding-right",
+    "padding-bottom",
+    "padding-left",
+];
+
+/// Part by part: `a` while `c` holds, else `b`.
+fn pick(c: &Expr, a: [Expr; 4], b: [Expr; 4]) -> [Expr; 4] {
+    let mut b = b.into_iter();
+    a.map(|a| {
+        let b = b.next().expect("four of each");
+        match a == b {
+            true => a,
+            false => Expr::If(Box::new(c.clone()), Box::new(a), Box::new(b)).simplify(),
+        }
+    })
+}
+
 /// Whether a layout element takes this attribute (so it can fall through).
 pub(super) fn is_element_attr(name: &str) -> bool {
     STYLE_ATTRS.contains(&name)
         || TEXT_STYLE_ATTRS.contains(&name)
         || ELEMENT_ATTRS.contains(&name)
+        || ARIA_ATTRS.contains(&name)
         || INPUT_ATTRS.contains(&name)
         || INTERACTION_ATTRS.contains(&name)
         || name.starts_with("@keydown.")

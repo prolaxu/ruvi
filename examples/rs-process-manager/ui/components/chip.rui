@@ -1,7 +1,15 @@
 <!-- <chip> : a toggle, filled while `on` is true. -->
 <import src="../theme.rui" />
 
-<template props="label on">
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub label: String,
+    pub on: bool,
+}
+</rscript>
+
+<template>
     <box class="chip" :bg="on ? $accent : transparent">
         <text class="chip-text" :color="on ? $bg : #aab4cc">{{ label }}</text>
     </box>

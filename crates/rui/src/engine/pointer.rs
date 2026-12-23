@@ -111,7 +111,7 @@ impl<V: View> Engine<V> {
     pub fn wheel(&mut self, dy: f32) {
         if let Some(k) = self.area_for_wheel(dy, false) {
             self.areas[k].scroll_by(dy);
-        } else if self.top_layer().map_or(true, |l| !l.fixed) && self.scroll.can_scroll() {
+        } else if self.top_layer().is_none_or(|l| !l.fixed) && self.scroll.can_scroll() {
             self.scroll.scroll_by(dy);
         } else {
             return;

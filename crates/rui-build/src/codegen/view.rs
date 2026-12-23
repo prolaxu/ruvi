@@ -71,36 +71,71 @@ impl Gen {
         self.line("    }");
     }
 
-    /// `View::image`: what each `<img>` box shows; for one in a list row,
-    /// from that row's item.
+    /// `View::image`: what each `<img>` box shows.
     pub(super) fn image_fn(&mut self, ui: &Ui) {
-        let imgs: Vec<(usize, Img)> = ui
-            .boxes
-            .iter()
-            .enumerate()
-            .filter_map(|(i, b)| Some((i, b.image.clone()?)))
-            .collect();
-        if imgs.is_empty() {
-            return;
-        }
-        self.line(
-            "    fn image(&self, index: usize) -> ::std::option::Option<::rui::ImageSrc<'_>> {",
-        );
-        self.line("        match index {");
-        for (i, img) in imgs {
-            let span = self.innermost(i, false).map(|k| self.spans[k]);
-            let value = match &img.src {
+        let boxes = ui.boxes.iter().enumerate();
+        let imgs = boxes.filter_map(|(i, b)| {
+            let value = match &b.image.as_ref()?.src {
                 ImgSrc::File(path) => format!(
                     "::rui::ImageSrc::Bytes(include_bytes!({:?}))",
                     path.display().to_string()
                 ),
-                ImgSrc::Expr(e) => {
-                    let prev = self.cur_list.replace(span.map(|sp| sp.list));
-                    let code = self.code(e, At::Method);
-                    self.cur_list.set(prev);
-                    format!("::rui::ImageSrc::Path(::std::borrow::Cow::Owned(::std::string::ToString::to_string(&({code}))))")
-                }
+                ImgSrc::Expr(e) => format!(
+                    "::rui::ImageSrc::Path(::std::borrow::Cow::Owned(::std::string::ToString::to_string(&({}))))",
+                    self.in_row(i, e)
+                ),
             };
+            Some((i, value))
+        });
+        let imgs: Vec<_> = imgs.collect();
+        self.by_box("image", "::rui::ImageSrc<'_>", imgs);
+    }
+
+    /// `View::aria`: what a screen reader is told about each box with a
+    /// `role` or `aria-*`.
+    pub(super) fn aria_fn(&mut self, ui: &Ui) {
+        let boxes = ui.boxes.iter().enumerate();
+        let all = boxes.filter(|(_, b)| !b.copy).filter_map(|(i, b)| {
+            let a = b.aria.as_ref()?;
+            let mut value = String::from("::rui::Aria { ");
+            if let Some(role) = a.role {
+                value += &format!("role: ::std::option::Option::Some(::rui::Role::{role}), ");
+            }
+            for (field, ty, e) in &a.fields {
+                let code = self.in_row(i, e);
+                let code = match ty {
+                    VarType::String => format!("::std::string::ToString::to_string(&({code}))"),
+                    _ => code,
+                };
+                value += &format!("{field}: ::std::option::Option::Some({code}), ");
+            }
+            Some((i, value + "..::std::default::Default::default() }"))
+        });
+        let all: Vec<_> = all.collect();
+        self.by_box("aria", "::rui::Aria", all);
+    }
+
+    /// `e`, for box `i`: in a list, about its row's item.
+    fn in_row(&self, i: usize, e: &Expr) -> String {
+        let list = self.innermost(i, false).map(|k| self.spans[k].list);
+        let prev = self.cur_list.replace(list);
+        let code = self.code(e, At::Method);
+        self.cur_list.set(prev);
+        code
+    }
+
+    /// A method of `View` that gives a value for some boxes: `values` has the
+    /// code for each, which for one in a list row can use that row's item.
+    fn by_box(&mut self, name: &str, ty: &str, values: Vec<(usize, String)>) {
+        if values.is_empty() {
+            return;
+        }
+        self.line(format!(
+            "    fn {name}(&self, index: usize) -> ::std::option::Option<{ty}> {{"
+        ));
+        self.line("        match index {");
+        for (i, value) in values {
+            let span = self.innermost(i, false).map(|k| self.spans[k]);
             match span {
                 None => self.line(format!(
                     "            {i} => ::std::option::Option::Some({value}),"
@@ -109,10 +144,15 @@ impl Gen {
                     let (first, stride) = (sp.boxes.0, sp.stride().0);
                     let def = self.lists[sp.list].clone();
                     let store = self.stores[def.store].clone();
-                    match sp.parent.map(|p| self.spans[p]) {
+                    let around = sp.parent.map(|p| self.spans[p]);
+                    let from = match around.map_or(first, |o| o.boxes.0) {
+                        0 => String::new(),
+                        n => format!("i >= {n} && "),
+                    };
+                    match around {
                         None => {
                             self.line(format!(
-                                "            i if i >= {first} && (i - {first}) % {stride} == {} && (i - {first}) / {stride} < {} => {{",
+                                "            i if {from}(i - {first}) % {stride} == {} && (i - {first}) / {stride} < {} => {{",
                                 i - first,
                                 sp.max
                             ));
@@ -126,7 +166,7 @@ impl Gen {
                             // Outer row, then this list's slot within it.
                             let (of, os) = (o.boxes.0, o.stride().0);
                             self.line(format!(
-                                "            i if i >= {of} && (i - {of}) / {os} < {} && {{ let r = (i - {of}) % {os} + {of}; r >= {first} && (r - {first}) % {stride} == {} && (r - {first}) / {stride} < {} }} => {{",
+                                "            i if {from}(i - {of}) / {os} < {} && {{ let r = (i - {of}) % {os} + {of}; r >= {first} && (r - {first}) % {stride} == {} && (r - {first}) / {stride} < {} }} => {{",
                                 o.max,
                                 i - first,
                                 sp.max

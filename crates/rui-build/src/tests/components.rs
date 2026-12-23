@@ -105,7 +105,7 @@ fn kit_props_are_checked() {
     assert!(e.contains("needs v-model="), "{e}");
     let e = err(r#"<btn label="A" flat="maybe" />"#);
     assert!(e.contains("takes true or false"), "{e}");
-    let e = err(r#"<textarea v-model="x" rows="many" />"#);
+    let e = err(r#"<textarea rows="many" v-model="x" />"#);
     assert!(e.contains("takes a number"), "{e}");
 }
 
@@ -201,7 +201,7 @@ fn components_like_vue() {
     // Errors
     let (msg, _) = fail(&src.replace("$emit('close')", "$emit('open')"));
     assert!(msg.contains("doesn't list 'open'"), "{msg}");
-    let (msg, _) = fail(&app(r#"<box :class="{ 'p-2': sys.busy }" />"#));
+    let (msg, _) = fail(&app(r#"<box :class="{ 'm-2': sys.busy }" />"#));
     assert!(msg.contains("can't change with state"), "{msg}");
     let (msg, _) = fail(&app(r#"<box @click="sys.label = 'x'" />"#));
     assert!(msg.contains("is a getter"), "{msg}");
@@ -253,6 +253,22 @@ fn images() {
     );
     assert!(c.contains("fn image(&self"), "an image dispatch");
     assert!(c.contains("::rui::ImageMeta { index: "));
+}
+
+#[test]
+fn window_app_id_and_icon() {
+    let window = |attrs: &str| format!("<template title=\"a\" {attrs}><text>a</text></template>");
+    let c = code(&window(""));
+    assert!(c.contains("app_id: env!(\"CARGO_PKG_NAME\")"), "{c}");
+    assert!(c.contains("icon: ::std::option::Option::None"), "{c}");
+    let c = code(&window("app-id=\"org.example.Notes\""));
+    assert!(c.contains("app_id: \"org.example.Notes\""), "{c}");
+    for id in ["", "my app", "../x", ".x"] {
+        let (m, _) = fail(&window(&format!("app-id=\"{id}\"")));
+        assert!(m.contains("app-id is letters"), "{m}");
+    }
+    let (m, _) = fail(&window("icon=\"nope.png\""));
+    assert!(m.contains("cannot read"), "{m}");
 }
 
 #[test]
@@ -454,8 +470,9 @@ fn emits_are_checked_against_their_declaration() {
     assert!(err("'closed'", "'closed', id").contains("carries no value"));
     assert!(err("'picked', id", "'picked', title").contains("needs a f32"));
     assert!(err("'closed'", "'update:title', title").contains("set the prop itself"));
-    assert!(err("Picked(u32)", "Picked(u32, u32)").contains("can carry one value"));
-    assert!(err("Picked(u32)", "Picked(Vec<u32>)").contains("can carry one value"));
+    assert!(err("Picked(u32)", "Picked(u32, u32)").contains("write $emit('picked', value, value)"));
+    assert!(err("Picked(u32)", "Picked(Vec<u32>)").contains("can carry numbers"));
+    assert!(err("Picked(u32)", "Picked(Nope)").contains("event 'picked' can't carry that"));
 }
 
 #[test]

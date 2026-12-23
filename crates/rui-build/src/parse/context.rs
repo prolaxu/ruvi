@@ -17,6 +17,9 @@ pub(super) struct ComponentDef<'a, 'input> {
     pub(super) types: HashMap<String, RustTy>,
     /// Events it sends with `$emit('name')`, handled at the use site.
     pub(super) emits: Vec<rust::Event>,
+    /// The props it changes itself, with `@click="open = !open"` or by
+    /// giving them to another component's `v-model`.
+    pub(super) sets: HashSet<String>,
 }
 
 /// A component's `#[derive(rui::Props)]` fields and `#[derive(rui::Emits)]`
@@ -32,6 +35,33 @@ pub(super) struct Declared {
 pub(super) struct Prop {
     pub(super) expr: String,
     pub(super) text: Option<String>,
+    /// What the component changes when it sets the prop. `None`: it can't.
+    pub(super) writer: Option<Writer>,
+    /// For an `Option`: whether it wasn't given, which `label.is_some()`
+    /// tells.
+    pub(super) missing: Option<bool>,
+}
+
+impl Prop {
+    /// Given with `:name="expr"`.
+    pub(super) fn bound(expr: String) -> Prop {
+        Prop {
+            expr,
+            text: None,
+            writer: None,
+            missing: None,
+        }
+    }
+}
+
+/// What a change of a prop goes to: what `v-model` binds, and the use
+/// site's `@update:name` handlers.
+#[derive(Clone, Default)]
+pub(super) struct Writer {
+    pub(super) target: Option<Target>,
+    pub(super) updates: Vec<Handler>,
+    /// `v-model.trim`.
+    pub(super) trim: bool,
 }
 
 /// An attribute: its name as written (`bg`, `:bg`, `@click`, `v-if`), its
@@ -42,6 +72,8 @@ pub(super) struct Attr {
     pub(super) name: String,
     pub(super) value: String,
     pub(super) outer: bool,
+    /// `v-model.trim`: the name is without the `.trim`.
+    pub(super) trim: bool,
     /// An event handler from a use site, parsed there (its names and
     /// `$emit`s mean what they mean where it was written).
     pub(super) action: Option<Action>,
@@ -64,17 +96,18 @@ pub(super) struct Frame<'a, 'input> {
 }
 
 /// A use site's handler of a component's event.
+#[derive(Clone)]
 pub(super) struct Handler {
     pub(super) action: Action,
-    /// The event's value, which the action may read as `$event`.
-    pub(super) value: Option<Payload>,
+    /// The event's values, which the action may read as `$event`.
+    pub(super) values: Vec<Payload>,
 }
 
 /// `$event` in the handler of an event with a value: the local `ev<n>`.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) struct Payload {
     pub(super) n: usize,
-    pub(super) ty: VarType,
+    pub(super) ty: ValTy,
 }
 
 /// `v-for="(item, i) in store.list"` being expanded.
@@ -83,6 +116,8 @@ pub(super) struct Alias {
     pub(super) item: String,
     pub(super) index: Option<String>,
     pub(super) list: usize,
+    /// `:key="t.id"`, as code: `.id`.
+    pub(super) key: Option<String>,
 }
 
 /// How the parent lays out its children, which a `v-for` list follows.
@@ -146,6 +181,8 @@ pub(super) struct Layout {
     pub(super) justify: Justify,
     pub(super) align: Align,
     pub(super) padding: Edges,
+    pub(super) bind_gap: Option<Box<[Expr; 2]>>,
+    pub(super) bind_padding: Option<Box<[Expr; 4]>>,
     pub(super) margin: Edges,
     pub(super) width: Width,
     pub(super) height: Height,
@@ -175,6 +212,8 @@ impl Layout {
                 justify: self.justify,
                 align: self.align,
                 padding: self.padding,
+                bind_gap: self.bind_gap,
+                bind_padding: self.bind_padding,
                 box_index,
                 children,
             }),
@@ -202,9 +241,31 @@ impl Layout {
 /// A `<rscript>` body, cut out before the XML is parsed.
 #[derive(Clone)]
 pub(super) struct RawScript {
+    /// Without its `import`s, which leave blanks.
     pub(super) code: String,
     pub(super) line: usize,
     pub(super) col: usize,
+    pub(super) imports: Vec<Import>,
+}
+
+/// `import { btn, input } from "rui:kit";` at the top of an `<rscript>`, or
+/// an `<import src="..."/>`.
+#[derive(Clone)]
+pub(super) struct Import {
+    /// Where it is in the file.
+    pub(super) line: u32,
+    pub(super) col: u32,
+    pub(super) what: Result<Wanted, String>,
+}
+
+/// What an import takes, and from where.
+#[derive(Clone)]
+pub(super) struct Wanted {
+    pub(super) src: String,
+    /// The components: none for all there are.
+    pub(super) names: Vec<String>,
+    /// Written in braces: `src` can be a folder.
+    pub(super) braces: bool,
 }
 
 /// What `no-ripple` and `no-animation` around an element leave it.
@@ -266,6 +327,9 @@ pub(super) struct Ctx<'a, 'input> {
     /// Checking one file on its own, and it is a component (its template
     /// has props or emits, or its <rscript> declares them), not an app.
     pub(super) main_component: bool,
+    /// State for the props a component changes when the use site doesn't
+    /// give them, by component: made once per use.
+    pub(super) owned: HashMap<String, rust::Struct>,
     /// How many instances of each component's state there are, for names.
     pub(super) instances: HashMap<String, usize>,
     /// `<overlay>`s found so far.
@@ -287,8 +351,8 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) row_box: usize,
     /// Parsing a `@drag` handler, where `$event.x` and `$event.y` work.
     pub(super) in_drag: std::cell::Cell<bool>,
-    /// Parsing the handler of an event with a value: what `$event` is.
-    pub(super) payload: std::cell::Cell<Option<Payload>>,
+    /// Parsing the handler of an event with values: what `$event` is.
+    pub(super) payload: std::cell::RefCell<Vec<Payload>>,
     /// Handlers made so far, for their ids.
     pub(super) handlers: std::cell::Cell<usize>,
     /// The window width being laid out, for `md:` utilities (0: the base).
@@ -342,7 +406,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             handlers: std::cell::Cell::new(0),
             in_drag: std::cell::Cell::new(false),
             row_box: 0,
-            payload: std::cell::Cell::new(None),
+            payload: std::cell::RefCell::new(Vec::new()),
+            owned: HashMap::new(),
             windows: 0,
             scrolls: Vec::new(),
             clips: Vec::new(),

@@ -12,27 +12,51 @@ impl Gen {
         }
         self.line("");
         self.line("    fn rui_editing(&mut self) -> ::std::option::Option<::rui::Editing<'_>> {");
-        self.line("        let f = self.rui_focus?;");
+        self.line("        #[allow(unused_variables)]");
+        self.line("        let (f, row) = self.rui_focus?;");
         self.line("        let (text, max, multiline, label, id) = match f {");
         for (k, i) in ui.inputs.iter().enumerate() {
-            let place = self.slot_place(ui, i.var);
-            let label = match i.label {
-                Some(l) => format!("::std::option::Option::Some({l})"),
-                None => "::std::option::Option::None".into(),
+            let around = self.cur_list.replace(i.list);
+            let row = i.list.map_or(String::new(), |l| self.row_lets(l));
+            let (before, text) = match &i.target {
+                Some(t) => (String::new(), self.text_of(t)),
+                None => {
+                    let item = i.list.map_or(String::new(), |l| self.item_lets(l));
+                    let value = self.code(&i.value, At::Method);
+                    (
+                        format!("{item}let now = ::std::string::ToString::to_string(&{value}); if self.rui_typed != now {{ self.rui_typed = now; }} "),
+                        "&mut self.rui_typed".into(),
+                    )
+                }
             };
+            self.cur_list.set(around);
             self.line(format!(
-                "            {k} => (&mut self.{place}, {}, {}, {label}, {:?}),",
-                i.max, i.multiline, i.id
+                "            {k} => {{ {row}{before}({text}, {}, {}, {}, {:?}) }}",
+                i.max,
+                i.multiline,
+                self.label_of(i),
+                i.id
             ));
         }
         self.line("            _ => return ::std::option::Option::None,");
         self.line("        };");
-        self.line("        if self.rui_sel_of != ::std::option::Option::Some(f) {");
-        self.line("            self.rui_sel_of = ::std::option::Option::Some(f);");
+        let listed: Vec<String> = (0..ui.inputs.len())
+            .filter(|&k| ui.inputs[k].list.is_some())
+            .map(|k| k.to_string())
+            .collect();
+        self.line(match listed.is_empty() {
+            true => "        let item = ::std::option::Option::None;".to_string(),
+            false => format!(
+                "        let item = if matches!(f, {}) {{ ::std::option::Option::Some(row) }} else {{ ::std::option::Option::None }};",
+                listed.join(" | ")
+            ),
+        });
+        self.line("        if self.rui_sel_of != self.rui_focus {");
+        self.line("            self.rui_sel_of = self.rui_focus;");
         self.line("            self.rui_sel = ::rui::Sel::at(text.chars().count());");
         self.line("        }");
         self.line("        self.rui_sel.clamp(text.chars().count());");
-        self.line("        ::std::option::Option::Some(::rui::Editing { text, sel: &mut self.rui_sel, max, multiline, label, id })");
+        self.line("        ::std::option::Option::Some(::rui::Editing { text, sel: &mut self.rui_sel, max, multiline, label, id, item })");
         self.line("    }");
         self.line("");
         let carets: Vec<(usize, &String)> = ui
@@ -49,7 +73,7 @@ impl Gen {
             self.line("        match self.rui_focus {");
             for (n, (k, path)) in carets.iter().enumerate() {
                 self.line(format!(
-                    "            ::std::option::Option::Some({k}) => {{"
+                    "            ::std::option::Option::Some(({k}, _)) => {{"
                 ));
                 self.line(format!(
                     "                if self.{path} != self.rui_carets[{n}] {{"
@@ -73,17 +97,60 @@ impl Gen {
         if !carets.is_empty() {
             self.line("        self.rui_follow();");
         }
-        self.line("        match self.rui_focus {");
+        self.line(
+            "        let ::std::option::Option::Some((f, row)) = self.rui_focus else { return };",
+        );
+        self.line("        #[allow(unused_variables)]");
+        self.line("        let item = ::std::option::Option::Some(row);");
+        self.line("        match f {");
         for (k, i) in ui.inputs.iter().enumerate() {
+            let mut run = String::new();
+            if !i.updates.is_empty() {
+                run += match &i.target {
+                    Some(_) => "let ::std::option::Option::Some(now) = self.rui_editing().map(|e| e.text.clone()) else { return }; ",
+                    None => "let now = self.rui_typed.clone(); ",
+                };
+            }
+            for (n, a) in &i.updates {
+                let _ = write!(
+                    run,
+                    "{{ #[allow(unused_variables)] let ev{n} = now.clone(); {} }} ",
+                    self.with_item(a)
+                );
+            }
             if let Some(a) = &i.change {
-                self.line(format!(
-                    "            ::std::option::Option::Some({k}) => {{ {} }}",
-                    self.run(a)
-                ));
+                run += &self.with_item(a);
+            }
+            if !run.is_empty() {
+                self.line(format!("            {k} => {{ {run} }}"));
             }
         }
         self.line("            _ => {}");
         self.line("        }");
+        self.line("    }");
+        let trims: Vec<String> = (0..ui.inputs.len())
+            .filter(|&k| ui.inputs[k].trim)
+            .map(|k| k.to_string())
+            .collect();
+        if trims.is_empty() {
+            return;
+        }
+        self.line("");
+        self.line("    /// `v-model.trim`: takes the spaces around the text in box `f` away.");
+        self.line("    fn rui_trim(&mut self, f: (usize, usize)) {");
+        self.line(format!(
+            "        if !matches!(f.0, {}) {{ return; }}",
+            trims.join(" | ")
+        ));
+        self.line("        let now = self.rui_focus.replace(f);");
+        self.line("        let trimmed = self.rui_editing().is_some_and(|e| {");
+        self.line("            let t = e.text.trim().to_string();");
+        self.line("            let trimmed = t.len() != e.text.len();");
+        self.line("            *e.text = t;");
+        self.line("            trimmed");
+        self.line("        });");
+        self.line("        if trimmed { self.rui_changed(); }");
+        self.line("        self.rui_focus = now;");
         self.line("    }");
     }
 
@@ -93,22 +160,30 @@ impl Gen {
             return;
         }
         self.line("");
-        self.line("    /// Gives the keyboard to the input box editing `path` (as written in");
-        self.line("    /// `input=\"...\"`), or to none.");
+        self.line("    /// Gives the keyboard to the text box editing `path`, `store.field` or in");
+        self.line("    /// a list's third row `store.list[2].field`, or to none.");
         self.line("    pub fn focus(&mut self, path: ::std::option::Option<&str>) {");
-        self.line("        self.rui_focus = match path {");
+        self.line("        let (path, rows) = ::rui::__rows_in(path.unwrap_or_default());");
+        self.line("        #[allow(unused_variables)]");
+        self.line("        let row = |k: usize| rows.get(k).copied().unwrap_or(0);");
+        self.line("        self.rui_focus = match &*path {");
         for (k, i) in ui.inputs.iter().enumerate() {
-            self.line(format!("            ::std::option::Option::Some({:?}) => ::std::option::Option::Some({k}),", i.path));
+            let row = self.row_named(ui, i);
+            self.line(format!(
+                "            {:?} => ::std::option::Option::Some(({k}, {row})),",
+                i.path
+            ));
         }
         self.line("            _ => ::std::option::Option::None,");
         self.line("        };");
         self.line("    }");
         self.line("");
-        self.line("    /// The path of the input box that has the keyboard.");
+        self.line("    /// The path of the text box that has the keyboard: in a list,");
+        self.line("    /// `store.list[].field`, whichever row it is in.");
         self.line("    pub fn focused_input(&self) -> ::std::option::Option<&'static str> {");
         let paths: Vec<String> = ui.inputs.iter().map(|i| format!("{:?}", i.path)).collect();
         self.line(format!(
-            "        self.rui_focus.map(|k| [{}][k])",
+            "        self.rui_focus.map(|f| [{}][f.0])",
             paths.join(", ")
         ));
         self.line("    }");
@@ -141,14 +216,14 @@ impl Gen {
             return;
         }
         self.line(
-            "        let ::std::option::Option::Some(f) = self.rui_focus else { return false };",
+            "        let ::std::option::Option::Some((f, row)) = self.rui_focus else { return false };",
         );
         self.line("        if key.is(NamedKey::Escape) {");
         self.line("            self.rui_focus = ::std::option::Option::None;");
         self.line("            return true;");
         self.line("        }");
         self.line("        if key.is(NamedKey::Tab) && !key.ctrl() && !key.alt() {");
-        self.line(format!("            self.rui_focus = ::std::option::Option::Some(if key.shift() {{ (f + {n} - 1) % {n} }} else {{ (f + 1) % {n} }});"));
+        self.line(format!("            self.rui_focus = ::std::option::Option::Some((if key.shift() {{ (f + {n} - 1) % {n} }} else {{ (f + 1) % {n} }}, 0));"));
         self.line("            return true;");
         self.line("        }");
         let multi: Vec<String> = ui
@@ -167,10 +242,18 @@ impl Gen {
         self.line(format!(
             "        if key.is(NamedKey::Enter){plain_enter} {{"
         ));
+        if ui.inputs.iter().any(|i| i.trim) {
+            self.line("            self.rui_trim((f, row));");
+        }
+        self.line("            #[allow(unused_variables)]");
+        self.line("            let item = ::std::option::Option::Some(row);");
         self.line("            match f {");
         for (k, i) in ui.inputs.iter().enumerate() {
             if let Some(a) = &i.submit {
-                self.line(format!("                {k} => {},", self.run(a)));
+                self.line(format!(
+                    "                {k} => {{ {} }}",
+                    self.with_item(a)
+                ));
             }
         }
         self.line("                _ => {}");
@@ -230,11 +313,20 @@ impl Gen {
             self.line("        // A click anywhere but an input takes the keyboard away from it.");
             self.line("        let had = self.rui_focus.take();");
         }
+        if ui.inputs.iter().any(|i| i.trim) {
+            let ids = ui.inputs.iter().enumerate();
+            let ids: Vec<String> = ids.map(|(k, i)| format!("({k}, {:?})", i.id)).collect();
+            self.line("        // Leaving a `v-model.trim` box: before anything reads it.");
+            self.line(format!(
+                "        if let ::std::option::Option::Some(f) = had.filter(|f| ![{}].contains(&(f.0, id))) {{ self.rui_trim(f); }}",
+                ids.join(", ")
+            ));
+        }
         self.line("        match id {");
         let mut seen = std::collections::HashSet::new();
         for (k, i) in ui.inputs.iter().enumerate() {
             self.line(format!(
-                "            {:?} => {{ self.rui_focus = ::std::option::Option::Some({k}); if had != self.rui_focus {{ self.rui_sel_of = ::std::option::Option::None; }} true }}",
+                "            {:?} => {{ self.rui_focus = ::std::option::Option::Some(({k}, item.unwrap_or(0))); if had != self.rui_focus {{ self.rui_sel_of = ::std::option::Option::None; }} true }}",
                 i.id
             ));
         }
@@ -363,7 +455,7 @@ impl Gen {
 
     pub(super) fn run_steps(&self, a: &Action) -> String {
         let mut out = String::from("{ ");
-        for step in &a.steps {
+        for (k, step) in a.steps.iter().enumerate() {
             match step {
                 Step::Call(c) => out.push_str(&c.call_on("self", "i")),
                 Step::Let(n, ty, e) => {
@@ -386,37 +478,26 @@ impl Gen {
                 Step::StopIf(e) => {
                     let _ = write!(out, "if {} {{ return true; }}", self.code(e, At::Method));
                 }
+                Step::LetItem(n, from) => {
+                    let _ = match from {
+                        ItemFrom::Row(l) if self.is_own(*l) => {
+                            write!(out, "let ev{n} = it.clone();")
+                        }
+                        ItemFrom::Row(_) => write!(out, "let ev{n} = it0.clone();"),
+                        ItemFrom::Payload(p) => write!(out, "let ev{n} = ev{p}.clone();"),
+                    };
+                }
                 // `open = locked && open` with `locked` a fixed true.
-                Step::Set { var, op, value }
-                    if op == "=" && *value == Expr::Ref(Sym::Var(*var)) => {}
-                Step::Set { var, op, value } => {
-                    let v = &self.vars[*var];
-                    let place = format!("self.{}.{}", self.store_at(v.store, At::Method), v.name);
-                    let rhs = self.code(value, At::Method);
-                    let o = op.trim_end_matches('=');
-                    out.push_str(&match (v.ty, v.access) {
-                        (VarType::F32, Access::Num) if op == "=" => {
-                            format!("{{ {place} = ({rhs}) as _; }}")
-                        }
-                        (VarType::F32, Access::Num) => {
-                            format!("{{ {place} = (({place} as f32) {o} ({rhs})) as _; }}")
-                        }
-                        (VarType::String, _) if v.editable => {
-                            let push = if op == "+=" {
-                                format!("{place}.push_str(&val);")
-                            } else {
-                                format!("{place} = val;")
-                            };
-                            format!("{{ let val = ::std::string::ToString::to_string(&{rhs}); {push} }}")
-                        }
-                        (VarType::String, _) => match value.fold() {
-                            Some(Expr::Str(t)) => {
-                                format!("{{ {place} = ::std::convert::Into::into({t:?}); }}")
-                            }
-                            _ => unreachable!("checked when parsed"),
-                        },
-                        _ => format!("{{ {place} {op} {rhs}; }}"),
-                    });
+                Step::Set { target, op, value }
+                    if op == "=" && *value == Expr::Ref(target.sym.clone()) => {}
+                Step::Set { target, op, value } => {
+                    out.push_str(&self.set(target, op, value));
+                    // What comes after reads the item as it is now.
+                    let read = a.steps[k + 1..].iter().any(Step::reads_item);
+                    if let (Sym::Item { list, .. }, true) = (&target.sym, read) {
+                        out.push(' ');
+                        out.push_str(&self.item_again(*list));
+                    }
                 }
             }
             out.push(' ');
@@ -452,6 +533,158 @@ impl Gen {
                 };
                 format!("{{ if i0 < self.{store}.{outer}.len() && i < self.{store}.{outer}[i0].{list}.len() {{ {it}{out} }} }}")
             }
+        }
+    }
+
+    /// `field = value` and the like, as a block.
+    fn set(&self, target: &Target, op: &str, value: &Expr) -> String {
+        let (place, item) = match &target.sym {
+            Sym::Var(v) => {
+                let v = &self.vars[*v];
+                let place = format!("self.{}.{}", self.store_at(v.store, At::Method), v.name);
+                (place, None)
+            }
+            Sym::Item { list, field, .. } => (format!("x.{field}"), Some(self.item_mut(*list))),
+            _ => unreachable!("a target is a field"),
+        };
+        let o = op.trim_end_matches('=');
+        let change = |rhs: &str| match (target.ty, target.access) {
+            (VarType::F32, Access::Num) if op == "=" => format!("{place} = ({rhs}) as _;"),
+            (VarType::F32, Access::Num) => {
+                format!("{place} = (({place} as f32) {o} ({rhs})) as _;")
+            }
+            (VarType::String, _) if target.editable && op == "+=" => {
+                format!("{place}.push_str(&{rhs});")
+            }
+            (VarType::String, _) if !target.editable => {
+                format!("{place} = ::std::convert::Into::into({rhs});")
+            }
+            _ => format!("{place} {op} {rhs};"),
+        };
+        let rhs = match target.ty {
+            VarType::String if target.editable => format!(
+                "::std::string::ToString::to_string(&{})",
+                self.code(value, At::Method)
+            ),
+            VarType::String => match value.fold() {
+                Some(Expr::Str(t)) => format!("{t:?}"),
+                _ => unreachable!("checked when parsed"),
+            },
+            _ => self.code(value, At::Method),
+        };
+        match item {
+            // Worked out first: it can read what is being changed.
+            Some(item) => format!(
+                "{{ let val = {rhs}; if let ::std::option::Option::Some(x) = {item} {{ {} }} }}",
+                change("val")
+            ),
+            None if target.ty == VarType::String && target.editable => {
+                format!("{{ let val = {rhs}; {} }}", change("val"))
+            }
+            None => format!("{{ {} }}", change(&rhs)),
+        }
+    }
+
+    /// `it` (or in a nested list's row `it0` too) once more, after a change.
+    fn item_again(&self, l: usize) -> String {
+        let def = &self.lists[l];
+        let store = &self.stores[def.store];
+        match def.parent {
+            None if self.is_own(l) => format!(
+                "let it = self.{store}.{}.get(i).cloned().unwrap_or(it);",
+                def.name
+            ),
+            None => format!(
+                "let it0 = self.{store}.{}.get(i0).cloned().unwrap_or(it0);",
+                def.name
+            ),
+            Some(p) => format!(
+                "let it = self.{store}.{}.get(i0).and_then(|o| o.{}.get(i)).cloned().unwrap_or(it);",
+                self.lists[p].name, def.name
+            ),
+        }
+    }
+
+    /// `i` (and `i0`) from `row`, the row of list `l` a text box is in.
+    fn row_lets(&self, l: usize) -> String {
+        let def = &self.lists[l];
+        match def.parent {
+            None => "let i = row; ".into(),
+            Some(_) => format!("let (i0, i) = (row / {m}, row % {m}); ", m = def.max),
+        }
+    }
+
+    /// `it` (and `it0`), copied out of the state, in a function that returns
+    /// an `Option`.
+    fn item_lets(&self, l: usize) -> String {
+        let def = &self.lists[l];
+        let store = &self.stores[def.store];
+        match def.parent {
+            None => format!("let it = self.{store}.{}.get(i)?.clone(); ", def.name),
+            Some(p) => format!(
+                "let it0 = self.{store}.{}.get(i0)?.clone(); let it = it0.{}.get(i)?.clone(); ",
+                self.lists[p].name, def.name
+            ),
+        }
+    }
+
+    /// The text a box edits, in the row `i`.
+    fn text_of(&self, t: &Target) -> String {
+        match &t.sym {
+            Sym::Item { list, field, .. } => format!("&mut {}?.{field}", self.item_mut(*list)),
+            Sym::Var(v) => {
+                let v = &self.vars[*v];
+                format!(
+                    "&mut self.{}.{}",
+                    self.store_at(v.store, At::Method),
+                    v.name
+                )
+            }
+            _ => unreachable!("a target is a field"),
+        }
+    }
+
+    /// The label that shows a box's text: in a list, that of the row `i`,
+    /// if a virtual list shows it now.
+    fn label_of(&self, input: &Input) -> String {
+        const NONE: &str = "::std::option::Option::None";
+        let Some(l) = input.label else {
+            return NONE.into();
+        };
+        let mut spans = self.spans.iter();
+        let Some(sp) = input
+            .list
+            .and_then(|li| spans.find(|sp| sp.list == li && (sp.texts.0..sp.texts.1).contains(&l)))
+        else {
+            return format!("::std::option::Option::Some({l})");
+        };
+        // The outermost list, whose rows can be a window.
+        let (outer, row, inner) = match sp.parent {
+            None => (sp, "i", String::new()),
+            Some(p) => (&self.spans[p], "i0", format!(" + i * {}", sp.stride().1)),
+        };
+        let at = format!("{l} + r * {}{inner}", outer.stride().1);
+        format!(
+            "{row}.checked_sub({}).filter(|r| *r < {}).map(|r| {at})",
+            outer.first(),
+            outer.max
+        )
+    }
+
+    /// The row of `rows` (the numbers written in a path) a box is in.
+    fn row_named(&self, ui: &Ui, input: &Input) -> String {
+        let Some(l) = input.list else {
+            return "0".into();
+        };
+        let def = &self.lists[l];
+        let own_store = match input.target.as_ref().map(|t| &t.sym) {
+            Some(Sym::Var(v)) => ui.stores[ui.vars[*v].store].rows,
+            _ => None,
+        };
+        match (own_store, def.parent) {
+            (Some((r, _)), _) if r == l => "row(0)".into(),
+            (_, None) => "row(0)".into(),
+            (_, Some(_)) => format!("row(0) * {} + row(1)", def.max),
         }
     }
 }

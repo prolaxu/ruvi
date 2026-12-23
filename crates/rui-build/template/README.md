@@ -21,4 +21,6 @@ cargo test    # test it, without a window
 | `tests/app.rs` | Tests of the whole app. |
 | `tests/components.rs` | Tests of single components, each on a page in `tests/ui/`. |
 
+A path like `@/components/todo-item.rui` starts at `ui/`, so it is the same from every file.
+
 To add a page, make `ui/pages/settings-page.rui`, import it in `ui/app.rui`, and add a tab and a `<settings-page v-if="nav.page == 'settings'" />` there.

@@ -11,5 +11,5 @@ pub struct Props {
 </rscript>
 
 <template>
-    <col class="p-1.5 gap-0.5 rounded-xl bg-surface" :class="{ 'border border-line': bordered }"><slot /></col>
+    <col role="table" class="p-1.5 gap-0.5 rounded-xl bg-surface" :class="{ 'border border-line': bordered }"><slot /></col>
 </template>

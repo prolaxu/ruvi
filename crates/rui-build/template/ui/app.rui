@@ -1,8 +1,9 @@
 <!-- The window: a header with tabs, and the page they pick. -->
-<import src="theme.rui" />
-<import src="pages/todos-page.rui" />
-<import src="pages/about-page.rui" />
-<rscript src="stores/nav.rs" />
+<rscript>
+import "theme.rui";
+import "stores/nav.rs";
+import { todos-page, about-page } from "pages";
+</rscript>
 
 <template title="__TITLE__" width="720" height="640" min-width="420" min-height="420" bg="$bg">
     <page max="720">

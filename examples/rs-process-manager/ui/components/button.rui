@@ -1,7 +1,22 @@
 <!-- <button> : a colored button. Clicks are handled by id in src/app.rs. -->
 <import src="../theme.rui" />
 
-<template props="label bg fg hover border=none">
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub label: String,
+    /// Fill.
+    pub bg: rui::Color,
+    /// Text color.
+    pub fg: rui::Color,
+    /// Fill under the pointer.
+    pub hover: rui::Color,
+    #[rui(default = "none")]
+    pub border: String,
+}
+</rscript>
+
+<template>
     <box class="btn" :bg="bg" :hover-bg="hover" :border="border">
         <text class="btn-text" :color="fg">{{ label }}</text>
     </box>

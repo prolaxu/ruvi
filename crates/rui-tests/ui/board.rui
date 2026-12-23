@@ -1,0 +1,48 @@
+<!-- A <scroll> in every row of a v-for, with a list in each. -->
+<rscript>
+#[derive(rui::Store)]
+pub struct Board {
+    #[rui(max = 4, default = (0..3).map(Column::numbered).collect::<Vec<_>>())]
+    pub columns: Vec<Column>,
+    pub chosen: String,
+}
+
+#[derive(rui::Item)]
+pub struct Column {
+    pub name: String,
+    #[rui(max = 20)]
+    pub cards: Vec<Card>,
+}
+
+#[derive(rui::Item)]
+pub struct Card {
+    pub name: String,
+}
+
+impl Column {
+    pub fn numbered(c: usize) -> Column {
+        let card = |n| Card { name: format!("{c}-{n}") };
+        Column { name: format!("Column {c}"), cards: (0..10).map(card).collect() }
+    }
+}
+
+impl Board {
+    pub fn choose(&mut self, c: usize, i: usize) {
+        self.chosen = self.columns[c].cards[i].name.clone();
+    }
+}
+</rscript>
+
+<template title="board" width="600" height="400">
+    <row>
+        <col v-for="(c, ci) in board.columns">
+            <box class="h-5"><text>{{ c.name }}</text></box>
+            <scroll class="h-[200]">
+                <box v-for="(card, i) in c.cards" class="h-10 w-full" @click="board.choose(ci, i)">
+                    <text>{{ card.name }}</text>
+                </box>
+                <scroll sideways class="h-8 w-full"><row class="w-[400]"><text>wide</text></row></scroll>
+            </scroll>
+        </col>
+    </row>
+</template>

@@ -24,6 +24,12 @@ pub use view::{Drag, Effects, View};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowConfig {
     pub title: &'static str,
+    /// What the desktop knows the app by: the name of its `.desktop` file,
+    /// without the ending.
+    pub app_id: &'static str,
+    /// A PNG, JPEG or WebP for the title bar and the task switcher on X11. Wayland
+    /// takes the one in the `.desktop` file.
+    pub icon: Option<&'static [u8]>,
     /// Initial inner size in logical pixels.
     pub width: u32,
     pub height: u32,
@@ -66,12 +72,16 @@ pub enum Event<'a> {
     },
     /// The window was resized; sizes are logical pixels.
     Resize { width: f32, height: f32 },
+    /// The user is closing the window. It closes after the handler, unless
+    /// that calls [`Control::stay_open`].
+    Close,
 }
 
 /// Lets the handler control the app.
 #[derive(Debug, Default)]
 pub struct Control {
     pub(crate) exit: bool,
+    pub(crate) stay: bool,
     pub(crate) tick: Option<Option<Duration>>,
 }
 
@@ -79,6 +89,12 @@ impl Control {
     /// Closes the window and returns from [`run`] once the handler returns.
     pub fn exit(&mut self) {
         self.exit = true;
+    }
+
+    /// Keeps the window open after [`Event::Close`], to ask about unsaved
+    /// changes. Close it later with [`Control::exit`] or [`crate::exit`].
+    pub fn stay_open(&mut self) {
+        self.stay = true;
     }
 
     /// Sends [`Event::Tick`] every `every`, or stops the timer with `None`.
@@ -152,8 +168,12 @@ pub trait App<V> {
     }
     /// The window was resized (logical pixels).
     fn resize(&mut self, ui: &mut V, width: f32, height: f32, ctl: &mut Control) {}
+    /// The user is closing the window: save what must not be lost, or keep it
+    /// open with [`Control::stay_open`] and ask. Not called for
+    /// [`Control::exit`] and [`crate::exit`].
+    fn close(&mut self, ui: &mut V, ctl: &mut Control) {}
     /// Copies the app's own state into the UI state, after `start`, `tick`,
-    /// `click` and `key`. Write everything every time: rui compares with what
+    /// `click`, `key` and `close`. Write everything every time: rui compares with what
     /// is shown and only updates what changed, so handlers just change state.
     fn view(&self, ui: &mut V) {}
 }
@@ -178,6 +198,7 @@ pub(crate) fn handle<V>(app: &mut impl App<V>, ui: &mut V, event: Event<'_>, ctl
     match event {
         Event::Start => app.start(ui, ctl),
         Event::Tick => app.tick(ui, ctl),
+        Event::Close => app.close(ui, ctl),
         Event::Click {
             x,
             y,

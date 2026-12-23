@@ -15,7 +15,8 @@ use glyphon::{
     Cache, Color, ColorMode, Resolution, SwashCache, TextArea, TextAtlas, TextBounds, TextRenderer,
     Viewport,
 };
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use wgpu::CurrentSurfaceTexture;
 use winit::window::Window;
 
 mod capture;
@@ -33,6 +34,7 @@ mod types;
 
 pub(crate) use drivers::select_vulkan_drivers;
 pub(crate) use frame::{Extra, Frame, Paint};
+pub(crate) use image::decode;
 pub use image::{ImageMeta, ImageSrc};
 pub use types::{BoxInstance, Highlight, Look, Rect, TextLabel, ITALIC, LINE, MONO};
 
@@ -77,7 +79,14 @@ pub(crate) struct Renderer {
     shown: Option<Shown>,
     /// Physical pixels per logical one, without a window to say.
     scale: f32,
+    fault: Fault,
+    /// Last, so it is let go when the rest is gone.
+    _alone: Option<MutexGuard<'static, ()>>,
 }
+
+/// Held by the only off-screen renderer there is. Tests run in threads, and
+/// the Vulkan loader can crash when one opens it while another closes it.
+static OFFSCREEN: Mutex<()> = Mutex::new(());
 
 struct Shown {
     /// First, so it is dropped before the window it draws to.
@@ -90,9 +99,17 @@ const INITIAL_INSTANCES: usize = 256;
 impl Renderer {
     /// Opens the GPU for `window`.
     pub fn new(window: Arc<Window>) -> Result<Self, Error> {
-        let (adapter, surface) = adapter_for(Some(&window))?;
-        let surface = surface.ok_or(Error::NoAdapter)?;
-        let (device, queue) = open_device(&adapter)?;
+        first_that_opens(|backends| Self::on(backends, window.clone()))
+    }
+
+    /// Opens a GPU for `window` with one of `backends`.
+    fn on(backends: wgpu::Backends, window: Arc<Window>) -> Result<Self, Error> {
+        let instance = instance(backends, Some(window.clone()));
+        let surface = instance
+            .create_surface(window.clone())
+            .map_err(Error::Surface)?;
+        let adapter = adapter(&instance, Some(&surface))?;
+        let (device, queue, fault) = open_device(&adapter)?;
         // Prefer a non-sRGB surface so sRGB colors can be written as-is.
         let caps = surface.get_capabilities(&adapter);
         let format = caps
@@ -109,32 +126,33 @@ impl Renderer {
             format,
             alpha_mode.unwrap_or(wgpu::CompositeAlphaMode::Auto),
         );
-        surface.configure(&device, &config);
-        Ok(Self::with(
-            device,
-            queue,
-            config,
-            Some(Shown { surface, window }),
-            1.0,
-        ))
+        // A driver can offer a surface that then turns out not to work, like
+        // Vulkan on an X server without DRI3.
+        if !configured(&surface, &device, &config) {
+            return Err(Error::NoAdapter);
+        }
+        let shown = Some(Shown { surface, window });
+        Ok(Self::with((device, queue, fault), config, shown, 1.0))
     }
 
     /// Opens the GPU without a window or a desktop, to [`Renderer::capture`]
     /// frames of `size` logical pixels.
     pub fn offscreen(size: (f32, f32), scale: f32) -> Result<Self, Error> {
-        let (adapter, _) = adapter_for(None)?;
-        let (device, queue) = open_device(&adapter)?;
+        // One that panicked left nothing half done: its renderer was dropped.
+        let alone = OFFSCREEN.lock().unwrap_or_else(PoisonError::into_inner);
+        let gpu = first_that_opens(|b| open_device(&adapter(&instance(b, None), None)?))?;
         let config = config(
             ((size.0 * scale) as u32, (size.1 * scale) as u32),
             wgpu::TextureFormat::Rgba8Unorm,
             wgpu::CompositeAlphaMode::Auto,
         );
-        Ok(Self::with(device, queue, config, None, scale))
+        let mut new = Self::with(gpu, config, None, scale);
+        new._alone = Some(alone);
+        Ok(new)
     }
 
     fn with(
-        device: wgpu::Device,
-        queue: wgpu::Queue,
+        (device, queue, fault): Gpu,
         config: wgpu::SurfaceConfiguration,
         shown: Option<Shown>,
         scale: f32,
@@ -174,8 +192,8 @@ impl Renderer {
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("rui boxes"),
-            bind_group_layouts: &[&bgl],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(&bgl)],
+            immediate_size: 0,
         });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("rui boxes"),
@@ -183,14 +201,14 @@ impl Renderer {
             vertex: wgpu::VertexState {
                 module: &shader,
                 entry_point: Some("vs_main"),
-                buffers: &[wgpu::VertexBufferLayout {
+                buffers: &[Some(wgpu::VertexBufferLayout {
                     array_stride: std::mem::size_of::<BoxInstance>() as u64,
                     step_mode: wgpu::VertexStepMode::Instance,
                     attributes: &wgpu::vertex_attr_array![
                         0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4,
                         4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4
                     ],
-                }],
+                })],
                 compilation_options: Default::default(),
             },
             fragment: Some(wgpu::FragmentState {
@@ -206,11 +224,11 @@ impl Renderer {
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: None,
             multisample: wgpu::MultisampleState::default(),
-            multiview: None,
+            multiview_mask: None,
             cache: None,
         });
 
-        let images = image::Images::new(&device, &bgl, format, linearize);
+        let images = image::Images::new(&device, &bgl, format, linearize, shown.is_none());
         let instance_buf = make_instance_buf(&device, INITIAL_INSTANCES);
         let cache = Cache::new(&device);
         let viewport = Viewport::new(&device, &cache);
@@ -224,6 +242,7 @@ impl Renderer {
         Self {
             shown,
             scale,
+            fault,
             device,
             queue,
             config,
@@ -243,12 +262,33 @@ impl Renderer {
             layers: &[],
             raised: &[],
             images,
+            _alone: None,
         }
     }
 
     /// The window it draws to, unless it is off-screen.
     pub fn window(&self) -> Option<&Window> {
         self.shown.as_ref().map(|s| &*s.window)
+    }
+
+    /// Why the GPU can't be used any more, if so: after a driver reset, an
+    /// update of the driver or some suspends. Nothing is drawn from then on;
+    /// open another renderer for [`Renderer::into_window`].
+    pub fn fault(&self) -> Option<String> {
+        self.fault.get()
+    }
+
+    /// Closes the GPU and gives the window back.
+    pub fn into_window(self) -> Option<Arc<Window>> {
+        self.shown.map(|s| s.window)
+    }
+
+    /// Prepares the surface again, after it changed.
+    fn configure(&self) {
+        let Some(s) = &self.shown else { return };
+        if !configured(&s.surface, &self.device, &self.config) {
+            self.fault.set("the surface can't be used any more".into());
+        }
     }
 
     /// The window's scale factor (physical pixels per logical pixel).
@@ -273,9 +313,7 @@ impl Renderer {
         if width > 0 && height > 0 && (width, height) != (self.config.width, self.config.height) {
             self.config.width = width;
             self.config.height = height;
-            if let Some(s) = &self.shown {
-                s.surface.configure(&self.device, &self.config);
-            }
+            self.configure();
         }
     }
 
@@ -294,30 +332,40 @@ impl Renderer {
         self.images.show(&self.device, &self.queue, index, src, fit);
     }
 
-    /// Draws one frame to the window and presents it.
-    pub fn render(&mut self, frame: &Frame) -> Result<(), Error> {
-        let Some(shown) = &self.shown else {
-            return Ok(());
+    /// Takes the pictures read since the last call. True if there are any:
+    /// the window needs another frame to show them.
+    pub fn collect_images(&mut self) -> bool {
+        self.images.collect(&self.device, &self.queue)
+    }
+
+    /// Draws one frame to the window and presents it. False if it wasn't
+    /// shown: check [`Renderer::fault`].
+    pub fn render(&mut self, frame: &Frame) -> Result<bool, Error> {
+        let Some(shown) = self.shown.as_ref().filter(|_| self.fault().is_none()) else {
+            return Ok(false);
         };
         let surface = match shown.surface.get_current_texture() {
-            Ok(f) => f,
-            Err(wgpu::SurfaceError::OutOfMemory) => return Err(Error::OutOfMemory),
-            Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
-                // The compositor changed something under us: reconfigure and try again next frame.
-                shown.surface.configure(&self.device, &self.config);
-                shown.window.request_redraw();
-                return Ok(());
+            CurrentSurfaceTexture::Success(f) | CurrentSurfaceTexture::Suboptimal(f) => f,
+            CurrentSurfaceTexture::Lost => {
+                self.fault.set("the surface was lost".into());
+                return Ok(false);
             }
-            // Timeout or a transient error: skip this frame.
-            Err(_) => return Ok(()),
+            CurrentSurfaceTexture::Outdated => {
+                // The compositor changed something under us: reconfigure and try again next frame.
+                self.configure();
+                shown.window.request_redraw();
+                return Ok(false);
+            }
+            // Nobody sees it now, or it took too long: skip this frame.
+            _ => return Ok(false),
         };
         let view = surface.texture.create_view(&Default::default());
         self.draw(frame, &view)?;
         if let Some(w) = self.window() {
             w.pre_present_notify();
         }
-        surface.present();
-        Ok(())
+        self.queue.present(surface);
+        Ok(self.fault().is_none())
     }
 
     /// What is drawn above the rest: overlays, and elements placed freely.
@@ -540,6 +588,7 @@ impl Renderer {
                 label: Some("rui frame"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target,
+                    depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color {
@@ -554,6 +603,7 @@ impl Renderer {
                 depth_stencil_attachment: None,
                 timestamp_writes: None,
                 occlusion_query_set: None,
+                multiview_mask: None,
             });
             let draw_boxes = |pass: &mut wgpu::RenderPass, range: std::ops::Range<usize>| {
                 if range.is_empty() {
@@ -591,49 +641,96 @@ impl Renderer {
         self.atlas.trim();
 
         self.fonts.end();
-        Ok(())
-    }
-}
-
-/// A GPU that can draw to `window`, or to nothing in particular. Vulkan
-/// alone first: also loading OpenGL costs ~25 MB of driver libraries for
-/// nothing. OpenGL is the fallback.
-fn adapter_for(
-    window: Option<&Arc<Window>>,
-) -> Result<(wgpu::Adapter, Option<wgpu::Surface<'static>>), Error> {
-    for backends in [wgpu::Backends::PRIMARY, wgpu::Backends::GL] {
-        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-            backends,
-            ..Default::default()
-        });
-        let surface = window.map(|w| instance.create_surface(w.clone()));
-        let surface = surface.transpose().map_err(Error::Surface)?;
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::LowPower,
-            compatible_surface: surface.as_ref(),
-            force_fallback_adapter: false,
-        }));
-        if let Some(adapter) = adapter {
-            return Ok((adapter, surface));
+        // A window gets another GPU for it; a screenshot has failed.
+        match self.fault().filter(|_| self.shown.is_none()) {
+            Some(why) => Err(Error::Lost(why)),
+            None => Ok(()),
         }
     }
-    Err(Error::NoAdapter)
 }
 
-fn open_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue), Error> {
-    pollster::block_on(adapter.request_device(
-        &wgpu::DeviceDescriptor {
-            label: Some("rui"),
-            required_limits:
-                wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
-            // Small allocation blocks: the default reserves big ones for
-            // speed, which cost this tiny UI 100+ MB of driver memory.
-            memory_hints: wgpu::MemoryHints::MemoryUsage,
-            ..Default::default()
-        },
-        None,
-    ))
-    .map_err(Error::Device)
+/// An open GPU, and what went wrong with it since.
+type Gpu = (wgpu::Device, wgpu::Queue, Fault);
+
+/// The first error of a GPU, which ends its use: `wgpu` reports them from
+/// any call, and ends the app if nobody listens. Most mean that the driver
+/// was reset, and then every later call fails too.
+#[derive(Clone, Default)]
+struct Fault(Arc<Mutex<Option<String>>>);
+
+impl Fault {
+    fn set(&self, what: String) {
+        let mut fault = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        fault.get_or_insert(what);
+    }
+
+    fn get(&self) -> Option<String> {
+        let fault = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        fault.clone()
+    }
+}
+
+/// What `open` gives for the first backend it works with. Vulkan alone
+/// first: also loading OpenGL costs ~25 MB of driver libraries for nothing.
+/// OpenGL is the fallback, whatever it is that Vulkan fails at. If both
+/// fail, the error is Vulkan's, which more machines should have.
+fn first_that_opens<T>(open: impl Fn(wgpu::Backends) -> Result<T, Error>) -> Result<T, Error> {
+    open(wgpu::Backends::PRIMARY).or_else(|e| open(wgpu::Backends::GL).map_err(|_| e))
+}
+
+/// OpenGL needs to know the desktop's connection from the start, which any
+/// window has.
+fn instance(backends: wgpu::Backends, window: Option<Arc<Window>>) -> wgpu::Instance {
+    let mut desc = match window {
+        Some(w) => wgpu::InstanceDescriptor::new_with_display_handle(Box::new(w)),
+        None => wgpu::InstanceDescriptor::new_without_display_handle(),
+    };
+    desc.backends = backends;
+    wgpu::Instance::new(desc)
+}
+
+/// A GPU that can draw to `surface`, or to nothing in particular.
+fn adapter(
+    instance: &wgpu::Instance,
+    surface: Option<&wgpu::Surface<'_>>,
+) -> Result<wgpu::Adapter, Error> {
+    pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        power_preference: wgpu::PowerPreference::LowPower,
+        compatible_surface: surface,
+        force_fallback_adapter: false,
+        ..Default::default()
+    }))
+    .map_err(|_| Error::NoAdapter)
+}
+
+/// Configures `surface`; false if it can't be used.
+fn configured(
+    surface: &wgpu::Surface<'_>,
+    device: &wgpu::Device,
+    config: &wgpu::SurfaceConfiguration,
+) -> bool {
+    let errors = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    surface.configure(device, config);
+    pollster::block_on(errors.pop()).is_none()
+}
+
+fn open_device(adapter: &wgpu::Adapter) -> Result<Gpu, Error> {
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("rui"),
+        required_limits:
+            wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
+        // Small allocation blocks: the default reserves big ones for
+        // speed, which cost this tiny UI 100+ MB of driver memory.
+        memory_hints: wgpu::MemoryHints::MemoryUsage,
+        ..Default::default()
+    }))
+    .map_err(Error::Device)?;
+    let fault = Fault::default();
+    let lost = fault.clone();
+    device.set_device_lost_callback(move |_, why| lost.set(why));
+    let failed = fault.clone();
+    device.on_uncaptured_error(Arc::new(move |e| failed.set(e.to_string())));
+    Ok((device, queue, fault))
 }
 
 fn config(
@@ -650,6 +747,7 @@ fn config(
         alpha_mode,
         view_formats: vec![],
         desired_maximum_frame_latency: 2,
+        color_space: wgpu::SurfaceColorSpace::Auto,
     }
 }
 

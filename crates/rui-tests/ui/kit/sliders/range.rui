@@ -15,8 +15,8 @@ pub struct Page {
 
 <template title="range">
     <col class="gap-4">
-        <range :lo="page.lo" :hi="page.hi" label="Price" />
-        <range :lo="page.from" :hi="page.to" label="Year" min="2000" max="2020" step="5" color="negative" />
-        <range :lo="page.off" :hi="page.hi" label="Off" disable />
+        <range v-model:lo="page.lo" v-model:hi="page.hi" label="Price" />
+        <range v-model:lo="page.from" v-model:hi="page.to" label="Year" min="2000" max="2020" step="5" color="negative" />
+        <range v-model:lo="page.off" v-model:hi="page.hi" label="Off" disable />
     </col>
 </template>

@@ -5,7 +5,7 @@ use super::*;
 impl<'a, 'input> Ctx<'a, 'input> {
     /// `v-model="store.field"` (with `@submit`, `@change`, `maxlength` and
     /// `autofocus`): makes the box a text field editing that `String` field.
-    /// Returns its index in `inputs`.
+    /// Returns its index in `inputs`. In `v-for`, each row's box is its own.
     pub(super) fn input(
         &mut self,
         node: XNode,
@@ -30,9 +30,6 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
             return Ok(None);
         };
-        if self.alias.is_some() {
-            return Err(self.err(node, "v-model can't be used inside v-for yet"));
-        }
         if self.cur_input.is_some() {
             return Err(self.err(node, "a box with v-model can't contain another one"));
         }
@@ -42,41 +39,47 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 "a box with v-model can't also have @click; clicking it focuses it",
             ));
         }
-        let path = self.local(path.trim());
-        let scope = Scope { cx: self };
-        let var = match scope.path(&path) {
-            Ok((Sym::Var(v), _)) if self.vars[v].editable => v,
-            Ok((Sym::Var(v), VarType::String)) => {
-                return Err(self.err(
-                    node,
-                    format!(
-                        "v-model needs a String field; '{path}' is {} in Rust",
-                        if self.vars[v].access == Access::Text {
-                            "&str or Cow"
-                        } else {
-                            "not a String"
-                        }
-                    ),
-                ))
+        let given = self.attrs(node).into_iter().rev();
+        let trim = given.filter(|a| a.name == "v-model").any(|a| a.trim);
+        let (w, read) = match marked(&path) {
+            Some((_, name)) => {
+                let (w, read) = self.writer(node, "v-model", &path)?;
+                let (_, ty) = self.parse_expr(node, "v-model", &read)?;
+                if ty != VarType::String {
+                    return Err(self.err(
+                        node,
+                        format!("v-model needs a String field; '{name}' is a {}", ty.name()),
+                    ));
+                }
+                if w.target.as_ref().is_some_and(|t| !t.editable) {
+                    return Err(self.err(
+                        node,
+                        format!("v-model needs a String field; '{read}' is &str or Cow in Rust"),
+                    ));
+                }
+                (w, read)
             }
-            Ok((_, ty)) if ty != VarType::String => {
-                return Err(self.err(
-                    node,
-                    format!("v-model needs a String field; '{path}' is a {}", ty.name()),
-                ))
+            None => {
+                let path = self.local(path.trim());
+                let w = Writer {
+                    target: Some(self.text_target(node, &path)?),
+                    ..Writer::default()
+                };
+                (w, path)
             }
-            Ok(_) => {
-                return Err(self.err(
-                    node,
-                    format!("v-model needs a pub String field, not a getter: '{path}'"),
-                ))
-            }
-            Err(e) => return Err(self.err(node, format!("v-model: {e}"))),
         };
-        let id = id.map_or_else(|| format!("input.{path}"), str::to_string);
+        let (value, _) = self.parse_expr(node, "v-model", &read)?;
+        let mut path = match &w.target {
+            Some(t) => self.path_of(t),
+            None => read,
+        };
         if self.inputs.iter().any(|i| i.path == path) {
-            return Err(self.err(node, format!("'{path}' already has a v-model box")));
+            if w.target.is_some() {
+                return Err(self.err(node, format!("'{path}' already has a v-model box")));
+            }
+            path = format!("{path}#{}", self.inputs.len());
         }
+        let id = id.map_or_else(|| format!("input.{path}"), str::to_string);
         let submit = match self.raw(node, "@submit") {
             Some(a) => Some(self.event(node, "@submit", &a)?),
             None => None,
@@ -102,6 +105,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         };
         let caret = match self.raw(node, "caret") {
             None => None,
+            Some(_) if self.alias.is_some() => {
+                return Err(self.err(node, "caret can't follow a box in v-for: each row has one"))
+            }
             Some(c) => {
                 let c = self.local(c.trim());
                 let field = c.split_once('.').filter(|(s, f)| {
@@ -120,6 +126,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         match self.raw(node, "autofocus").as_deref() {
             None | Some("false") => {}
             Some("" | "true") => {
+                if self.alias.is_some() {
+                    return Err(self.err(node, "autofocus can't be on a box in v-for: each row has one; focus a row with rui::focus(\"store.list[0].field\")"));
+                }
                 if self.autofocus.is_some() {
                     return Err(self.err(node, "only one box can have autofocus"));
                 }
@@ -133,7 +142,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
         }
         self.inputs.push(Input {
-            var,
+            target: w.target,
+            value,
+            updates: w
+                .updates
+                .into_iter()
+                .map(|h| (h.values[0].n, h.action))
+                .collect(),
+            trim: trim || w.trim,
+            list: self.alias.as_ref().map(|a| a.list),
             path,
             id,
             max,
@@ -144,5 +161,49 @@ impl<'a, 'input> Ctx<'a, 'input> {
             label: None,
         });
         Ok(Some(k))
+    }
+
+    /// The `String` field at `path`, for a text box to edit.
+    fn text_target(&self, node: XNode, path: &str) -> Result<Target, Error> {
+        let needs = |m: String| Err(self.err(node, format!("v-model needs a {m}")));
+        let sym = match (Scope { cx: self }).path(path) {
+            Err(e) => return Err(self.err(node, format!("v-model: {e}"))),
+            Ok((_, ty)) if ty != VarType::String => {
+                return needs(format!("String field; '{path}' is a {}", ty.name()))
+            }
+            Ok((sym, _)) => sym,
+        };
+        if matches!(sym, Sym::Getter(_) | Sym::Item { call: true, .. }) {
+            return needs(format!("pub String field, not a getter: '{path}'"));
+        }
+        let target = self.target(node, "v-model", path)?;
+        if !target.editable {
+            return needs(format!("String field; '{path}' is &str or Cow in Rust"));
+        }
+        Ok(target)
+    }
+
+    /// How a field is named to `rui::focus`: `notes.title`, and with `[]`
+    /// for each row it is in, `board.cols[].name`.
+    fn path_of(&self, t: &Target) -> String {
+        match &t.sym {
+            Sym::Var(v) => {
+                let v = &self.vars[*v];
+                let store = &self.stores[v.store];
+                let row = if store.rows.is_some() { "[]" } else { "" };
+                format!("{}{row}.{}", store.name, v.name)
+            }
+            Sym::Item { list, field, .. } => {
+                let l = &self.lists[*list];
+                let around = l.parent.map(|p| format!("{}[].", self.lists[p].name));
+                format!(
+                    "{}.{}{}[].{field}",
+                    self.stores[l.store].name,
+                    around.unwrap_or_default(),
+                    l.name
+                )
+            }
+            _ => unreachable!("a target is a field"),
+        }
     }
 }

@@ -16,6 +16,8 @@ pub enum Error {
     NoAdapter,
     /// The GPU device could not be opened.
     Device(wgpu::RequestDeviceError),
+    /// The GPU stopped working, and again each time it was opened anew.
+    Lost(String),
     /// The GPU ran out of memory.
     OutOfMemory,
     /// Text could not be prepared or drawn.
@@ -34,6 +36,7 @@ impl fmt::Display for Error {
                 f.write_str("no GPU adapter (Vulkan or OpenGL) can draw to this window")
             }
             Error::Device(e) => write!(f, "could not open the GPU device: {e}"),
+            Error::Lost(e) => write!(f, "the GPU stopped working: {}", e.trim()),
             Error::OutOfMemory => f.write_str("the GPU ran out of memory"),
             Error::Text(e) => write!(f, "text rendering failed: {e}"),
             Error::Io(e) => write!(f, "{e}"),

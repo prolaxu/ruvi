@@ -25,7 +25,7 @@ pub enum Emits {
 </rscript>
 
 <template>
-    <overlay v-if="model" @close="model = false">
+    <overlay role="alertdialog" :aria-label="title" v-if="model" @close="model = false">
         <scroll class="max-h-screen w-[420] rounded-2xl bg-surface border border-line shadow-lift">
             <col class="p-5 gap-2">
                 <text class="h2">{{ title }}</text>

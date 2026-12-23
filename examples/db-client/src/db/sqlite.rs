@@ -1,5 +1,5 @@
 use super::{missed, Answer, Change, Driver, Field, Head, Kind, Result, Stop, Table, Value};
-use rusqlite::types::{ToSqlOutput, ValueRef};
+use rusqlite::types::{Assign, ValueRef};
 use rusqlite::{Connection, OpenFlags, ToSql};
 use std::sync::Arc;
 use std::time::Duration;
@@ -46,14 +46,14 @@ impl Sqlite {
 }
 
 impl ToSql for Value {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::Borrowed(match self {
-            Value::Null => ValueRef::Null,
-            Value::Int(v) => ValueRef::Integer(*v),
-            Value::Real(v) => ValueRef::Real(*v),
-            Value::Text(v) => ValueRef::Text(v.as_bytes()),
-            Value::Blob(v) => ValueRef::Blob(v),
-        }))
+    fn to_sql(&self, to: Assign<'_>) -> rusqlite::Result<()> {
+        match self {
+            Value::Null => to.assign_null(),
+            Value::Int(v) => to.assign_int(*v),
+            Value::Real(v) => to.assign_real(*v),
+            Value::Text(v) => to.assign_transient_text(v),
+            Value::Blob(v) => to.assign_transient_blob(v),
+        }
     }
 }
 
@@ -104,7 +104,7 @@ impl Driver for Sqlite {
                 ..Answer::default()
             });
         }
-        let names = q.column_names().into_iter().map(String::from);
+        let names = q.column_names().map(String::from);
         let mut a = Answer {
             columns: names
                 .map(|name| Head {

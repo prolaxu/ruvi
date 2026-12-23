@@ -76,7 +76,7 @@ impl Traces {
             (self.all[k].status, self.all[k].latency) = (status, latency);
         }
         self.frame += 1;
-        if self.frame % 30 == 0 {
+        if self.frame.is_multiple_of(30) {
             self.arrange();
         }
     }

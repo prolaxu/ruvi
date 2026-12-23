@@ -57,6 +57,9 @@ struct Let {
     computed: bool,
 }
 
+/// Marks a `computed` list's field: setting its items would be undone.
+pub const COMPUTED: &str = "rui: computed";
+
 struct Watch {
     name: String,
     params: Vec<String>,
@@ -170,7 +173,7 @@ pub fn expand(code: &str, ty: &str, name: &str) -> Result<Option<String>, Fail> 
                 l.attrs
             );
         } else if list {
-            fields += &format!("{} pub {name}: {t}, ", l.attrs);
+            fields += &format!("#[doc = {COMPUTED:?}] {} pub {name}: {t}, ", l.attrs);
         }
         let (before, after) = match (&l.rust, &l.expr) {
             (RustTy::Text { owned: true }, Expr::Lit(_)) => ("::std::string::String::from(", ")"),
@@ -911,7 +914,10 @@ impl<'a> Visit<'a> for Rewrite<'_> {
         let named = matches!(&f.member, syn::Member::Named(m) if m == "value");
         if let (Some(id), true) = (of, named) {
             let own = match self.name(&id.to_string()) {
-                Some(Name::Field(t)) => *t != RustTy::Other,
+                Some(Name::Field(t)) => !matches!(
+                    t,
+                    RustTy::Other | RustTy::Named(_) | RustTy::Ref(_) | RustTy::Option(_)
+                ),
                 Some(Name::Computed) => true,
                 _ => false,
             };

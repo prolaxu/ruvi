@@ -103,7 +103,7 @@ impl Gen {
         self.line("struct RuiPrev {");
         fields(self, "");
         if !ui.inputs.is_empty() {
-            self.line("    rui_focus: ::std::option::Option<usize>,");
+            self.line("    rui_focus: ::std::option::Option<(usize, usize)>,");
         }
         self.line("}");
         self.line("");
@@ -112,11 +112,15 @@ impl Gen {
         self.line("pub struct UiState {");
         fields(self, "pub ");
         if !ui.inputs.is_empty() {
-            self.line("    rui_focus: ::std::option::Option<usize>,");
+            self.line("    rui_focus: ::std::option::Option<(usize, usize)>,");
             self.line("    /// The caret and selection in the focused input.");
             self.line("    rui_sel: ::rui::Sel,");
             self.line("    /// The input `rui_sel` belongs to.");
-            self.line("    rui_sel_of: ::std::option::Option<usize>,");
+            self.line("    rui_sel_of: ::std::option::Option<(usize, usize)>,");
+            if ui.inputs.iter().any(|i| i.target.is_none()) {
+                self.line("    /// The text of an input that only tells what was typed.");
+                self.line("    rui_typed: ::std::string::String,");
+            }
             let carets = ui.inputs.iter().filter(|i| i.caret.is_some()).count();
             if carets > 0 {
                 self.line("    /// What the stores' carets were last.");
@@ -125,8 +129,17 @@ impl Gen {
         }
         let nw = self.windows();
         if !ui.scrolls.is_empty() {
-            self.line("    /// Content height of each scroll area, from the last layout.");
+            self.line(
+                "    /// Content height of each box that is a scroll area, from the last layout.",
+            );
             self.line("    rui_extents: ::std::vec::Vec<f32>,");
+        }
+        for st in ui.stores.iter().filter(|s| s.key.is_some()) {
+            self.line("    /// Whose state each row's is.");
+            self.line(format!(
+                "    rui_keys_{}: ::std::vec::Vec<::std::option::Option<u64>>,",
+                st.name
+            ));
         }
         if ui.anchors() {
             self.line("    /// How far each overlay's anchor has been scrolled.");
@@ -148,6 +161,7 @@ impl Gen {
             self.line("    /// First row shown by each virtual list.");
             self.line(format!("    rui_win: [usize; {nw}],"));
             self.line("    /// The first row and the length each was last compared with.");
+            self.line("    #[allow(dead_code)]");
             self.line(format!("    rui_seen: [(usize, usize); {nw}],"));
         }
         self.line("    #[allow(dead_code)]");
@@ -172,6 +186,9 @@ impl Gen {
             self.line(format!("            {focus}"));
             self.line("            rui_sel: ::rui::Sel::at(0),");
             self.line("            rui_sel_of: None,");
+            if ui.inputs.iter().any(|i| i.target.is_none()) {
+                self.line("            rui_typed: ::std::string::String::new(),");
+            }
             let carets = ui.inputs.iter().filter(|i| i.caret.is_some()).count();
             if carets > 0 {
                 self.line(format!(
@@ -204,6 +221,12 @@ impl Gen {
         if !ui.scrolls.is_empty() {
             self.line("            rui_extents: ::std::vec::Vec::new(),");
         }
+        for st in ui.stores.iter().filter(|s| s.key.is_some()) {
+            self.line(format!(
+                "            rui_keys_{}: ::std::vec::Vec::new(),",
+                st.name
+            ));
+        }
         self.line("            rui_prev: RuiPrev {");
         inits(self, "                ");
         if !focus.is_empty() {
@@ -235,7 +258,7 @@ impl Gen {
         }
         if let Some(k) = ui.autofocus {
             self.line(format!(
-                "        s.rui_focus = ::std::option::Option::Some({k});"
+                "        s.rui_focus = ::std::option::Option::Some(({k}, 0));"
             ));
         }
         if !self.fixed(ui).is_empty() {
@@ -292,6 +315,13 @@ impl Gen {
         self.line("        self.rui_dirty");
         self.line("    }");
         self.line("    fn sync(&mut self) -> bool {");
+        if ui.inputs.iter().any(|i| i.list.is_some()) {
+            self.line("        // The row that was typed in is gone.");
+            self.line("        if self.rui_focus.is_some() && self.rui_editing().is_none() { self.rui_focus = ::std::option::Option::None; }");
+        }
+        if ui.inputs.iter().any(|i| i.trim) {
+            self.line("        if let ::std::option::Option::Some(f) = self.rui_prev.rui_focus.filter(|f| self.rui_focus != ::std::option::Option::Some(*f)) { self.rui_trim(f); }");
+        }
         if ui.inputs.iter().any(|i| i.caret.is_some()) {
             self.line("        self.rui_follow();");
         }
@@ -333,13 +363,16 @@ impl Gen {
         self.drag(ui);
         self.listeners(ui);
         self.image_fn(ui);
+        self.aria_fn(ui);
         self.effects_fn(ui);
         self.window_fns(ui);
         self.background(ui);
         self.dev(ui);
         if !ui.scrolls.is_empty() {
             self.line("    fn extent(&self, area: usize) -> f32 {");
-            self.line("        self.rui_extents.get(area).copied().unwrap_or(0.0)");
+            self.line(
+                "        self.rui_extents.get(META.scrolls[area].index).copied().unwrap_or(0.0)",
+            );
             self.line("    }");
         }
         if ui.anchors() {
@@ -361,7 +394,59 @@ impl Gen {
 
     /// Lets stores with watchers and computed lists bring those up to date.
     fn refresh(&mut self, ui: &Ui, base: &str, indent: &str) {
+        self.refresh_all(ui, base, indent, false);
         for st in &ui.stores {
+            let (Some((list, n)), Some(key)) = (st.rows, &st.key) else {
+                continue;
+            };
+            let row = self.key_of_row(ui, list, key, base);
+            let new = match &st.init {
+                None => "::std::default::Default::default()".to_string(),
+                Some(a) => {
+                    let init = Call {
+                        store: "0".into(),
+                        ..a.clone()
+                    };
+                    let init = init.call_on("new", "");
+                    format!("{{ let mut new = ({}::default(),); {init}; new.0 }}", st.ty)
+                }
+            };
+            self.line(format!(
+                "{indent}::rui::__rekey(&mut {base}.rui_keys_{0}, (0..{n}).map(|r| {row}), &mut {base}.{0}, || {new});",
+                st.name
+            ));
+        }
+        self.refresh_all(ui, base, indent, true);
+    }
+
+    /// What the item in row `r` of `list` is known by, as code.
+    fn key_of_row(&self, ui: &Ui, list: usize, key: &RowKey, base: &str) -> String {
+        let l = &ui.lists[list];
+        let store = &ui.stores[l.store].name;
+        let Some(p) = l.parent else {
+            let own = key.own.as_deref().unwrap_or_default();
+            return format!(
+                "{base}.{store}.{}.get(r).map(|it| ::rui::__key(&it{own}))",
+                l.name
+            );
+        };
+        let by = |key: &Option<String>, item: &str, place: &str| match key {
+            Some(k) => format!("::rui::__key(&{item}{k})"),
+            None => format!("::rui::__key(&({place}))"),
+        };
+        let max = l.max;
+        format!(
+            "{base}.{store}.{}.get(r / {max}).and_then(|o| Some((o, o.{}.get(r % {max})?))).map(|(o, it)| {{ let _ = (o, it); ::rui::__key(&({}, {})) }})",
+            ui.lists[p].name,
+            l.name,
+            by(&key.outer, "o", &format!("r / {max}")),
+            by(&key.own, "it", &format!("r % {max}")),
+        )
+    }
+
+    /// `refresh`, for the stores that a component has in every row, or the others.
+    fn refresh_all(&mut self, ui: &Ui, base: &str, indent: &str, in_rows: bool) {
+        for st in ui.stores.iter().filter(|s| s.rows.is_some() == in_rows) {
             let Some(a) = &st.refresh else { continue };
             let (name, each) = match st.rows {
                 None => (a.clone(), String::new()),
@@ -591,20 +676,21 @@ impl Gen {
                     (format!(" + row * {osb}"), format!(" + row * {ost}"))
                 }
             };
-            for i in sp.boxes.0..sp.boxes.1 {
+            let boxes = ui.boxes.iter().enumerate().take(sp.boxes.1);
+            for (i, b) in boxes.skip(sp.boxes.0) {
                 if skip_box(i) {
                     continue;
                 }
                 let place = format!("self.rui_boxes[{i} + slot * {sb}{bo}]");
-                for (_, write) in self.write_box(&ui.boxes[i], &place) {
+                for (_, write) in self.write_box(b, &place) {
                     self.line(format!("            {write}"));
                 }
             }
-            for i in sp.texts.0..sp.texts.1 {
+            let texts = ui.texts.iter().enumerate().take(sp.texts.1);
+            for (i, t) in texts.skip(sp.texts.0) {
                 if skip_text(i) {
                     continue;
                 }
-                let t = &ui.texts[i];
                 if let Some(e) = &t.bind_color {
                     let e = self.code(e, At::Method);
                     self.line(format!(

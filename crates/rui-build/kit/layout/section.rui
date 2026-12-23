@@ -13,7 +13,7 @@ pub struct Props {
 <template>
     <col class="gap-3">
         <col class="gap-0.5">
-            <text class="h2">{{ title }}</text>
+            <box role="heading"><text class="h2">{{ title }}</text></box>
             <text class="sub" v-if="caption != ''">{{ caption }}</text>
         </col>
         <slot />

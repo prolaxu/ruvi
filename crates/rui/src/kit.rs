@@ -5,6 +5,9 @@
 
 use crate::{Key, ModifiersState, NamedKey};
 use std::cmp::Ordering;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, VecDeque};
+use std::hash::{Hash, Hasher};
 
 // ------------------------------------------------------------------ keys
 
@@ -317,7 +320,7 @@ pub mod fmt {
         let s = n.to_string();
         let mut out = String::with_capacity(s.len() + s.len() / 3);
         for (i, c) in s.chars().enumerate() {
-            if i > 0 && (s.len() - i) % 3 == 0 {
+            if i > 0 && (s.len() - i).is_multiple_of(3) {
                 out.push(',');
             }
             out.push(c);
@@ -504,6 +507,78 @@ pub mod color {
     }
 }
 
+/// What a `:key` can be: hashed, so rows are compared by one number.
+pub trait RowKey {
+    fn hash_to(&self, to: &mut DefaultHasher);
+}
+
+macro_rules! row_key {
+    ($($t:ty)*) => { $(impl RowKey for $t {
+        fn hash_to(&self, to: &mut DefaultHasher) {
+            self.hash(to);
+        }
+    })* };
+}
+row_key!((u64, u64) u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize bool char String str std::borrow::Cow<'_, str>);
+
+impl RowKey for f32 {
+    fn hash_to(&self, to: &mut DefaultHasher) {
+        self.to_bits().hash(to);
+    }
+}
+
+impl RowKey for f64 {
+    fn hash_to(&self, to: &mut DefaultHasher) {
+        self.to_bits().hash(to);
+    }
+}
+
+impl<T: RowKey + ?Sized> RowKey for &T {
+    fn hash_to(&self, to: &mut DefaultHasher) {
+        (**self).hash_to(to);
+    }
+}
+
+pub fn key<T: RowKey + ?Sized>(of: &T) -> u64 {
+    let mut hash = DefaultHasher::new();
+    of.hash_to(&mut hash);
+    hash.finish()
+}
+
+/// Puts each of `rows`, a component's state, where the item with its key is
+/// `now`. An item that wasn't there gets a `new` one, and the state of one
+/// that is gone goes too.
+pub fn rekey<S>(
+    keys: &mut Vec<Option<u64>>,
+    now: impl Iterator<Item = Option<u64>> + Clone,
+    rows: &mut Vec<S>,
+    mut new: impl FnMut() -> S,
+) {
+    if keys.iter().copied().eq(now.clone()) {
+        return;
+    }
+    let before = std::mem::replace(keys, now.collect());
+    if before.is_empty() {
+        return; // the first time
+    }
+    let mut old: Vec<Option<S>> = rows.drain(..).map(Some).collect();
+    // Where each key was, and which rows no item has had yet (key `None`).
+    let mut places: HashMap<Option<u64>, VecDeque<usize>> = HashMap::new();
+    for (i, k) in before.iter().enumerate() {
+        places.entry(*k).or_default().push_back(i);
+    }
+    let mut kept: Vec<Option<S>> = Vec::with_capacity(keys.len());
+    for k in keys.iter() {
+        let place = k.and_then(|_| places.get_mut(k)?.pop_front());
+        kept.push(place.and_then(|i| old.get_mut(i)?.take()));
+    }
+    let mut unused = places.remove(&None).unwrap_or_default();
+    rows.extend(kept.into_iter().map(|row| {
+        row.or_else(|| old.get_mut(unused.pop_front()?)?.take())
+            .unwrap_or_else(&mut new)
+    }));
+}
+
 /// How many rows of a virtual list are kept in the layout.
 const WINDOW: usize = 64;
 
@@ -532,6 +607,30 @@ fn window<T>(all: &[T], first: usize) -> &[T] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn state_goes_with_its_key() {
+        let mut made = 0;
+        let mut keys = Vec::new();
+        let mut rows = vec![10, 11, 12, 13];
+        let mut set = |now: &[u32], rows: &mut Vec<i32>| {
+            let now = (0..4).map(|i| now.get(i).map(key));
+            rekey(&mut keys, now, rows, || {
+                made += 1;
+                -made
+            });
+        };
+        set(&[1, 2, 3], &mut rows);
+        assert_eq!(rows, [10, 11, 12, 13], "as they were at first");
+        set(&[3, 1, 2], &mut rows);
+        assert_eq!(rows, [12, 10, 11, 13]);
+        set(&[3, 2], &mut rows);
+        assert_eq!(rows, [12, 11, 13, -1], "the state of 1 is gone");
+        set(&[2, 1, 3], &mut rows);
+        assert_eq!(rows, [11, 13, 12, -1], "1 starts anew");
+        set(&[2, 2, 1, 1], &mut rows);
+        assert_eq!(rows, [11, -1, 13, -2], "the first one keeps it");
+    }
 
     #[test]
     fn snap_counts_in_decimals() {

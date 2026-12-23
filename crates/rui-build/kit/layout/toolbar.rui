@@ -11,7 +11,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <row class="h-14 px-4 gap-3 items-center" :class="{ 'h-11 px-3 gap-2': dense }" :bg="color">
+    <row role="toolbar" class="h-14 px-4 gap-3 items-center" :class="{ 'h-11 px-3 gap-2': dense }" :bg="color">
         <slot />
     </row>
 </template>

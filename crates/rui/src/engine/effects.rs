@@ -99,6 +99,7 @@ mod tests {
     struct Page([BoxInstance; 2]);
 
     static META: Meta = Meta {
+        aria: &[],
         box_ids: &[None, None],
         transitions: &[0.0, 0.0],
         interactive: &[],

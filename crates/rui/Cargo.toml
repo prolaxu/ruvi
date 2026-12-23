@@ -8,6 +8,7 @@ authors.workspace = true
 # The code is MIT; the icon font in assets/ is under the OFL.
 license = "MIT AND OFL-1.1"
 readme.workspace = true
+repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
@@ -22,7 +23,15 @@ glyphon.workspace = true
 rayon-core = "1.13"
 # Copy and paste in text boxes. Text only.
 arboard = { version = "3", default-features = false }
+# Screen readers: AT-SPI on Linux, UI Automation on Windows, NSAccessibility
+# on macOS.
+accesskit = "0.25"
+accesskit_winit = "0.34"
+# The desktop's file dialogs.
+rfd = { version = "0.17", default-features = false, features = ["xdg-portal", "wayland"] }
 # Pictures for <img>.
+image-webp = "0.2"
+gif = { version = "0.14", default-features = false, features = ["std"] }
 png = "0.18"
 jpeg-decoder = { version = "0.3", default-features = false }
 

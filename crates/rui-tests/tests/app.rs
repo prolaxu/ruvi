@@ -11,6 +11,8 @@ mod ui {
 struct Counter {
     n: u32,
     hovered: Option<&'static str>,
+    /// Something isn't saved: ask before closing.
+    unsaved: bool,
 }
 
 impl rui::App<ui::UiState> for Counter {
@@ -44,6 +46,13 @@ impl rui::App<ui::UiState> for Counter {
         self.hovered = id;
     }
 
+    fn close(&mut self, _: &mut ui::UiState, ctl: &mut Control) {
+        if self.unsaved {
+            self.n = 99;
+            ctl.stay_open();
+        }
+    }
+
     fn view(&self, ui: &mut ui::UiState) {
         ui.shown.n = self.n;
     }
@@ -61,4 +70,29 @@ fn events_reach_the_app_and_its_view_is_shown() {
     assert!(!s.exited());
     s.type_text("q");
     assert!(s.exited());
+}
+
+#[test]
+fn an_app_can_refuse_to_close() {
+    let app = Counter {
+        unsaved: true,
+        ..Default::default()
+    };
+    let mut s = Screen::with_app(ui::UiState::new(), app);
+    s.close();
+    assert!(!s.exited());
+    assert!(s.shows("99"), "it can show a dialog: {:?}", s.texts());
+    // "Discard" in that dialog.
+    s.click("Quit");
+    assert!(s.exited());
+
+    let mut s = Screen::with_app(ui::UiState::new(), Counter::default());
+    s.close();
+    assert!(s.exited(), "it closes unless the app says so");
+}
+
+#[test]
+fn the_window_has_an_app_id() {
+    assert_eq!(ui::WINDOW.app_id, "rui-tests", "the crate, if not given");
+    assert_eq!(ui::WINDOW.icon, None);
 }

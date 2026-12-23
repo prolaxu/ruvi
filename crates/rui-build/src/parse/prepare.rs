@@ -53,19 +53,17 @@ pub(super) fn unmark(n: &str) -> (Option<usize>, &str) {
         .unwrap_or((None, n))
 }
 
-/// `$emit('close')` -> `close`.
-pub(super) fn emitted(stmt: &str) -> Option<(&str, Option<&str>)> {
+/// `$emit('moved', from, to)` -> `moved`, `[from, to]`.
+pub(super) fn emitted(stmt: &str) -> Option<(&str, Vec<&str>)> {
     let inner = stmt.strip_prefix("$emit(")?.strip_suffix(')')?;
-    let (inner, value) = match split_top(inner, ',')[..] {
-        [name] => (name.trim(), None),
-        [name, ..] => (name.trim(), Some(inner[name.len() + 1..].trim())),
-        [] => return None,
-    };
+    let mut parts = split_top(inner, ',').into_iter().map(str::trim);
+    let inner = parts.next()?;
+    let values = parts.filter(|v| !v.is_empty()).collect();
     let name = inner
         .strip_prefix('\'')
         .and_then(|s| s.strip_suffix('\''))
         .or_else(|| inner.strip_prefix('"').and_then(|s| s.strip_suffix('"')))?;
-    Some((name, value))
+    Some((name, values))
 }
 
 /// Splits `s` at `sep` outside quotes and brackets.
@@ -129,7 +127,7 @@ pub(super) fn assignment(stmt: &str) -> Option<(&str, String, String)> {
         let ok = !lhs.is_empty()
             && lhs
                 .chars()
-                .all(|c| c.is_alphanumeric() || c == '_' || c == '.');
+                .all(|c| c.is_alphanumeric() || c == '_' || c == '.' || c == expr::PROP);
         return ok.then(|| (lhs, op, stmt[i + 1..].trim().to_string()));
     }
     None
@@ -310,6 +308,7 @@ pub(super) fn prepare(src: &str) -> (String, Vec<RawScript>) {
                 code: String::new(),
                 line,
                 col,
+                imports: Vec::new(),
             });
         } else if name == "rscript" {
             let (l, k) = (line, col);
@@ -328,10 +327,12 @@ pub(super) fn prepare(src: &str) -> (String, Vec<RawScript>) {
                     col += 1;
                 }
             }
+            let (code, imports) = take_imports(&body, (l, k));
             scripts.push(RawScript {
-                code: body,
+                code,
                 line: l,
                 col: k,
+                imports,
             });
         }
     }
@@ -365,73 +366,305 @@ pub(super) fn load_imports(
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_default();
-    let at = |node: XNode, message: String| {
+    let fail = |line, col, message| Error::Schema {
+        file: name.clone(),
+        line,
+        col,
+        message,
+    };
+    let tags = doc.root_element().children();
+    let tags = tags.filter(|n| n.has_tag_name("import")).map(|node| {
         let pos = doc.text_pos_at(node.range().start);
         let (line, col) = place(pos.row, pos.col);
-        Error::Schema {
-            file: name.clone(),
-            line,
-            col,
-            message,
-        }
-    };
-    for node in doc
-        .root_element()
-        .children()
-        .filter(|n| n.has_tag_name("import"))
-    {
-        for a in node.attributes() {
-            if a.name() != "src" {
-                return Err(at(
-                    node,
-                    format!("unknown attribute '{}' on <import>; expected src", a.name()),
-                ));
-            }
-        }
-        let Some(src) = node.attribute("src") else {
-            return Err(at(node, "<import> needs a 'src' attribute".into()));
+        let other = node.attributes().find(|a| a.name() != "src");
+        let what = match (other, node.attribute("src")) {
+            (Some(a), _) => Err(format!(
+                "unknown attribute '{}' on <import>; expected src",
+                a.name()
+            )),
+            (None, None) => Err("<import> needs a 'src' attribute".to_string()),
+            (None, Some(src)) => Ok(Wanted {
+                src: src.to_string(),
+                names: Vec::new(),
+                braces: false,
+            }),
         };
-        let builtin = src.starts_with("rui:");
-        let path = if builtin {
-            PathBuf::from(src)
-        } else {
-            normalize(&dir.join(src))
-        };
-        if let Some(j) = sources.iter().position(|s| s.path == path) {
-            if stack.contains(&j) {
-                return Err(at(
-                    node,
-                    format!("'{src}' imports this file back: imports cannot form a cycle"),
-                ));
-            }
-            continue; // already loaded through another import
+        Import { line, col, what }
+    });
+    let mut imports: Vec<Import> = tags.collect();
+    let scripts = sources[i].scripts.iter();
+    imports.extend(scripts.flat_map(|s| s.imports.iter().cloned()));
+    for Import { line, col, what } in imports {
+        let at = |message: String| fail(line, col, message);
+        let want = what.map_err(at)?;
+        if want.src.ends_with(".rs") {
+            continue; // Rust: see `scripts`
         }
-        let text = if builtin {
-            match crate::kit::source(src) {
-                Some(t) => t.to_string(),
-                None => {
-                    return Err(at(
-                        node,
-                        format!(
-                            "unknown built-in module '{src}'; expected one of {}",
-                            crate::kit::names().collect::<Vec<_>>().join(", ")
-                        ),
-                    ))
+        for (path, component) in files_of(&want, &dir, load).map_err(at)? {
+            let src = path.display().to_string();
+            let found = sources.iter().position(|s| full(&s.path) == full(&path));
+            let j = match found {
+                Some(j) if stack.contains(&j) => {
+                    return Err(at(format!(
+                        "'{}' imports this file back: imports cannot form a cycle",
+                        want.src
+                    )))
                 }
+                Some(j) => j, // already loaded through another import
+                None => {
+                    let text = if src.starts_with("rui:") {
+                        let text = crate::kit::source(&src).map(str::to_string);
+                        text.ok_or_else(|| {
+                            at(format!(
+                                "unknown built-in module '{src}'; expected one of {}",
+                                crate::kit::names().collect::<Vec<_>>().join(", ")
+                            ))
+                        })?
+                    } else {
+                        load(&path).map_err(|e| at(format!("cannot read '{src}': {e}")))?
+                    };
+                    let (text, scripts) = prepare(&text);
+                    sources.push(Source {
+                        name: src.clone(),
+                        path,
+                        text,
+                        scripts,
+                    });
+                    let j = sources.len() - 1;
+                    load_imports(j, sources, order, stack, load)?;
+                    j
+                }
+            };
+            let Some(component) = component else { continue };
+            let has = components_in(&sources[j]);
+            if !has.contains(&component) {
+                return Err(at(match has.as_slice() {
+                    [] => format!("'{src}' has no component: it needs a <template>"),
+                    [one] => format!("'{src}' is the component <{one}>, not <{component}>: a component has the name of its file"),
+                    all => format!("'{src}' has no component '{component}'; it has: {}", all.join(", ")),
+                }));
             }
-        } else {
-            load(&path).map_err(|e| at(node, format!("cannot read '{}': {e}", path.display())))?
-        };
-        let (text, scripts) = prepare(&text);
-        sources.push(Source {
-            name: path.display().to_string(),
-            path,
-            text,
-            scripts,
-        });
-        load_imports(sources.len() - 1, sources, order, stack, load)?;
+        }
     }
     stack.pop();
     order.push(i);
     Ok(())
+}
+
+/// The files an import loads, each with the component wanted from it.
+fn files_of(
+    want: &Wanted,
+    dir: &Path,
+    load: Loader,
+) -> Result<Vec<(PathBuf, Option<String>)>, String> {
+    let src = want.src.as_str();
+    let mut names = want.names.iter();
+    if src.starts_with("rui:") {
+        if !want.braces {
+            return Ok(vec![(PathBuf::from(src), names.next().cloned())]);
+        }
+        let each = names.map(|n| match crate::kit::component(src, n) {
+            Some(module) => Ok((PathBuf::from(module), Some(n.clone()))),
+            None => Err(format!("'{src}' has no component '{n}'")),
+        });
+        return each.collect();
+    }
+    // Without an extension: in braces, files in a folder; else one file.
+    let files: Vec<(String, Option<String>)> = if src.ends_with(".rui") {
+        match want.names.is_empty() {
+            true => vec![(src.to_string(), None)],
+            false => names.map(|n| (src.to_string(), Some(n.clone()))).collect(),
+        }
+    } else if want.braces {
+        let folder = src.trim_end_matches('/');
+        names
+            .map(|n| (format!("{folder}/{n}.rui"), Some(n.clone())))
+            .collect()
+    } else {
+        vec![(format!("{src}.rui"), names.next().cloned())]
+    };
+    let each = files.into_iter();
+    each.map(|(f, n)| Ok((locate(&f, dir, load)?, n))).collect()
+}
+
+/// Where the file `src` is, named in a file in `dir`: relative to it, or
+/// `@/components/card.rui`, from the project's root.
+pub(super) fn locate(src: &str, dir: &Path, load: Loader) -> Result<PathBuf, String> {
+    let Some(file) = src.strip_prefix('@') else {
+        return Ok(normalize(&dir.join(src)));
+    };
+    let Some(file) = file.strip_prefix('/').filter(|f| !f.is_empty()) else {
+        return Err(format!(
+            "'{src}': the project's root is @/, as in \"@/components/card.rui\""
+        ));
+    };
+    // The project is the nearest crate around the file.
+    let from = full(dir);
+    let is_crate = |d: &&Path| {
+        let manifest = load(&d.join("Cargo.toml"));
+        manifest.is_ok_and(|m| m.lines().any(|l| l.trim() == "[package]"))
+    };
+    let Some(root) = from.ancestors().find(is_crate) else {
+        return Err(format!(
+            "'{src}' starts at the project's root, but no Cargo.toml with a [package] is around this file"
+        ));
+    };
+    // In `ui/`, where pages and components are, or else in the project.
+    let ui = normalize(&root.join("ui").join(file));
+    let top = normalize(&root.join(file));
+    let path = match load(&ui).is_err() && load(&top).is_ok() {
+        true => top,
+        false => ui,
+    };
+    // Named like the other files in messages: from the working folder.
+    let here = std::env::current_dir().unwrap_or_default();
+    Ok(path
+        .strip_prefix(&here)
+        .map_or(path.clone(), Path::to_path_buf))
+}
+
+/// The full path of `p`, the same however it was written.
+pub(super) fn full(p: &Path) -> PathBuf {
+    normalize(&std::path::absolute(p).unwrap_or_else(|_| {
+        let here = std::env::current_dir().unwrap_or_default();
+        here.join(p) // `absolute` refuses the empty path
+    }))
+}
+
+/// The components a file defines: itself, by its name, and its
+/// `<component>`s.
+fn components_in(s: &Source) -> Vec<String> {
+    let Ok(doc) = Document::parse(&s.text) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for n in doc.root_element().children() {
+        if n.has_tag_name("template") {
+            let stem = s.path.file_stem();
+            out.extend(stem.map(|s| s.to_string_lossy().into_owned()));
+        } else if n.has_tag_name("component") {
+            out.extend(n.attribute("name").map(str::to_string));
+        }
+    }
+    out
+}
+
+/// Takes the `import`s off the top of a script that starts at `at` (line and
+/// column), as in a Vue file: comments and `use`s can be between them. They
+/// become blanks, so everything else stays where it was.
+fn take_imports(body: &str, at: (usize, usize)) -> (String, Vec<Import>) {
+    let mut imports = Vec::new();
+    let mut code = String::with_capacity(body.len());
+    let mut i = 0;
+    loop {
+        let rest = &body[i..];
+        let word = |w: &str| {
+            rest.strip_prefix(w)
+                .is_some_and(|r| r.starts_with([' ', '\t', '\n', '\r', '"', '\'', '{']))
+        };
+        let len = if rest.starts_with(char::is_whitespace) {
+            rest.len() - rest.trim_start().len()
+        } else if rest.starts_with("//") {
+            rest.find('\n').unwrap_or(rest.len())
+        } else if rest.starts_with("/*") {
+            rest.find("*/").map_or(rest.len(), |e| e + 2)
+        } else if word("use") {
+            rest.find(';').map_or(rest.len(), |e| e + 1)
+        } else if word("import") {
+            let (what, len) = match read_import(rest) {
+                Ok((want, len)) => (Ok(want), len),
+                Err(m) => (Err(m), rest.find('\n').unwrap_or(rest.len())),
+            };
+            let before = &body[..i];
+            let start = before.rfind('\n').map(|n| n + 1);
+            let col = before[start.unwrap_or(0)..].chars().count();
+            imports.push(Import {
+                line: (at.0 + before.matches('\n').count()) as u32,
+                col: (col + if start.is_some() { 1 } else { at.1 }) as u32,
+                what,
+            });
+            let blank = |c: char| if c == '\n' { '\n' } else { ' ' };
+            code.extend(rest[..len].chars().map(blank));
+            i += len;
+            continue;
+        } else {
+            break;
+        };
+        code.push_str(&rest[..len]);
+        i += len;
+    }
+    code.push_str(&body[i..]);
+    (code, imports)
+}
+
+/// Reads `import a from "a.rui";`, `import { a, b } from "folder";` or
+/// `import "file.rui";` at the start of `s`, and its length.
+fn read_import(s: &str) -> Result<(Wanted, usize), String> {
+    const HOW: &str = "an import is import todo-item from \"components/todo-item.rui\"; or import { btn, input } from \"rui:kit\";";
+    let bad = || HOW.to_string();
+    let mut rest = s["import".len()..].trim_start();
+    let braces = rest.starts_with('{');
+    let mut names = Vec::new();
+    if braces {
+        let (inner, after) = rest[1..].split_once('}').ok_or_else(bad)?;
+        let each = inner.split(',').map(str::trim).filter(|n| !n.is_empty());
+        names.extend(each.map(tag_name));
+        if names.is_empty() {
+            return Err(format!("this imports nothing; {HOW}"));
+        }
+        rest = after;
+    } else if !rest.starts_with(['"', '\'']) {
+        let end = rest.find(char::is_whitespace).ok_or_else(bad)?;
+        names.push(tag_name(&rest[..end]));
+        rest = &rest[end..];
+    }
+    let named = |n: &String| {
+        n.starts_with(|c: char| c.is_ascii_lowercase())
+            && n.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+    };
+    if let Some(n) = names.iter().find(|n| !named(n)) {
+        let renamed = n.contains(" as ");
+        return Err(match renamed {
+            true => {
+                format!("'{n}': a component keeps its own name, so it can't be renamed with 'as'")
+            }
+            false => format!("'{n}' is not a component's name; {HOW}"),
+        });
+    }
+    if !names.is_empty() {
+        rest = rest.trim_start().strip_prefix("from").ok_or_else(bad)?;
+    }
+    rest = rest.trim_start();
+    let quote = rest.chars().next().filter(|c| ['"', '\''].contains(c));
+    let quote = quote.ok_or_else(bad)?;
+    let (src, after) = rest[1..].split_once(quote).ok_or_else(bad)?;
+    if src.is_empty() || src.contains('\n') {
+        return Err(bad());
+    }
+    if src.ends_with(".rs") && !names.is_empty() {
+        return Err(format!(
+            "a store is used by its own name: write import \"{src}\";"
+        ));
+    }
+    let end = after.trim_start_matches([' ', '\t']);
+    let end = end.strip_prefix(';').unwrap_or(after);
+    let want = Wanted {
+        src: src.to_string(),
+        names,
+        braces,
+    };
+    Ok((want, s.len() - end.len()))
+}
+
+/// `TodoItem`, as Vue files name what they import, is `<todo-item>`.
+fn tag_name(n: &str) -> String {
+    let mut out = String::with_capacity(n.len() + 4);
+    for (i, c) in n.char_indices() {
+        if c.is_ascii_uppercase() && i > 0 {
+            out.push('-');
+        }
+        out.push(c.to_ascii_lowercase());
+    }
+    out
 }

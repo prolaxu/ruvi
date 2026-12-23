@@ -117,7 +117,8 @@ impl Sides {
     }
 }
 
-fn css_sides(s: &str) -> [f32; 4] {
+/// `16`, `8 12` or `1 2 3 4`, as top, right, bottom, left.
+pub fn css_sides(s: &str) -> [f32; 4] {
     let n: Vec<f32> = s
         .split_whitespace()
         .filter_map(|x| x.parse().ok())
@@ -131,7 +132,7 @@ fn css_sides(s: &str) -> [f32; 4] {
     }
 }
 
-fn num(v: f32) -> String {
+pub fn num(v: f32) -> String {
     if v.fract() == 0.0 {
         format!("{}", v as i64)
     } else {
@@ -273,6 +274,11 @@ impl Expanded {
         self.by.insert(key.into(), from.into());
         self.attrs.insert(key.into(), value);
         Ok(())
+    }
+
+    /// The padding set here, side by side: top, right, bottom, left.
+    pub fn padding_sides(&self) -> [Option<String>; 4] {
+        self.padding.0.map(|v| v.map(num))
     }
 
     /// The attributes, with padding / margin sides merged onto `base`'s
@@ -839,7 +845,7 @@ pub fn closest<'o>(name: &str, options: impl IntoIterator<Item = &'o str>) -> Op
     let mut best: Option<(&str, usize)> = None;
     for o in options {
         let d = distance(name, o);
-        if best.map_or(true, |(_, b)| d < b) {
+        if best.is_none_or(|(_, b)| d < b) {
             best = Some((o, d));
         }
     }

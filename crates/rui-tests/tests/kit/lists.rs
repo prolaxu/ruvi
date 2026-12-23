@@ -12,7 +12,9 @@ fn list() {
     let s = list::screen();
     assert_eq!(s.texts(), ["One", "Two", "Three", "Four", "Five"]);
     assert_eq!(by_id(&s, "bordered")[0].extra[0], 1.0);
-    assert_eq!(s.ui().boxes().len(), 2, "a plain list draws nothing");
+    let drawn = |b: &&rui::BoxInstance| b.bg_color_start[3] > 0.0 || b.extra[0] > 0.0;
+    let drawn = s.ui().boxes().iter().filter(drawn).count();
+    assert_eq!(drawn, 2, "a plain list draws nothing");
     let (two, three) = (label(&s, "Two"), label(&s, "Three"));
     let gap = three.y - two.y - two.size * 1.3;
     assert!(near(gap, 16.0 + 8.0), "padding: {gap}");

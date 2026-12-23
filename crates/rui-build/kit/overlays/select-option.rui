@@ -12,7 +12,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <row class="pressable px-3 py-2 gap-3 rounded-lg items-center hover:bg-white/6 press:scale-98" @click="model = value" :disabled="disable" :opacity="disable ? 0.5 : 1"
+    <row role="option" :aria-selected="model == value" class="pressable px-3 py-2 gap-3 rounded-lg items-center hover:bg-white/6 press:scale-98" @click="model = value" :disabled="disable" :opacity="disable ? 0.5 : 1"
          :bg="model == value ? alpha($primary, 0.14) : #00000000">
         <text class="text-sm" :color="model == value ? $primary : $text">{{ label }}</text>
         <icon v-if="model == value" name="check" class="text-xs text-primary" />

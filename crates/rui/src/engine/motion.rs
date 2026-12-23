@@ -409,6 +409,8 @@ mod tests {
     use crate::Interactive;
 
     static ITEMS: [Interactive; 1] = [Interactive {
+        multiline: false,
+        value: None,
         id: Some("go"),
         index: 0,
         boxes: (0, 2),
@@ -431,6 +433,7 @@ mod tests {
         context: None,
     }];
     static META: Meta = Meta {
+        aria: &[],
         box_ids: &[Some("go"), None],
         transitions: &[0.0, 0.3],
         interactive: &ITEMS,

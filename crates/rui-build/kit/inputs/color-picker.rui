@@ -59,7 +59,7 @@ impl RuiColor {
 
 <template>
     <box class="w-full">
-        <row class="pressable px-3.5 gap-2.5 rounded-[10] items-center border border-line bg-surface-2 hover:border-[#3a4a75]"
+        <row role="combobox" :aria-label="label" :aria-expanded="open" class="pressable px-3.5 gap-2.5 rounded-[10] items-center border border-line bg-surface-2 hover:border-[#3a4a75]"
              :height="label == '' ? 42 : 52" :disabled="disable" :opacity="disable ? 0.5 : 1" @click="from = model; read()">
             <box class="gap-0.5">
                 <text v-if="label != ''" class="text-[11] font-semibold whitespace-nowrap" :color="open ? $primary : $muted">{{ label }}</text>
@@ -77,20 +77,20 @@ impl RuiColor {
                 <slider v-model="saturation" label="Saturation" />
                 <slider v-model="brightness" label="Brightness" />
                 <row class="justify-between">
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#ef4444" @click="from = #ef4444; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#f97316" @click="from = #f97316; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#f59e0b" @click="from = #f59e0b; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#22c55e" @click="from = #22c55e; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#14b8a6" @click="from = #14b8a6; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#06b6d4" @click="from = #06b6d4; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#ef4444" aria-label="Red" @click="from = #ef4444; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#f97316" aria-label="Orange" @click="from = #f97316; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#f59e0b" aria-label="Amber" @click="from = #f59e0b; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#22c55e" aria-label="Green" @click="from = #22c55e; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#14b8a6" aria-label="Teal" @click="from = #14b8a6; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#06b6d4" aria-label="Cyan" @click="from = #06b6d4; read()" />
                 </row>
                 <row class="justify-between">
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#3b82f6" @click="from = #3b82f6; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#8b5cf6" @click="from = #8b5cf6; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#ec4899" @click="from = #ec4899; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#64748b" @click="from = #64748b; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#ffffff" @click="from = #ffffff; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#000000" @click="from = #000000; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#3b82f6" aria-label="Blue" @click="from = #3b82f6; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#8b5cf6" aria-label="Violet" @click="from = #8b5cf6; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#ec4899" aria-label="Pink" @click="from = #ec4899; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#64748b" aria-label="Gray" @click="from = #64748b; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#ffffff" aria-label="White" @click="from = #ffffff; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#000000" aria-label="Black" @click="from = #000000; read()" />
                 </row>
                 <row class="justify-end">
                     <box class="pressable w-fit h-9 px-4 rounded-lg justify-center bg-primary" @click="model = picked; open = false">

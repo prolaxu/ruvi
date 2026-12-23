@@ -3,10 +3,9 @@
 //! what it is asked has a `do`. Debug builds only.
 
 use super::{Control, Event, View};
-use crate::dev::{self, Issue, Value};
+use crate::dev::{Issue, Value};
 use crate::engine::{Engine, Fonts};
-use std::io::{BufRead, BufReader, Write};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
 
 /// How long the UI is still before it is looked over.
@@ -44,6 +43,9 @@ impl Link {
     /// a message comes in.
     #[cfg(unix)]
     pub fn open(wake: impl Fn() + Send + 'static) -> Option<Self> {
+        use std::io::{BufRead, BufReader, Write};
+        use std::sync::mpsc::channel;
+
         if !cfg!(debug_assertions) {
             return None;
         }
@@ -69,7 +71,7 @@ impl Link {
                 };
                 if message.text("do") == "rules" {
                     // For requests, which other threads make.
-                    dev::set_rules(message.get("rules").cloned().unwrap_or_default());
+                    crate::dev::set_rules(message.get("rules").cloned().unwrap_or_default());
                     continue;
                 }
                 if into.send(message).is_err() {
@@ -78,7 +80,7 @@ impl Link {
                 wake();
             }
         });
-        dev::connect(out.clone());
+        crate::dev::connect(out.clone());
         Some(Self::new(out, inbox))
     }
 
@@ -87,6 +89,7 @@ impl Link {
         None
     }
 
+    #[cfg(unix)]
     fn new(out: Sender<String>, inbox: Receiver<Value>) -> Self {
         Self {
             out,

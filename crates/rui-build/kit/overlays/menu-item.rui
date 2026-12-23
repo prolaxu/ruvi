@@ -16,7 +16,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <row class="pressable px-3 py-2 gap-3 rounded-lg items-center hover:bg-white/6 press:scale-98" :disabled="disable" :opacity="disable ? 0.5 : 1">
+    <row role="menuitem" class="pressable px-3 py-2 gap-3 rounded-lg items-center hover:bg-white/6 press:scale-98" :disabled="disable" :opacity="disable ? 0.5 : 1">
         <icon v-if="icon != ''" :name="icon" class="text-sm text-muted" />
         <col class="gap-0.5">
             <text class="text-sm" :color="color">{{ label }}</text>

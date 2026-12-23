@@ -16,3 +16,6 @@ rustls.workspace = true
 
 [build-dependencies]
 rui-build.workspace = true
+
+[lints]
+workspace = true

@@ -10,7 +10,8 @@ type State = (String, Sel);
 /// The texts one box had. It starts again in another box.
 #[derive(Default)]
 pub(super) struct Undo {
-    of: Option<&'static str>,
+    /// The box, and in a list its row.
+    of: Option<(&'static str, Option<usize>)>,
     past: Vec<State>,
     future: Vec<State>,
     now: State,
@@ -21,7 +22,7 @@ pub(super) struct Undo {
 impl Undo {
     /// Before a key: box `id` has this text. What changed it since the last
     /// key, like a button, is a step too.
-    pub fn meet(&mut self, id: &'static str, text: &str, sel: Sel) {
+    pub fn meet(&mut self, id: (&'static str, Option<usize>), text: &str, sel: Sel) {
         if self.of != Some(id) {
             *self = Undo {
                 of: Some(id),
@@ -72,10 +73,10 @@ mod tests {
     #[test]
     fn goes_back_a_word_at_a_time() {
         let mut u = Undo::default();
-        u.meet("a", "", Sel::at(0));
+        u.meet(("a", None), "", Sel::at(0));
         let mut text = String::new();
         for c in "ab cd".chars() {
-            u.meet("a", &text, Sel::at(text.len()));
+            u.meet(("a", None), &text, Sel::at(text.len()));
             text.push(c);
             u.keep(&text, Sel::at(text.len()), true);
         }
@@ -84,11 +85,11 @@ mod tests {
         assert_eq!(u.step(true), None);
         assert_eq!(u.step(false).map(|s| s.0).as_deref(), Some("ab "));
         // Something else changed it: that can be undone too, and nothing redone.
-        u.meet("a", "XX", Sel::at(2));
+        u.meet(("a", None), "XX", Sel::at(2));
         assert_eq!(u.step(false), None);
         assert_eq!(u.step(true).map(|s| s.0).as_deref(), Some("ab "));
-        // Another box starts empty.
-        u.meet("b", "other", Sel::at(0));
+        // Another box starts empty, also the same one in another row.
+        u.meet(("a", Some(1)), "other", Sel::at(0));
         assert_eq!(u.step(true), None);
     }
 }

@@ -1,7 +1,9 @@
 <!-- The list, and a field to add to it. -->
-<import src="../theme.rui" />
-<import src="../components/todo-item.rui" />
-<rscript src="../stores/todos.rs" />
+<rscript>
+import "../theme.rui";
+import "../stores/todos.rs";
+import todo-item from "../components/todo-item.rui";
+</rscript>
 
 <template>
     <col class="gap-4">

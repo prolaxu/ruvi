@@ -12,7 +12,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <overlay v-if="model" position="pointer" auto-close @close="model = false">
+    <overlay role="menu" v-if="model" position="pointer" auto-close @close="model = false">
         <scroll class="max-h-96 w-fit min-w-[180] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift"><slot /></scroll>
     </overlay>
 </template>

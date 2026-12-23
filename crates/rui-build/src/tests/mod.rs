@@ -6,6 +6,7 @@ use crate::{compile_str, parse, Error};
 
 mod components;
 mod lists;
+mod models;
 mod stores;
 mod styles;
 mod syntax;

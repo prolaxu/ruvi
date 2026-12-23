@@ -237,7 +237,7 @@ impl<V: View> Engine<V> {
             && self.regions.iter().all(|r| {
                 r.end <= r.index + 1
                     || r.hold_box(i) != Hold::Clips
-                    || r.around(meta, i).map_or(true, |c| self.hit(c, (x, y)))
+                    || r.around(meta, i).is_none_or(|c| self.hit(c, (x, y)))
             })
     }
 

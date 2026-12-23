@@ -24,6 +24,12 @@ pub enum RustTy {
     Color,
     /// `Vec<Item>`.
     List(String),
+    /// Another type by its name: a list's item, if a struct has that name.
+    Named(String),
+    /// A reference to one, `&Row`: what a method can take.
+    Ref(String),
+    /// `Option<T>`: a prop that can be left out.
+    Option(Box<RustTy>),
     /// Anything else: not usable in `.rui`, but still compared for changes.
     Other,
 }
@@ -38,6 +44,8 @@ pub struct Field {
     /// `#[rui(default = ...)]` on a prop, as `.rui` text: `"primary"` is
     /// `primary`, `false` is `false`.
     pub default: Option<String>,
+    /// A `computed` list, worked out again after every change; see `setup`.
+    pub computed: bool,
 }
 
 /// What a method body reads from `self`.
@@ -62,12 +70,13 @@ pub struct Method {
     pub opaque: bool,
 }
 
-/// An event a component sends: `Saved`, or `Picked(i32)` with a value.
+/// An event a component sends: `Saved`, `Picked(i32)` with a value, or
+/// `Moved(usize, usize)` with several.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Event {
     pub name: String,
     /// What `$event` is in its handler; `Other` if that can't be read.
-    pub value: Option<RustTy>,
+    pub values: Vec<RustTy>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -216,6 +225,7 @@ fn read_struct(st: &syn::ItemStruct, s: &Source) -> Struct {
                 ty: classify(&f.ty),
                 max,
                 default,
+                computed: f.attrs.iter().any(is_computed),
             });
         }
     }
@@ -276,10 +286,10 @@ fn rui_text(e: &syn::Expr) -> String {
 fn read_emits(en: &syn::ItemEnum, s: &Source) -> Struct {
     let event = |v: &syn::Variant| Event {
         name: snake(&v.ident.to_string()).replace('_', "-"),
-        value: match &v.fields {
-            Fields::Unit => None,
-            Fields::Unnamed(f) if f.unnamed.len() == 1 => Some(classify(&f.unnamed[0].ty)),
-            _ => Some(RustTy::Other),
+        values: match &v.fields {
+            Fields::Unit => Vec::new(),
+            Fields::Unnamed(f) => f.unnamed.iter().map(|f| classify(&f.ty)).collect(),
+            Fields::Named(_) => vec![RustTy::Other],
         },
     };
     let events = en.variants.iter().map(event).collect();
@@ -373,6 +383,15 @@ fn last(p: &syn::TypePath) -> Option<(String, Vec<&Type>)> {
     Some((seg.ident.to_string(), args))
 }
 
+/// `#[doc = "rui: computed"]`, which `setup` puts on such a field.
+fn is_computed(a: &syn::Attribute) -> bool {
+    let syn::Meta::NameValue(m) = &a.meta else {
+        return false;
+    };
+    m.path.is_ident("doc")
+        && matches!(&m.value, syn::Expr::Lit(l) if matches!(&l.lit, syn::Lit::Str(s) if s.value() == crate::setup::COMPUTED))
+}
+
 pub fn classify(ty: &Type) -> RustTy {
     match ty {
         Type::Paren(p) => classify(&p.elem),
@@ -383,6 +402,7 @@ pub fn classify(ty: &Type) -> RustTy {
             RustTy::Other if matches!(&*r.elem, Type::Path(p) if p.path.is_ident("str")) => {
                 RustTy::Text { owned: false }
             }
+            RustTy::Named(n) => RustTy::Ref(n),
             _ => RustTy::Other,
         },
         Type::Array(a) => {
@@ -408,6 +428,8 @@ pub fn classify(ty: &Type) -> RustTy {
                 ("Vec", [Type::Path(ip)]) => {
                     last(ip).map_or(RustTy::Other, |(n, _)| RustTy::List(n))
                 }
+                ("Option", [t]) => RustTy::Option(Box::new(classify(t))),
+                (n, []) if n != "str" => RustTy::Named(n.to_string()),
                 _ => RustTy::Other,
             },
             None => RustTy::Other,

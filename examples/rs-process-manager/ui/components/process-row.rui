@@ -1,7 +1,14 @@
 <!-- <process-row :p="..."> : one row of the process table. -->
 <import src="../theme.rui" />
 
-<template props="p">
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub p: ProcRow,
+}
+</rscript>
+
+<template>
     <row id="proc" class="tr" :bg="p.selected ? #8b9bff29 : transparent">
         <box padding="0 10">
             <text size="13" weight="medium" :color="p.selected ? #ffffff : $text">{{ p.name }}</text>

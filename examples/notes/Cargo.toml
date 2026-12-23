@@ -26,3 +26,6 @@ rusqlite.workspace = true
 
 [build-dependencies]
 rui-build.workspace = true
+
+# It calls libc, so it can't keep to the libraries' ban on unsafe code.
+[lints]

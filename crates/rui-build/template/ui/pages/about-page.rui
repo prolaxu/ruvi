@@ -1,8 +1,10 @@
 <!-- A second page. It shows the same `todos` store as the first, and opens
      that page through `nav`. -->
-<import src="../theme.rui" />
-<rscript src="../stores/nav.rs" />
-<rscript src="../stores/todos.rs" />
+<rscript>
+import "../theme.rui";
+import "../stores/nav.rs";
+import "../stores/todos.rs";
+</rscript>
 
 <template>
     <col class="gap-4">

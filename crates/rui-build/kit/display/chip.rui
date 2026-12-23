@@ -33,7 +33,7 @@ pub enum Emits {
         <icon v-if="icon != ''" :name="icon" class="text-xs" :color="selected ? $on-primary : $muted" />
         <text class="text-[13] font-medium" :class="{ 'text-xs': dense }"
               :color="selected ? $on-primary : $text">{{ label }}</text>
-        <box v-if="removable" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-white/10" :disabled="disable" @click="$emit('remove')">
+        <box v-if="removable" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-white/10" :disabled="disable" :aria-label="'Remove ' + label" @click="$emit('remove')">
             <icon name="close" class="text-[10]" :color="selected ? $on-primary : $muted" />
         </box>
     </row>

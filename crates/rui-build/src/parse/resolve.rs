@@ -14,7 +14,9 @@ pub(super) fn var_type(t: &RustTy) -> Option<(VarType, Access)> {
         RustTy::Bool => (VarType::Bool, Access::Plain),
         RustTy::Text { .. } => (VarType::String, Access::Text),
         RustTy::Color => (VarType::Color, Access::Plain),
-        RustTy::List(_) | RustTy::Other => return None,
+        RustTy::List(_) | RustTy::Named(_) | RustTy::Ref(_) | RustTy::Option(_) | RustTy::Other => {
+            return None
+        }
     })
 }
 
@@ -28,15 +30,9 @@ impl Resolve for Scope<'_, '_, '_> {
     fn path(&self, path: &str) -> Result<(Sym, VarType), String> {
         let cx = self.cx;
         if let Some(axis) = path.strip_prefix("$event") {
-            if let Some(p) = cx.payload.get() {
-                return if axis.is_empty() {
-                    Ok((Sym::Payload(p.n, p.ty), p.ty))
-                } else {
-                    Err(format!(
-                        "$event{axis}: this event's value is a {}; write just $event",
-                        p.ty.name()
-                    ))
-                };
+            let payload = cx.payload.borrow();
+            if !payload.is_empty() {
+                return cx.event_value(&payload, axis);
             }
             if !cx.in_drag.get() {
                 return Err("$event only works in the handler of a component's event that carries a value, like Picked(i32); $event.x, $event.y and $event.start in @drag=\"...\"".into());
@@ -158,5 +154,83 @@ impl Resolve for Scope<'_, '_, '_> {
                 "'{path}': write store.field, store.getter or store.list.len"
             )),
         }
+    }
+}
+
+impl Ctx<'_, '_> {
+    /// `$event` in the handler of an event with these values: `axis` is what
+    /// follows it, like `.name`, or `.1` when there are several.
+    fn event_value(&self, values: &[Payload], axis: &str) -> Result<(Sym, VarType), String> {
+        let (p, before, field) = self.event_part(values, axis)?;
+        let item = match (&p.ty, field) {
+            (ValTy::Is(ty), "") => return Ok((Sym::Payload(p.n, *ty), *ty)),
+            (ValTy::Is(ty), _) => {
+                return Err(format!(
+                    "$event{axis}: this event's value is a {}; write just $event{before}",
+                    ty.name()
+                ))
+            }
+            (ValTy::Item(item) | ValTy::ItemRef(item), _) => item,
+        };
+        let members = self.members_of(item);
+        let have = || {
+            let names: Vec<&str> = members.iter().map(|m| m.name.as_str()).collect();
+            names.join(", ")
+        };
+        let Some(m) = members.iter().find(|m| m.name == field) else {
+            return Err(match field {
+                "" => format!(
+                    "$event{before} is a {item}; use one of its fields: {}",
+                    have()
+                ),
+                _ => format!("$event{axis}: {item} has no '{field}'; it has: {}", have()),
+            });
+        };
+        let sym = Sym::PayloadField {
+            n: p.n,
+            field: m.name.clone(),
+            access: m.access,
+            call: m.call,
+        };
+        Ok((sym, m.ty))
+    }
+
+    /// Which of an event's values `$event<axis>` names: the value, how it is
+    /// written after `$event`, and what field of it follows.
+    pub(super) fn event_part<'v, 's>(
+        &self,
+        values: &'v [Payload],
+        axis: &'s str,
+    ) -> Result<(&'v Payload, &'s str, &'s str), String> {
+        let after = |s: &'s str| s.strip_prefix('.').unwrap_or("");
+        if let [p] = values {
+            return Ok((p, "", after(axis)));
+        }
+        let first = after(axis).split('.').next().unwrap_or("");
+        match first.parse::<usize>().ok().and_then(|k| values.get(k)) {
+            Some(p) => {
+                let (before, field) = axis.split_at(first.len() + 1);
+                Ok((p, before, after(field)))
+            }
+            None => {
+                let each: Vec<String> = values
+                    .iter()
+                    .enumerate()
+                    .map(|(k, p)| format!("$event.{k} (a {})", p.ty.name()))
+                    .collect();
+                Err(format!(
+                    "$event{axis}: this event carries {} values: {}",
+                    values.len(),
+                    each.join(", ")
+                ))
+            }
+        }
+    }
+
+    /// What the items called `name` offer, if a script has that struct.
+    pub(super) fn members_of(&self, name: &str) -> Vec<Member> {
+        let mut all = self.structs.iter();
+        all.find(|x| x.name == name)
+            .map_or(Vec::new(), item_members)
     }
 }

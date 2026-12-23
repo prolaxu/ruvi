@@ -50,6 +50,14 @@ pub enum Sym {
     /// `$event` in the handler of an event with a value: the local `ev<n>`,
     /// made by `Step::Let`.
     Payload(usize, VarType),
+    /// `$event.name`: a field (or, `call`, a `&self` method) of a list item
+    /// that an event carries.
+    PayloadField {
+        n: usize,
+        field: String,
+        access: Access,
+        call: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,6 +129,8 @@ pub enum Func {
     Upper,
     Lower,
     Capitalize,
+    /// `trim(text)`: without the spaces around it.
+    Trim,
     /// `initials(name)`: `Ada Lovelace` -> `AL`.
     Initials,
     Hex,
@@ -153,6 +163,7 @@ const FUNCS: &[(&str, &[VarType], VarType)] = {
         ("upper", &[String], String),
         ("capitalize", &[String], String),
         ("lower", &[String], String),
+        ("trim", &[String], String),
         ("initials", &[String], String),
         ("hex", &[Color], String),
     ]
@@ -183,6 +194,9 @@ pub trait Resolve {
 /// Stand-ins for `<` and `&` written raw inside `{...}`; see `parse::escape_exprs`.
 pub const LT: char = '\u{E000}';
 pub const AMP: char = '\u{E001}';
+/// Before the name of a prop that a component sets, when that isn't simply
+/// setting what `v-model` bound; see `parse::component::subst_words`.
+pub const PROP: char = '\u{E002}';
 
 /// Parses and type-checks `src` (without the braces).
 pub fn parse(src: &str, r: &dyn Resolve) -> Result<(Expr, VarType), String> {
@@ -482,7 +496,9 @@ impl Parser<'_> {
                 if name == "event" {
                     // `$event.x` / `$event.y` in a @drag handler.
                     // `take` gives the whole token from its start: `$event.x`.
-                    let whole = take(self, |c| c == b'.' || c.is_ascii_alphanumeric());
+                    let whole = take(self, |c| {
+                        c == b'.' || c == b'_' || c.is_ascii_alphanumeric()
+                    });
                     return match self.r.path(whole) {
                         Ok((s, ty)) => Ok((Expr::Ref(s), ty)),
                         Err(e) => self.err(e),
@@ -938,6 +954,7 @@ impl Expr {
                     Func::Len => format!("(({}).chars().count() as f32)", a[0]),
                     Func::Upper => format!("{OWNED}(({}).to_uppercase())", a[0]),
                     Func::Lower => format!("{OWNED}(({}).to_lowercase())", a[0]),
+                    Func::Trim => format!("{OWNED}(({}).trim().to_string())", a[0]),
                     Func::Border => unreachable!("borders are split into width and color"),
                     Func::Hex => format!("{OWNED}(::rui::color::to_hex({}))", a[0]),
                     Func::Capitalize => {

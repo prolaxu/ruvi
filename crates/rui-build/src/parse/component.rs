@@ -1,6 +1,7 @@
 //! Components: `<component>` definitions, files used as components, and each
 //! use site (props, slots, events and its own state).
 
+use super::document::camel;
 use super::*;
 
 impl<'a, 'input> Ctx<'a, 'input> {
@@ -78,7 +79,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 // As in Vue, a bool prop without a default is false; but
                 // `model` is what v-model binds, so it is always needed.
                 let flag = f.ty == RustTy::Bool && f.name != "model";
-                let default = f.default.clone().or(flag.then(|| "false".to_string()));
+                let empty = match &f.ty {
+                    RustTy::Option(t) => Some(empty_value(t).to_string()),
+                    _ => flag.then(|| "false".to_string()),
+                };
+                let default = f.default.clone().or(empty);
                 props.push((f.name.clone(), default));
                 types.insert(f.name.clone(), f.ty.clone());
             }
@@ -130,7 +135,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 .split_whitespace()
                 .map(|e| rust::Event {
                     name: e.to_string(),
-                    value: None,
+                    values: Vec::new(),
                 })
                 .collect()
         });
@@ -153,6 +158,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ));
             }
         }
+        for (p, ty) in &types {
+            let RustTy::Option(inner) = ty else { continue };
+            if var_type(inner).is_none() {
+                return Err(self.err(node, format!("component '{name}': prop '{p}' can be an Option of a number, bool, String or rui::Color")));
+            }
+        }
+        let sets = sets(root, &props);
         self.components.insert(
             name,
             ComponentDef {
@@ -160,6 +172,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 props,
                 types,
                 emits,
+                sets,
             },
         );
         Ok(())
@@ -205,6 +218,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let Some(def) = self.components.get(tag) else {
             let hint = if DECL_TAGS.contains(&tag) || BUILTIN_TAGS.contains(&tag) {
                 format!("<{tag}> cannot be used here")
+            } else if crate::kit::component("rui:kit", tag).is_some() {
+                format!("<{tag}> is in rui's kit: import {{ {tag} }} from \"rui:kit\"; at the top of an <rscript>")
             } else {
                 format!("unknown element <{tag}>; expected row, col, box, text or a <component>")
             };
@@ -212,7 +227,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
         };
         let (root, declared, emits) = (def.root, def.props.clone(), def.emits.clone());
         let types = def.types.clone();
+        let sets = def.sets.clone();
         let mut events = HashMap::new();
+        // `@update:title` handlers: the attribute, the prop and the source.
+        let mut updates: Vec<(String, String, String)> = Vec::new();
         if self.frames.len() >= MAX_DEPTH {
             return Err(self.err(
                 node,
@@ -220,6 +238,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     "component '{tag}' is nested more than {MAX_DEPTH} deep; does it use itself?"
                 ),
             ));
+        }
+        let unknown = |e: &&rust::Event| e.values.iter().any(|t| self.val_type(t).is_none());
+        if let Some(e) = emits.iter().find(unknown) {
+            return Err(self.err(node, format!("<{tag}>'s event '{}' can't carry that; its values are numbers, bools, String, rui::Color or a list's items, like Picked(i32)", e.name)));
         }
         let mut props = HashMap::new();
         let mut fallthrough = Vec::new();
@@ -248,20 +270,25 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 } else {
                     self.sub(&a.value)
                 };
-                let payload = ev.value.as_ref().and_then(var_type).map(|(ty, _)| {
-                    let n = self.handlers.get() + 1;
-                    self.handlers.set(n);
-                    Payload { n, ty }
-                });
-                let around = self.payload.replace(payload);
-                let action = self.action(node, &a.name, &value);
-                self.payload.set(around);
-                let handler = Handler {
-                    action: action?,
-                    value: payload,
-                };
+                let types = ev.values.iter().filter_map(|t| self.val_type(t));
+                let types = types.collect();
+                let handler = self.handler(node, &a.name, &value, types)?;
                 events.insert(ev.name.clone(), handler);
                 continue;
+            }
+            if let Some(name) = event.and_then(|e| e.strip_prefix("update:")) {
+                let prop = name.replace('-', "_");
+                if declared.iter().any(|(p, _)| *p == prop) {
+                    updates.push((a.name.clone(), prop, self.sub(&a.value)));
+                    continue;
+                }
+                return Err(self.err(
+                    node,
+                    format!(
+                        "component '{tag}' has no prop '{name}' for {} to follow",
+                        a.name
+                    ),
+                ));
             }
             // `v-model` binds the prop `model`; `v-model:title`, `title`.
             let named = base.strip_prefix("v-model:");
@@ -303,10 +330,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 if !dynamic && !a.outer {
                     self.check_static(node, &a)?;
                 }
-                let value = if dynamic && !a.outer {
-                    self.localize(&self.sub(&a.value))
-                } else {
-                    a.value.clone()
+                let value = match dynamic && !a.outer {
+                    true if model => self.localize(&self.sub_model(&a.value)),
+                    true => self.localize(&self.sub(&a.value)),
+                    false => a.value.clone(),
                 };
                 let action = match (&a.action, a.name.starts_with('@')) {
                     (Some(act), _) => Some(self.after_own(node, &a.name, act.clone())?),
@@ -317,27 +344,43 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     name: a.name.clone(),
                     value,
                     outer: true,
+                    trim: a.trim,
                     action,
                 });
                 continue;
             }
-            let p = if a.name.starts_with(':') || model {
+            let p = if model {
+                let src = match a.outer {
+                    true => a.value.clone(),
+                    false => self.localize(&self.sub_model(&a.value)),
+                };
+                let (mut writer, expr) = self.writer(node, &a.name, &src)?;
+                writer.trim |= a.trim;
+                let bound = self.check_bound(node, tag, &a, types.get(&prop), &expr, true)?;
+                if writer.trim && self.type_of(&expr) != Some(VarType::String) {
+                    return Err(self.err(node, format!("{}.trim is for text", a.name)));
+                }
+                Prop {
+                    writer: Some(writer),
+                    ..Prop::bound(bound)
+                }
+            } else if a.name.starts_with(':') {
+                // An optional prop passed on without a value: not given here
+                // either.
+                let own = self.frames.last().filter(|_| !a.outer);
+                if own
+                    .and_then(|f| f.props.get(a.value.trim()))
+                    .is_some_and(|p| p.missing == Some(true))
+                    && declared.iter().any(|(p, d)| *p == prop && d.is_some())
+                {
+                    continue;
+                }
                 let expr = if a.outer {
                     a.value.clone()
                 } else {
                     self.localize(&self.sub(&a.value))
                 };
-                // A number for a text prop is written out, as `{{ n }}` is.
-                let text = !model && matches!(types.get(&prop), Some(RustTy::Text { .. }));
-                let number = || {
-                    let e = expr::parse(&expr, &Scope { cx: self });
-                    matches!(e, Ok((_, VarType::F32)))
-                };
-                let expr = match text && number() {
-                    true => format!("('' + ({expr}))"),
-                    false => expr,
-                };
-                Prop { expr, text: None }
+                Prop::bound(self.check_bound(node, tag, &a, types.get(&prop), &expr, false)?)
             } else {
                 self.check_static(node, &a)?;
                 let default = declared
@@ -346,7 +389,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     .and_then(|(_, d)| d.as_deref());
                 let v = a.value.trim();
                 if let Some(ty) = types.get(&prop) {
-                    self.check_prop_value(node, tag, &a.name, v, ty)?;
+                    self.check_prop_value(node, tag, &a.name, v, given_type(ty))?;
                 }
                 if v.is_empty() && matches!(default, Some("true" | "false")) {
                     // A bare flag, as in Quasar: <btn flat/>.
@@ -358,13 +401,26 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     literal_prop(&a.value)
                 }
             };
-            props.insert(prop, p);
+            let optional = matches!(types.get(&prop), Some(RustTy::Option(_)));
+            props.insert(
+                prop,
+                Prop {
+                    missing: optional.then_some(false),
+                    ..p
+                },
+            );
         }
+        self.own_props(node, tag, &declared, &types, &sets, &mut props)?;
         for (p, d) in &declared {
             if !props.contains_key(p) {
                 match d {
                     Some(d) => {
-                        props.insert(p.clone(), literal_prop(d));
+                        let optional = matches!(types.get(p), Some(RustTy::Option(_)));
+                        let given = Prop {
+                            missing: optional.then_some(true),
+                            ..literal_prop(d)
+                        };
+                        props.insert(p.clone(), given);
                     }
                     None => {
                         let how = if p == "model" {
@@ -376,6 +432,20 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     }
                 }
             }
+        }
+        // As in Vue: each change of the prop goes to its `@update:` handler.
+        for (attr, prop, src) in updates {
+            let p = props.get_mut(&prop).expect("a declared prop");
+            let Some(ty) = self.type_of(&p.expr) else {
+                return Err(self.err(
+                    node,
+                    format!(
+                        "{attr}: '{prop}' is a list or an item, which a component can't replace"
+                    ),
+                ));
+            };
+            let h = self.handler(node, &attr, &src, vec![ValTy::Is(ty)])?;
+            p.writer.get_or_insert_default().updates.push(h);
         }
         let local = match self.local_stores.get(tag).cloned() {
             None => None,
@@ -472,6 +542,260 @@ impl<'a, 'input> Ctx<'a, 'input> {
     }
 }
 
+impl<'a, 'input> Ctx<'a, 'input> {
+    /// A use site's handler `attr` of an event that carries `types`. Parsed
+    /// here, where its names mean what the use site means.
+    fn handler(
+        &self,
+        node: XNode,
+        attr: &str,
+        src: &str,
+        types: Vec<ValTy>,
+    ) -> Result<Handler, Error> {
+        let number = |ty| {
+            let n = self.handlers.get() + 1;
+            self.handlers.set(n);
+            Payload { n, ty }
+        };
+        let values: Vec<Payload> = types.into_iter().map(number).collect();
+        let around = self.payload.replace(values.clone());
+        let action = self.action(node, attr, src);
+        self.payload.replace(around);
+        Ok(Handler {
+            action: action?,
+            values,
+        })
+    }
+
+    fn type_of(&self, src: &str) -> Option<VarType> {
+        Some(expr::parse(src, &Scope { cx: self }).ok()?.1)
+    }
+
+    /// Checks what `:title="expr"` or (`model`) `v-model:title` gives a prop
+    /// against its declared type. The value: a number for a text prop is
+    /// written out, as `{{ n }}` is.
+    fn check_bound(
+        &self,
+        node: XNode,
+        tag: &str,
+        a: &Attr,
+        ty: Option<&RustTy>,
+        src: &str,
+        model: bool,
+    ) -> Result<String, Error> {
+        let Some(ty) = ty.map(given_type) else {
+            return Ok(src.to_string());
+        };
+        let (name, written) = (&a.name, a.value.trim());
+        // In a message, a prop of the component around stays its name.
+        let fail = |m: String| Err(self.err(node, format!("<{tag}> {name}: {m}")));
+        let (item, list) = match ty {
+            RustTy::List(item) => (item, true),
+            RustTy::Named(item) => (item, false),
+            _ => {
+                let Some((want, _)) = var_type(ty) else {
+                    return fail("this prop's type can't be used; a prop is a number, bool, String, rui::Color, a list's item or a Vec of them".into());
+                };
+                let token = src.trim().strip_prefix('$');
+                if want == VarType::Color && token.is_some_and(|t| self.grads.contains_key(t)) {
+                    return Ok(src.to_string());
+                }
+                return match expr::parse(src, &Scope { cx: self }) {
+                    Err(m) => fail(m),
+                    Ok((_, have)) if have == want => Ok(src.to_string()),
+                    Ok((_, VarType::F32)) if want == VarType::String && !model => {
+                        Ok(format!("('' + ({src}))"))
+                    }
+                    Ok((_, have)) => fail(format!(
+                        "this prop is a {}, but '{written}' is a {}",
+                        want.name(),
+                        have.name()
+                    )),
+                };
+            }
+        };
+        if !self.structs.iter().any(|s| s.name == *item) {
+            return fail(format!("this prop is a {item}, and no <rscript> has a struct of that name; a prop is a number, bool, String, rui::Color, a list's item or a Vec of them"));
+        }
+        let (have, eg) = match list {
+            true => (self.list_items(src), "a list, like store.items"),
+            false => (
+                self.item_value(src).map(|(_, item)| item),
+                "the item of a v-for",
+            ),
+        };
+        let of = if list { "a Vec of " } else { "a " };
+        match have {
+            Some(have) if have == *item => Ok(src.to_string()),
+            Some(have) => fail(format!(
+                "this prop is {of}{item}, but '{written}' is {of}{have}"
+            )),
+            None => fail(format!(
+                "this prop is {of}{item}: it takes {eg}, not '{written}'"
+            )),
+        }
+    }
+
+    /// The struct of the items of the list that `path` names.
+    fn list_items(&self, path: &str) -> Option<String> {
+        let path = path.trim();
+        let (head, name) = path.split_once('.')?;
+        let mut around = self.alias.iter().chain(&self.outer);
+        if let Some(a) = around.find(|a| a.item == head) {
+            let mut subs = self.lists[a.list].subs.iter();
+            return subs.find(|x| x.0 == name).map(|x| x.1.clone());
+        }
+        let s = self.stores.iter().position(|s| s.name == head)?;
+        let mut lists = self.lists.iter();
+        let l = lists.find(|l| l.parent.is_none() && l.store == s && l.name == name)?;
+        Some(l.item.clone())
+    }
+
+    /// Props that the component changes and this use doesn't give: as with
+    /// Vue's `defineModel`, they are its own state then, one per use, and
+    /// start as the default.
+    fn own_props(
+        &mut self,
+        node: XNode,
+        tag: &str,
+        declared: &[(String, Option<String>)],
+        types: &HashMap<String, RustTy>,
+        sets: &HashSet<String>,
+        props: &mut HashMap<String, Prop>,
+    ) -> Result<(), Error> {
+        let own = |p: &String, d: &Option<String>| {
+            d.is_some() && sets.contains(p) && !matches!(types.get(p), Some(RustTy::Option(_)))
+        };
+        let needs = declared
+            .iter()
+            .any(|(p, d)| own(p, d) && !props.contains_key(p));
+        // A virtual list's rows show different items as you scroll.
+        if !needs || self.in_virtual || self.for_node.is_some_and(|n| self.has(n, "virtual")) {
+            return Ok(());
+        }
+        let st = match self.owned.get(tag) {
+            Some(st) => st.clone(),
+            None => {
+                let name = format!("RuiOwn{}", camel(tag));
+                let mut fields = String::new();
+                for (p, d) in declared.iter().filter(|(p, d)| own(p, d)) {
+                    let value = literal_prop(d.as_deref().unwrap_or_default());
+                    let ty = types.get(p).and_then(var_type).map(|t| t.0);
+                    let (ty, start) = match ty.or_else(|| self.type_of(&value.expr)) {
+                        Some(VarType::F32) => ("f32", value.expr),
+                        Some(VarType::Bool) => ("bool", value.expr),
+                        Some(VarType::Color) => {
+                            let c = self.color(node, value.text.as_deref().unwrap_or_default())?;
+                            ("[f32; 4]", format!("{c:?}"))
+                        }
+                        _ => ("String", format!("{:?}", value.text.unwrap_or_default())),
+                    };
+                    fields += &format!("    #[rui(default = {start})]\n    pub {p}: {ty},\n");
+                }
+                let code = format!("#[derive(::rui::Store)]\npub struct {name} {{\n{fields}}}\n");
+                let file = format!("<{tag}>'s own props");
+                let source = rust::Source {
+                    code: &code,
+                    file: &file,
+                    line: 1,
+                };
+                let read = rust::read(&[source])
+                    .map_err(|(_, _, _, m)| self.err(node, format!("<{tag}>: {m}")))?;
+                let st = read.into_iter().next().expect("one struct");
+                self.scripts.push(Script::Inline {
+                    name: format!("own.{tag}.rs"),
+                    code,
+                });
+                self.owned.insert(tag.to_string(), st.clone());
+                st
+            }
+        };
+        let rows = self.alias.as_ref().map(|a| {
+            let l = &self.lists[a.list];
+            (a.list, l.max * l.parent.map_or(1, |p| self.lists[p].max))
+        });
+        let n = self.instances.entry(format!("{tag} own")).or_insert(0);
+        *n += 1;
+        let store = format!("{}_own_{n}", tag.replace('-', "_"));
+        self.instantiate(&st, store.clone(), rows)?;
+        for (p, _) in declared.iter().filter(|(p, d)| own(p, d)) {
+            if props.contains_key(p) {
+                continue;
+            }
+            let path = format!("{store}.{p}");
+            let writer = Writer {
+                target: Some(self.target(node, p, &path)?),
+                ..Writer::default()
+            };
+            let prop = Prop {
+                writer: Some(writer),
+                ..Prop::bound(path)
+            };
+            props.insert(p.clone(), prop);
+        }
+        Ok(())
+    }
+}
+
+/// `Option<T>` is given as a `T`.
+fn given_type(ty: &RustTy) -> &RustTy {
+    match ty {
+        RustTy::Option(t) => t,
+        t => t,
+    }
+}
+
+/// What an optional prop that wasn't given is, where it is shown anyway.
+fn empty_value(ty: &RustTy) -> &'static str {
+    match ty {
+        RustTy::Num { .. } => "0",
+        RustTy::Bool => "false",
+        RustTy::Color => "#00000000",
+        _ => "",
+    }
+}
+
+/// The props that the component with this root changes.
+fn sets(root: XNode, props: &[(String, Option<String>)]) -> HashSet<String> {
+    let is = |name: &str| props.iter().any(|(p, _)| p == name);
+    let mut out = HashSet::new();
+    for a in root.descendants().flat_map(|d| d.attributes()) {
+        let (name, value) = (decode(a.name()), a.value());
+        if name.starts_with('@') {
+            let set = split_top(value, ';');
+            let set = set.iter().filter_map(|s| Some(assignment(s.trim())?.0));
+            out.extend(set.filter(|s| is(s)).map(str::to_string));
+        } else if name.starts_with("v-model") && is(value.trim()) {
+            out.insert(value.trim().to_string());
+        }
+    }
+    out
+}
+
+/// Stands for prop `name` of the component at `frame`, where it is changed:
+/// what that means depends on what the use site bound to it.
+pub(super) fn prop_mark(frame: usize, name: &str) -> String {
+    format!("{}{frame}_{name}", expr::PROP)
+}
+
+/// The frame and the prop of a `prop_mark`.
+pub(super) fn marked(src: &str) -> Option<(usize, &str)> {
+    let (frame, name) = src.trim().strip_prefix(expr::PROP)?.split_once('_')?;
+    Some((frame.parse().ok()?, name))
+}
+
+/// Whether what follows a name in a handler changes it: `= 1`, `+= 1`, `++`.
+fn is_set(rest: &str) -> bool {
+    let rest = rest.trim_start();
+    if let Some(end) = rest.strip_prefix("++").or_else(|| rest.strip_prefix("--")) {
+        let end = end.trim_start();
+        return end.is_empty() || end.starts_with(';');
+    }
+    let rest = rest.strip_prefix(['+', '-', '*', '/']).unwrap_or(rest);
+    let after = rest.strip_prefix('=');
+    after.is_some_and(|r| !r.starts_with(['=', '>']))
+}
+
 /// `saved, value-changed`, for messages.
 pub(super) fn event_names(events: &[rust::Event]) -> String {
     let names: Vec<&str> = events.iter().map(|e| e.name.as_str()).collect();
@@ -492,8 +816,8 @@ pub(super) fn literal_prop(t: &str) -> Prop {
         format!("'{}'", t.replace('\\', "\\\\").replace('\'', "\\'"))
     };
     Prop {
-        expr,
         text: Some(t.to_string()),
+        ..Prop::bound(expr)
     }
 }
 
@@ -518,14 +842,16 @@ pub(super) fn close_of(s: &str) -> Option<usize> {
 
 /// Replaces the props named in an expression with their values: a name on
 /// its own (not after `.`, `$` or `#`, not called) becomes the value, in
-/// parentheses unless it is a plain path.
-pub(super) fn subst_props(s: &str, props: &HashMap<String, Prop>) -> String {
-    subst_words(s, props, false)
-}
-
-/// Like `subst_props`; with `calls`, a word followed by `(` is replaced too
-/// (a component's own methods).
-pub(super) fn subst_words(s: &str, props: &HashMap<String, Prop>, calls: bool) -> String {
+/// parentheses unless it is a plain path. With `calls`, a word followed by
+/// `(` is replaced too (a component's own methods). With `frame`, the names
+/// are props of the component there: one that is changed is only marked, and
+/// `label.is_some()` is known.
+pub(super) fn subst_words(
+    s: &str,
+    props: &HashMap<String, Prop>,
+    calls: bool,
+    frame: Option<usize>,
+) -> String {
     let b = s.as_bytes();
     let mut out = String::with_capacity(s.len());
     let mut i = 0;
@@ -550,6 +876,16 @@ pub(super) fn subst_words(s: &str, props: &HashMap<String, Prop>, calls: bool) -
             out.push_str(&s[start..i]);
             continue;
         }
+        if s[i..].starts_with(expr::PROP) {
+            let len = s[i + expr::PROP.len_utf8()..]
+                .bytes()
+                .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
+                .count();
+            let end = i + expr::PROP.len_utf8() + len;
+            out.push_str(&s[i..end]);
+            i = end;
+            continue;
+        }
         if c.is_ascii_digit() {
             let start = i;
             while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'.') {
@@ -567,6 +903,17 @@ pub(super) fn subst_words(s: &str, props: &HashMap<String, Prop>, calls: bool) -
             let after_dot = s[..start].trim_end().ends_with('.');
             let called = s[i..].trim_start().starts_with('(');
             match props.get(word) {
+                Some(_) if !after_dot && frame.is_some() && is_set(&s[i..]) => {
+                    out.push_str(&prop_mark(frame.unwrap_or(0), word));
+                }
+                Some(Prop {
+                    missing: Some(missing),
+                    ..
+                }) if !after_dot && optional_test(&s[i..]).is_some() => {
+                    let (some, len) = optional_test(&s[i..]).expect("tested");
+                    out.push_str(if some != *missing { "true" } else { "false" });
+                    i += len;
+                }
                 Some(p) if !after_dot && (calls || !called) => {
                     let path = !p.expr.is_empty()
                         && p.expr
@@ -589,4 +936,13 @@ pub(super) fn subst_words(s: &str, props: &HashMap<String, Prop>, calls: bool) -
         i += ch.len_utf8();
     }
     out
+}
+
+/// `.is_some()` or `.is_none()` right after an optional prop: which one, and
+/// its length.
+fn optional_test(rest: &str) -> Option<(bool, usize)> {
+    [(".is_some()", true), (".is_none()", false)]
+        .iter()
+        .find(|(t, _)| rest.starts_with(t))
+        .map(|(t, some)| (*some, t.len()))
 }

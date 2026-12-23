@@ -160,6 +160,11 @@ pub trait View {
     fn dev_lists(&self, see: &mut dyn FnMut(&'static str, usize, usize, usize)) {
         let _ = see;
     }
+    /// What the `role` and `aria-*` of box `index` say.
+    fn aria(&self, index: usize) -> Option<crate::Aria> {
+        let _ = index;
+        None
+    }
     /// What `<img>` box `index` shows.
     fn image(&self, index: usize) -> Option<crate::ImageSrc<'_>> {
         let _ = index;

@@ -17,7 +17,7 @@ pub enum Emits {
     Confirmed,
 }
 
-/// Its own state: each <confirm-button> has one.
+/// Its own state: each `<confirm-button>` has one.
 #[derive(rui::Store)]
 pub struct ConfirmButton {
     pub asking: bool,

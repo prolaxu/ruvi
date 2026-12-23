@@ -39,6 +39,28 @@ fn lists_fill_on_start() {
 }
 
 #[test]
+fn a_key_is_what_an_item_is_known_by() {
+    let list = |key: &str| {
+        app(&format!(
+            r#"<col><row v-for="(p, i) in sys.procs" {key}><text>{{{{ p.name }}}}</text></row></col>"#
+        ))
+    };
+    code(&list(r#":key="p.name""#));
+    code(&list(r#":key="i""#));
+    for (key, says) in [
+        (r#":key="p.nam""#, "one of p.name, p.cpu, not 'p.nam'"),
+        (r#":key="p""#, "one of p.name, p.cpu, not 'p'"),
+        (r#":key="p.tint""#, "one of p.name, p.cpu"),
+        (r#"key="p.name""#, "key is bound: :key="),
+    ] {
+        let (m, _) = fail(&list(key));
+        assert!(m.contains(says), "{key}: {m}");
+    }
+    let (m, _) = fail(&app(r#"<box :key="sys.load" />"#));
+    assert!(m.contains("key goes on an element with v-for"), "{m}");
+}
+
+#[test]
 fn scroll_areas_and_virtual_lists() {
     let (m, _) = fail(&app(r#"<scroll><text>x</text></scroll>"#));
     assert!(m.contains("needs a height"), "{m}");
@@ -48,6 +70,15 @@ fn scroll_areas_and_virtual_lists() {
     assert!(c.contains("cx.extent(1, "), "one inside another");
     let (m, _) = fail(&app(r#"<col class="max-h-10"><text>x</text></col>"#));
     assert!(m.contains("max-height is for a <scroll>"), "{m}");
+    let (m, _) = fail(&app(
+        r#"<col><box v-for="p in sys.procs" virtual class="h-8"><scroll class="h-4"><text>{{ p.name }}</text></scroll></box></col>"#,
+    ));
+    assert!(m.contains("can't be in a virtual list's rows"), "{m}");
+    let c = code(&app(
+        r#"<row><scroll v-for="p in sys.procs" class="h-8"><text>{{ p.name }}</text></scroll></row>"#,
+    ));
+    let areas = c.matches("::rui::ScrollArea { index: ").count();
+    assert_eq!(areas, 3, "one for each row");
     let (m, _) = fail(&app(
         r#"<col><text v-for="p in sys.procs" virtual>{{ p.name }}</text></col>"#,
     ));

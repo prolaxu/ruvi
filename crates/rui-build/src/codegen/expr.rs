@@ -110,13 +110,22 @@ impl Gen {
                     (_, false) => "(i0 as f32)".into(),
                 }
             }
-            Sym::Focused(k) => format!("({base}.rui_focus == ::std::option::Option::Some({k}))"),
+            Sym::Focused(k) => {
+                let row = self.inputs[*k].map_or("0".into(), |l| self.row_of(l, at));
+                format!("({base}.rui_focus == ::std::option::Option::Some(({k}, {row})))")
+            }
             Sym::Event(k) => format!("ev.{}", ["x", "y", "start", "dx", "dy", "end"][*k as usize]),
             Sym::Space(0) => "aw".into(),
             Sym::Space(_) => "ah.unwrap_or(0.0)".into(),
             Sym::Payload(n, VarType::F32) => format!("(ev{n} as f32)"),
             Sym::Payload(n, VarType::String) => format!("::rui::__text(&ev{n})"),
             Sym::Payload(n, _) => format!("ev{n}"),
+            Sym::PayloadField {
+                n,
+                field,
+                access,
+                call,
+            } => read(format!("ev{n}.{field}"), *access, *call),
         }
     }
 
@@ -182,6 +191,13 @@ impl Gen {
         if let Some(e) = &b.bind_radius {
             let c = self.code(e, At::Method);
             out.push((vec![e.clone()], format!("{place}.style[0] = {c};")));
+        }
+        if let Some(s) = &b.bind_shadow {
+            let [x, y, blur, color] = s.each_ref().map(|e| self.code(e, At::Method));
+            out.push((
+                s.to_vec(),
+                format!("{{ let (x, y, blur, color) = ({x}, {y}, {blur}, {color}); let b = &mut {place}; b.style[1] = blur; b.style[2] = x; b.style[3] = y; b.shadow_color = color; }}"),
+            ));
         }
         // Fixed ones are in `initial_boxes`.
         if let Some(e) = b.opacity.as_ref().filter(|e| !matches!(e, Expr::Num(_))) {

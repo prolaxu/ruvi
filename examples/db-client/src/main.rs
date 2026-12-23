@@ -6,7 +6,7 @@
 //! ```
 
 use db_client::db::{Kind, Target};
-use db_client::{sample, saved, ui};
+use db_client::{sample, saved, ui, App};
 use std::path::PathBuf;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -38,5 +38,5 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state.client.first = std::env::args().nth(2);
         state.client.connect(target, String::new());
     }
-    Ok(rui::launch(ui::WINDOW, state, ())?)
+    Ok(rui::launch(ui::WINDOW, state, App)?)
 }

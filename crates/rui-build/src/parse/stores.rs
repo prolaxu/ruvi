@@ -71,6 +71,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
             return fail(format!("two stores are named '{name}'"));
         }
         let s = self.stores.len();
+        let key = rows.and_then(|_| {
+            let of = |a: &Option<Alias>| a.as_ref().and_then(|a| a.key.clone());
+            let key = RowKey {
+                outer: of(&self.outer),
+                own: of(&self.alias),
+            };
+            (key.outer.is_some() || key.own.is_some()).then_some(key)
+        });
         let on_error = st.methods.iter().any(|m| {
             m.name == "on_error" && m.public && m.mutable == Some(true) && m.args.len() == 1
         });
@@ -101,6 +109,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             refresh: hook("rui_refresh"),
             background: hook("on_background"),
             rows,
+            key,
         });
         self.methods.push(st.methods.clone());
         for f in st.fields.iter().filter(|f| f.public) {
@@ -119,6 +128,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 };
                 self.lists.push(ListDef {
                     name: f.name.clone(),
+                    item: item.clone(),
+                    computed: f.computed,
                     max,
                     store: s,
                     members,
@@ -225,15 +236,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             )
             .chain(self.methods[s].iter().map(|m| m.name.clone()));
         for n in names {
-            members.insert(
-                n.clone(),
-                Prop {
-                    expr: format!("{st}.{n}"),
-                    text: None,
-                },
-            );
+            members.insert(n.clone(), Prop::bound(format!("{st}.{n}")));
         }
-        subst_words(src, &members, true)
+        subst_words(src, &members, true, None)
     }
 
     /// Inside a component with its own state: `path` with the instance's
@@ -278,6 +283,7 @@ pub(super) fn item_members(it: &rust::Struct) -> Vec<Member> {
                 ty,
                 access,
                 call: false,
+                editable: f.ty == (RustTy::Text { owned: true }),
             });
         }
     }
@@ -290,6 +296,7 @@ pub(super) fn item_members(it: &rust::Struct) -> Vec<Member> {
                         ty,
                         access,
                         call: true,
+                        editable: false,
                     });
                 }
             }

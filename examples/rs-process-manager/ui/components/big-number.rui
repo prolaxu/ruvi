@@ -1,6 +1,13 @@
 <!-- <big-number> : a large value. -->
 <import src="../theme.rui" />
 
-<template props="value">
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub value: String,
+}
+</rscript>
+
+<template>
     <text class="big">{{ value }}</text>
 </template>

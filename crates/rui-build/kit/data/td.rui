@@ -13,7 +13,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <col :class="{ 'items-end': align == 'right', 'items-center': align == 'center' }">
+    <col role="cell" :class="{ 'items-end': align == 'right', 'items-center': align == 'center' }">
         <text v-if="label != ''" class="text-sm text-text" :class="{ 'text-xs font-semibold text-muted': header }">{{ label }}</text>
         <slot />
     </col>

@@ -171,3 +171,68 @@ fn responsive_variants() {
         assert!(code.contains(want), "missing `{want}` in:\n{code}");
     }
 }
+
+#[test]
+fn padding_gap_and_shadow_follow_state() {
+    for ok in [
+        r#"<box :padding="sys.busy ? '4 8' : '16'" />"#,
+        r#"<box :padding-left="sys.load" class="p-2" />"#,
+        r#"<row :gap="sys.load"><text>x</text></row>"#,
+        r#"<box :shadow="sys.busy ? '$soft' : 'none'" />"#,
+        r#"<row class="p-2" :class="{ 'px-4 gap-2 shadow-lg': sys.busy }"><text>x</text></row>"#,
+    ] {
+        let src = app(ok).replacen(
+            "<template",
+            "<style><shadow name=\"soft\" y=\"2\" blur=\"9\" color=\"#000\" /></style>\n<template",
+            1,
+        );
+        code(&src);
+    }
+    for (bad, says) in [
+        (
+            r#"<box :padding="sys.status" />"#,
+            "padding is a number, or a text to pick",
+        ),
+        (r#"<box :padding="sys.busy ? '4 x' : '2'" />"#, "'x'"),
+        (r#"<box :padding="sys.busy ? '4 8' : 16" />"#, "padding: "),
+        (
+            r#"<box :padding="sys.busy ? '-4' : '2'" />"#,
+            "cannot be negative",
+        ),
+        (r#"<row :gap="sys.status"><text>x</text></row>"#, "gap"),
+        (
+            r#"<box :shadow="sys.status" />"#,
+            "picks between fixed ones",
+        ),
+        (r#"<box :margin="sys.load" />"#, "margin"),
+        (
+            r#"<col :gap="sys.load"><text v-for="p in sys.procs">{{ p.name }}</text></col>"#,
+            "gap between the rows of a v-for can't follow state",
+        ),
+    ] {
+        let (m, _) = fail(&app(bad));
+        assert!(m.contains(says), "{bad}: {m}");
+    }
+}
+
+#[test]
+fn roles_and_aria_are_checked() {
+    code(&app(
+        r#"<box role="switch" aria-label="Dark" :aria-checked="sys.busy" @click="sys.reset" />"#,
+    ));
+    for (bad, says) in [
+        (
+            r#"<box role="swich" />"#,
+            "there is no role 'swich'; the roles are button",
+        ),
+        (r#"<box :role="sys.status" />"#, "role"),
+        (r#"<box :aria-checked="sys.status" />"#, "aria-checked"),
+        (r#"<box :aria-valuenow="sys.busy" />"#, "aria-valuenow"),
+        (r#"<box aria-valuenow="many" />"#, "many"),
+        (r#"<box aria-lable="x" />"#, "aria-lable"),
+        (r#"<box alt="x" />"#, "alt"),
+    ] {
+        let (m, _) = fail(&app(bad));
+        assert!(m.contains(says), "{bad}: {m}");
+    }
+}

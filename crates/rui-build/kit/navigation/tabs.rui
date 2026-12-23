@@ -13,7 +13,7 @@ pub struct Props {
 
 <template>
     <col class="gap-0">
-        <row class="gap-1 flex-wrap" :class="{ 'justify-center': align == 'center', 'justify-end': align == 'right' }"><slot /></row>
+        <row role="tablist" class="gap-1 flex-wrap" :class="{ 'justify-center': align == 'center', 'justify-end': align == 'right' }"><slot /></row>
         <box class="h-px bg-line" />
     </col>
 </template>

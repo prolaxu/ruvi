@@ -132,7 +132,7 @@ fn date_of(days: i32) -> (i32, i32, i32) {
 
 <template>
     <box class="w-full min-w-[150]">
-        <row class="pressable px-3.5 gap-2 rounded-[10] items-center border border-line bg-surface-2 hover:border-[#3a4a75]"
+        <row role="combobox" :aria-label="label" :aria-expanded="open" class="pressable px-3.5 gap-2 rounded-[10] items-center border border-line bg-surface-2 hover:border-[#3a4a75]"
              :height="label == '' ? 42 : 52" :disabled="disable" :opacity="disable ? 0.5 : 1" @click="from = model; show()">
             <box class="gap-0.5">
                 <text v-if="label != ''" class="text-[11] font-semibold whitespace-nowrap" :color="open ? $primary : $muted">{{ label }}</text>
@@ -144,11 +144,11 @@ fn date_of(days: i32) -> (i32, i32, i32) {
             <col class="w-[284] p-4 gap-2 rounded-xl bg-surface-2 border border-line shadow-lift"
                  @keydown.page-up="back()" @keydown.page-down="forward()">
                 <row class="items-center justify-between">
-                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-white/8" @click="back()">
+                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-white/8" aria-label="Previous month" @click="back()">
                         <icon name="chevron_left" class="text-xs text-text" />
                     </box>
                     <box class="w-fit"><text class="text-sm font-semibold text-text">{{ title }}</text></box>
-                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-white/8" @click="forward()">
+                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-white/8" aria-label="Next month" @click="forward()">
                         <icon name="chevron_right" class="text-xs text-text" />
                     </box>
                 </row>
@@ -164,7 +164,7 @@ fn date_of(days: i32) -> (i32, i32, i32) {
                 <col>
                     <row v-for="w in weeks">
                         <box v-for="d in w.days" class="pressable w-9 h-9 rounded-full justify-center items-center hover:border-[#3a4a75]"
-                             :bg="model == d.text ? color : #00000000" @click="model = d.text; open = false">
+                             :bg="model == d.text ? color : #00000000" :aria-label="d.text" :aria-selected="model == d.text" @click="model = d.text; open = false">
                             <text class="text-sm" :color="model == d.text ? $on-primary : d.inside ? $text : $faint">{{ d.day }}</text>
                         </box>
                     </row>

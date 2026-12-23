@@ -42,7 +42,7 @@ impl<V: View> Engine<V> {
             areas.find(|&k| self.areas[k].can_scroll() && !meta.scrolls[k].sideways)
         });
         let area = match around {
-            None if self.scroll.can_scroll() && self.top_layer().map_or(true, |l| !l.fixed) => {
+            None if self.scroll.can_scroll() && self.top_layer().is_none_or(|l| !l.fixed) => {
                 return Some(&mut self.scroll)
             }
             None => self.main_area(),
@@ -144,7 +144,7 @@ impl<V: View> Engine<V> {
         let mut areas: Vec<usize> = (0..meta.scrolls.len())
             .filter(|&k| {
                 let a = &meta.scrolls[k];
-                (a.texts.0..a.texts.1).contains(&i) && layer.map_or(true, |l| l.has_box(a.index))
+                (a.texts.0..a.texts.1).contains(&i) && layer.is_none_or(|l| l.has_box(a.index))
             })
             .collect();
         areas.sort_by_key(|&k| std::cmp::Reverse(meta.scrolls[k].index));

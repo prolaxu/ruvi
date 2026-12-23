@@ -87,7 +87,7 @@ impl InputsPage {
                 <rating v-model="stars" />
                 <slider id="volume" v-model="volume" label="Volume" />
                 <color-picker v-model="tint" label="Colour" />
-                <range :lo="lo" :hi="hi" step="5" label="Price" />
+                <range v-model:lo="lo" v-model:hi="hi" step="5" label="Price" />
             </col>
         </row>
     </section>

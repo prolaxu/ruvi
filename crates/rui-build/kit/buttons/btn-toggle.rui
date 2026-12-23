@@ -8,5 +8,5 @@ pub struct Props {}
 </rscript>
 
 <template>
-    <row class="w-fit p-1 gap-1 rounded-xl bg-surface-2 border border-line"><slot /></row>
+    <row role="radiogroup" class="w-fit p-1 gap-1 rounded-xl bg-surface-2 border border-line"><slot /></row>
 </template>

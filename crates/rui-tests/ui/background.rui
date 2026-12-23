@@ -10,6 +10,8 @@ pub struct Jobs {
     search: rui::Background<Result<String, String>>,
     #[rui(skip)]
     progress: rui::Background<i32>,
+    #[rui(skip)]
+    chosen: rui::Background<Vec<std::path::PathBuf>>,
 }
 
 impl Jobs {
@@ -31,7 +33,16 @@ impl Jobs {
         });
     }
 
+    pub fn choose(&mut self) {
+        let dialog = rui::Files::new().title("Pick some").start_in("/");
+        dialog.filter("Text", &["txt", ".md"]).open_many(&self.chosen);
+    }
+
     pub fn on_background(&mut self) {
+        while let Some(files) = self.chosen.take() {
+            self.steps += 1;
+            self.found = format!("{files:?}");
+        }
         while let Some(found) = self.search.take() {
             self.busy = false;
             self.found = found.unwrap_or_else(|e| format!("Failed: {e}"));
@@ -48,6 +59,7 @@ impl Jobs {
         <box @click="jobs.search"><text>Search</text></box>
         <box @click="jobs.fail"><text>Fail</text></box>
         <box @click="jobs.count"><text>Count</text></box>
+        <box @click="jobs.choose"><text>Choose</text></box>
         <text v-if="jobs.busy">Searching</text>
         <text>{{ jobs.found }}</text>
         <worker name="Left" />

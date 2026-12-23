@@ -195,7 +195,7 @@ fn shape(
     let mut buffer = Buffer::new(fonts, Metrics::new(size, size * f32::from_bits(leading)));
     // A little slack so text measured at width w fits again in w.
     let width = (wrap > 0.0).then_some(wrap + 0.5);
-    buffer.set_size(fonts, width, None);
+    buffer.set_size(width, None);
     let (weight, slant) = match weight.checked_sub(ITALIC) {
         Some(w) => (w, glyphon::Style::Italic),
         None => (weight, glyphon::Style::Normal),
@@ -213,23 +213,20 @@ fn shape(
             .weight(Weight(weight))
     };
     let attrs = attrs.style(slant);
-    match highlight.map(|f| spans(text, (f.0)(text))) {
-        Some(spans) => {
-            let spans = spans.into_iter().map(|(t, c)| match c {
-                Some(c) => (t, attrs.color(color(c))),
-                None => (t, attrs),
-            });
-            buffer.set_rich_text(fonts, spans, attrs, Shaping::Advanced);
-        }
-        None => buffer.set_text(fonts, text, attrs, Shaping::Advanced),
-    }
     let align = match align {
         0 => None,
         1 => Some(glyphon::cosmic_text::Align::Center),
         _ => Some(glyphon::cosmic_text::Align::Right),
     };
-    for line in buffer.lines.iter_mut().filter(|_| align.is_some()) {
-        line.set_align(align);
+    match highlight.map(|f| spans(text, (f.0)(text))) {
+        Some(spans) => {
+            let spans = spans.into_iter().map(|(t, c)| match c {
+                Some(c) => (t, attrs.clone().color(color(c))),
+                None => (t, attrs.clone()),
+            });
+            buffer.set_rich_text(spans, &attrs, Shaping::Advanced, align);
+        }
+        None => buffer.set_text(text, &attrs, Shaping::Advanced, align),
     }
     buffer.shape_until_scroll(fonts, false);
     let width = buffer.layout_runs().map(|r| r.line_w).fold(0.0, f32::max);

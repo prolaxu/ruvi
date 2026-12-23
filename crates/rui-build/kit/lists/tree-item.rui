@@ -22,10 +22,10 @@ pub enum Emits {
 </rscript>
 
 <template>
-    <row class="pressable h-8 pr-3 items-center rounded-lg hover:bg-white/5" :bg="selected ? alpha($primary, 0.16) : #00000000">
+    <row role="treeitem" :aria-selected="selected" class="pressable h-8 pr-3 items-center rounded-lg hover:bg-white/5" :bg="selected ? alpha($primary, 0.16) : #00000000">
         <box :width="level * 18" />
         <row class="gap-1.5 items-center">
-            <box v-if="!leaf" class="pressable w-6 h-6 rounded items-center justify-center hover:bg-white/8" @click="$emit('toggled')">
+            <box v-if="!leaf" class="pressable w-6 h-6 rounded items-center justify-center hover:bg-white/8" :aria-label="open ? 'Collapse' : 'Expand'" :aria-expanded="open" @click="$emit('toggled')">
                 <icon :name="open ? 'chevron-down' : 'chevron-right'" class="text-[10] text-muted" />
             </box>
             <box v-else class="w-6 h-6" />

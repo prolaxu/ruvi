@@ -267,6 +267,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 justify: Justify::Start,
                 align: Align::Start,
                 padding: Edges::default(),
+                bind_gap: None,
+                bind_padding: None,
                 box_index: Some(b),
                 children: Vec::new(),
             }),
@@ -308,6 +310,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         if self.has(node, "virtual") && !self.has(node, "v-for") {
             return Err(self.err(node, "virtual goes on an element with v-for"));
+        }
+        if self.has(node, "key") && !self.has(node, "v-for") {
+            return Err(self.err(node, "key goes on an element with v-for"));
         }
         let effects = self.effects;
         self.effects = self.effects_of(node)?;
@@ -375,6 +380,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                         justify: Justify::Start,
                         align: Align::Start,
                         padding: Edges::default(),
+                bind_gap: None,
+                bind_padding: None,
                         box_index: None,
                         children: Vec::new(),
                     }),
@@ -455,6 +462,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let mut allowed = ELEMENT_ATTRS.to_vec();
         allowed.extend_from_slice(STYLE_ATTRS);
         allowed.extend_from_slice(INPUT_ATTRS);
+        allowed.extend_from_slice(ARIA_ATTRS);
         allowed.extend([
             "@click",
             "@drag",
@@ -561,6 +569,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         } else {
             (None, None)
         };
+        let aria = self.aria(node)?;
         let outer_input = self.cur_input;
         if input.is_some() {
             self.cur_input = input;
@@ -577,8 +586,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Some(_) => return Err(self.err(node, "sideways goes on a <scroll>, without a value")),
         };
         let scroll = if tag == "scroll" {
-            if self.alias.is_some() {
-                return Err(self.err(node, "a <scroll> can't be inside v-for"));
+            if self.in_virtual || self.for_node.is_some_and(|n| self.has(n, "virtual")) {
+                return Err(self.err(node, "a <scroll> can't be in a virtual list's rows, which show different items as you scroll"));
             }
             Some(self.scrolls.len())
         } else {
@@ -606,6 +615,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             || animate.is_some()
             || arc.is_some()
             || listens
+            || aria.is_some()
             || base.free.is_some()
             || interactive;
 
@@ -651,6 +661,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
             } else {
                 None
             };
+            let (shadow, bind_shadow) = match &shadow {
+                Some(v) if binding(v).is_some() => {
+                    let e = self.expr_of(node, "shadow", v, VarType::String)?;
+                    (Shadow::default(), Some(self.shadow_expr(node, e, v)?))
+                }
+                Some(v) => (self.shadow(node, v)?, None),
+                None => (Shadow::default(), None),
+            };
             box_index = Some(self.boxes.len());
             self.boxes.push(GenBox {
                 id,
@@ -660,15 +678,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     _ => 0.0,
                 },
                 radius,
-                shadow: match &shadow {
-                    Some(v) => self.shadow(node, v)?,
-                    None => Shadow::default(),
-                },
+                shadow,
                 border,
                 transition,
                 bind_bg,
                 bind_border,
                 bind_radius,
+                bind_shadow,
                 interact,
                 action,
                 drag,
@@ -686,6 +702,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 off,
                 keys,
                 context,
+                aria,
                 origin: self.origin,
             });
         } else if let Some(attr) = ["radius", "transition"]
@@ -737,13 +754,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
         self.cur_input = outer_input;
         if let Some(k) = input {
             // The caret goes on the first label inside that shows the value.
-            let var = self.inputs[k].var;
-            self.inputs[k].label = (texts_start..self.texts.len()).find(|&t| {
+            let value = &self.inputs[k].value;
+            let shows = |e: &Expr| {
+                let mut any = false;
+                value.each_sym(&mut |s| any |= mentions(e, s));
+                any
+            };
+            let label = (texts_start..self.texts.len()).find(|&t| {
                 self.texts[t].template.iter().any(|s| match s {
-                    Segment::Expr { expr, .. } => mentions(expr, var),
+                    Segment::Expr { expr, .. } => shows(expr),
                     _ => false,
                 })
             });
+            self.inputs[k].label = label;
         }
 
         let boxes = (boxes_start, self.boxes.len());
@@ -757,6 +780,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
 
         let has_list = children.iter().any(|c| matches!(c.kind, NodeKind::List(_)));
+        if has_list && base.bind_gap.is_some() {
+            return Err(self.err(node, "the gap between the rows of a v-for can't follow state; give the rows a padding that does"));
+        }
         let mut n = base.node(box_index, children, boxes, texts);
         if n.free.is_some() && n.width == Width::Auto {
             n.width = Width::Fit; // as in CSS
@@ -825,6 +851,23 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 None,
             ));
         }
+        let (path, size) = self.picture(node, &src)?;
+        Ok((
+            Img {
+                src: ImgSrc::File(path),
+                fit,
+            },
+            Some(size),
+        ))
+    }
+
+    /// A picture next to the .rui file, to embed: its absolute path and its
+    /// size in pixels.
+    pub(super) fn picture(
+        &mut self,
+        node: XNode,
+        src: &str,
+    ) -> Result<(PathBuf, (f32, f32)), Error> {
         let d = self.doc_of(node);
         if self.names[d].starts_with("rui:") {
             return Err(self.err(node, "a built-in component can't embed a file; pass :src"));
@@ -840,17 +883,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let Some(size) = picture_size(&bytes) else {
             return Err(self.err(
                 node,
-                format!("'{}' is not a PNG or JPEG picture", path.display()),
+                format!(
+                    "'{}' is not a PNG, JPEG, WebP or GIF picture",
+                    path.display()
+                ),
             ));
         };
         self.linked.push(path.clone());
-        Ok((
-            Img {
-                src: ImgSrc::File(path),
-                fit,
-            },
-            Some(size),
-        ))
+        Ok((path, size))
     }
 
     pub(super) fn hidden(&self, node: XNode) -> bool {
@@ -899,9 +939,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if max_width.is_some_and(|m| m < min_width) {
             return Err(self.err(node, "max-width is smaller than min-width"));
         }
-        let gap = self.attr_number(node, "gap")?.unwrap_or(0.0);
-        let across = self.attr_number(node, "gap-x")?.unwrap_or(gap);
-        let down = self.attr_number(node, "gap-y")?.unwrap_or(gap);
+        let gap = self.space(node, "gap")?;
+        let across = self.space(node, "gap-x")?.or(gap.clone());
+        let down = self.space(node, "gap-y")?.or(gap);
+        let none = || Expr::Num(0.0);
+        let (across, down) = (across.unwrap_or_else(none), down.unwrap_or_else(none));
         let lines = row || cols > 0;
         // Placed by itself: from which sides, and how far.
         let place = |key: &str| self.length(node, key);
@@ -958,6 +1000,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
             };
             (x, y)
         });
+        let main = if lines { across } else { down.clone() };
+        let (gap, line_gap, bind_gap) = match (main, down) {
+            (Expr::Num(a), Expr::Num(b)) => (a, b, None),
+            (a, b) => (0.0, 0.0, Some(Box::new([a, b]))),
+        };
+        let (padding, bind_padding) = self.padding(node)?;
+        let bind_padding = bind_padding.map(Box::new);
         Ok(Layout {
             row,
             wrap,
@@ -966,11 +1015,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
             grow: self.flag(node, "grow")?,
             align_self: self.align_self(node)?,
             span: self.count(node, "span")?.unwrap_or(1),
-            gap: if lines { across } else { down },
-            line_gap: down,
+            gap,
+            line_gap,
+            bind_gap,
             justify,
             align: self.align(node)?,
-            padding: self.edges(node, "padding")?,
+            padding,
+            bind_padding,
             margin: self.edges(node, "margin")?,
             width,
             height,
@@ -1089,6 +1140,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             bind_bg: None,
             bind_border,
             bind_radius: None,
+            bind_shadow: None,
             interact: None,
             action: None,
             drag: None,
@@ -1106,6 +1158,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             off: None,
             keys: None,
             context: None,
+            aria: None,
             origin: self.origin,
         });
         let mut n = self
@@ -1149,6 +1202,63 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
             e => Ok(Some(e)),
         }
+    }
+
+    /// `role`, `aria-*`, and an image's `alt`.
+    pub(super) fn aria(&self, node: XNode) -> Result<Option<Aria>, Error> {
+        let mut out = Aria::default();
+        if let Some(role) = self.raw(node, "role") {
+            if binding(&role).is_some() {
+                return Err(self.err(node, self.must_be_fixed("role", &role)));
+            }
+            let found = ROLES.iter().find(|r| r.0 == role.trim());
+            let Some((_, name)) = found else {
+                let all: Vec<&str> = ROLES.iter().map(|r| r.0).collect();
+                let what = format!(
+                    "there is no role '{role}'; the roles are {}",
+                    all.join(", ")
+                );
+                return Err(self.err(node, what));
+            };
+            out.role = Some(name);
+        }
+        let img = node.tag_name().name() == "img";
+        const FIELDS: &[(&str, &str, VarType)] = &[
+            ("alt", "label", VarType::String),
+            ("aria-label", "label", VarType::String),
+            ("aria-checked", "checked", VarType::Bool),
+            ("aria-selected", "selected", VarType::Bool),
+            ("aria-expanded", "expanded", VarType::Bool),
+            ("aria-hidden", "hidden", VarType::Bool),
+            ("aria-valuenow", "value", VarType::F32),
+            ("aria-valuemin", "min", VarType::F32),
+            ("aria-valuemax", "max", VarType::F32),
+        ];
+        for &(attr, field, ty) in FIELDS {
+            if attr == "alt" && !img {
+                continue;
+            }
+            let Some(v) = self.raw(node, attr) else {
+                continue;
+            };
+            let value = match (binding(&v), ty) {
+                (Some(_), _) => self.expr_of(node, attr, &v, ty)?,
+                (None, VarType::String) if attr == "alt" && v.trim().is_empty() => {
+                    // Only there for its looks.
+                    out.fields.push(("hidden", VarType::Bool, Expr::Bool(true)));
+                    continue;
+                }
+                (None, VarType::String) => Expr::Str(v),
+                (None, VarType::Bool) => Expr::Bool(self.flag(node, attr)?),
+                (None, _) => Expr::Num(self.attr_number(node, attr)?.unwrap_or_default()),
+            };
+            out.fields.retain(|f| f.0 != field);
+            out.fields.push((field, ty, value));
+        }
+        if img && !out.fields.is_empty() {
+            out.role.get_or_insert("Img");
+        }
+        Ok((out != Aria::default()).then_some(out))
     }
 
     /// The element's `@keydown.<key>` handlers.
@@ -1460,13 +1570,30 @@ fn in_case(template: Vec<Segment>, case: Func) -> Vec<Segment> {
     each.collect()
 }
 
-/// `{expr}` -> `expr`: how `raw` hands back a bound attribute.
-/// Width and height of a PNG or JPEG, from its header.
+/// Width and height of a PNG, JPEG, WebP or GIF, from its header.
 fn picture_size(b: &[u8]) -> Option<(f32, f32)> {
     let be16 = |i: usize| Some(u16::from_be_bytes([*b.get(i)?, *b.get(i + 1)?]) as f32);
     if b.starts_with(b"\x89PNG\r\n\x1a\n") {
         let be32 = |i: usize| Some(u32::from_be_bytes(b.get(i..i + 4)?.try_into().ok()?) as f32);
         return Some((be32(16)?, be32(20)?));
+    }
+    let le16 = |i: usize| Some(u32::from(u16::from_le_bytes([*b.get(i)?, *b.get(i + 1)?])));
+    if b.starts_with(b"GIF8") {
+        return Some((le16(6)? as f32, le16(8)? as f32));
+    }
+    if b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP") {
+        let (w, h) = match b.get(12..16)? {
+            b"VP8X" => {
+                let side = |i| Some(le16(i)? + (u32::from(*b.get(i + 2)?) << 16) + 1);
+                (side(24)?, side(27)?)
+            }
+            b"VP8L" => {
+                let bits = le16(21)? + (le16(23)? << 16);
+                ((bits & 0x3FFF) + 1, (bits >> 14 & 0x3FFF) + 1)
+            }
+            _ => (le16(26)? & 0x3FFF, le16(28)? & 0x3FFF),
+        };
+        return Some((w as f32, h as f32));
     }
     if !b.starts_with(&[0xFF, 0xD8]) {
         return None;
@@ -1502,20 +1629,8 @@ fn size_image(n: &mut Node, natural: Option<(f32, f32)>) {
 }
 
 /// Whether `e` reads state variable `var`.
-fn mentions(e: &Expr, var: usize) -> bool {
-    match e {
-        Expr::Ref(Sym::Var(v)) => *v == var,
-        Expr::Not(a) | Expr::Neg(a) => mentions(a, var),
-        Expr::Bin(_, a, b) => mentions(a, var) || mentions(b, var),
-        Expr::If(c, a, b) => mentions(c, var) || mentions(a, var) || mentions(b, var),
-        Expr::Call(_, args) => args.iter().any(|a| mentions(a, var)),
-        Expr::Match(x, arms, other) => {
-            mentions(x, var)
-                || mentions(other, var)
-                || arms
-                    .iter()
-                    .any(|(p, v)| mentions(v, var) || p.iter().any(|p| mentions(p, var)))
-        }
-        _ => false,
-    }
+fn mentions(e: &Expr, name: &Sym) -> bool {
+    let mut any = false;
+    e.each_sym(&mut |s| any |= s == name);
+    any
 }

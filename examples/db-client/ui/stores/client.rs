@@ -106,6 +106,7 @@ enum Next {
     Close(usize),
     Reload,
     Disconnect,
+    Quit,
 }
 
 #[derive(rui::Store)]
@@ -687,10 +688,15 @@ impl Client {
         self.close_tab(self.open);
     }
 
+    /// The window is closing: true if that has to wait for an answer.
+    pub fn asks_to_quit(&mut self) -> bool {
+        self.ask_about_edits(Next::Quit, None)
+    }
+
     /// Asks before edits get lost, in one tab or in any. True if it does.
     fn ask_about_edits(&mut self, next: Next, tab: Option<usize>) -> bool {
         let mut pages = self.pages.iter().enumerate();
-        self.losing = pages.any(|(i, p)| tab.map_or(true, |t| t == i) && !p.changes().is_empty());
+        self.losing = pages.any(|(i, p)| tab.is_none_or(|t| t == i) && !p.changes().is_empty());
         self.next = self.losing.then_some(next);
         self.losing
     }
@@ -704,7 +710,7 @@ impl Client {
             _ => None,
         };
         for (i, p) in self.pages.iter_mut().enumerate() {
-            if one.map_or(true, |k| k == i) {
+            if one.is_none_or(|k| k == i) {
                 p.revert();
             }
         }
@@ -712,6 +718,7 @@ impl Client {
             Some(Next::Close(i)) => self.close_tab(i),
             Some(Next::Reload) => self.reload(),
             Some(Next::Disconnect) => self.disconnect(),
+            Some(Next::Quit) => rui::exit(),
             None => {}
         }
     }

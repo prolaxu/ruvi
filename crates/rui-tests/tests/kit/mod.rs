@@ -138,7 +138,10 @@ fn given(page: &str, tag: &str) -> Vec<String> {
                 None => (piece, false),
             };
             let names = names.split_whitespace();
-            out.extend(names.map(|n| n.trim_matches(['=', ':', '/']).to_string()));
+            out.extend(names.map(|n| {
+                let n = n.strip_prefix("v-model:").unwrap_or(n);
+                n.trim_matches(['=', ':', '/']).to_string()
+            }));
             if ends {
                 break;
             }

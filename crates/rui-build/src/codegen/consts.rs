@@ -13,6 +13,17 @@ impl Gen {
         self.line(ALLOW);
         self.line("pub const WINDOW: ::rui::WindowConfig = ::rui::WindowConfig {");
         self.line(format!("    title: {:?},", ui.title));
+        self.line(match &ui.app_id {
+            Some(id) => format!("    app_id: {id:?},"),
+            None => "    app_id: env!(\"CARGO_PKG_NAME\"),".into(),
+        });
+        self.line(match &ui.icon {
+            Some(path) => format!(
+                "    icon: ::std::option::Option::Some(include_bytes!({:?})),",
+                path.display().to_string()
+            ),
+            None => "    icon: ::std::option::Option::None,".into(),
+        });
         self.line(format!("    width: {},", ui.width.round() as u32));
         self.line(format!("    height: {},", ui.height.round() as u32));
         self.line(format!("    min_width: {},", ui.min_width.round() as u32));
@@ -63,7 +74,7 @@ impl Gen {
                 Script::Linked(p) => p.file_name().and_then(|n| n.to_str()),
                 Script::Inline { name, .. } => Some(name.as_ref()),
             };
-            if file.is_some_and(|n| n.starts_with("rui_kit_")) {
+            if file.is_some_and(|n| n.starts_with("rui_kit_") || n.starts_with("own.")) {
                 self.line("#[allow(dead_code)]");
             }
             match sc {

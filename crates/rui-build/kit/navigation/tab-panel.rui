@@ -10,5 +10,5 @@ pub struct Props {
 </rscript>
 
 <template>
-    <col v-if="model == name" class="py-4 gap-3"><slot /></col>
+    <col role="tabpanel" :aria-label="name" v-if="model == name" class="py-4 gap-3"><slot /></col>
 </template>

@@ -18,3 +18,14 @@ pub mod sql;
 pub mod ui {
     rui::include_ui!("app");
 }
+
+/// Keeps the window open while there are edits to ask about.
+pub struct App;
+
+impl rui::App<ui::UiState> for App {
+    fn close(&mut self, ui: &mut ui::UiState, ctl: &mut rui::Control) {
+        if ui.client.asks_to_quit() {
+            ctl.stay_open();
+        }
+    }
+}

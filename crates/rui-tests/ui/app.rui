@@ -4,11 +4,18 @@
 pub struct Shown {
     pub n: u32,
 }
+
+impl Shown {
+    pub fn quit(&mut self) {
+        rui::exit();
+    }
+}
 </rscript>
 
 <template title="app">
     <col>
         <box id="plus" class="h-10 w-20"><text>Plus</text></box>
         <text>{{ shown.n }}</text>
+        <box class="h-10 w-20" @click="shown.quit"><text>Quit</text></box>
     </col>
 </template>

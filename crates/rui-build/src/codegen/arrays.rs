@@ -177,6 +177,10 @@ impl Gen {
                     self.line(format!("        drag: {},", b.drag.is_some()));
                     self.line(format!("        drag_back: {},", b.drag_back));
                     self.line(format!("        edit: {},", b.input.is_some()));
+                    let shows = b.input.as_ref().and_then(|i| ui.inputs[i.0].label);
+                    self.line(format!("        value: {shows:?},"));
+                    let lines = b.input.as_ref().is_some_and(|i| ui.inputs[i.0].multiline);
+                    self.line(format!("        multiline: {lines},"));
                     let id = |id: Option<&String>| format!("{id:?}");
                     self.line(format!(
                         "        keys: {},",
@@ -210,6 +214,9 @@ impl Gen {
                         self.line(format!("            it.index += i * {sb};"));
                         self.line(format!("            it.boxes = (it.boxes.0 + i * {sb}, it.boxes.1 + i * {sb});"));
                         self.line(format!("            it.texts = (it.texts.0 + i * {st}, it.texts.1 + i * {st});"));
+                        self.line(format!(
+                            "            it.value = it.value.map(|t| t + i * {st});"
+                        ));
                         self.line("            interactive.push(it);");
                         self.line("        }");
                         self.line("    }");
@@ -222,9 +229,11 @@ impl Gen {
             .iter()
             .map(|sp| {
                 format!(
-                    "::rui::ListMeta {{ first_box: {}, stride: {}, max: {}, pitch: {:?}, parent: {:?} }}",
+                    "::rui::ListMeta {{ first_box: {}, stride: {}, first_text: {}, texts: {}, max: {}, pitch: {:?}, parent: {:?} }}",
                     sp.boxes.0,
                     sp.stride().0,
+                    sp.texts.0,
+                    sp.stride().1,
                     sp.max,
                     sp.window.map_or(0.0, |w| w.1),
                     sp.parent
@@ -242,12 +251,13 @@ impl Gen {
             .iter()
             .map(|o| {
                 format!(
-                    "::rui::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, anchored: {}, hover: {:?}, passive: {}, auto_close: {}, timeout: {:?} }}",
+                    "::rui::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, anchored: {}, hover: {:?}, host: {:?}, passive: {}, auto_close: {}, timeout: {:?} }}",
                     o.boxes,
                     o.texts,
                     ui.overlay_fixed(o),
                     matches!(o.place, Place::Anchor | Place::AnchorTop),
                     o.anchor.filter(|_| o.hover),
+                    o.anchor.map_or((0, 0), |a| ui.boxes[a].subtree.0),
                     o.passive,
                     o.auto_close,
                     o.timeout
@@ -289,6 +299,17 @@ impl Gen {
             })
             .collect();
         self.line(format!("        images: &[{}],", images.join(", ")));
+        let aria: Vec<String> = ui
+            .boxes
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.aria.is_some() && !b.copy)
+            .map(|(i, b)| {
+                let ((boxes, texts), list) = (b.subtree, self.innermost(i, false));
+                format!("::rui::AriaMeta {{ index: {i}, boxes: {boxes:?}, texts: {texts:?}, list: {list:?} }}")
+            })
+            .collect();
+        self.line(format!("        aria: &[{}],", aria.join(", ")));
         let scrolls: Vec<String> = ui
             .scrolls
             .iter()

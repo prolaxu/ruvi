@@ -84,7 +84,7 @@ impl<V: View> Engine<V> {
         self.preedit.clear();
         let changed = match self.view.editing() {
             Some(e) => {
-                self.undo.meet(e.id, e.text, *e.sel);
+                self.undo.meet((e.id, e.item), e.text, *e.sel);
                 let changed = edit::insert(e.text, e.sel, text, e.max, e.multiline);
                 self.undo.keep(e.text, *e.sel, true);
                 changed

@@ -7,7 +7,7 @@ use rui::{Key, ModifiersState, NamedKey};
 use std::path::PathBuf;
 
 struct App {
-    screen: Screen<UiState>,
+    screen: Screen<UiState, db_client::App>,
     dir: PathBuf,
 }
 
@@ -26,7 +26,8 @@ impl App {
         db_client::sample::create(&dir.join("shop.db")).expect("the sample");
         let mut state = UiState::new();
         state.client.load(Some(dir.clone()));
-        let screen = Screen::with_size(state, 1280.0, 820.0);
+        let mut screen = Screen::with_app(state, db_client::App);
+        screen.resize(1280.0, 820.0);
         Self { screen, dir }
     }
 
@@ -279,10 +280,29 @@ fn what_is_refused_keeps_the_edits() {
     assert!(a.screen.shows("Lose your changes?"));
     a.click("Keep them");
     assert_eq!(a.screen.ui().client.tabs.len(), 2);
+    // So does closing the window.
+    a.screen.close();
+    assert!(a.screen.shows("Lose your changes?") && !a.screen.exited());
+    a.click("Keep them");
+    assert!(!a.screen.exited());
     a.screen.ui_mut().client.close_tab(open);
     a.screen.update();
     a.click("Lose them");
     assert_eq!(a.screen.ui().client.tabs.len(), 1);
+    a.screen.close();
+    assert!(a.screen.exited(), "nothing to lose any more");
+}
+
+#[test]
+fn closes_without_the_edits_if_told_to() {
+    let mut a = App::open("quit");
+    a.click("customers");
+    a.click("Ada Lovelace");
+    a.click("Set NULL");
+    a.screen.close();
+    assert!(!a.screen.exited());
+    a.click("Lose them");
+    assert!(a.screen.exited());
 }
 
 #[test]

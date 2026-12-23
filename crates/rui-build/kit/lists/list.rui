@@ -11,7 +11,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <col :class="{ 'rounded-xl': bordered || separator, 'border border-line': bordered, 'gap-px bg-line overflow-hidden *:rounded-none': separator, 'py-2': padding }">
+    <col role="list" :class="{ 'rounded-xl': bordered || separator, 'border border-line': bordered, 'gap-px bg-line overflow-hidden *:rounded-none': separator, 'py-2': padding }">
         <slot />
     </col>
 </template>

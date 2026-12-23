@@ -36,7 +36,7 @@ pub struct Cx<'a> {
     pub words: bool,
     /// In a grid: its cells, for the list in it to place its items in.
     cells: Option<Cells>,
-    /// Content height of each `<scroll>` area.
+    /// Content height of each box that is a `<scroll>` area.
     pub extents: Vec<f32>,
     /// The children of every container being laid out, innermost last: one
     /// buffer for the whole pass, so containers don't allocate.
@@ -98,8 +98,10 @@ impl Cx<'_> {
         base
     }
 
-    /// Records the content height of scroll area `k`.
-    pub fn extent(&mut self, k: usize, h: f32) {
+    /// Records the content height of the scroll area that is box `b`
+    /// (slot-relative).
+    pub fn extent(&mut self, b: usize, h: f32) {
+        let k = b + self.ob;
         if self.extents.len() <= k {
             self.extents.resize(k + 1, 0.0);
         }
@@ -249,12 +251,14 @@ pub fn list<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, inner_w: f32) -> [f3
         cx.ot = ot + i * st;
         cx.slot = i;
     };
-    let gaps = l.gap * len.saturating_sub(1) as f32;
-    let share = if len > 0 {
-        (inner_w - gaps).max(0.0) / len as f32
-    } else {
-        0.0
-    };
+    // Hidden items (`v-if`) take no share of a row, and no gap.
+    let mut shown = 0usize;
+    for i in 0..if l.row { len } else { 0 } {
+        at(cx, i);
+        shown += ((l.width)(v, cx, inner_w) != Some(0.0)) as usize;
+    }
+    let gaps = l.gap * shown.saturating_sub(1) as f32;
+    let share = (inner_w - gaps).max(0.0) / shown.max(1) as f32;
     let base = cx.take_kids(if l.row { len } else { 0 });
     let (mut x, mut y, mut line_h) = (0.0f32, 0.0f32, 0.0f32);
     for i in 0..len {
@@ -263,13 +267,18 @@ pub fn list<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, inner_w: f32) -> [f3
             let w = (l.width)(v, cx, share).unwrap_or(share);
             let size = (l.item)(v, cx, w, None);
             cx.shift(l.boxes, l.texts, x, 0.0);
-            x += size[0] + l.gap;
+            if w != 0.0 {
+                x += size[0] + l.gap;
+            }
             line_h = line_h.max(size[1]);
             cx.kids[base + i].size = size;
         } else {
             let size = (l.item)(v, cx, inner_w, None);
+            if size[1] > 0.0 && y > 0.0 {
+                y += l.gap;
+            }
             cx.shift(l.boxes, l.texts, cross(l.align, inner_w - size[0]), y);
-            y += size[1] + if i + 1 < len { l.gap } else { 0.0 };
+            y += size[1];
         }
     }
     if l.row {
@@ -285,7 +294,9 @@ pub fn list<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, inner_w: f32) -> [f3
             } else {
                 cx.shift(l.boxes, l.texts, 0.0, cross(l.align, line_h - h));
             }
-            x += w + l.gap;
+            if w > 0.0 {
+                x += w + l.gap;
+            }
         }
         y = line_h;
     }
@@ -414,18 +425,19 @@ pub fn list_width<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, aw: f32) -> f3
     let (sb, st) = (l.boxes.1 - l.boxes.0, l.texts.1 - l.texts.0);
     let (ob, ot, slot) = (cx.ob, cx.ot, cx.slot);
     let len = len.min(l.max);
-    let (mut sum, mut widest) = (l.gap * len.saturating_sub(1) as f32, 0.0f32);
+    let (mut sum, mut widest, mut shown) = (0.0f32, 0.0f32, 0usize);
     for i in 0..len {
         cx.ob = ob + i * sb;
         cx.ot = ot + i * st;
         cx.slot = i;
         let w = (l.width)(v, cx, aw).unwrap_or(0.0);
+        shown += (w != 0.0) as usize;
         sum += w;
         widest = widest.max(w);
     }
     (cx.ob, cx.ot, cx.slot) = (ob, ot, slot);
     if l.row {
-        sum
+        sum + l.gap * shown.saturating_sub(1) as f32
     } else {
         widest
     }

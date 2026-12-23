@@ -1,0 +1,102 @@
+<!-- v-model in list rows and on props, @update, and events with several values. -->
+<rscript>
+import { checkbox, input } from "rui:kit";
+import { model-row, FoldBox } from "parts";
+
+#[derive(rui::Store)]
+pub struct Page {
+    #[rui(max = 5)]
+    pub todos: Vec<Todo>,
+    #[rui(max = 3)]
+    pub cols: Vec<Column>,
+    #[rui(max = 1000)]
+    pub many: Vec<Todo>,
+    pub said: String,
+    pub trimmed: String,
+    pub upper: String,
+    pub open: bool,
+    pub folds: i32,
+    pub edits: i32,
+    pub was: bool,
+}
+
+#[derive(rui::Item)]
+pub struct Todo {
+    pub name: String,
+    pub done: bool,
+    pub n: u64,
+}
+
+#[derive(rui::Item)]
+pub struct Column {
+    pub title: String,
+    #[rui(max = 3)]
+    pub cards: Vec<Todo>,
+}
+
+impl Todo {
+    pub fn shown(&self) -> String {
+        format!("{}:{}", self.name, self.done)
+    }
+}
+
+impl Page {
+    pub fn remove(&mut self, i: usize) {
+        self.todos.remove(i);
+    }
+
+    pub fn submit(&mut self, i: usize) {
+        self.said = format!("sent {}", self.todos[i].name);
+    }
+
+    pub fn open(&mut self, todo: &Todo) {
+        self.said = format!("open {}", todo.name);
+    }
+
+    pub fn moved(&mut self, from: usize, to: usize) {
+        self.said = format!("{from} to {to}");
+    }
+
+    pub fn save(&mut self) {
+        self.said = format!("[{}]", self.trimmed);
+    }
+
+    pub fn shout(&mut self, text: &str) {
+        self.upper = text.to_uppercase();
+    }
+}
+</rscript>
+
+<template title="models" width="900" height="1400" min-width="900">
+    <col class="gap-2 p-2">
+        <row v-for="(t, i) in page.todos" class="gap-2">
+            <checkbox v-model="t.done" :label="'tick ' + t.name" />
+            <input v-model="t.name" placeholder="empty" @submit="page.submit(i)" @change="page.edits += 1" />
+            <box class="w-40" @click="t.n += 1; t.n = t.n * 2; page.was = t.done"><text>n{{ i }} is {{ t.n }}</text></box>
+            <box class="w-24" @click="page.remove(i); t.done = true"><text>drop{{ i }}</text></box>
+            <text>{{ t.shown }}</text>
+        </row>
+        <model-row v-for="(t, i) in page.todos" :row="t" :at="i" @opened="page.open" @moved="page.moved" />
+        <model-row v-for="t in page.many" v-if="t.done" :row="t" at="0" note="last" @opened="page.said = $event.shown" @moved="page.said = '' + $event.0 + '-' + $event.1" />
+        <row v-for="c in page.cols" class="gap-2">
+            <box v-model="c.title" class="w-32 h-8"><text>{{ c.title }}</text></box>
+            <box v-for="k in c.cards" v-model="k.name" class="w-32 h-8 border border-white" :class="{ 'bg-black': focused }"><text>{{ k.name }}</text></box>
+        </row>
+        <row class="gap-2">
+            <input v-model.trim="page.trimmed" placeholder="trimmed" @submit="page.save" />
+            <box class="w-24" @click="page.save"><text>save</text></box>
+            <input :model="page.upper" placeholder="upper" @update:model="page.shout" />
+        </row>
+        <fold-box label="own" />
+        <fold-box v-for="c in page.cols" :label="c.title" />
+        <fold-box label="bound" v-model:open="page.open" v-model:size="page.folds" v-model:title="page.said" />
+        <fold-box label="told" :open="page.open" @update:open="page.was = $event" @update:size="page.folds = $event" />
+        <scroll class="h-60">
+            <col>
+                <row v-for="t in page.many" virtual class="h-10">
+                    <box v-model="t.name" class="w-60 h-8"><text>{{ t.name }}</text></box>
+                </row>
+            </col>
+        </scroll>
+    </col>
+</template>

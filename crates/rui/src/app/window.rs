@@ -14,12 +14,18 @@ use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, NamedKey};
-use winit::window::{CursorIcon, Window, WindowId};
+use winit::window::{CursorIcon, Icon, Window, WindowAttributes, WindowId};
 
 /// Pixels one notch of a wheel scrolls.
 const WHEEL_LINE: f32 = 60.0;
+/// How often in a row a lost GPU is opened again before giving up, and how
+/// long the driver gets in between to come back.
+const REOPENS: u32 = 5;
+const REOPEN_WAIT: Duration = Duration::from_millis(200);
+/// While something moves, how often a screen reader is told where things are.
+const TELL: Duration = Duration::from_millis(200);
 /// The longest step an animation takes, after a stall.
 const MAX_STEP: f32 = 1.0 / 20.0;
 
@@ -46,21 +52,27 @@ where
         super::link::headless(Engine::new(view, size, true), &mut handler);
         return Ok(());
     }
-    let event_loop = EventLoop::new().map_err(Error::EventLoop)?;
+    let event_loop = EventLoop::with_user_event().build();
+    let event_loop: EventLoop<Wake> = event_loop.map_err(Error::EventLoop)?;
     let proxy = event_loop.create_proxy();
     Bell::here().on_ring(move || {
-        let _ = proxy.send_event(());
+        let _ = proxy.send_event(Wake::Look);
     });
     let proxy = event_loop.create_proxy();
     let link = Link::open(move || {
-        let _ = proxy.send_event(());
+        let _ = proxy.send_event(Wake::Look);
     });
+    let proxy = event_loop.create_proxy();
     event_loop.set_control_flow(ControlFlow::Wait);
     let mut shell = Shell {
         engine: Engine::new(view, size, reduced),
         config,
         handler,
         renderer: None,
+        reader: None,
+        proxy,
+        told: None,
+        reopened: 0,
         clipboard: SystemClipboard(None),
         last_frame: None,
         tick: None,
@@ -75,6 +87,27 @@ where
     };
     event_loop.run_app(&mut shell).map_err(Error::EventLoop)?;
     shell.error.map_or(Ok(()), Err)
+}
+
+/// The most pixels a side of the window's icon.
+const ICON_SIZE: u32 = 256;
+
+fn icon(bytes: &[u8]) -> Option<Icon> {
+    let p = crate::render::decode(bytes, ICON_SIZE)?;
+    Icon::from_rgba(p.rgba, p.width, p.height).ok()
+}
+
+/// Sets the app id on Wayland and the class on X11: both keep it in the same
+/// place.
+#[cfg(target_os = "linux")]
+fn named(attrs: WindowAttributes, app_id: &str) -> WindowAttributes {
+    use winit::platform::wayland::WindowAttributesExtWayland;
+    attrs.with_name(app_id, app_id)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn named(attrs: WindowAttributes, _: &str) -> WindowAttributes {
+    attrs
 }
 
 /// The desktop's clipboard, opened when first used.
@@ -101,12 +134,32 @@ impl Clipboard for SystemClipboard {
     }
 }
 
+/// What wakes the event loop besides the window.
+enum Wake {
+    /// Background work has something, or `rui-dev` does.
+    Look,
+    Reader(accesskit_winit::Event),
+}
+
+impl From<accesskit_winit::Event> for Wake {
+    fn from(e: accesskit_winit::Event) -> Self {
+        Self::Reader(e)
+    }
+}
+
 struct Shell<V, F> {
     config: WindowConfig,
     engine: Engine<V>,
     handler: F,
     /// Open while the window is.
     renderer: Option<Renderer>,
+    /// To the desktop's screen reader, if one runs.
+    reader: Option<accesskit_winit::Adapter>,
+    proxy: EventLoopProxy<Wake>,
+    /// When it was last told what is on screen.
+    told: Option<Instant>,
+    /// How often the GPU was opened again since a frame was last shown.
+    reopened: u32,
     clipboard: SystemClipboard,
     /// When the last frame was, while something moves.
     last_frame: Option<Instant>,
@@ -130,19 +183,23 @@ struct Shell<V, F> {
 impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
     fn deliver(&mut self, event_loop: &ActiveEventLoop, event: Option<Event<'_>>) {
         let Some(event) = event else { return };
+        let closing = matches!(event, Event::Close);
         let control = self.engine.deliver(event, &mut self.handler);
         if let Some(tick) = control.tick {
             self.tick = tick;
             self.next_tick = tick.map(|d| Instant::now() + d);
         }
-        if control.exit {
+        if control.exit || (closing && !control.stay) {
             event_loop.exit();
         }
     }
 
-    /// After every event: asks for a frame and shows the right cursor, if
-    /// the engine wants them changed.
-    fn update_window(&mut self) {
+    /// After every event: does what the stores asked for, asks for a frame
+    /// and shows the right cursor, if the engine wants them changed.
+    fn update_window(&mut self, event_loop: &ActiveEventLoop) {
+        if crate::asks::take_exit() {
+            event_loop.exit();
+        }
         if let Some(text) = crate::asks::take_copy() {
             self.clipboard.set(text);
         }
@@ -186,12 +243,76 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             .map_or(0.0, |t| (now - t).as_secs_f32().min(MAX_STEP));
         let moving = make_frame(&mut self.engine, r, dt);
         let made = self.link.as_ref().map(|_| Instant::now());
-        r.render(&self.engine.frame)?;
+        if r.render(&self.engine.frame)? {
+            self.reopened = 0;
+        } else if let Some(why) = r.fault() {
+            self.last_frame = None;
+            return self.reopen(why);
+        }
         if let (Some(link), Some(made)) = (&mut self.link, made) {
             link.drew(Instant::now(), made - now, made.elapsed());
         }
         self.last_frame = moving.then_some(now);
+        if !moving || self.told.is_none_or(|t| now - t > TELL) {
+            self.tell_reader();
+        }
         Ok(())
+    }
+
+    /// Tells a screen reader what is on screen. Costs nothing without one.
+    fn tell_reader(&mut self) {
+        let (Some(reader), Some(r)) = (&mut self.reader, &mut self.renderer) else {
+            return;
+        };
+        let scale = r.scale();
+        reader.update_if_active(|| {
+            self.told = Some(Instant::now());
+            self.engine.access_tree(self.config.title, scale, r.fonts())
+        });
+    }
+
+    /// A screen reader started, or wants something done.
+    fn ask(&mut self, event_loop: &ActiveEventLoop, event: accesskit_winit::WindowEvent) {
+        match event {
+            accesskit_winit::WindowEvent::InitialTreeRequested => self.tell_reader(),
+            accesskit_winit::WindowEvent::ActionRequested(ask) => {
+                let Some(r) = &mut self.renderer else { return };
+                let out = self.engine.access(&ask, r.fonts());
+                self.deliver(event_loop, out);
+            }
+            accesskit_winit::WindowEvent::AccessibilityDeactivated => {}
+        }
+    }
+
+    /// Opens the GPU again for the same window, after it was lost. The state
+    /// is all in the engine, so the next frame shows what the last one did.
+    fn reopen(&mut self, why: String) -> Result<(), Error> {
+        let window = self.renderer.take().and_then(Renderer::into_window);
+        let window = window.ok_or(Error::NoAdapter)?;
+        let renderer = loop {
+            if self.reopened >= REOPENS {
+                return Err(Error::Lost(why));
+            }
+            if self.reopened > 0 {
+                std::thread::sleep(REOPEN_WAIT);
+            }
+            self.reopened += 1;
+            if let Ok(r) = Renderer::new(window.clone()) {
+                break r;
+            }
+        };
+        self.show(renderer);
+        window.request_redraw();
+        Ok(())
+    }
+
+    /// Draws with `renderer` from now on.
+    fn show(&mut self, mut renderer: Renderer) {
+        renderer.set_background(self.config.background);
+        renderer.set_meta(self.engine.meta());
+        let (w, h) = renderer.size();
+        self.engine.resize(w, h);
+        self.renderer = Some(renderer);
     }
 
     fn open(&mut self, event_loop: &ActiveEventLoop) -> Result<(), Error> {
@@ -200,14 +321,20 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             .with_title(c.title)
             .with_inner_size(LogicalSize::new(c.width, c.height))
             .with_min_inner_size(LogicalSize::new(c.min_width.max(1), c.min_height.max(1)))
-            .with_resizable(c.resizable);
+            .with_resizable(c.resizable)
+            // Until a screen reader can see into it.
+            .with_visible(false)
+            .with_window_icon(c.icon.and_then(icon));
+        let attrs = named(attrs, c.app_id);
         let window = Arc::new(event_loop.create_window(attrs).map_err(Error::Window)?);
-        let mut renderer = Renderer::new(window)?;
-        renderer.set_background(c.background);
-        renderer.set_meta(self.engine.meta());
-        let (w, h) = renderer.size();
-        self.engine.resize(w, h);
-        self.renderer = Some(renderer);
+        self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(
+            event_loop,
+            &window,
+            self.proxy.clone(),
+        ));
+        window.set_visible(true);
+        crate::files::open_over(&window);
+        self.show(Renderer::new(window)?);
         self.deliver(event_loop, Some(Event::Start));
         if let Some(link) = &mut self.link {
             link.hello(&self.engine);
@@ -362,26 +489,36 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
     }
 }
 
-impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> ApplicationHandler for Shell<V, F> {
-    /// Background work has something, or `rui-dev` does.
-    fn user_event(&mut self, _: &ActiveEventLoop, _: ()) {
+impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> ApplicationHandler<Wake> for Shell<V, F> {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, wake: Wake) {
+        if let Wake::Reader(e) = wake {
+            self.logged(
+                |_| ("screen reader".into(), String::new()),
+                |s| s.ask(event_loop, e.window_event),
+            );
+            self.update_window(event_loop);
+            return;
+        }
         if Bell::here().take() {
             self.logged(
                 |_| ("background".into(), String::new()),
                 |s| s.engine.background(),
             );
         }
+        if self.renderer.as_mut().is_some_and(Renderer::collect_images) {
+            self.engine.redraw = true;
+        }
         if let (Some(link), Some(r)) = (&mut self.link, &mut self.renderer) {
             link.answer(&mut self.engine, r.fonts());
         }
-        self.update_window();
+        self.update_window(event_loop);
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let now = Instant::now();
         self.wake = self.engine.timers(now);
         if self.engine.redraw {
-            self.update_window();
+            self.update_window(event_loop);
         }
         let frozen = self.link.as_ref().is_some_and(Link::frozen);
         if frozen {
@@ -396,7 +533,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> ApplicationHandler for 
                 |_| ("~timer".into(), String::new()),
                 |s| s.deliver(event_loop, Some(Event::Tick)),
             );
-            self.update_window();
+            self.update_window(event_loop);
         }
         let mut look = None;
         if let (Some(link), Some(r)) = (&mut self.link, &mut self.renderer) {
@@ -414,6 +551,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> ApplicationHandler for 
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         // The GPU surface must go while the display connection is still open.
+        self.reader = None;
         self.renderer = None;
     }
 
@@ -422,13 +560,17 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> ApplicationHandler for 
             if let Err(e) = self.open(event_loop) {
                 self.fail(event_loop, e);
             }
-            self.update_window();
+            self.update_window(event_loop);
         }
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        let window = self.renderer.as_ref().and_then(Renderer::window);
+        if let (Some(reader), Some(w)) = (&mut self.reader, window) {
+            reader.process_event(w, &event);
+        }
         if self.pick(&event) {
-            self.update_window();
+            self.update_window(event_loop);
         } else if matches!(event, WindowEvent::RedrawRequested) {
             self.input(event_loop, event);
         } else {
@@ -443,10 +585,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         let Some(r) = &mut self.renderer else { return };
         let engine = &mut self.engine;
         let event = match event {
-            WindowEvent::CloseRequested => {
-                event_loop.exit();
-                None
-            }
+            WindowEvent::CloseRequested => Some(Event::Close),
             WindowEvent::Resized(size) => {
                 r.resize(size.width, size.height);
                 let (width, height) = r.size();
@@ -529,6 +668,6 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             _ => return,
         };
         self.deliver(event_loop, event);
-        self.update_window();
+        self.update_window(event_loop);
     }
 }

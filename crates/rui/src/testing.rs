@@ -59,6 +59,7 @@ impl<V: View, A: App<V>> Screen<V, A> {
     }
 
     fn start(view: V, app: A, width: f32, height: f32) -> Self {
+        crate::files::pretend(None);
         let mut s = Self {
             engine: Engine::new(view, (width, height), true),
             app,
@@ -86,7 +87,8 @@ impl<V: View, A: App<V>> Screen<V, A> {
         &self.app
     }
 
-    /// Whether the app closed itself with [`crate::Control::exit`].
+    /// Whether the window closed: by [`Screen::close`], or by the app itself
+    /// with [`crate::Control::exit`] or [`crate::exit`].
     pub fn exited(&self) -> bool {
         self.exited
     }
@@ -97,6 +99,7 @@ impl<V: View, A: App<V>> Screen<V, A> {
         if let Some(text) = crate::asks::take_copy() {
             self.clipboard.set(text);
         }
+        self.exited |= crate::asks::take_exit();
         // Each frame may need another: scrolling brings new rows into view.
         for _ in 0..10 {
             if !self.engine.frame(0.5, &mut Estimate) {
@@ -128,6 +131,86 @@ impl<V: View, A: App<V>> Screen<V, A> {
         self.engine.resize(w, h);
         self.update();
         done
+    }
+
+    /// What a screen reader is told is on screen, a line each, as deep as it
+    /// is nested: `button "Save"`, `checkbox "Sync", checked`,
+    /// `text "Hello"`.
+    ///
+    /// ```ignore
+    /// assert!(screen.read_out().contains("switch \"Dark mode\", checked"));
+    /// ```
+    pub fn read_out(&mut self) -> String {
+        let tree = self.engine.access_tree("", 1.0, &mut Estimate);
+        read(&tree)
+    }
+
+    /// Presses the control named `name` in [`Screen::read_out`], as a screen
+    /// reader does: without the pointer.
+    ///
+    /// Panics, printing what there is, if nothing with that name takes it.
+    pub fn reader_press(&mut self, name: &str) {
+        self.reader_asks(name, accesskit::Action::Click, None);
+    }
+
+    /// Sets the text field or slider named `name` to `value`, as a screen
+    /// reader or voice control does.
+    pub fn reader_set(&mut self, name: &str, value: &str) {
+        let data = match value.parse() {
+            Ok(n) if self.reader_node(name).2 => accesskit::ActionData::NumericValue(n),
+            _ => accesskit::ActionData::Value(value.into()),
+        };
+        self.reader_asks(name, accesskit::Action::SetValue, Some(data));
+    }
+
+    /// Moves the slider named `name` a step up or down.
+    pub fn reader_step(&mut self, name: &str, up: bool) {
+        let action = match up {
+            true => accesskit::Action::Increment,
+            false => accesskit::Action::Decrement,
+        };
+        self.reader_asks(name, action, None);
+    }
+
+    /// The control named `name`: its node, what it can do, and whether its
+    /// value is a number.
+    fn reader_node(&mut self, name: &str) -> (accesskit::NodeId, Vec<accesskit::Action>, bool) {
+        let tree = self.engine.access_tree("", 1.0, &mut Estimate);
+        const ALL: [accesskit::Action; 4] = [
+            accesskit::Action::Click,
+            accesskit::Action::SetValue,
+            accesskit::Action::Increment,
+            accesskit::Action::Decrement,
+        ];
+        for (id, n) in &tree.nodes {
+            let can: Vec<_> = ALL.into_iter().filter(|a| n.supports_action(*a)).collect();
+            if n.label() == Some(name) && !can.is_empty() {
+                return (*id, can, n.numeric_value().is_some());
+            }
+        }
+        panic!("no control is named {name:?}; there is\n{}", read(&tree))
+    }
+
+    fn reader_asks(
+        &mut self,
+        name: &str,
+        action: accesskit::Action,
+        data: Option<accesskit::ActionData>,
+    ) {
+        let (target_node, can, _) = self.reader_node(name);
+        assert!(
+            can.contains(&action),
+            "{name:?} can't {action:?}, only {can:?}"
+        );
+        let ask = accesskit::ActionRequest {
+            action,
+            target_tree: accesskit::TreeId::ROOT,
+            target_node,
+            data,
+        };
+        let event = self.engine.access(&ask, &mut Estimate);
+        self.deliver(event);
+        self.update();
     }
 
     /// What is wrong with what is on screen now, the worst first: see
@@ -265,6 +348,16 @@ impl<V: View, A: App<V>> Screen<V, A> {
         self.resize(size.0, size.1);
     }
 
+    /// What the user chooses in the next file dialog ([`crate::Files`]).
+    /// Say it before the click that opens it; a dialog nothing was said for
+    /// is cancelled. Then [`Screen::settle`] brings the answer.
+    pub fn choose_files<P: Into<std::path::PathBuf>>(
+        &mut self,
+        files: impl IntoIterator<Item = P>,
+    ) {
+        crate::files::pretend(Some(files.into_iter().map(Into::into).collect()));
+    }
+
     /// Waits for [`crate::Background`] work to finish and shows what it
     /// brought. Panics if it takes more than ten seconds.
     pub fn settle(&mut self) {
@@ -284,6 +377,12 @@ impl<V: View, A: App<V>> Screen<V, A> {
     pub fn resize(&mut self, width: f32, height: f32) {
         self.engine.resize(width, height);
         self.deliver(Some(Event::Resize { width, height }));
+    }
+
+    /// Closes the window, as its close button would. [`Screen::exited`] tells
+    /// whether the app let it.
+    pub fn close(&mut self) {
+        self.deliver(Some(Event::Close));
     }
 
     /// The timer set with [`crate::Control::every`] fires.
@@ -521,11 +620,12 @@ impl<V: View, A: App<V>> Screen<V, A> {
     /// Runs what `event` does, then shows the result.
     fn deliver(&mut self, event: Option<Event<'_>>) {
         if let Some(event) = event {
+            let closing = matches!(event, Event::Close);
             let app = &mut self.app;
             let control = self.engine.deliver(event, &mut |ui, event, ctl| {
                 crate::app::handle(app, ui, event, ctl)
             });
-            self.exited |= control.exit;
+            self.exited |= control.exit || (closing && !control.stay);
         }
         self.update();
         // What moved may now be under a still pointer.
@@ -604,11 +704,68 @@ impl Drop for Monkey {
 }
 
 /// Not parked off screen, and inside its clip rectangle.
+/// The accessibility tree as text.
+fn read(tree: &accesskit::TreeUpdate) -> String {
+    use accesskit::{Node, NodeId, Role, Toggled};
+    let nodes: std::collections::HashMap<NodeId, &Node> =
+        tree.nodes.iter().map(|(id, n)| (*id, n)).collect();
+    let mut out = String::new();
+    let root = tree.tree.as_ref().map(|t| t.root);
+    let mut left: Vec<(NodeId, usize)> = root.map(|r| (r, 0)).into_iter().collect();
+    while let Some((id, deep)) = left.pop() {
+        let n = nodes[&id];
+        if n.role() == Role::TextRun {
+            continue;
+        }
+        if deep > 0 {
+            out += &"  ".repeat(deep - 1);
+            out += &match n.role() {
+                Role::Label => "text".to_string(),
+                r => format!("{r:?}").to_lowercase(),
+            };
+            let label = n.label().or(n.value().filter(|_| n.role() == Role::Label));
+            if let Some(l) = label {
+                out += &format!(" {l:?}");
+            }
+            if let Some(v) = n.value().filter(|_| n.role() != Role::Label) {
+                out += &format!(" = {v:?}");
+            }
+            if let Some(v) = n.numeric_value() {
+                out += &format!(" = {v}");
+            }
+            match n.toggled() {
+                Some(Toggled::True) => out += ", checked",
+                Some(_) => out += ", not checked",
+                None => {}
+            }
+            let states = [
+                (n.is_selected() == Some(true), "selected"),
+                (n.is_expanded() == Some(true), "open"),
+                (n.is_expanded() == Some(false), "closed"),
+                (n.is_disabled(), "disabled"),
+                (tree.focus == id, "focused"),
+            ];
+            for (_, name) in states.iter().filter(|s| s.0) {
+                out += &format!(", {name}");
+            }
+            if let Some(p) = n.placeholder() {
+                out += &format!(" (like {p:?})");
+            }
+            if let Some(d) = n.description() {
+                out += &format!(" ({d})");
+            }
+            out.push('\n');
+        }
+        left.extend(n.children().iter().rev().map(|c| (*c, deep + 1)));
+    }
+    out
+}
+
 pub(crate) fn visible(t: &TextLabel) -> bool {
     t.y > -1.0e6
         && !t.text.is_empty()
         && t.clip
-            .map_or(true, |c| c.contains(t.x + 0.5, t.y + t.size * 0.5))
+            .is_none_or(|c| c.contains(t.x + 0.5, t.y + t.size * 0.5))
 }
 
 /// Fonts for tests: every character is half as wide as the text is high.

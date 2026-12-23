@@ -13,7 +13,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <row class="px-4 py-2.5 gap-4 items-center rounded-[10] bg-surface"
+    <row role="listitem" class="px-4 py-2.5 gap-4 items-center rounded-[10] bg-surface"
          :class="{ 'py-1.5 px-3 gap-3': dense, 'hover:bg-surface-2 press:scale-[99.5] ripple-accent/18 transition-160': clickable }"
          :bg="active ? mix($surface, color, 0.14) : $surface">
         <slot />

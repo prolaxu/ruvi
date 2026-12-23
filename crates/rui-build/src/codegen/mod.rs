@@ -42,16 +42,12 @@ pub fn generate(ui: &Ui) -> String {
         getters: ui.getters.clone(),
         stores: ui.stores.iter().map(|s| s.name.clone()).collect(),
         store_rows: ui.stores.iter().map(|s| s.rows).collect(),
+        inputs: ui.inputs.iter().map(|i| i.list).collect(),
         spans,
         cur_list: std::cell::Cell::new(None),
         laid_out: std::cell::RefCell::new(Vec::new()),
         text_wrap: ui.texts.iter().map(|t| t.wrap).collect(),
-        scroll_of: ui
-            .scrolls
-            .iter()
-            .enumerate()
-            .map(|(k, a)| (a.index, (k, a.sideways)))
-            .collect(),
+        scroll_of: ui.scrolls.iter().map(|a| (a.index, a.sideways)).collect(),
     };
     g.header(ui);
     g.tokens(ui);
@@ -85,15 +81,16 @@ struct Gen {
     stores: Vec<String>,
     /// Stores with one copy per list row: the list and the number of copies.
     store_rows: Vec<Option<(usize, usize)>>,
+    /// The list whose rows each text box is in.
+    inputs: Vec<Option<usize>>,
     /// Every `<list>` element in the tree.
     spans: Vec<Span>,
     /// The list whose item template is being generated.
     cur_list: std::cell::Cell<Option<usize>>,
     /// Whether each text label wraps.
     text_wrap: Vec<bool>,
-    /// `<scroll>` box index -> area number.
-    /// By box: the area's number, and whether it is `sideways`.
-    scroll_of: std::collections::HashMap<usize, (usize, bool)>,
+    /// The boxes that are a `<scroll>`, and whether it is `sideways`.
+    scroll_of: std::collections::HashMap<usize, bool>,
 }
 
 /// Where a `<list>` element's slots are: slot 0's ranges and the list's capacity.
@@ -161,7 +158,7 @@ impl Gen {
     /// Whether an item of list `l` named in code is the current row's: true
     /// when there is no current list or it is that list (not the outer one).
     fn is_own(&self, l: usize) -> bool {
-        self.cur_list.get().map_or(true, |c| c == l)
+        self.cur_list.get().is_none_or(|c| c == l)
     }
 
     /// Store `s` as a place in code: `notes`, or for a component's state in
@@ -171,16 +168,38 @@ impl Gen {
         let Some((l, _)) = self.store_rows[s] else {
             return name.clone();
         };
+        format!("{name}[{}]", self.row_of(l, at))
+    }
+
+    /// The number of list `l`'s current row in code: in a nested list,
+    /// counted over all the outer rows.
+    fn row_of(&self, l: usize, at: At) -> String {
         let def = &self.lists[l];
-        let row = match (self.cur_list.get() == Some(l), at, def.parent) {
+        match (self.cur_list.get() == Some(l), at, def.parent) {
             (true, At::Layout, None) => "cx.slot".to_string(),
             (true, At::Layout, Some(_)) => format!("cx.outer * {} + cx.slot", def.max),
             (true, _, None) => "i".into(),
             (true, _, Some(_)) => format!("i0 * {} + i", def.max),
             (false, At::Layout, _) => "cx.outer".into(),
             (false, _, _) => "i0".into(),
-        };
-        format!("{name}[{row}]")
+        }
+    }
+
+    /// Code for the current row's item of list `l`, to change it: an
+    /// `Option`, since an earlier step may have removed it.
+    fn item_mut(&self, l: usize) -> String {
+        let def = &self.lists[l];
+        let store = &self.stores[def.store];
+        match def.parent {
+            Some(p) => format!(
+                "self.{store}.{}.get_mut(i0).and_then(|o| o.{}.get_mut(i))",
+                self.lists[p].name, def.name
+            ),
+            None => {
+                let row = if self.is_own(l) { "i" } else { "i0" };
+                format!("self.{store}.{}.get_mut({row})", def.name)
+            }
+        }
     }
 
     /// The innermost list span whose first row holds box (or label) `i`.

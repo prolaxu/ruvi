@@ -4,6 +4,7 @@
 
 mod app;
 mod background;
+mod board;
 mod checks;
 mod clipping;
 mod disabled;
@@ -12,12 +13,16 @@ mod events;
 mod fields;
 mod free;
 mod grid;
+mod keyed;
 mod keys;
 mod kit;
 mod layers;
+mod models;
 mod narrow;
 mod overlays;
+mod reader;
 mod repaint;
 mod scrolling;
 mod showing;
+mod spaces;
 mod utilities;

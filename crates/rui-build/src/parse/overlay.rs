@@ -52,9 +52,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 "no-animation",
                 "key",
             ]
-            .contains(&base);
+            .contains(&base)
+                || ARIA_ATTRS.contains(&base);
             if !ok {
-                return Err(self.err(node, format!("unknown attribute '{}' on <overlay>; it takes v-if, position, backdrop, @close, auto-close, timeout, passive and hover", a.name)));
+                return Err(self.err(node, format!("unknown attribute '{}' on <overlay>; it takes v-if, position, backdrop, @close, auto-close, timeout, passive, hover, role and aria-label", a.name)));
             }
         }
         if self.alias.is_some() {
@@ -150,6 +151,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 texts: (t0, t0),
             }),
             action: close.clone().filter(|_| !passive),
+            aria: self.aria(node)?,
             origin: self.origin,
             ..GenBox::default()
         });
@@ -169,6 +171,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             self.auto_close.pop();
         }
         let content = r?;
+        self.boxes[b0].subtree = ((b0, self.boxes.len()), (t0, self.texts.len()));
         self.overlays.push(Overlay {
             node: content,
             backdrop: b0,

@@ -171,7 +171,7 @@ impl<V: View> Engine<V> {
     pub fn labels(&self, text: Option<&str>) -> Vec<usize> {
         let all = self.view.texts();
         let mut shown: Vec<usize> = (0..all.len())
-            .filter(|&i| text.map_or(true, |t| all[i].text == t))
+            .filter(|&i| text.is_none_or(|t| all[i].text == t))
             .filter(|&i| crate::testing::visible(&all[i]) && self.text_open(i))
             .collect();
         shown.sort_by(|&a, &b| {

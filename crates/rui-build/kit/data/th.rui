@@ -14,7 +14,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <row class="min-h-6 gap-1 items-center rounded" :class="{ 'justify-end': align == 'right', 'justify-center': align == 'center' }">
+    <row role="columnheader" class="min-h-6 gap-1 items-center rounded" :class="{ 'justify-end': align == 'right', 'justify-center': align == 'center' }">
         <text class="text-xs font-semibold whitespace-nowrap" :color="sorted ? $text : $muted">{{ label }}</text>
         <icon v-if="sorted" :name="descending ? 'arrow_downward' : 'arrow_upward'" class="text-[10] text-primary" />
     </row>

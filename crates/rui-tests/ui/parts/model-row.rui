@@ -1,0 +1,24 @@
+<!-- A row of its own: it tells its page what happened to an item. -->
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub row: Todo,
+    pub at: u32,
+    pub note: Option<String>,
+}
+
+#[derive(rui::Emits)]
+pub enum Emits {
+    Opened(Todo),
+    Moved(u32, u32),
+}
+</rscript>
+
+<template>
+    <row class="gap-2">
+        <box class="w-32" @click="$emit('opened', row)"><text>open {{ row.name }}</text></box>
+        <box class="w-32" @click="$emit('moved', at, at + 1)"><text>move {{ row.name }}</text></box>
+        <text v-if="note.is_some()">note {{ note }}</text>
+        <text v-else>no note {{ row.name }}</text>
+    </row>
+</template>

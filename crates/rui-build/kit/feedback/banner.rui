@@ -15,7 +15,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <row class="px-4 py-3 rounded-xl gap-3 items-center" :class="{ 'py-2': dense }" :bg="alpha(color, 0.12)">
+    <row role="status" class="px-4 py-3 rounded-xl gap-3 items-center" :class="{ 'py-2': dense }" :bg="alpha(color, 0.12)">
         <icon v-if="icon != ''" :name="icon" class="text-base" :color="color" />
         <box v-else class="w-2 h-2 rounded-full" :bg="color" />
         <col><text class="body">{{ text }}</text></col>

@@ -25,6 +25,8 @@ pub struct Meta {
     pub scrolls: &'static [ScrollArea],
     /// `overflow-hidden` boxes.
     pub clips: &'static [ClipBox],
+    /// Boxes with a `role` or `aria-*`.
+    pub aria: &'static [crate::AriaMeta],
     /// Boxes with an opacity or an animation.
     pub effects: &'static [Effect],
 }
@@ -90,6 +92,8 @@ pub struct Layer {
     pub anchored: bool,
     /// A tooltip: shown only while the pointer is over this box.
     pub hover: Option<usize>,
+    /// For one: that box and what is in it.
+    pub host: (usize, usize),
     /// A toast: the page and overlays under it stay usable.
     pub passive: bool,
     /// A menu: a click anywhere inside it closes it, like one on the backdrop.
@@ -115,6 +119,9 @@ impl Layer {
 pub struct ListMeta {
     pub first_box: usize,
     pub stride: usize,
+    /// The first slot's first label, and how many labels each has.
+    pub first_text: usize,
+    pub texts: usize,
     pub max: usize,
     /// A virtual list: the distance from one row to the next. 0 otherwise.
     pub pitch: f32,
@@ -161,19 +168,22 @@ impl Meta {
         found
     }
 
+    /// How far from `list`'s first row each of its rows is, in boxes and in
+    /// labels; no list is one row.
+    pub fn shifts(&self, list: Option<usize>) -> Vec<(usize, usize)> {
+        let Some(l) = list.and_then(|l| self.lists.get(l)) else {
+            return vec![(0, 0)];
+        };
+        let around = self.shifts(l.parent);
+        let rows = |(b, t)| (0..l.max).map(move |r| (b + r * l.stride, t + r * l.texts));
+        around.into_iter().flat_map(rows).collect()
+    }
+
     /// Box `index` (in the first row of `list`, if any) and its copies in
     /// every row.
     pub fn copies(&self, index: usize, list: Option<usize>) -> Vec<usize> {
-        let Some(l) = list.and_then(|l| self.lists.get(l)) else {
-            return vec![index];
-        };
-        let inner = (0..l.max).map(|j| index + j * l.stride);
-        match l.parent.and_then(|p| self.lists.get(p)) {
-            None => inner.collect(),
-            Some(o) => (0..o.max)
-                .flat_map(|r| inner.clone().map(move |i| i + r * o.stride))
-                .collect(),
-        }
+        let shifts = self.shifts(list).into_iter();
+        shifts.map(|(b, _)| index + b).collect()
     }
 }
 
@@ -221,6 +231,9 @@ pub struct Interactive {
     pub drag_back: usize,
     /// A `v-model` text box: pressing it places the caret.
     pub edit: bool,
+    /// For one: it takes several lines, and the label that shows its text.
+    pub multiline: bool,
+    pub value: Option<usize>,
     /// Id of its `@keydown` handlers: keys pressed on it or on what is in it.
     pub keys: Option<&'static str>,
     /// Id of its `@contextmenu` handler: a right click on it.

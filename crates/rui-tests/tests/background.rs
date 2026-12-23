@@ -34,3 +34,16 @@ fn each_component_gets_its_own() {
     s.settle();
     assert!(s.shows("Left 2") && s.shows("Right 0"), "{:?}", s.texts());
 }
+
+#[test]
+fn a_test_says_what_a_file_dialog_answers() {
+    let mut s = Screen::new(UiState::new());
+    s.choose_files(["/a.txt", "/b.md"]);
+    s.click("Choose");
+    s.settle();
+    assert!(s.shows(r#"["/a.txt", "/b.md"]"#), "{:?}", s.texts());
+    s.click("Choose");
+    s.settle();
+    assert!(s.shows("[]"), "nothing was said, so it is cancelled");
+    assert_eq!(s.ui().jobs.steps, 2);
+}

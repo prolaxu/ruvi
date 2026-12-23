@@ -322,6 +322,8 @@ impl Gen {
                     let NodeKind::Container(vc) = &v.kind else {
                         unreachable!()
                     };
+                    let (stack, [_, right, _, left]) = g.spaces(vc, &Self::stack_name(k, j));
+                    let pad = add(&left, &right);
                     // Its width depends on its container's, which is asking
                     // how wide its content is: then so does this one.
                     let by_parent = matches!(
@@ -329,11 +331,9 @@ impl Gen {
                         Width::Auto | Width::Percent(_) | Width::ExprPercent(_)
                     );
                     if by_parent {
-                        let pad = vc.padding.left + vc.padding.right;
                         let max = v.max_width.map_or(String::new(), |x| format!(".min({x:?})"));
                         g.line(format!(
-                            "    if cx.natural {{ return Some((::rui::layout::fit(v, cx, &{}, KIDS{k}, aw) + {pad:?}).max({:?}){max}.max(f32::MIN_POSITIVE) + {:?}); }}",
-                            Self::stack_name(k, j),
+                            "    if cx.natural {{ return Some((::rui::layout::fit(v, cx, &{stack}, KIDS{k}, aw) + {pad}).max({:?}){max}.max(f32::MIN_POSITIVE) + {:?}); }}",
                             v.min_width,
                             v.margin.left + v.margin.right
                         ));
@@ -341,12 +341,7 @@ impl Gen {
                     if v.width == Width::Auto {
                         g.line("    None");
                     } else {
-                        let width = g.width_expr(
-                            v,
-                            k,
-                            &Self::stack_name(k, j),
-                            vc.padding.left + vc.padding.right,
-                        );
+                        let width = g.width_expr(v, k, &stack, &pad);
                         g.line(format!(
                             "    Some({width} + {:?})",
                             v.margin.left + v.margin.right
@@ -398,6 +393,33 @@ impl Gen {
         } else {
             format!("STACK{k}_{j}")
         }
+    }
+
+    /// The stacking rules of `c` and its padding (top, right, bottom, left),
+    /// as code. What follows state is worked out first, into variables.
+    fn spaces(&mut self, c: &Container, stack: &str) -> (String, [String; 4]) {
+        let p = c.padding;
+        let mut padding = [p.top, p.right, p.bottom, p.left].map(|v| format!("{v:?}"));
+        if c.bind_gap.is_none() && c.bind_padding.is_none() {
+            return (stack.to_string(), padding);
+        }
+        if let Some(all) = &c.bind_padding {
+            for ((e, out), name) in all.iter().zip(&mut padding).zip(["pt", "pr", "pb", "pl"]) {
+                let code = self.code(e, At::Layout);
+                self.line(format!("    let {name}: f32 = ({code}).max(0.0);"));
+                *out = name.into();
+            }
+        }
+        let gap = c.bind_gap.as_ref().map(|all| {
+            let [gap, lines] = all.each_ref().map(|e| self.code(e, At::Layout));
+            format!("gap: ({gap}).max(0.0), line_gap: ({lines}).max(0.0), ")
+        });
+        let all = padding.join(", ");
+        self.line(format!(
+            "    let stack = ::rui::layout::Stack {{ {}padding: [{all}], ..{stack} }};",
+            gap.unwrap_or_default()
+        ));
+        ("stack".into(), padding)
     }
 
     /// `body` for each variant, picked by window width (widest first).
@@ -457,24 +479,28 @@ impl Gen {
         let NodeKind::Container(vc) = &n.kind else {
             unreachable!()
         };
-        let (m, p) = (n.margin, vc.padding);
-        let width = self.width_expr(n, k, stack_name, p.left + p.right);
+        let m = n.margin;
+        let (stack, [top, right, bottom, left]) = self.spaces(vc, stack_name);
+        let stack_name = &stack;
+        let (pw, ph) = (add(&left, &right), add(&top, &bottom));
+        let width = self.width_expr(n, k, stack_name, &pw);
         let kid_boxes = match c.box_index {
             Some(b) => (b + 1, n.boxes.1),
             None => n.boxes,
         };
         self.line(format!("    let w: f32 = {width};"));
-        let (pw, ph) = (p.left + p.right, p.top + p.bottom);
-        let area = c.box_index.and_then(|b| self.scroll_of.get(&b)).copied();
+        let area = c
+            .box_index
+            .and_then(|b| Some((b, *self.scroll_of.get(&b)?)));
         let mut stack =
-            format!("::rui::layout::stack(v, cx, &{stack_name}, KIDS{k}, (w - {pw:?}).max(0.0)");
-        if let Some((area, true)) = area {
+            format!("::rui::layout::stack(v, cx, &{stack_name}, KIDS{k}, (w - {pw}).max(0.0)");
+        if let Some((b, true)) = area {
             // As wide as its content, and at least as the area.
-            self.line(format!("    let cw = ::rui::layout::fit(v, cx, &{stack_name}, KIDS{k}, (w - {pw:?}).max(0.0)).max(w - {pw:?}).max(0.0);"));
-            self.line(format!("    cx.extent({area}, cw + {pw:?});"));
+            self.line(format!("    let cw = ::rui::layout::fit(v, cx, &{stack_name}, KIDS{k}, (w - {pw}).max(0.0)).max(w - {pw}).max(0.0);"));
+            self.line(format!("    cx.extent({b}, cw + {pw});"));
             stack = format!("::rui::layout::stack(v, cx, &{stack_name}, KIDS{k}, cw");
         }
-        if let Some((area, false)) = area {
+        if let Some((b, false)) = area {
             // A scroll area: its own height, and content as tall as it is.
             let h = match &n.height {
                 Height::Auto => {
@@ -484,7 +510,7 @@ impl Gen {
                         Some(MaxHeight::Px(h)) => format!("{h:?}_f32.min(cx.height - 32.0)"),
                         _ => "(cx.height - 32.0)".into(),
                     };
-                    format!("(inner[1] + {ph:?}).min({max})")
+                    format!("(inner[1] + {ph}).min({max})")
                 }
                 Height::Px(h) => format!("{h:?}_f32"),
                 Height::Expr(e) => format!("{}.max(0.0)", self.code(e, At::Layout)),
@@ -501,11 +527,11 @@ impl Gen {
                 if c.uses_height() {
                     // Shorter than the area: lined up in its height.
                     self.line(format!(
-                        "    let inner = if inner[1] + {ph:?} < h {{ {stack}, Some(h - {ph:?})) }} else {{ inner }};"
+                        "    let inner = if inner[1] + {ph} < h {{ {stack}, Some(h - {ph})) }} else {{ inner }};"
                     ));
                 }
             }
-            self.line(format!("    cx.extent({area}, inner[1] + {ph:?});"));
+            self.line(format!("    cx.extent({b}, inner[1] + {ph});"));
         } else {
             let fixed = match &n.height {
                 Height::Auto => None,
@@ -520,10 +546,10 @@ impl Gen {
                         m.top + m.bottom
                     ));
                     self.line(format!(
-                        "    let inner = {stack}, fixed_h.map(|h| (h - {ph:?}).max(0.0)));"
+                        "    let inner = {stack}, fixed_h.map(|h| (h - {ph}).max(0.0)));"
                     ));
                     self.line(format!(
-                    "    let h = fixed_h.map_or(inner[1] + {ph:?}, |h| h.max(inner[1] + {ph:?})).max({:?});",
+                    "    let h = fixed_h.map_or(inner[1] + {ph}, |h| h.max(inner[1] + {ph})).max({:?});",
                     n.min_height
                 ));
                     None
@@ -533,27 +559,27 @@ impl Gen {
                 (Height::Fill, _) => {}
                 (_, Some(fixed)) => {
                     self.line(format!("    let h = ({fixed}).max({:?});", n.min_height));
-                    self.line(format!("    {stack}, Some((h - {ph:?}).max(0.0)));"));
+                    self.line(format!("    {stack}, Some((h - {ph}).max(0.0)));"));
                 }
                 (_, None) => {
                     self.line(format!("    let inner = {stack}, None);"));
-                    if n.min_height > ph && c.uses_height() {
+                    if ph.parse().map_or(true, |ph: f32| n.min_height > ph) && c.uses_height() {
                         // Taller than its content: lined up in that height.
                         self.line(format!(
-                            "    let inner = if inner[1] + {ph:?} < {:?} {{ {stack}, Some({:?})) }} else {{ inner }};",
+                            "    let inner = if inner[1] + {ph} < {:?} {{ {stack}, Some(({:?}_f32 - {ph}).max(0.0))) }} else {{ inner }};",
                             n.min_height,
-                            n.min_height - ph
+                            n.min_height
                         ));
                     }
                     self.line(format!(
-                        "    let h = (inner[1] + {ph:?}).max({:?});",
+                        "    let h = (inner[1] + {ph}).max({:?});",
                         n.min_height
                     ));
                 }
             }
         }
         // Where the box goes: at the margin, or where `left` and `top` say.
-        let (left, top) = match &n.free {
+        let (x, y) = match &n.free {
             None => (format!("{:?}", m.left), format!("{:?}", m.top)),
             Some((l, t)) => {
                 let at = |s: &Spot, all: &str, size: &str, near: f32, far: f32| {
@@ -566,16 +592,16 @@ impl Gen {
                 let l = at(l, "aw", "w", m.left, m.right);
                 let t = at(t, "ah.unwrap_or(0.0)", "h", m.top, m.bottom);
                 self.line(format!("    let (left, top): (f32, f32) = ({l}, {t});"));
-                ("left".into(), "top".into())
+                ("left".to_string(), "top".to_string())
             }
         };
         self.line(format!(
-            "    cx.shift({kid_boxes:?}, {:?}, {left} + {:?}, {top} + {:?});",
-            n.texts, p.left, p.top
+            "    cx.shift({kid_boxes:?}, {:?}, {x} + {left}, {y} + {top});",
+            n.texts
         ));
         if let Some(b) = c.box_index {
             self.line(format!(
-                "    cx.boxes[{b} + cx.ob].rect = [{left}, {top}, w, h];"
+                "    cx.boxes[{b} + cx.ob].rect = [{x}, {y}, w, h];"
             ));
         }
         if n.free.is_some() {
@@ -612,13 +638,12 @@ impl Gen {
     }
 
     /// The element's own width (border box) for an available width `aw`, clamped.
-    pub(super) fn width_expr(&self, n: &Node, k: usize, stack: &str, padding: f32) -> String {
+    pub(super) fn width_expr(&self, n: &Node, k: usize, stack: &str, padding: &str) -> String {
         let m = n.margin.left + n.margin.right;
         let base = match &n.width {
             Width::Auto => format!("(aw - {m:?})"),
             Width::Fit => {
-                let fit =
-                    format!("(::rui::layout::fit(v, cx, &{stack}, KIDS{k}, aw) + {padding:?})");
+                let fit = format!("(::rui::layout::fit(v, cx, &{stack}, KIDS{k}, aw) + {padding})");
                 if self.shrink(n) == "No" {
                     fit
                 } else {
@@ -641,5 +666,13 @@ impl Gen {
             n.min_width
         };
         format!("{base}.max({min:?}){max}.max(0.0)")
+    }
+}
+
+/// `a + b` as code: the sum, if both are numbers.
+fn add(a: &str, b: &str) -> String {
+    match (a.parse::<f32>(), b.parse::<f32>()) {
+        (Ok(a), Ok(b)) => format!("{:?}", a + b),
+        _ => format!("({a} + {b})"),
     }
 }

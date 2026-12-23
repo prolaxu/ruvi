@@ -26,7 +26,7 @@ pub struct Props {
             <text class="text-sm text-muted">{{ label }}</text>
             <box class="w-fit"><text class="text-sm font-semibold text-text">{{ model }}</text></box>
         </row>
-        <box class="h-7 justify-center transition-160" :disabled="disable" :opacity="disable ? 0.5 : 1"
+        <box role="slider" :aria-label="label" :aria-valuenow="model" :aria-valuemin="min" :aria-valuemax="max" class="h-7 justify-center transition-160" :disabled="disable" :opacity="disable ? 0.5 : 1"
              @keydown.left="model = clamp(snap(model - step, step, min), min, max)" @keydown.right="model = clamp(snap(model + step, step, min), min, max)"
              @keydown.down="model = clamp(snap(model - step, step, min), min, max)" @keydown.up="model = clamp(snap(model + step, step, min), min, max)"
              @keydown.page-down="model = clamp(snap(model - (max - min) / 10, step, min), min, max)" @keydown.page-up="model = clamp(snap(model + (max - min) / 10, step, min), min, max)"
