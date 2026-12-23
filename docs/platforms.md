@@ -5,10 +5,10 @@ The same `.rui` files and Rust make an app for each of these.
 | | Draws with | Started with | How it was tried |
 | --- | --- | --- | --- |
 | Linux | Vulkan, or OpenGL | `cargo run` | Every day, and in CI: real windows and a screen reader. |
-| Windows | Direct3D 12 or Vulkan, or OpenGL | `cargo run` | Not run yet. |
-| macOS | Metal | `cargo run` | Not run yet. |
+| Windows | Direct3D 12 or Vulkan, or OpenGL | `cargo run` | In CI: the tests and a real window. By hand in Wine, with Direct3D 12 and OpenGL. |
+| macOS | Metal | `cargo run` | Not at all: it compiles, and nobody has run it. |
 | Android 8 and newer | Vulkan, or OpenGL | `rui-pack android --run` | By hand: a Galaxy A13 (Android 14, 32-bit, Vulkan), and an emulator with Android 16 (OpenGL). |
-| iOS 14 and newer | Metal | `rui-pack ios --run` | Not run yet. |
+| iOS 14 and newer | Metal | `rui-pack ios --run` | Not at all: it compiles, and nobody has run it. |
 
 ## One app for all of them
 
