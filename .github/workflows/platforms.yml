@@ -7,7 +7,7 @@ name: Platforms
 on:
   workflow_dispatch:
   push:
-    branches: [testable-kit, platforms]
+    branches: [main]
     paths: ["crates/**", "examples/counter/**", "examples/notes/**", "ci/**", "Cargo.*", ".github/workflows/platforms.yml"]
 
 permissions:

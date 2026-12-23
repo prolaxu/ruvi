@@ -4,7 +4,7 @@ How to write a rui app: the `.rui` file, its state, components, the kit and the 
 
 ## Project layout
 
-`cargo run -p rui-build --bin rui-new -- ~/code/my-app` makes an app laid out like a Vue project. The examples are laid out the same way.
+`rui-new my-app` makes an app laid out like a Vue project. The examples are laid out the same way.
 
 ```text
 my-app/
@@ -32,11 +32,13 @@ my-app/
 
 ```toml
 [dependencies]
-rui = { path = "../rui/crates/rui" }
+rui = { git = "https://github.com/prolaxu/ruvi", tag = "v0.1.0" }
 
 [build-dependencies]
-rui-build = { path = "../rui/crates/rui-build" }
+rui-build = { git = "https://github.com/prolaxu/ruvi", tag = "v0.1.0" }
 ```
+
+Not `cargo add rui`: that is another library with the same name.
 
 `build.rs` (imports and `<rscript src>` files are found and watched automatically):
 

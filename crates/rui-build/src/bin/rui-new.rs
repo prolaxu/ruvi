@@ -7,7 +7,8 @@
 //! ```
 //!
 //! The app depends on rui by path if this was built from a checkout of it,
-//! and else on the version from crates.io.
+//! and else on this version's tag in rui's repository. Not on crates.io: the
+//! `rui` there is another library.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -86,12 +87,18 @@ fn create(dir: &Path) -> Result<String, String> {
 }
 
 /// What a new app's `Cargo.toml` says for rui's `name`: the folder beside
-/// this crate's own, `here`, or this version if `cargo install` built it.
+/// this crate's own, `here`, or this version's tag if `cargo install` built
+/// it. Cargo's own checkouts don't count: it may clear them any time.
 fn dependency(here: &Path, name: &str) -> String {
     let beside = here.parent().map(|crates| crates.join(name));
+    let cargos = here.components().any(|c| c.as_os_str() == "checkouts");
     match beside.and_then(|p| p.canonicalize().ok()) {
-        Some(p) => format!("{{ path = {:?} }}", p.display().to_string()),
-        None => format!("{:?}", env!("CARGO_PKG_VERSION")),
+        Some(p) if !cargos => format!("{{ path = {:?} }}", p.display().to_string()),
+        _ => format!(
+            "{{ git = {:?}, tag = {:?} }}",
+            env!("CARGO_PKG_REPOSITORY"),
+            concat!("v", env!("CARGO_PKG_VERSION"))
+        ),
     }
 }
 
@@ -129,7 +136,11 @@ mod tests {
             "{path}"
         );
         let installed = dependency(Path::new("/nowhere/rui-build-0.1.0"), "rui");
-        assert_eq!(installed, format!("{:?}", env!("CARGO_PKG_VERSION")));
+        let version = env!("CARGO_PKG_VERSION");
+        let tag = format!(r#"{{ git = "https://github.com/prolaxu/ruvi", tag = "v{version}" }}"#);
+        assert_eq!(installed, tag);
+        let cargos = here.join("../../checkouts/../crates/rui-build");
+        assert_eq!(dependency(&cargos, "rui"), tag);
     }
 
     /// No file is forgotten, and every `.rui` in it checks.

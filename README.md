@@ -1,6 +1,12 @@
 # rui
 
+[Website](https://prolaxu.github.io/ruvi/) | [Guide](https://prolaxu.github.io/ruvi/docs/guide.html) | [Components](https://prolaxu.github.io/ruvi/docs/components.html)
+
 A small UI library for native apps: Linux first, and Windows, macOS, Android and iOS. If you know Vue, you know how to write it: a `.rui` file has a `<template>`, an `<rscript>` with the state in plain Rust, and a `<style>`. It is compiled to Rust at build time and drawn on the GPU with `wgpu`.
+
+![Mission Control, one of the examples: moving charts and a heat map](site/assets/live.webp)
+
+This is a first beta: good to try and to build tools with on Linux and Windows. See the [limits](#limits) and what each [platform](docs/platforms.md) can't do yet.
 
 ```text
 app.rui  ──(build.rs: rui-build)──▶  generated Rust  ──(cargo build)──▶  binary
@@ -19,9 +25,12 @@ After each event, rui compares the state with what is on screen and updates only
 ## Start an app
 
 ```sh
-cargo run -p rui-build --bin rui-new -- ~/code/my-app
-cd ~/code/my-app && cargo run
+cargo install --git https://github.com/prolaxu/ruvi --tag v0.1.0 rui-build
+rui-new my-app
+cd my-app && cargo run
 ```
+
+rui isn't on crates.io: the crate named `rui` there is another project. From a checkout of this repository, `cargo run -p rui-build --bin rui-new -- ~/code/my-app` makes an app that uses that checkout.
 
 You get a working todo app with two pages, tests, and a folder for each kind of file:
 

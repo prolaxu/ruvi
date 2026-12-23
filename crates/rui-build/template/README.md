@@ -1,10 +1,10 @@
 # __TITLE__
 
-A [rui](__RUI__/../../README.md) app: Vue-style `.rui` files, with Rust in place of JavaScript.
+A [rui](https://prolaxu.github.io/ruvi/) app: Vue-style `.rui` files, with Rust in place of JavaScript.
 
 ```sh
 cargo run     # open it
-rui-dev       # open it with the dev tools, and again after every change (cargo install --path __RUI__/../rui-dev)
+rui-dev       # open it with the dev tools, and again after every change (cargo install --git https://github.com/prolaxu/ruvi rui-dev)
 rui-dev check # look the first page over for problems, without a window
 cargo test    # test it, without a window
 ```

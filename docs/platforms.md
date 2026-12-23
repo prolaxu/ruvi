@@ -31,7 +31,7 @@ rui::mobile!(run);
 ## Android
 
 ```sh
-cargo install --path crates/rui-build
+cargo install --git https://github.com/prolaxu/ruvi --tag v0.1.0 rui-build
 rustup target add aarch64-linux-android x86_64-linux-android
 
 rui-pack android --run       # on the phone or emulator that is connected

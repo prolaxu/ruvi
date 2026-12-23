@@ -1,0 +1,39 @@
+# The website: site/ and docs/, at https://prolaxu.github.io/ruvi/.
+name: Pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["site/**", "docs/**", "CHANGELOG.md", "CONTRIBUTING.md", ".github/workflows/pages.yml"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: mdbook
+        run: |
+          file=mdbook-v0.5.4-x86_64-unknown-linux-musl.tar.gz
+          curl -sSfLO "https://github.com/rust-lang/mdBook/releases/download/v0.5.4/$file"
+          echo "5222beabd3e37dc5be0d18ff99b79058469354db5c220153a1b92db5ba12be89  $file" | sha256sum -c
+          mkdir "$RUNNER_TEMP/bin" && tar xzf "$file" -C "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: site/build.sh
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: target/site
+      - id: deploy
+        uses: actions/deploy-pages@v5

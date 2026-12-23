@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0
+## 0.1.0 (2026-12-23)
 
-First version.
+First version, a beta for Linux and Windows.
 
 ### Platforms
 
@@ -122,6 +122,7 @@ First version.
 
 ### Tools
 
+- `rui-new`, installed with `cargo install --git`, makes apps that use this version's tag.
 - `rui-check` and `rui-new` (a new app comes with folders for pages, components, stores and tests), and a VS Code / Cursor extension.
 
 ### Fixed

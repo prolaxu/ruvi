@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rui: native apps in Rust, written like Vue</title>
+<meta name="description" content="A UI library for native apps in Rust. Write Vue-style .rui files; they compile to one binary that draws on the GPU, with no browser inside.">
+<meta property="og:title" content="rui: native apps in Rust, written like Vue">
+<meta property="og:description" content="Vue-style components that compile to one native binary, with no browser inside.">
+<meta property="og:image" content="https://prolaxu.github.io/ruvi/assets/live.webp">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230b1020'/><rect x='8' y='8' width='16' height='6' rx='2' fill='%237c8cff'/><rect x='8' y='18' width='9' height='6' rx='2' fill='%23ffcf4a'/></svg>">
+<style>
+@font-face { font-family: Bricolage; src: url(assets/bricolage.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+:root { --peri: #7c8cff; --ink: #0b1020; --panel: #141b2d; --paper: #f3f5ff; --mark: #ffcf4a; --quiet: #434c70; --pale: #c9d0ea; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.125rem/1.55 Bricolage, system-ui, sans-serif; }
+a { color: inherit; text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid var(--mark); outline-offset: 3px; border-radius: 4px; }
+.wrap { width: min(1180px, 100% - 2.5rem); margin-inline: auto; }
+code, pre { font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace; font-size: .86em; }
+
+.top { background: var(--peri); padding-bottom: 5rem; }
+.bar { display: flex; flex-wrap: wrap; gap: .25rem 1.75rem; align-items: baseline; padding-block: 1.4rem; }
+.bar b { font-size: 1.6rem; margin-right: auto; }
+.bar a { text-decoration: none; }
+.bar a:hover { text-decoration: underline; }
+h1 { font-size: clamp(2.6rem, 6.6vw, 5.2rem); line-height: .98; letter-spacing: -.035em; font-weight: 700; max-width: 14ch; margin: 3rem 0 1.5rem; }
+.lead { font-size: 1.3rem; line-height: 1.45; max-width: 36rem; margin: 0 0 2rem; }
+.go { display: flex; flex-wrap: wrap; gap: .8rem; margin-bottom: 4rem; }
+.go a { padding: .7rem 1.25rem; border-radius: 12px; background: var(--ink); color: #fff; text-decoration: none; font-weight: 600; }
+.go a + a { background: none; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+
+.pair { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.pair h2 { grid-column: 1 / -1; font-size: 1.125rem; font-weight: 600; letter-spacing: 0; max-width: none; margin: 0; }
+.src { margin: 0; background: var(--ink); color: var(--pale); border-radius: 14px; padding: 1.1rem 0; overflow-x: auto; line-height: 1.6; }
+.src > span { display: block; min-width: max-content; padding: 0 1.25rem; white-space: pre; }
+.src [data-part] { cursor: default; border-left: 4px solid #39446e; padding-left: calc(1.25rem - 4px); }
+.src [data-part].on { background: #ffcf4a26; border-color: var(--mark); color: #fff; }
+.src i { font-style: normal; color: #98a5ff; }
+.src em { font-style: normal; color: var(--mark); }
+.win { position: relative; border-radius: 14px; overflow: hidden; background: var(--ink); }
+.win img { display: block; width: 100%; height: auto; }
+.win span { position: absolute; border-radius: 10px; }
+.win span.on { box-shadow: 0 0 0 3px var(--mark), 0 0 0 2000px #0b102080; }
+
+section { padding-block: 5rem 0; }
+h2 { font-size: clamp(1.8rem, 3.4vw, 2.6rem); line-height: 1.08; letter-spacing: -.025em; margin: 0 0 1rem; max-width: 22ch; }
+p { max-width: 40rem; margin: 0 0 1.1rem; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 2rem 4rem; }
+.cmd { margin: 0 0 1rem; background: var(--ink); color: #fff; border-radius: 14px; padding: 1.2rem 1.4rem; overflow-x: auto; line-height: 1.75; }
+.cmd span { color: #98a5ff; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; vertical-align: top; padding: .75rem 1.25rem .75rem 0; border-top: 1px solid #c5ccec; }
+th { font-weight: 600; }
+thead th { border: 0; color: var(--quiet); font-weight: 400; }
+.note { color: var(--quiet); font-size: 1rem; margin-top: 1rem; }
+.shots { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2rem 1.25rem; margin-top: 2rem; }
+figure { margin: 0; grid-column: span 6; }
+figure:first-child { grid-column: 1 / -1; }
+figure img { display: block; width: 100%; height: auto; border-radius: 14px; }
+figcaption { margin-top: .6rem; color: var(--quiet); font-size: 1rem; }
+footer { margin-top: 6rem; background: var(--ink); color: var(--pale); padding-block: 2.5rem; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem; }
+footer p { margin: 0 auto 0 0; }
+@media (max-width: 860px) {
+  .pair, .two { grid-template-columns: minmax(0, 1fr); }
+  h1 { margin-top: 1.5rem; }
+  figure { grid-column: 1 / -1; }
+  section { padding-top: 3.5rem; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <nav class="bar" aria-label="Main">
+      <b>rui</b>
+      <a href="docs/guide.html">Guide</a>
+      <a href="docs/components.html">Components</a>
+      <a href="docs/reference.html">Reference</a>
+      <a href="https://github.com/prolaxu/ruvi">GitHub</a>
+    </nav>
+    <h1>Native Rust apps, written like Vue</h1>
+    <p class="lead">You write a template, a store and some styles. The compiler turns them into plain Rust that draws on the GPU. What you ship is one binary, with no browser inside.</p>
+    <div class="go">
+      <a href="#start">Start an app</a>
+      <a href="docs/guide.html">Read the guide</a>
+    </div>
+
+    <div class="pair">
+      <h2>Point at the marked code to see what it draws</h2>
+<pre class="src" aria-label="Part of the counter example's source"><span>&lt;<i>panel</i> title="COUNT"&gt;</span><span data-part="count" tabindex="0">    &lt;<i>text</i> class="text-6xl font-bold"&gt;<em>{{ counter.count }}</em>&lt;/<i>text</i>&gt;
+    &lt;<i>text</i>&gt;is <em>{{ counter.parity }}</em>&lt;/<i>text</i>&gt;</span><span data-part="buttons" tabindex="0">    &lt;<i>action-button</i> label="−" <em>@click</em>="counter.decrement" /&gt;
+    &lt;<i>action-button</i> label="+" <em>@click</em>="counter.increment" /&gt;</span><span>&lt;/<i>panel</i>&gt;
+
+&lt;<i>panel</i> title="STEP"&gt;</span><span data-part="steps" tabindex="0">    &lt;<i>box</i> <em>v-for</em>="(s, i) in counter.steps"
+         <em>@click</em>="counter.pick_step(i)"
+         <em>:class</em>="{ 'bg-accent': s.value == counter.step }"&gt;
+        &lt;<i>text</i>&gt;+<em>{{ s.value }}</em>&lt;/<i>text</i>&gt;
+    &lt;/<i>box</i>&gt;</span><span>&lt;/<i>panel</i>&gt;
+
+&lt;<i>panel</i> title="NUMBERS"&gt;</span><span data-part="stats" tabindex="0">    &lt;<i>stat</i> label="Double" <em>:value</em>="counter.double" /&gt;
+    &lt;<i>stat</i> label="Step" <em>:value</em>="counter.step" /&gt;
+    &lt;<i>stat</i> label="Changes" <em>:value</em>="counter.history.len" /&gt;</span><span>&lt;/<i>panel</i>&gt;
+
+&lt;<i>panel</i> title="HISTORY"&gt;</span><span data-part="history" tabindex="0">    &lt;<i>text</i> <em>v-if</em>="!counter.busy"&gt;Nothing yet. Press + or −.&lt;/<i>text</i>&gt;</span><span>&lt;/<i>panel</i>&gt;</span></pre>
+      <div class="win">
+        <img src="assets/counter.webp" width="1120" height="1280" alt="The counter app: the count with minus and plus buttons, a choice of steps, three numbers and an empty history.">
+        <span data-part="count" style="left:7.5%;top:13.6%;width:20%;height:10.4%"></span>
+        <span data-part="buttons" style="left:8%;top:26%;width:22.5%;height:8.4%"></span>
+        <span data-part="steps" style="left:8%;top:47.2%;width:84%;height:7.2%"></span>
+        <span data-part="stats" style="left:7.5%;top:67.2%;width:50%;height:8.4%"></span>
+        <span data-part="history" style="left:7.5%;top:88.4%;width:33%;height:4.6%"></span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="start" class="two">
+    <div>
+      <h2>Start an app</h2>
+      <p>You need Rust 1.90 or newer. You get a small to-do app with two pages, a store and tests.</p>
+      <p>A mistake in a template fails the build, at its line in your <code>.rui</code> file.</p>
+    </div>
+    <div>
+<pre class="cmd"><span># the tools: rui-new, rui-check and rui-pack</span>
+cargo install --tag v0.1.0 rui-build \
+    --git https://github.com/prolaxu/ruvi
+
+rui-new my-app
+cd my-app
+cargo run</pre>
+      <p class="note">rui isn't on crates.io. The crate named <code>rui</code> there is another project.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>What it's good at</h2>
+    <p>Tools whose screen keeps changing: monitors, dashboards, database clients, editors with boards and wires. All of these are examples in the repository.</p>
+    <div class="shots">
+      <figure><img loading="lazy" src="assets/live.webp" width="1280" height="770" alt="Four moving charts and a heat map of processor load"><figcaption>Mission Control: charts that move every frame</figcaption></figure>
+      <figure><img loading="lazy" src="assets/pipeline.webp" width="1280" height="770" alt="Boxes joined by curved wires"><figcaption>Its node editor, with wires you can drag</figcaption></figure>
+      <figure><img loading="lazy" src="assets/gallery.webp" width="1100" height="662" alt="Buttons, text fields, switches, sliders and pickers"><figcaption>The gallery, with every component of the kit</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="two">
+    <div>
+      <h2>What it costs to run</h2>
+      <p>When nothing changes, nothing is drawn and the app sleeps.</p>
+      <p>Much of the memory belongs to the graphics driver, so it grows slowly as an app gets bigger.</p>
+    </div>
+    <div>
+      <table>
+        <thead><tr><th></th><th>Counter</th><th>Gallery</th></tr></thead>
+        <tbody>
+          <tr><th>Memory on a PC</th><td>36 MB</td><td>41 MB</td></tr>
+          <tr><th>One frame on a PC</th><td>0.4 ms</td><td>0.5 ms</td></tr>
+          <tr><th>One frame on a cheap phone</th><td>7.5 ms</td><td>17 ms</td></tr>
+          <tr><th>The binary on Linux</th><td>14 MB</td><td>15 MB</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Release builds, measured without a window. The PC has Intel UHD 770 graphics, the phone is a Galaxy A13. A frame has 16.7 ms at 60 frames a second.</p>
+    </div>
+  </section>
+
+  <section class="two">
+    <div>
+      <h2>Where it runs, and what's missing</h2>
+      <p>This is a first beta. Few people have used it yet, so expect rough edges and <a href="https://github.com/prolaxu/ruvi/issues">report them</a>.</p>
+      <p><a href="docs/platforms.html">More about each platform</a></p>
+    </div>
+    <div>
+      <table>
+        <tbody>
+          <tr><th>Linux</th><td>Beta. Used every day and tested in real windows.</td></tr>
+          <tr><th>Windows</th><td>Beta. The tests and a real window run on every change to the code.</td></tr>
+          <tr><th>Android</th><td>To try out. No emoji, suggestions or composed scripts when typing, and no selecting text by touch.</td></tr>
+          <tr><th>macOS, iOS</th><td>It compiles. Nobody has run it.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>rui is free software under the MIT licence.</p>
+    <a href="docs/changelog.html">Changelog</a>
+    <a href="docs/contributing.html">Contributing</a>
+    <a href="https://github.com/prolaxu/ruvi">Source</a>
+  </div>
+</footer>
+<script>
+const parts = document.querySelectorAll("[data-part]");
+const show = name => parts.forEach(p => p.classList.toggle("on", p.dataset.part === name));
+parts.forEach(p => {
+  for (const e of ["pointerenter", "focus", "click"]) p.addEventListener(e, () => show(p.dataset.part));
+});
+show("steps");
+</script>
+</body>
+</html>
