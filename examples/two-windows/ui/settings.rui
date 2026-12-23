@@ -1,0 +1,43 @@
+<!-- The second window. "Save" sends the values back and closes it. -->
+<rscript>
+import { btn, checkbox, input } from "rui:kit";
+
+#[derive(rui::Store)]
+pub struct Form {
+    pub name: String,
+    pub loud: bool,
+    #[rui(skip)]
+    to: Option<rui::Sender<(String, bool)>>,
+}
+
+impl Form {
+    pub fn fill(&mut self, name: &str, loud: bool, to: rui::Sender<(String, bool)>) {
+        self.name = name.into();
+        self.loud = loud;
+        self.to = Some(to);
+    }
+
+    pub fn save(&mut self) {
+        if let Some(to) = &self.to {
+            to.send((self.name.clone(), self.loud));
+        }
+        rui::close();
+    }
+
+    pub fn cancel(&mut self) {
+        rui::close();
+    }
+}
+</rscript>
+
+<template title="Settings" app-id="two-windows" width="360" height="300" bg="#111831">
+    <col class="p-6 gap-4">
+        <text class="text-sm" color="#aab4d8">Name</text>
+        <input v-model="form.name" aria-label="Name" />
+        <checkbox v-model="form.loud" label="Say it loudly" />
+        <row class="gap-3 justify-end">
+            <btn flat label="Cancel" @click="form.cancel" />
+            <btn label="Save" @click="form.save" />
+        </row>
+    </col>
+</template>

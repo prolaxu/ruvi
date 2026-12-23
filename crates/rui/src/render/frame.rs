@@ -85,6 +85,8 @@ mod tests {
             fixed: true,
             anchored: false,
             hover: None,
+            rows: false,
+            list: None,
             passive: false,
             auto_close: false,
             timeout: 0.0,

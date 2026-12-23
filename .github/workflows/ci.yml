@@ -60,7 +60,7 @@ jobs:
       - name: every .rui file checks
         run: cargo run -q -p rui-build --bin rui-check -- $(git ls-files '*.rui')
       - name: the examples' first pages have no problems
-        run: for app in counter notes db-client gallery mission-control rs-process-manager; do cargo run -q -p rui-dev -- check -p $app || exit 1; done
+        run: for app in counter two-windows notes db-client gallery mission-control rs-process-manager; do cargo run -q -p rui-dev -- check -p $app || exit 1; done
       - name: rui-new makes an app that builds and passes its tests
         run: |
           cargo run -q -p rui-build --bin rui-new -- "$RUNNER_TEMP/new-app"
@@ -75,8 +75,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: sudo apt-get update && sudo apt-get install -y xvfb xdotool imagemagick mesa-vulkan-drivers libegl1 libgl1-mesa-dri libxkbcommon-x11-0 fonts-dejavu-core dbus at-spi2-core python3-gi gir1.2-atspi-2.0
-      - run: cargo build -p counter --locked
+      - run: cargo build -p counter -p two-windows --locked
       - run: ci/window.sh
+      - run: ci/two-windows.sh
       - name: a screen reader can read and use it
         run: ci/reader.sh
 

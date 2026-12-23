@@ -118,17 +118,44 @@ impl<V: View> Engine<V> {
 
     /// The list item box `index` shows, counting a virtual list's window.
     pub(super) fn item_of(&self, index: usize) -> Option<usize> {
-        let (list, slot) = self.view.meta().slot_of(index)?;
-        let l = &self.view.meta().lists[list];
-        Some(match l.parent {
-            // Rows of cells: the row is what the window counts.
-            Some(rows) => slot + self.view.window(rows) * l.max,
-            None => slot + self.view.window(list),
-        })
+        let meta = self.view.meta();
+        let own = meta.slot_of(index);
+        let own = own.map(|(list, n)| (meta.row(&self.view, list, n), meta.rows_in(list)));
+        // In an overlay of a row, that row counts too.
+        let mut layers = meta.layers.iter();
+        match layers.rposition(|l| l.rows && l.has_box(index)) {
+            None => own.map(|(n, _)| n),
+            Some(k) => {
+                let (n, of) = own.unwrap_or((0, 1));
+                Some(self.view.open_row(k)? * of + n)
+            }
+        }
+    }
+
+    /// Tells the tooltips in the rows of lists which row the pointer is over
+    /// the host of. Returns whether one shows another now.
+    pub(super) fn point_out_rows(&mut self) -> bool {
+        let meta = self.view.meta();
+        let mut changed = false;
+        for (k, l) in meta.layers.iter().enumerate() {
+            let (Some(host), Some(list)) = (l.hover, l.list) else {
+                continue;
+            };
+            let mut copies = meta.copies(host, Some(list)).into_iter();
+            let over = copies.find(|&i| self.hit(i, self.cursor) && self.reachable(i));
+            let row = over.and_then(|i| self.item_of(i));
+            changed |= self.view.set_open_row(k, row);
+        }
+        changed
     }
 
     /// Whether tooltip `l` shows: the pointer is over the box it is for.
     pub(super) fn tooltip_shown(&self, l: &Layer) -> bool {
+        if l.list.is_some() {
+            let mut layers = self.view.meta().layers.iter();
+            let k = layers.position(|x| x.boxes == l.boxes);
+            return k.is_some_and(|k| self.view.open_row(k).is_some());
+        }
         l.hover
             .is_some_and(|host| self.hit(host, self.cursor) && self.reachable(host))
     }

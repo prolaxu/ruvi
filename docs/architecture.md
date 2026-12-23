@@ -76,7 +76,7 @@ The engine has no window, GPU, fonts or clipboard of its own: it gets text measu
 
 | Module | Job |
 | --- | --- |
-| `app/` | The public API (`run`, `launch`, `App`, `Event`, `Control`) in `mod.rs`; `view` is the `View` trait generated code implements; `window` is the real window; `snapshot` is `RUI_SNAPSHOT`. |
+| `app/` | The public API (`run`, `launch`, `App`, `Event`, `Control`) in `mod.rs`; `view` is the `View` trait generated code implements; `window` is the real windows, each with an engine of its own; `snapshot` is `RUI_SNAPSHOT`. |
 | `engine/` | Everything between input and drawing. `hit` (what is at a point), `regions` (what scrolls and clips which boxes; hit testing and drawing both go by it), `pointer`, `keyboard`, `scrolling` (areas and virtual lists), `text` (caret and clipboard), `motion` (hover, press, transitions, ripples) and `scroll` (one scrolling thing). |
 | `engine/audit.rs`, `engine/inspect.rs` | Debug builds: what is wrong with what is shown, and what is where. |
 | `dev/`, `app/link.rs` | Debug builds: the table of where elements were written, saving and loading state, and the line to `rui-dev`. |

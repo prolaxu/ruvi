@@ -90,6 +90,7 @@ fn state_that_is_wrong() {
     };
     s.ui_mut().checks.rows = (0..5).map(row).collect();
     s.update();
+    assert!(s.shows("2 more"), "`len` counts every item");
     let all = s.issues();
     assert_eq!(kinds(&all), ["rows"]);
     assert!(all[0].message.contains("checks.rows has 5 items"));
@@ -139,4 +140,32 @@ fn state_from_an_older_version_loads_what_fits() {
     s.dev_load(&Value::parse(old).expect("JSON"));
     assert_eq!((s.checks.count, s.checks.rate), (0, 2.0));
     assert_eq!(s.checks.rows[0].name, "A");
+}
+
+/// Not only in the dev tools: a list can outgrow its rows at a user's.
+#[test]
+fn a_list_that_is_cut_is_printed_once() {
+    let me = std::env::current_exe().expect("this program");
+    let run = std::process::Command::new(me)
+        .args(["--exact", "checks::a_cut_list", "--ignored", "--nocapture"])
+        .output()
+        .expect("started");
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "{said}");
+    let said: Vec<&str> = said.lines().filter(|l| l.starts_with("rui: ")).collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("checks.rows has 4 items but shows only the first 3"));
+}
+
+#[test]
+#[ignore = "a_list_that_is_cut_is_printed_once runs it"]
+fn a_cut_list() {
+    let mut s = show("");
+    for n in 1..8 {
+        s.ui_mut().checks.rows.push(Row {
+            name: format!("Row {n}"),
+            done: false,
+        });
+        s.update();
+    }
 }

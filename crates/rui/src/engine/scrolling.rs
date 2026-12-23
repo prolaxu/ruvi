@@ -68,10 +68,9 @@ impl<V: View> Engine<V> {
     /// screen. Returns true if one moved (then lay out again, snapping).
     pub(super) fn update_windows(&mut self) -> bool {
         let meta = self.view.meta();
-        let (_, wh) = self.size;
         let mut moved = false;
         for (k, l) in meta.lists.iter().enumerate() {
-            if l.pitch <= 0.0 || l.stride == 0 {
+            if l.pitch <= 0.0 && !l.uneven || l.stride == 0 {
                 continue;
             }
             let first = self.view.window(k);
@@ -86,21 +85,19 @@ impl<V: View> Engine<V> {
                 }
                 continue;
             }
-            let top = b.rect[1] - first as f32 * l.pitch;
-            // What is visible: the window, or the scroll area it is in.
-            let (vis_top, vis_h) = match self
-                .areas_of(l.first_box)
-                .find(|&a| !meta.scrolls[a].sideways)
-            {
-                Some(a) => {
-                    let r = self.view.boxes()[meta.scrolls[a].index].rect;
-                    (r[1] + self.areas.get(a).map_or(0.0, |s| s.offset), r[3])
+            let (vis_top, vis_h) = self.seen_by(l.first_box);
+            let (seen, rows) = match self.view.rows(k) {
+                Some(all) => {
+                    let top = vis_top - (b.rect[1] - all.top(first));
+                    let seen = all.at(top);
+                    (seen, all.at(top + vis_h) - seen + 1)
                 }
-                None if self.is_fixed(l.first_box) => (0.0, wh),
-                None => (self.scroll.offset, wh),
+                None => {
+                    let top = b.rect[1] - first as f32 * l.pitch;
+                    let seen = ((vis_top - top) / l.pitch).floor().max(0.0) as usize;
+                    (seen, (vis_h / l.pitch).ceil() as usize + 1)
+                }
             };
-            let seen = ((vis_top - top) / l.pitch).floor().max(0.0) as usize;
-            let rows = (vis_h / l.pitch).ceil() as usize + 1;
             // Keep a margin of rows above and below; move in steps of 8.
             let spare = l.max.saturating_sub(rows) / 2;
             let inside = seen >= first && seen + rows <= first + l.max;
@@ -112,6 +109,58 @@ impl<V: View> Engine<V> {
             }
         }
         moved
+    }
+
+    /// What can be seen of what box `i` is in, the window or a scroll area:
+    /// where that starts, as the layout counts, and how tall it is.
+    fn seen_by(&self, i: usize) -> (f32, f32) {
+        let (_, wh) = self.size;
+        match self.scrolls_up(i) {
+            Some(a) => {
+                let r = self.view.boxes()[self.view.meta().scrolls[a].index].rect;
+                (r[1] + self.areas.get(a).map_or(0.0, |s| s.offset), r[3])
+            }
+            None if self.is_fixed(i) => (0.0, wh),
+            None => (self.scroll.offset, wh),
+        }
+    }
+
+    /// The innermost area around box `i` that scrolls up and down.
+    fn scrolls_up(&self, i: usize) -> Option<usize> {
+        let scrolls = &self.view.meta().scrolls;
+        self.areas_of(i).find(|&a| !scrolls[a].sideways)
+    }
+
+    /// For each uneven virtual list, the first row seen and where it starts
+    /// in the list.
+    pub(super) fn first_seen(&self) -> Vec<(usize, usize, f32)> {
+        let lists = self.view.meta().lists.iter().enumerate();
+        let uneven = lists.filter(|(_, l)| l.uneven && l.stride > 0);
+        uneven
+            .filter_map(|(k, l)| {
+                let (rows, b) = (self.view.rows(k)?, self.view.boxes().get(l.first_box)?);
+                let start = b.rect[1] - rows.top(self.view.window(k));
+                let row = rows.at(self.seen_by(l.first_box).0 - start);
+                (b.rect[2] > 0.0).then(|| (k, row, rows.top(row)))
+            })
+            .collect()
+    }
+
+    /// After a layout that found out how tall some rows are: keeps the rows
+    /// that were seen in place, though those above are taller or shorter
+    /// than they were taken to be.
+    pub(super) fn keep_seen(&mut self, seen: Vec<(usize, usize, f32)>) {
+        for (k, row, was) in seen {
+            let Some(by) = self.view.rows(k).map(|r| r.top(row) - was) else {
+                continue;
+            };
+            let first = self.view.meta().lists[k].first_box;
+            match self.scrolls_up(first) {
+                Some(a) => self.areas[a].slide(by),
+                None if self.is_fixed(first) => {}
+                None => self.scroll.slide(by),
+            }
+        }
     }
 
     /// Scrolls just enough to show box `i`, laid out at `rect`: the areas it

@@ -8,6 +8,7 @@ members = [
     "crates/rui-net",
     "crates/rui-tests",
     "examples/counter",
+    "examples/two-windows",
     "examples/rs-process-manager",
     "examples/notes",
     "examples/gallery",

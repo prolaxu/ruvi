@@ -2,7 +2,7 @@
 //! or [`run`] with one closure.
 //!
 //! - `view`: the interface between generated code and the runtime
-//! - `window`: the real window, driving the headless `engine`
+//! - `window`: the real windows, each driving the headless `engine`
 //! - `link`: the connection to `rui-dev`, in debug builds
 //! - `bench`: `RUI_BENCH`, how long frames take
 //! - `snapshot`: `RUI_SNAPSHOT`, one frame to a file
@@ -19,6 +19,7 @@ mod view;
 mod window;
 
 pub use view::{Drag, Effects, View};
+pub(crate) use window::{shell, Win};
 
 /// Window settings, generated from the `<ui>` element as `WINDOW`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -81,18 +82,26 @@ pub enum Event<'a> {
 #[derive(Debug, Default)]
 pub struct Control {
     pub(crate) exit: bool,
+    pub(crate) close: bool,
     pub(crate) stay: bool,
     pub(crate) tick: Option<Option<Duration>>,
 }
 
 impl Control {
-    /// Closes the window and returns from [`run`] once the handler returns.
+    /// Ends the app once the handler returns: closes all its windows and
+    /// returns from [`run`].
     pub fn exit(&mut self) {
         self.exit = true;
     }
 
+    /// Closes this window once the handler returns. The app ends with its
+    /// last window.
+    pub fn close(&mut self) {
+        self.close = true;
+    }
+
     /// Keeps the window open after [`Event::Close`], to ask about unsaved
-    /// changes. Close it later with [`Control::exit`] or [`crate::exit`].
+    /// changes. Close it later with [`Control::close`] or [`crate::close`].
     pub fn stay_open(&mut self) {
         self.stay = true;
     }
@@ -169,8 +178,8 @@ pub trait App<V> {
     /// The window was resized (logical pixels).
     fn resize(&mut self, ui: &mut V, width: f32, height: f32, ctl: &mut Control) {}
     /// The user is closing the window: save what must not be lost, or keep it
-    /// open with [`Control::stay_open`] and ask. Not called for
-    /// [`Control::exit`] and [`crate::exit`].
+    /// open with [`Control::stay_open`] and ask. Not called when the app
+    /// closes it itself, or ends.
     fn close(&mut self, ui: &mut V, ctl: &mut Control) {}
     /// Copies the app's own state into the UI state, after `start`, `tick`,
     /// `click`, `key` and `close`. Write everything every time: rui compares with what
@@ -225,7 +234,8 @@ pub(crate) fn handle<V>(app: &mut impl App<V>, ui: &mut V, event: Event<'_>, ctl
     app.view(ui);
 }
 
-/// Opens a window for `view` and runs until it is closed.
+/// Opens a window for `view` and runs until it is closed, and those that
+/// [`crate::open_window`] opened.
 ///
 /// `handler` gets every [`Event`]; change the view's state fields to change
 /// what is shown. After each event the view syncs, and the window redraws if

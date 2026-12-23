@@ -3,6 +3,13 @@
 
 use super::*;
 
+/// The stores, those that are in another before it.
+pub(super) fn parts_first(ui: &Ui) -> impl Iterator<Item = &Store> {
+    let mut all: Vec<&Store> = ui.stores.iter().collect();
+    all.sort_by_key(|s| std::cmp::Reverse(s.name.matches('.').count()));
+    all.into_iter()
+}
+
 impl Gen {
     /// `self.x` and `self.rui_prev.x` for change slot `i`.
     pub(super) fn slot_place(&self, ui: &Ui, i: usize) -> String {
@@ -16,14 +23,22 @@ impl Gen {
             let st = &ui.stores[v.store];
             if st.rows.is_some() {
                 // One copy per row: compared as a whole.
-                return st.name.clone();
+                return st.root().into();
             }
             format!("{}.{}", st.name, v.name)
         } else if i < nv + nl {
             let l = &ui.lists[roots[i - nv]];
-            format!("{}.{}", ui.stores[l.store].name, l.name)
+            let st = &ui.stores[l.store];
+            match st.rows {
+                Some(_) => st.root().into(),
+                None => format!("{}.{}", st.name, l.name),
+            }
         } else {
-            ui.stores[ui.wholes()[i - nv - nl]].name.clone()
+            let st = &ui.stores[ui.wholes()[i - nv - nl]];
+            match st.rows {
+                Some(_) => st.root().into(),
+                None => st.name.clone(),
+            }
         }
     }
 
@@ -37,6 +52,7 @@ impl Gen {
         let alone = spans.next().is_none()
             && !ui.stores[ui.lists[li].store].whole
             && ui.stores[ui.lists[li].store].rows.is_none()
+            && !ui.lists.iter().any(|l| l.same == Some(li))
             && !ui.getters.iter().any(read);
         alone.then_some(w)
     }
@@ -72,7 +88,7 @@ impl Gen {
     pub(super) fn state(&mut self, ui: &Ui) {
         let n = ui.slot_count();
         let fields = |g: &mut Self, prefix: &str| {
-            for st in &ui.stores {
+            for st in ui.stores.iter().filter(|s| !s.is_part()) {
                 match st.rows {
                     None => g.line(format!("    {prefix}{}: {},", st.name, st.ty)),
                     // A component's state, one copy per row of its list.
@@ -84,7 +100,7 @@ impl Gen {
             }
         };
         let inits = |g: &mut Self, indent: &str| {
-            for st in &ui.stores {
+            for st in ui.stores.iter().filter(|s| !s.is_part()) {
                 match st.rows {
                     None => g.line(format!(
                         "{indent}{}: ::std::default::Default::default(),",
@@ -145,6 +161,18 @@ impl Gen {
             self.line("    /// How far each overlay's anchor has been scrolled.");
             self.line(format!("    rui_scrolled: [f32; {}],", ui.overlays.len()));
         }
+        if ui.overlays.iter().any(|o| o.list.is_some()) {
+            let n = ui.overlays.len();
+            self.line("    /// The row that each overlay in a list's rows shows, and for a");
+            self.line("    /// tooltip the row the pointer is over.");
+            self.line(format!(
+                "    rui_open: [::std::option::Option<usize>; {n}],"
+            ));
+            self.line("    #[allow(dead_code)]");
+            self.line(format!(
+                "    rui_over: [::std::option::Option<usize>; {n}],"
+            ));
+        }
         if ui.at_caret() {
             self.line("    /// Where the caret is in the window.");
             self.line("    rui_caret: [f32; 4],");
@@ -160,6 +188,10 @@ impl Gen {
         if nw > 0 {
             self.line("    /// First row shown by each virtual list.");
             self.line(format!("    rui_win: [usize; {nw}],"));
+            if self.uneven() {
+                self.line("    /// How tall their rows are, where these differ.");
+                self.line("    rui_rows: ::std::vec::Vec<::rui::Rows>,");
+            }
             self.line("    /// The first row and the length each was last compared with.");
             self.line("    #[allow(dead_code)]");
             self.line(format!("    rui_seen: [(usize, usize); {nw}],"));
@@ -202,6 +234,11 @@ impl Gen {
                 ui.overlays.len()
             ));
         }
+        if ui.overlays.iter().any(|o| o.list.is_some()) {
+            let n = ui.overlays.len();
+            self.line(format!("            rui_open: [None; {n}],"));
+            self.line(format!("            rui_over: [None; {n}],"));
+        }
         if ui.at_caret() {
             self.line("            rui_caret: [0.0; 4],");
         }
@@ -216,6 +253,11 @@ impl Gen {
         }
         if nw > 0 {
             self.line(format!("            rui_win: [0; {nw}],"));
+            if self.uneven() {
+                self.line(format!(
+                    "            rui_rows: ::std::vec![::std::default::Default::default(); {nw}],"
+                ));
+            }
             self.line(format!("            rui_seen: [(0, 0); {nw}],"));
         }
         if !ui.scrolls.is_empty() {
@@ -238,17 +280,17 @@ impl Gen {
         self.line("            rui_dirty: true,");
         self.line("        };");
         self.refresh(ui, "s", "        ");
-        for st in &ui.stores {
+        for st in parts_first(ui) {
             let Some(a) = &st.init else { continue };
             match st.rows {
-                None => self.line(format!("        {}", a.call_on("s", ""))),
+                None => self.line(format!("        {}", self.call(a, "s"))),
                 Some(_) => {
                     let mut each = a.clone();
-                    each.store = format!("{}[r]", st.name);
+                    each.store = in_row(&st.name, "r");
                     self.line(format!(
                         "        for r in 0..s.{}.len() {}",
-                        st.name,
-                        each.call_on("s", "")
+                        st.root(),
+                        self.call(&each, "s")
                     ));
                 }
             }
@@ -283,6 +325,7 @@ impl Gen {
         self.editing_fn(ui);
         self.start(ui);
         self.apply(ui);
+        self.popups(ui);
         for li in 0..ui.lists.len() {
             if self.spans.iter().any(|sp| sp.list == li) {
                 self.fill(ui, li);
@@ -366,6 +409,7 @@ impl Gen {
         self.aria_fn(ui);
         self.effects_fn(ui);
         self.window_fns(ui);
+        self.popup_fns(ui);
         self.background(ui);
         self.dev(ui);
         if !ui.scrolls.is_empty() {
@@ -400,16 +444,23 @@ impl Gen {
                 continue;
             };
             let row = self.key_of_row(ui, list, key, base);
-            let new = match &st.init {
-                None => "::std::default::Default::default()".to_string(),
-                Some(a) => {
+            let inits: Vec<String> = parts_first(ui)
+                .filter(|x| x.root() == st.name)
+                .filter_map(|x| {
                     let init = Call {
-                        store: "0".into(),
-                        ..a.clone()
+                        store: format!("0{}", &x.name[st.name.len()..]),
+                        ..x.init.clone()?
                     };
-                    let init = init.call_on("new", "");
-                    format!("{{ let mut new = ({}::default(),); {init}; new.0 }}", st.ty)
-                }
+                    Some(self.call(&init, "new"))
+                })
+                .collect();
+            let new = match inits.is_empty() {
+                true => "::std::default::Default::default()".to_string(),
+                false => format!(
+                    "{{ let mut new = ({}::default(),); {}; new.0 }}",
+                    st.ty,
+                    inits.join("; ")
+                ),
             };
             self.line(format!(
                 "{indent}::rui::__rekey(&mut {base}.rui_keys_{0}, (0..{n}).map(|r| {row}), &mut {base}.{0}, || {new});",
@@ -421,42 +472,44 @@ impl Gen {
 
     /// What the item in row `r` of `list` is known by, as code.
     fn key_of_row(&self, ui: &Ui, list: usize, key: &RowKey, base: &str) -> String {
-        let l = &ui.lists[list];
-        let store = &ui.stores[l.store].name;
-        let Some(p) = l.parent else {
-            let own = key.own.as_deref().unwrap_or_default();
-            return format!(
-                "{base}.{store}.{}.get(r).map(|it| ::rui::__key(&it{own}))",
-                l.name
-            );
+        let around = self.cur_list.replace(Some(list));
+        let (names, each) = self.rows_from(list, "r");
+        let mut finds = String::new();
+        let mut keys = Vec::new();
+        for (k, c) in self.chain(list).into_iter().enumerate() {
+            let (i, it) = (self.index(c, At::Method), self.item(c));
+            let from = match ui.lists[c].parent {
+                None => self.list_in(c, base, At::Method),
+                Some(p) => format!("{}.{}", self.item(p), ui.lists[c].name),
+            };
+            finds += &format!("let {it} = {from}.get({i})?; let _ = {it}; ");
+            keys.push(match key.0.get(k).cloned().flatten() {
+                Some(m) => format!("::rui::__key(&{it}{m})"),
+                None => format!("::rui::__key(&{i})"),
+            });
+        }
+        self.cur_list.set(around);
+        let one = keys.len() == 1;
+        let key = match one {
+            true => keys.remove(0),
+            false => format!("::rui::__key(&({}))", keys.join(", ")),
         };
-        let by = |key: &Option<String>, item: &str, place: &str| match key {
-            Some(k) => format!("::rui::__key(&{item}{k})"),
-            None => format!("::rui::__key(&({place}))"),
-        };
-        let max = l.max;
-        format!(
-            "{base}.{store}.{}.get(r / {max}).and_then(|o| Some((o, o.{}.get(r % {max})?))).map(|(o, it)| {{ let _ = (o, it); ::rui::__key(&({}, {})) }})",
-            ui.lists[p].name,
-            l.name,
-            by(&key.outer, "o", &format!("r / {max}")),
-            by(&key.own, "it", &format!("r % {max}")),
-        )
+        format!("(|| {{ let {names} = {each}; {finds}::std::option::Option::Some({key}) }})()")
     }
 
     /// `refresh`, for the stores that a component has in every row, or the others.
     fn refresh_all(&mut self, ui: &Ui, base: &str, indent: &str, in_rows: bool) {
-        for st in ui.stores.iter().filter(|s| s.rows.is_some() == in_rows) {
+        for st in parts_first(ui).filter(|s| s.rows.is_some() == in_rows) {
             let Some(a) = &st.refresh else { continue };
             let (name, each) = match st.rows {
                 None => (a.clone(), String::new()),
                 Some(_) => {
                     let mut each = a.clone();
-                    each.store = format!("{}[r]", st.name);
-                    (each, format!("for r in 0..{base}.{}.len() ", st.name))
+                    each.store = in_row(&st.name, "r");
+                    (each, format!("for r in 0..{base}.{}.len() ", st.root()))
                 }
             };
-            self.line(format!("{indent}{each}{}", name.call_on(base, "")));
+            self.line(format!("{indent}{each}{}", self.call(&name, base)));
         }
     }
 
@@ -509,7 +562,7 @@ impl Gen {
         let mut out: Vec<usize> = (0..ui.lists.len()).map(|li| ui.list_slot(li)).collect();
         let laid_out = self.laid_out.borrow();
         for e in ui.texts.iter().flat_map(|t| t.reads()).chain(&*laid_out) {
-            let deps = ui.deps(e, None);
+            let deps = ui.deps(e);
             let mut reads = false;
             e.each_sym(&mut |s| reads |= !matches!(s, crate::expr::Sym::Space(_)));
             if deps.is_empty() && reads {
@@ -535,7 +588,7 @@ impl Gen {
             if reads.iter().all(Expr::is_const) {
                 continue; // in `rui_start`
             }
-            let mut deps: Vec<usize> = reads.iter().flat_map(|e| ui.deps(e, None)).collect();
+            let mut deps: Vec<usize> = reads.iter().flat_map(|e| ui.deps(e)).collect();
             deps.sort_unstable();
             deps.dedup();
             match groups.iter_mut().find(|(d, _)| *d == deps) {
@@ -550,21 +603,28 @@ impl Gen {
             }
             self.line("        }");
         }
+        for k in (0..ui.overlays.len()).filter(|&k| ui.overlays[k].list.is_some()) {
+            let deps = self.popup_deps(ui, k);
+            self.line(format!(
+                "        if {} {{ self.rui_show_{k}(); }}",
+                Self::changed(&deps)
+            ));
+        }
         for (li, l) in ui.lists.iter().enumerate() {
             // The list itself, plus anything else its item bindings read.
             let mut deps = vec![ui.list_slot(li)];
             for sp in self.spans.iter().filter(|sp| sp.list == li) {
                 for b in &ui.boxes[sp.boxes.0..sp.boxes.1] {
                     for e in b.bound() {
-                        deps.extend(ui.deps(e, Some(li)));
+                        deps.extend(ui.deps(e));
                     }
                 }
                 for t in &ui.texts[sp.texts.0..sp.texts.1] {
                     if let Some(e) = &t.bind_color {
-                        deps.extend(ui.deps(e, Some(li)));
+                        deps.extend(ui.deps(e));
                     }
                     for e in t.reads() {
-                        deps.extend(ui.deps(e, Some(li)));
+                        deps.extend(ui.deps(e));
                     }
                 }
             }
@@ -592,7 +652,8 @@ impl Gen {
         self.line("    }");
     }
 
-    /// The code that writes each item of list `li` into its slots.
+    /// The code that writes each item of list `li` into its slots, and says so
+    /// when there are more items than slots.
     pub(super) fn fill(&mut self, ui: &Ui, li: usize) {
         let l = &ui.lists[li];
         self.line("");
@@ -603,7 +664,6 @@ impl Gen {
         ));
         self.line("    /// those that differ from what is shown.");
         self.line(format!("    fn rui_fill_{li}(&mut self, all: bool) {{"));
-        let store = &ui.stores[l.store].name;
         let spans: Vec<(usize, Span)> = self
             .spans
             .iter()
@@ -613,7 +673,6 @@ impl Gen {
             .collect();
         let prev_cur = self.cur_list.replace(Some(li));
         for (k, sp) in spans {
-            let (sb, st) = sp.stride();
             // Labels and boxes of lists inside this one's rows are theirs to fill.
             let inner: Vec<Span> = self
                 .spans
@@ -631,57 +690,72 @@ impl Gen {
                     .iter()
                     .any(|x| (x.all_texts.0..x.all_texts.1).contains(&i))
             };
-            let (bo, to) = match sp.parent.map(|p| self.spans[p]) {
-                None => {
-                    let path = format!("{store}.{}", l.name);
-                    let first = sp.first();
-                    self.line(format!("        let first = {first};"));
+            let spans = self.span_chain(k);
+            let popup = self.popup_of_span(k);
+            // Rows are compared with what is shown; so are the rows around
+            // them, if these show something of those.
+            let reads = self.rows_read(ui, &sp, &skip_box, &skip_text);
+            let (mut bo, mut to) = (String::new(), String::new());
+            let mut same = Vec::new();
+            if let Some(p) = popup {
+                self.line(format!("        {}", self.in_open_row(p)));
+                for (d, l) in self
+                    .chain(self.popups[p].list.expect("in a list"))
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(_, l)| reads.contains(l))
+                {
+                    let (was, it) = (self.shown_item(ui, l), self.item(l));
                     self.line(format!(
-                        "        for (slot, it) in self.{path}.iter().skip(first).take({}).enumerate() {{",
-                        sp.max
+                        "        let around{d} = all || {was} == Some({it});"
                     ));
-                    self.line("            let i = first + slot;");
-                    let was = match self.windowed(ui, li) {
-                        Some(w) => format!("i.wrapping_sub(self.rui_seen[{w}].0)"),
-                        None => "i".into(),
-                    };
-                    self.line(format!(
-                        "            if !all && self.rui_prev.{path}.get({was}) == Some(it) {{ continue; }}"
-                    ));
-                    (String::new(), String::new())
+                    same.push(format!("around{d}"));
                 }
-                Some(o) => {
-                    let outer = format!("{store}.{}", ui.lists[o.list].name);
-                    let (osb, ost) = o.stride();
-                    let first = o.first();
-                    self.line(format!("        let first = {first};"));
-                    self.line(format!(
-                        "        for (row, it0) in self.{outer}.iter().skip(first).take({}).enumerate() {{",
-                        o.max
-                    ));
-                    self.line("        let i0 = first + row;");
-                    let was = match self.windowed(ui, o.list) {
-                        Some(w) => format!("i0.wrapping_sub(self.rui_seen[{w}].0)"),
-                        None => "i0".into(),
-                    };
-                    self.line(format!(
-                        "        for (slot, it) in it0.{}.iter().take({}).enumerate() {{",
-                        l.name, sp.max
-                    ));
-                    self.line("            let i = slot;");
-                    self.line(format!(
-                        "            if !all && self.rui_prev.{outer}.get({was}).and_then(|p| p.{}.get(slot)) == Some(it) {{ continue; }}",
-                        l.name
-                    ));
-                    (format!(" + row * {osb}"), format!(" + row * {ost}"))
+            }
+            for (d, o) in spans.iter().enumerate() {
+                let last = d + 1 == spans.len();
+                let r = if last { "slot".into() } else { format!("r{d}") };
+                let (i, it) = (self.index(o.list, At::Method), self.item(o.list));
+                let list = self.list_by_item(o.list);
+                let (sb, st) = o.stride();
+                let skip = match (d, o.window) {
+                    (0, Some(_)) => {
+                        self.line(format!("        let first = {};", o.first()));
+                        ".skip(first)"
+                    }
+                    _ => "",
+                };
+                self.line(format!(
+                    "        for ({r}, {it}) in {list}.iter(){skip}.take({}).enumerate() {{",
+                    o.max
+                ));
+                self.line(match skip {
+                    "" => format!("        let {i} = {r};"),
+                    _ => format!("        let {i} = first + {r};"),
+                });
+                if last || reads.contains(&o.list) {
+                    let was = self.shown_item(ui, o.list);
+                    match last {
+                        true => same.push(format!("{was} == Some({it})")),
+                        false => {
+                            self.line(format!("        let same{d} = all || {was} == Some({it});"));
+                            same.push(format!("same{d}"));
+                        }
+                    }
                 }
-            };
+                let _ = write!(bo, " + {r} * {sb}");
+                let _ = write!(to, " + {r} * {st}");
+            }
+            self.line(format!(
+                "            if !all && {} {{ continue; }}",
+                same.join(" && ")
+            ));
             let boxes = ui.boxes.iter().enumerate().take(sp.boxes.1);
             for (i, b) in boxes.skip(sp.boxes.0) {
                 if skip_box(i) {
                     continue;
                 }
-                let place = format!("self.rui_boxes[{i} + slot * {sb}{bo}]");
+                let place = format!("self.rui_boxes[{i}{bo}]");
                 for (_, write) in self.write_box(b, &place) {
                     self.line(format!("            {write}"));
                 }
@@ -693,22 +767,70 @@ impl Gen {
                 }
                 if let Some(e) = &t.bind_color {
                     let e = self.code(e, At::Method);
-                    self.line(format!(
-                        "            self.rui_texts[{i} + slot * {st}{to}].color = {e};"
-                    ));
+                    self.line(format!("            self.rui_texts[{i}{to}].color = {e};"));
                 }
                 if t.is_bound() {
-                    let place = format!("self.rui_texts[{i} + slot * {st}{to}].text");
+                    let place = format!("self.rui_texts[{i}{to}].text");
                     let write = self.write_label(&place, &t.template);
                     self.line(format!("            {write}"));
                 }
             }
-            if sp.parent.is_some() {
-                self.line("        }");
-            }
-            self.line("        }");
+            let ends = spans.len() + if popup.is_some() { 2 } else { 0 };
+            self.line(format!("        {}", "} ".repeat(ends).trim_end()));
+            self.see_len(ui, &sp, |name, len, max| {
+                format!("if {len} > {max} {{ ::rui::__cut({name:?}, {len}, {max}); }}")
+            });
         }
         self.cur_list.set(prev_cur);
         self.line("    }");
+    }
+
+    /// The item of list `l`'s current row that is shown now, as an `Option`.
+    fn shown_item(&self, ui: &Ui, l: usize) -> String {
+        let (def, i) = (&ui.lists[l], self.index(l, At::Method));
+        match def.parent {
+            Some(p) => format!(
+                "{}.and_then(|p| p.{}.get({i}))",
+                self.shown_item(ui, p),
+                def.name
+            ),
+            None => {
+                let was = match self.windowed(ui, l) {
+                    Some(w) => format!("{i}.wrapping_sub(self.rui_seen[{w}].0)"),
+                    None => i,
+                };
+                format!(
+                    "{}.get({was})",
+                    self.list_in(l, "self.rui_prev", At::Method)
+                )
+            }
+        }
+    }
+
+    /// The lists whose items the rows of `sp` show something of, without
+    /// what `skip_box` and `skip_text` leave out.
+    fn rows_read(
+        &self,
+        ui: &Ui,
+        sp: &Span,
+        skip_box: &dyn Fn(usize) -> bool,
+        skip_text: &dyn Fn(usize) -> bool,
+    ) -> Vec<usize> {
+        let mut out = Vec::new();
+        let mut see = |e: &Expr| {
+            e.each_sym(&mut |s| {
+                if let crate::expr::Sym::Item { list, .. } = s {
+                    out.push(*list);
+                }
+            })
+        };
+        for i in (sp.boxes.0..sp.boxes.1).filter(|&i| !skip_box(i)) {
+            ui.boxes[i].bound().for_each(&mut see);
+        }
+        for i in (sp.texts.0..sp.texts.1).filter(|&i| !skip_text(i)) {
+            ui.texts[i].bind_color.iter().for_each(&mut see);
+            ui.texts[i].reads().for_each(&mut see);
+        }
+        out
     }
 }

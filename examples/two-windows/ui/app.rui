@@ -1,0 +1,50 @@
+<!-- The first window: what the settings are, and a button to change them. -->
+<rscript>
+import { btn } from "rui:kit";
+
+#[derive(rui::Store)]
+pub struct Page {
+    #[rui(default = "Ada")]
+    pub name: String,
+    pub loud: bool,
+    /// The settings window, while it is open.
+    #[rui(skip)]
+    settings: rui::Opened,
+    /// What is saved there.
+    #[rui(skip)]
+    saved: rui::Background<(String, bool)>,
+}
+
+impl Page {
+    pub fn change(&mut self) {
+        // The one that is open, or a new one.
+        if self.settings.focus() {
+            return;
+        }
+        let mut ui = crate::settings::UiState::new();
+        ui.form.fill(&self.name, self.loud, self.saved.sender());
+        self.settings = rui::open_window(crate::settings::WINDOW, ui, ());
+    }
+
+    pub fn on_background(&mut self) {
+        while let Some((name, loud)) = self.saved.take() {
+            self.name = name;
+            self.loud = loud;
+        }
+    }
+
+    pub fn quit(&mut self) {
+        rui::exit();
+    }
+}
+</rscript>
+
+<template title="Two windows" app-id="two-windows" width="520" height="320" bg="#0b1020">
+    <col class="h-full p-7 gap-6 justify-center items-center">
+        <text class="text-3xl font-bold" color="#e6ebff">{{ page.loud ? 'HELLO' : 'Hello' }}, {{ page.name }}!</text>
+        <row class="w-fit gap-3">
+            <btn label="Settings" @click="page.change" />
+            <btn flat label="Quit" @click="page.quit" />
+        </row>
+    </col>
+</template>

@@ -105,22 +105,66 @@ function rustIndex(code, file, base, out) {
       st.methods.push(...out.pending[st.name].methods);
       delete out.pending[st.name];
     }
+    if (st.kind) out.structs.push(st);
     if (st.kind === 'item') out.items.push({ name: st.name, fields: st.fields, methods: st.methods, at: st.at, file });
     if (st.kind !== 'store') continue;
-    const store = st.store;
-    out.stores.push({ name: store, ty: st.name, at: st.at, file, methods: st.methods });
-    for (const f of st.fields) {
-      const path = `${store}.${f.name}`;
-      if (f.type && f.type.list) out.lists.push({ name: f.name, path, store, max: f.max, item: f.type.list, fields: [], at: f.at, file });
-      else if (f.type) out.vars.push({ name: f.name, path, store, type: f.type, rtype: f.rtype, editable: /^(?:(?:::)?std::string::)?String$/.test(f.rtype), at: f.at, file });
-    }
+    addStore(out, st, st.store, st.at, file);
   }
   return out;
+}
+
+/** `st` as a store that templates call `store`. */
+function addStore(out, st, store, at, file) {
+  out.stores.push({ name: store, ty: st.name, at, file, methods: st.methods });
+  for (const f of st.fields) {
+    const path = `${store}.${f.name}`;
+    if (f.type && f.type.list) out.lists.push({ name: f.name, path, store, max: f.max, item: f.type.list, fields: [], at: f.at, file: f.file });
+    else if (f.type) out.vars.push({ name: f.name, path, store, type: f.type, rtype: f.rtype, editable: /^(?:(?:::)?std::string::)?String$/.test(f.rtype), at: f.at, file: f.file });
+  }
+}
+
+/** How deep structs can be in each other, as in rui-build. */
+const MAX_PARTS = 8;
+
+/** The struct that field `f` is, if it is one: `pub player: Player`. */
+function partOf(out, f) {
+  return f.type ? undefined : out.structs.find((s) => s.name === f.rtype.split('::').pop());
+}
+
+/** Stores that are fields of others: `app.player` instead of `player`. */
+function addParts(out) {
+  const parts = new Set(out.structs.flatMap((s) => s.fields.map((f) => partOf(out, f))).filter(Boolean).map((s) => s.name));
+  const gone = new Set(out.stores.filter((s) => parts.has(s.ty)).map((s) => s.name));
+  for (const kind of ['vars', 'lists']) out[kind] = out[kind].filter((x) => !gone.has(x.store));
+  out.stores = out.stores.filter((s) => !gone.has(s.name));
+  for (let i = 0; i < out.stores.length; i++) {
+    const s = out.stores[i];
+    const st = out.structs.find((x) => x.name === s.ty);
+    if (!st || s.name.split('.').length > MAX_PARTS) continue;
+    for (const f of st.fields) {
+      const part = partOf(out, f);
+      if (part) addStore(out, part, `${s.name}.${f.name}`, f.at, f.file);
+    }
+  }
+}
+
+/** What an item offers, each after `path`: fields, getters, and those of the
+ * structs in it. */
+function itemFields(out, it, path = '', depth = 0) {
+  return [
+    ...it.fields.filter((f) => f.type && !f.type.list).map((f) => ({ name: path + f.name, type: f.type, at: f.at, file: f.file })),
+    ...it.methods.filter((f) => !f.mutable && !f.args && rustType(f.ret)).map((f) => ({ name: path + f.name, type: rustType(f.ret), at: f.at, file: f.file })),
+    ...it.fields.flatMap((f) => {
+      const part = depth < MAX_PARTS && partOf(out, f);
+      return part ? itemFields(out, part, `${path}${f.name}.`, depth + 1) : [];
+    }),
+  ];
 }
 
 /** Every store method, sorted into getters and actions (after all Rust is read,
  * since an `impl` may come before or after its struct). */
 function sortMethods(out) {
+  addParts(out);
   for (const s of out.stores) {
     for (const f of s.methods) {
       const path = `${s.name}.${f.name}`;
@@ -135,17 +179,13 @@ function sortMethods(out) {
   }
   for (const l of out.lists) {
     const it = out.items.find((i) => i.name === l.item);
-    if (!it) continue;
-    l.fields = [
-      ...it.fields.filter((f) => f.type && !f.type.list).map((f) => ({ name: f.name, type: f.type, at: f.at, file: f.file })),
-      ...it.methods.filter((f) => !f.mutable && !f.args && rustType(f.ret)).map((f) => ({ name: f.name, type: rustType(f.ret), at: f.at, file: f.file })),
-    ];
+    if (it) l.fields = itemFields(out, it);
   }
   return out;
 }
 
 function emptyIndex() {
-  return { colors: [], gradients: [], shadows: [], classes: [], vars: [], getters: [], actions: [], lists: [], stores: [], items: [], components: [], ids: [], imports: [], links: [], pending: {} };
+  return { colors: [], gradients: [], shadows: [], classes: [], vars: [], getters: [], actions: [], lists: [], stores: [], structs: [], items: [], components: [], ids: [], imports: [], links: [], pending: {} };
 }
 
 const attrOf = (attrs, name) => {
@@ -226,7 +266,8 @@ function componentBodies(raw, bodies, main) {
 function ownState(code) {
   const out = emptyIndex();
   rustIndex(code, '', 0, out);
-  return out.vars.map((v) => ({ name: v.name, state: true, type: v.type }));
+  addParts(out);
+  return out.vars.map((v) => ({ name: v.path.slice(v.path.indexOf('.') + 1), state: true, type: v.type }));
 }
 
 /** Declarations in one file, with their positions (offsets) and file. */

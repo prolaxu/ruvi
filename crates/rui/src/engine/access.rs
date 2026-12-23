@@ -625,7 +625,11 @@ impl<V: View> Engine<V> {
     /// What the tooltip of a control says.
     fn tooltip_of(&self, it: &Interactive) -> Option<String> {
         let meta = self.view.meta();
+        // One in a list's rows is there for one of them at a time.
         let l = meta.layers.iter().find(|l| {
+            if l.rows {
+                return false;
+            }
             // On it or in it, or on the box around it and nothing else.
             let mut near = meta.interactive.iter().filter(|o| holds(l.host, o.index));
             l.hover.is_some_and(|host| holds(it.boxes, host))

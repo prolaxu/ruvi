@@ -110,9 +110,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
             Some(c) => {
                 let c = self.local(c.trim());
-                let field = c.split_once('.').filter(|(s, f)| {
-                    self.stores.iter().any(|x| x.name == *s && x.rows.is_none()) && valid_name(f)
-                });
+                let of = self.split_store(&c);
+                let field = of.filter(|&(s, f)| self.stores[s].rows.is_none() && valid_name(f));
                 if field.is_none() {
                     return Err(self.err(
                         node,
@@ -194,14 +193,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 format!("{}{row}.{}", store.name, v.name)
             }
             Sym::Item { list, field, .. } => {
-                let l = &self.lists[*list];
-                let around = l.parent.map(|p| format!("{}[].", self.lists[p].name));
-                format!(
-                    "{}.{}{}[].{field}",
-                    self.stores[l.store].name,
-                    around.unwrap_or_default(),
-                    l.name
-                )
+                let (mut l, mut path) = (&self.lists[*list], String::new());
+                loop {
+                    path = format!("{}[].{path}", l.name);
+                    let Some(p) = l.parent else { break };
+                    l = &self.lists[p];
+                }
+                let store = &self.stores[l.store];
+                let row = if store.rows.is_some() { "[]" } else { "" };
+                format!("{}{row}.{path}{field}", store.name)
             }
             _ => unreachable!("a target is a field"),
         }

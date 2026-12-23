@@ -1,0 +1,26 @@
+<!-- Virtual lists whose rows are as tall as what is in them. -->
+<rscript>
+#[derive(rui::Store)]
+pub struct Page {
+    pub posts: Vec<Post>,
+}
+
+#[derive(rui::Item)]
+pub struct Post {
+    pub n: i32,
+    pub text: String,
+    pub open: bool,
+}
+</rscript>
+
+<template title="uneven" width="500" height="600">
+    <col class="h-screen">
+        <scroll class="h-full w-full gap-2">
+            <col v-for="p in page.posts" virtual class="p-2 gap-1 bg-[#1a2030]" @click="p.open = !p.open">
+                <text>post {{ p.n }}</text>
+                <text>{{ p.text }}</text>
+                <box v-if="p.open" class="h-[90]"><text>more on {{ p.n }}</text></box>
+            </col>
+        </scroll>
+    </col>
+</template>

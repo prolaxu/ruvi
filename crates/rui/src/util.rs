@@ -1,13 +1,31 @@
 //! Small helpers for store code: search, short text, and list edits that
 //! can't panic. All plain functions and traits, no state of their own.
 
+use std::collections::BTreeSet;
 use std::fmt::Display;
+use std::sync::Mutex;
 
 /// What generated code does with an action's error when its store has no
 /// `pub fn on_error(&mut self, error: String)`: print it, and keep going.
 #[doc(hidden)]
 pub fn report(action: &str, e: &dyn Display) {
     eprintln!("rui: {action} failed: {e}");
+}
+
+/// What generated code calls when a list has more items than the UI has room
+/// for: prints it, once for each list. In every build, since the list may only
+/// get that long at a user's.
+#[doc(hidden)]
+#[cold]
+pub fn cut(list: &'static str, len: usize, max: usize) {
+    static SAID: Mutex<BTreeSet<&str>> = Mutex::new(BTreeSet::new());
+    if SAID.lock().unwrap_or_else(|e| e.into_inner()).insert(list) {
+        eprintln!("rui: {}", rows_missing(list, len, max));
+    }
+}
+
+pub(crate) fn rows_missing(list: &str, len: usize, max: usize) -> String {
+    format!("{list} has {len} items but shows only the first {max}; add `virtual`, or #[rui(max = {len})] on the field")
 }
 
 /// A search box's text, ready to match against: lowercased and trimmed once.

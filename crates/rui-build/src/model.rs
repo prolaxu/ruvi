@@ -96,7 +96,8 @@ pub enum Dep {
 /// A store: a struct with `#[derive(rui::Store)]`, a field of `UiState`.
 #[derive(Clone, Debug)]
 pub struct Store {
-    /// The name `.rui` files and `UiState` use.
+    /// The name `.rui` files and `UiState` use. For one that is a field of
+    /// another store, a path: `app.player`.
     pub name: String,
     /// The Rust struct.
     pub ty: String,
@@ -118,13 +119,10 @@ pub struct Store {
 }
 
 /// What an item is known by when its list changes: a member of the item, as
-/// code (`.id`). In a nested list, of the outer item too. Without one, a row
+/// code (`.id`), for each list it is in, outermost first. Without one, a row
 /// is known by its place.
 #[derive(Clone, Debug, Default)]
-pub struct RowKey {
-    pub outer: Option<String>,
-    pub own: Option<String>,
-}
+pub struct RowKey(pub Vec<Option<String>>);
 
 /// Rust from a `<rscript>`: inline code (with the file it is written to) or a
 /// linked `.rs` file.
@@ -296,7 +294,8 @@ pub struct ListNode {
     pub slot_boxes: (usize, usize),
     pub slot_texts: (usize, usize),
     /// `virtual`: its number among the virtual lists, and the distance from
-    /// one row to the next. Its slots show whichever rows are on screen.
+    /// one row to the next, or 0 if they differ. Its slots show whichever
+    /// rows are on screen.
     pub window: Option<(usize, f32)>,
 }
 
@@ -319,6 +318,41 @@ pub struct ListDef {
     /// A list inside another list's items (`v-for="t in g.tasks"`): the
     /// outer list. Its `name` is the field in the outer item.
     pub parent: Option<usize>,
+    /// The list whose rows it is repeated in: often `parent`, but a list of
+    /// a store can be repeated in the rows of any other.
+    pub within: Option<usize>,
+    /// The same list of the same store, repeated elsewhere: the first one.
+    pub same: Option<usize>,
+}
+
+impl Store {
+    /// The store it is in, or itself: a field of `UiState`.
+    pub fn root(&self) -> &str {
+        self.name.split('.').next().unwrap_or_default()
+    }
+
+    /// Whether it is a field of another store: `app.player`.
+    pub fn is_part(&self) -> bool {
+        self.name.contains('.')
+    }
+}
+
+/// Store `name` as a place in code, where there is one per row: `row` goes
+/// after the component's store, `date_1[row].range` for a store in it.
+pub fn in_row(name: &str, row: &str) -> String {
+    match name.split_once('.') {
+        None => format!("{name}[{row}]"),
+        Some((root, part)) => format!("{root}[{row}].{part}"),
+    }
+}
+
+/// The lists that `l` is repeated in the rows of, outermost first, and `l`.
+pub fn chain_of(lists: &[ListDef], l: usize) -> Vec<usize> {
+    let mut out = vec![l];
+    while let Some(w) = lists[out[0]].within {
+        out.insert(0, w);
+    }
+    out
 }
 
 #[derive(Clone, Debug)]
@@ -400,6 +434,9 @@ pub struct Overlay {
     pub texts: (usize, usize),
     pub show: Option<Expr>,
     pub close: Option<Action>,
+    /// In the rows of a list: it shows one of them, the first that has it
+    /// open.
+    pub list: Option<usize>,
     pub place: Place,
     /// The box it is placed against, for `Anchor` places.
     pub anchor: Option<usize>,
@@ -496,7 +533,7 @@ impl Action {
     pub fn uses_index(&self) -> bool {
         self.row
             || self.steps.iter().any(|s| match s {
-                Step::Call(c) => c.index.is_some() || c.row,
+                Step::Call(c) => !c.index.is_empty() || c.row.is_some(),
                 s => s.reads_item() || s.sets_item() || s.uses(|s| matches!(s, Sym::Index(_))),
             })
     }
@@ -513,20 +550,14 @@ impl Action {
 pub struct Call {
     pub store: String,
     pub name: String,
-    /// The method takes `index: usize`: the item of this list (its field
-    /// name in the same store) that was clicked.
-    pub index: Option<String>,
-    /// In a nested list: the method takes `(outer, inner)`, the inner list
-    /// being this field of the outer item.
-    pub nested: Option<String>,
-    /// In a nested list: the method takes only the outer row's index.
-    pub outer: bool,
+    /// The lists of the same store that the method takes the clicked row's
+    /// index of, outermost first.
+    pub index: Vec<usize>,
     /// What it is given after the indexes, each worked out by a `Step::Let`
     /// before it: its number and type.
     pub values: Vec<(usize, ValTy)>,
-    /// On a store with one copy per row: `store` names the row's copy, so
-    /// the call needs the clicked row.
-    pub row: bool,
+    /// On a store with one copy per row: the list with those rows.
+    pub row: Option<usize>,
     /// In a `@keydown`, a method that returns a `bool`: whether it used the
     /// key.
     pub answers: bool,
@@ -538,54 +569,9 @@ pub struct Call {
 
 impl Call {
     pub fn path(&self) -> String {
-        format!("{}.{}", self.store, self.name)
-    }
-
-    /// The call on a `UiState` named `base`.
-    pub fn call_on(&self, base: &str, i: &str) -> String {
-        let s = &self.store;
-        let mut arg = match (&self.index, &self.nested) {
-            (None, _) => String::new(),
-            (Some(_), Some(_)) => format!("i0, {i}"),
-            (Some(_), None) if self.outer => "i0".into(),
-            (Some(_), None) => i.into(),
-        };
-        for (n, ty) in &self.values {
-            if !arg.is_empty() {
-                arg.push_str(", ");
-            }
-            arg.push_str(&match ty {
-                ValTy::Is(VarType::F32) => format!("ev{n} as _"),
-                // To a `String`, `&str` or `Cow<str>`.
-                ValTy::Is(VarType::String) => {
-                    format!("::std::convert::Into::into(ev{n}.as_str())")
-                }
-                ValTy::Item(_) => format!("ev{n}.clone()"),
-                ValTy::ItemRef(_) => format!("&ev{n}"),
-                _ => format!("ev{n}"),
-            });
-        }
-        let mut call = format!("{base}.{s}.{}({arg})", self.name);
-        if self.fallible {
-            let report = if self.on_error {
-                format!("{base}.{s}.on_error(::std::string::ToString::to_string(&e))")
-            } else {
-                format!("::rui::report({:?}, &e)", self.path())
-            };
-            call = format!("if let ::std::result::Result::Err(e) = {call} {{ {report}; }}");
-        }
-        if self.answers {
-            call = format!("used = {call}");
-        }
-        match (&self.index, &self.nested) {
-            (Some(list), Some(inner)) => format!(
-                "{{ if i0 < {base}.{s}.{list}.len() && {i} < {base}.{s}.{list}[i0].{inner}.len() {{ {call}; }} }}"
-            ),
-            (Some(list), None) if self.outer => {
-                format!("{{ if i0 < {base}.{s}.{list}.len() {{ {call}; }} }}")
-            }
-            (Some(list), None) => format!("{{ if {i} < {base}.{s}.{list}.len() {{ {call}; }} }}"),
-            (None, _) => format!("{{ {call}; }}"),
+        match self.row {
+            None => format!("{}.{}", self.store, self.name),
+            Some(_) => format!("{}.{}", in_row(&self.store, "i"), self.name),
         }
     }
 }
@@ -924,13 +910,16 @@ impl Ui {
     /// list changes with its outer list.
     pub fn roots(&self) -> Vec<usize> {
         (0..self.lists.len())
-            .filter(|&l| self.lists[l].parent.is_none())
+            .filter(|&l| self.lists[l].parent.is_none() && self.lists[l].same.is_none())
             .collect()
     }
 
     /// The change slot of list `l` (for a nested list, its outer list's).
     pub fn list_slot(&self, l: usize) -> usize {
-        let root = self.lists[l].parent.unwrap_or(l);
+        let mut root = l;
+        while let Some(p) = self.lists[root].parent.or(self.lists[root].same) {
+            root = p;
+        }
         self.vars.len()
             + self
                 .roots()
@@ -972,7 +961,7 @@ impl Ui {
     }
 
     /// The change slots an expression depends on (a list item: its list).
-    pub fn deps(&self, e: &Expr, _list: Option<usize>) -> Vec<usize> {
+    pub fn deps(&self, e: &Expr) -> Vec<usize> {
         let mut out = Vec::new();
         e.each_sym(&mut |s| match s {
             Sym::Var(i) => out.push(*i),

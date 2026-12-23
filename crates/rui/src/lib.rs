@@ -47,12 +47,13 @@ mod kit;
 pub mod layout;
 mod meta;
 mod render;
+mod rows;
 pub mod testing;
 mod util;
 
 pub use app::{launch, run, App, Click, Control, Drag, Effects, Event, View, WindowConfig};
 pub use aria::{Aria, AriaMeta, Role};
-pub use asks::{copy, exit, focus, focus_all};
+pub use asks::{close, copy, exit, focus, focus_all, open_window, Opened};
 pub use background::{Background, Sender};
 pub use edit::{__rows_in, Editing, Sel};
 pub use error::Error;
@@ -71,12 +72,14 @@ pub use meta::{
 pub use render::{
     BoxInstance, Highlight, ImageMeta, ImageSrc, Look, Rect, TextLabel, ITALIC, LINE, MONO,
 };
+#[doc(hidden)]
+pub use rows::Rows;
 /// `#[derive(rui::Store)]`: a struct of state that `.rui` files show. See
 /// the crate docs; `#[derive(rui::Item)]` is for the items of its lists.
 pub use rui_macros::{Emits, Item, Props, Store};
-#[doc(hidden)]
-pub use util::report;
 pub use util::{clip, preview, Items, Query};
+#[doc(hidden)]
+pub use util::{cut as __cut, report};
 
 /// Key types for matching [`Event::Key`].
 pub use winit::keyboard::{Key, ModifiersState, NamedKey};

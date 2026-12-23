@@ -52,9 +52,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
         }
         let id = match steps.as_slice() {
-            // In a nested list the row number means (outer, inner), so the
+            // In a nested list the row number counts all the rows, so the
             // same call elsewhere needs a handler of its own.
-            [Step::Call(c)] if self.outer.is_none() => c.path(),
+            [Step::Call(c)] if self.outer.is_empty() => c.path(),
             _ => {
                 let n = self.handlers.get() + 1;
                 self.handlers.set(n);
@@ -180,7 +180,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 _ => None,
             };
         }
-        let mut around = self.alias.iter().chain(&self.outer);
+        let mut around = self.rows_around();
         let a = around.find(|a| a.item == src)?;
         Some((ItemFrom::Row(a.list), self.lists[a.list].item.clone()))
     }
@@ -190,7 +190,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let per_row = |s: usize| self.stores[s].rows.is_some();
         steps.iter().any(|st| {
             let mut any = match st {
-                Step::Call(c) => c.row,
+                Step::Call(c) => c.row.is_some(),
                 Step::Set { target, .. } => match target.sym {
                     Sym::Var(v) => per_row(self.vars[v].store),
                     _ => false,
@@ -472,14 +472,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
             },
             None => (a, None),
         };
-        let Some((store, name)) = path.split_once('.') else {
+        let Some((store, _)) = path.split_once('.') else {
             let eg = self.stores.first().map_or("notes", |s| s.name.as_str());
             return Err(self.err(
                 node,
                 format!("{key} calls a store's method: write {key}=\"{eg}.{path}\""),
             ));
         };
-        let Some(s) = self.stores.iter().position(|x| x.name == store) else {
+        let Some((s, name)) = self.split_store(path) else {
             let names: Vec<&str> = self.stores.iter().map(|s| s.name.as_str()).collect();
             return Err(self.err(
                 node,
@@ -489,7 +489,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ),
             ));
         };
-        let ty = &self.stores[s].ty;
+        let Store {
+            ty, name: store, ..
+        } = &self.stores[s];
+        if name.is_empty() {
+            return Err(self.err(
+                node,
+                format!("{key}: '{path}' is a store; call one of its methods, like {path}.<name>"),
+            ));
+        }
         let actions = || {
             let mut v: Vec<&str> = self.methods[s]
                 .iter()
@@ -585,36 +593,36 @@ impl<'a, 'input> Ctx<'a, 'input> {
             _ => {}
         }
         drop(payload);
+        // The rows whose index it can take, outermost first: of this store's
+        // lists. (Without any, those around are for the messages below.)
+        let mut around: Vec<Alias> = self.rows_around().cloned().collect();
+        around.reverse();
+        let own = |a: &&Alias| self.lists[a.list].store == s;
+        let has_own = around.iter().any(|a| own(&a));
+        let of: Vec<Alias> = match has_own {
+            true => around.iter().filter(own).cloned().collect(),
+            false => around,
+        };
         // Whatever comes after the indexes is worked out just before the call.
         if let Some(given) = args.filter(|a| !a.is_empty()) {
             let given: Vec<&str> = split_top(given, ',').into_iter().map(str::trim).collect();
-            let name_of = |a: &Option<Alias>| a.as_ref().and_then(|a| a.index.clone());
-            let of_store =
-                |a: &Option<Alias>| a.as_ref().is_some_and(|a| self.lists[a.list].store == s);
-            let first = match &self.outer {
-                Some(_) => &self.outer,
-                None => &self.alias,
-            };
-            let is = |k: usize, a: &Option<Alias>| {
-                name_of(a).is_some_and(|n| given.get(k) == Some(&n.as_str()))
+            let is = |k: usize| {
+                let name = of[k].index.as_deref();
+                name.is_some()
+                    && name == given.get(k).copied()
                     && matches!(m_args.get(k), Some(RustTy::Num { .. }))
             };
-            let indexes = match (is(0, first) && of_store(first), &self.outer) {
-                (false, _) => 0,
-                (true, Some(_)) if is(1, &self.alias) => 2,
-                (true, _) => 1,
+            let indexes = match has_own {
+                true => (0..of.len()).take_while(|&k| is(k)).count(),
+                false => 0,
             };
             // Without the index's name in `v-for`, the message below says it.
             let plain =
                 given.len() == m_args.len() && m_args.iter().all(|t| self.val_type(t).is_some());
             // Only indexes, of a list of this store: they must be the right
             // ones, in order, which is checked below.
-            let named = |g: &&str| {
-                [&self.alias, &self.outer]
-                    .iter()
-                    .any(|a| name_of(a).as_deref() == Some(*g))
-            };
-            let only_indexes = given.iter().all(named) && of_store(first);
+            let named = |g: &&str| of.iter().any(|a| a.index.as_deref() == Some(*g));
+            let only_indexes = has_own && given.iter().all(named);
             if plain && indexes < given.len() && !only_indexes {
                 for (src, t) in given[indexes..].iter().zip(&m_args[indexes..]) {
                     let want = self.val_type(t).expect("checked");
@@ -638,20 +646,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         // How the value is written after the indexes, for messages.
         let tail = if event.is_empty() { "" } else { ", $event" };
-        let n_args = match m_args {
-            [] => 0,
-            [RustTy::Num { .. }] => 1,
-            [RustTy::Num { .. }, RustTy::Num { .. }] => 2,
-            _ => {
-                return Err(self.err(
-                    node,
-                    format!(
-                        "{key}: write what {ty}::{name} takes, like {store}.{name}({}); it can take numbers, bools, text, colors and list items",
-                        vec!["..."; m_args.len()].join(", ")
-                    ),
-                ))
-            }
-        };
+        let numbers = m_args.iter().all(|a| matches!(a, RustTy::Num { .. }));
+        let n_args = m_args.len();
+        if !numbers || n_args > of.len().max(2) {
+            return Err(self.err(
+                node,
+                format!(
+                    "{key}: write what {ty}::{name} takes, like {store}.{name}({}); it can take numbers, bools, text, colors and list items",
+                    vec!["..."; n_args].join(", ")
+                ),
+            ));
+        }
         if n_args > 0 && self.alias.is_none() {
             return Err(self.err(
                 node,
@@ -660,29 +665,24 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ),
             ));
         }
-        let inner = self.alias.clone();
-        let outer = self.outer.clone();
-        let idx = |a: &Option<Alias>| {
-            a.as_ref()
-                .and_then(|a| a.index.clone())
-                .unwrap_or_else(|| "i".into())
-        };
-        let want = match (n_args, &outer) {
-            (0, _) => String::new(),
-            (1, None) => idx(&inner),
-            (1, Some(_)) => idx(&outer),
-            (_, Some(_)) => format!("{}, {}", idx(&outer), idx(&inner)),
-            (_, None) => {
-                return Err(self.err(
-                    node,
-                    format!("{key}: {ty}::{name} takes two indexes, for a v-for inside another; here there is one list"),
-                ))
-            }
-        };
-        if n_args == 2 || (outer.is_some() && n_args > 0) {
-            let unnamed = |a: &Option<Alias>| a.as_ref().is_some_and(|a| a.index.is_none());
-            if unnamed(&outer) || (n_args == 2 && unnamed(&inner)) {
-                return Err(self.err(node, format!("{key}: {ty}::{name} takes {}; name the index in v-for, like v-for=\"(g, gi) in ...\"", if n_args == 2 { "the outer and inner indexes" } else { "the outer row's index" })));
+        if n_args > of.len() && n_args > 0 {
+            return Err(self.err(
+                node,
+                format!("{key}: {ty}::{name} takes two indexes, for a v-for inside another; here there is one list"),
+            ));
+        }
+        let nested = n_args > 1 || (n_args > 0 && of.len() > 1);
+        let idx = |a: &Alias| a.index.clone().unwrap_or_else(|| "i".into());
+        let want: Vec<String> = of[..n_args].iter().map(idx).collect();
+        let want = want.join(", ");
+        if nested {
+            if of[..n_args].iter().any(|a| a.index.is_none()) {
+                let what = match n_args {
+                    1 => "the outer row's index".to_string(),
+                    2 => "the outer and inner indexes".to_string(),
+                    n => format!("the {n} indexes around it"),
+                };
+                return Err(self.err(node, format!("{key}: {ty}::{name} takes {what}; name the index in v-for, like v-for=\"(g, gi) in ...\"")));
             }
             // The names must be written out, so which index goes where is clear.
             let given = args
@@ -703,62 +703,35 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 (_, _) => return Err(self.err(node, format!("{key}: {ty}::{name} takes one value; write v-for=\"(item, i) in ...\" and {store}.{name}(i{tail})"))),
             }
         }
-        // The list the (first) index is of: the outer one when nested.
-        let first = if outer.is_some() { &outer } else { &inner };
-        let index = match (first, n_args) {
-            (_, 0) => None,
-            (Some(a), _) if self.lists[a.list].store == s => Some(self.lists[a.list].name.clone()),
-            (Some(a), _) => {
-                let l = &self.lists[a.list];
-                return Err(self.err(
-                    node,
-                    format!(
-                        "{key}: the index is of {}.{}, so the action must be on the {} store",
-                        self.stores[l.store].name, l.name, self.stores[l.store].name
-                    ),
-                ));
-            }
-            (None, _) => None,
-        };
-        let nested = match (&inner, n_args) {
-            (Some(a), 2) => Some(self.lists[a.list].name.clone()),
-            _ => None,
-        };
+        if let Some(a) = of.first().filter(|_| n_args > 0 && !has_own) {
+            let l = &self.lists[a.list];
+            return Err(self.err(
+                node,
+                format!(
+                    "{key}: the index is of {}.{}, so the action must be on the {} store",
+                    self.stores[l.store].name, l.name, self.stores[l.store].name
+                ),
+            ));
+        }
+        let index = of[..n_args].iter().map(|a| a.list).collect();
         let on_error = self.methods[s].iter().any(|m| {
             m.name == "on_error" && m.public && m.mutable == Some(true) && m.args.len() == 1
         });
         // A component's state in a list row: the row's own copy.
-        let row = self.stores[s].rows.map(|(l, _)| self.row_code(l));
+        let row = self.stores[s].rows.map(|(l, _)| l);
         values.extend(event);
         Ok((
             steps,
             Call {
-                store: match &row {
-                    Some(r) => format!("{store}[{r}]"),
-                    None => store.to_string(),
-                },
+                store: store.to_string(),
                 name: name.to_string(),
                 index,
-                nested,
-                outer: outer.is_some() && n_args == 1,
                 values,
-                row: row.is_some(),
+                row,
                 answers,
                 fallible: m.fallible,
                 on_error,
             },
         ))
-    }
-
-    /// In an action here, the slot of list `l`'s row being clicked: `i`, or
-    /// in a nested list `i0` (the outer row) and `i`.
-    pub(super) fn row_code(&self, l: usize) -> String {
-        match (&self.alias, &self.outer) {
-            (Some(a), _) if a.list == l => match self.lists[l].parent {
-                None => "i".into(),
-                Some(_) => format!("(i0 * {} + i)", self.lists[l].max),
-            },
-            _ => "i0".into(),
-        }
     }
 }

@@ -219,6 +219,7 @@ impl Notes {
 
 - **Names.** The store's name in templates is the struct's name in snake_case (`SystemStats` → `system_stats`), or `#[rui(name = "sys")]`. From Rust it is a field of `UiState`: `ui.notes.query`.
 - **Fields.** `f32` and every other number type (read as `f32`), `bool`, `String` / `&'static str` / `Cow<str>`, `rui::Color` / `[f32; 4]`, and `Vec<Item>` where `Item` has `#[derive(rui::Item)]`. Items can have `&self` getters too.
+- **Stores in stores.** A `pub` field can be another store: `pub player: Player` in `App` is `app.player.volume`, `v-for="s in app.player.queue"` and `@click="app.player.next"` in templates, and `self.player` in the actions of `App`. `Player` is then a part of `App`, not a store of its own. It starts first, so `App::init` finds it ready. An item can have a struct as a field in the same way, `note.author.name`; derive `rui::Item` for that one too.
 - **Getters** are `pub fn x(&self) -> T`. rui reads their bodies to see which fields they use, through private helpers too, so `searching` is recomputed only when `query` changes. A getter that reads private fields is recomputed when anything in the store changes.
 - **Actions** are `pub fn x(&mut self)`, and can take numbers, bools, text and colors: `@click="notes.tag(i, 'urgent', n.level + 1)"`. The name of a `v-for` index alone, as the first value, is the item that was clicked. An action may return `Result`; use `?` freely, and errors go to `pub fn on_error(&mut self, error: String)` (or are printed, if there is none). An index from a click is checked against the list first, so a click on a row that just went away does nothing.
 - **Checked at build time:** a missing or private method, a getter used as an action, a field of the wrong type, an action outside `v-for` that needs an index. The error says what the store does have.
@@ -408,7 +409,7 @@ rui::assign(&mut self.procs, rows.iter().take(Self::PROCS_MAX), |p| ProcRow { na
 - The repeated element is laid out like its siblings: put it in a `<row>` to lay items side by side.
 - A click on an element with an `id` in a row reports that `id`, with the row's index.
 
-A list's rows can have a list of their own: repeat a `Vec` field of the outer item. Inside, both items and both indexes can be read, and an action can take both indexes:
+A list's rows can have a list of their own: repeat a `Vec` field of the outer item, or any store's list. Inside, all items and indexes around can be read, and an action can take the indexes:
 
 ```html
 <col v-for="(g, gi) in board.groups">
@@ -435,9 +436,17 @@ impl Board {
 
 A component with its own `<rscript>` state can be repeated by `v-for` too: each row slot gets its own copy, so `<expansion-item v-for="g in s.groups" :label="g.name">` opens one row at a time. From Rust the store is a `Vec`, one per slot: `ui.expansion_item_1[2].open`. Without a key the state stays with the slot, not the item, as in Vue, so it can't be in a `virtual` list. With `:key="g.id"` next to the `v-for` it goes with the item instead, when rows are moved, added or removed. The key is a member of the item that no other item has.
 
-Every outer row has room for the inner list's `max` items, so keep both `max`es small (their product is at most 4,000). Lists go two deep, and a nested list can't be `virtual` itself. In a virtual list it can be the cells of its rows: 64 rows have room, so up to 125 cells each. A click event's `item` for an inner row is `outer * max + inner`.
+Every outer row has room for the inner list's `max` items, so keep the `max`es small (their product is at most 4,000). Lists can be 8 deep, and a nested list can't be `virtual` itself. In a virtual list it can be the cells of its rows: 64 rows have room, so up to 125 cells each. A click event's `item` for an inner row is `outer * max + inner`.
 
-For long lists add `virtual` to rows of a fixed height, and put the list in a `<scroll>`:
+A row can have a popup: an `<overlay>` with a `v-if` on the item, like `v-if="t.menu"`, or a component with one, such as `<menu>`, `<select>`, `<tooltip>` or `<date>`. One is open at a time: the first row whose `v-if` holds.
+
+**A list longer than `max` shows only its first `max` items.** `rui-dev` and `Screen::check` call that an error, and every build, a release too, prints it once: `rui: board.cards has 120 items but shows only the first 100`. If a list has no limit of its own, make it `virtual`. If it is cut on purpose, say so on the page:
+
+```html
+<text v-if="board.cards.len > 100">{{ board.cards.len - 100 }} more</text>
+```
+
+For long lists add `virtual`, and put the list in a `<scroll>`:
 
 ```html
 <scroll class="h-80">
@@ -450,6 +459,8 @@ For long lists add `virtual` to rows of a fixed height, and put the list in a `<
 `<scroll sideways>` scrolls left and right (the wheel with Shift, or a touchpad). For a table that is wider than its place, put the header and a `<scroll height="fill">` with the rows in one: the header then moves sideways with the rows, and stays when they go up and down. `examples/db-client` has one.
 
 Only the rows on screen (64 slots) are laid out and drawn, however long the `Vec` is; `max` doesn't apply.
+
+Rows with a fixed height, as here, cost the least. Without one each is as tall as what is in it, like the messages of a chat. rui learns a row's height when it first comes into view and takes the others to be like those it knows, so the scrollbar can move a little as you go; the rows on screen stay where they are.
 
 ### Placing things freely
 
@@ -549,7 +560,46 @@ fn close(&mut self, ui: &mut ui::UiState, ctl: &mut Control) {
 }
 ```
 
-`rui::exit()` in an action closes it for good: `@ok="notes.discard"` in that dialog would call it. `examples/db-client` does this. A test closes the window with `screen.close()`, and `screen.exited()` tells whether it did.
+`rui::close()` in an action closes it for good: `@ok="notes.discard"` in that dialog would call it. `rui::exit()` ends the whole app. `examples/db-client` does this. A test closes the window with `screen.close()`, and `screen.exited()` tells whether it did.
+
+### More windows
+
+Each window is a `.rui` file of its own, compiled in `build.rs` and included in a module. `rui::open_window` opens one from an action, with its state and an `App` (or `()`), as `rui::launch` does for the first:
+
+```rust
+pub mod settings {
+    rui::include_ui!("settings");
+}
+
+#[derive(rui::Store)]
+pub struct Page {
+    pub name: String,
+    #[rui(skip)]
+    settings: rui::Opened,              // the window, while it is open
+    #[rui(skip)]
+    saved: rui::Background<String>,     // what is saved there
+}
+
+impl Page {
+    pub fn change(&mut self) {
+        if self.settings.focus() {      // it is open already
+            return;
+        }
+        let mut ui = crate::settings::UiState::new();
+        ui.form.fill(&self.name, self.saved.sender());
+        self.settings = rui::open_window(crate::settings::WINDOW, ui, ());
+    }
+    pub fn on_background(&mut self) {
+        while let Some(name) = self.saved.take() {
+            self.name = name;
+        }
+    }
+}
+```
+
+Windows have separate states. To tell another one something, give it a `sender()` of a `Background`, as above: what it sends arrives in `on_background`. `rui::close()` closes the window an action is in, `rui::exit()` ends the app, and the app also ends with its last window. `rui-dev` shows the first window only.
+
+In a test no window opens; `screen.opened::<settings::UiState, ()>()` gives a `Screen` of the one that would have. `examples/two-windows` has all of this.
 
 ## Testing
 

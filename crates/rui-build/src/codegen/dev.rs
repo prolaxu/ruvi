@@ -57,14 +57,14 @@ impl Gen {
         for st in &ui.stores {
             let Some(call) = &st.background else { continue };
             match st.rows {
-                None => self.line(format!("        {}", call.call_on("self", ""))),
+                None => self.line(format!("        {}", self.call(call, "self"))),
                 Some(_) => {
                     let mut each = call.clone();
-                    each.store = format!("{}[r]", st.name);
+                    each.store = in_row(&st.name, "r");
                     self.line(format!(
                         "        for r in 0..self.{}.len() {}",
-                        st.name,
-                        each.call_on("self", "")
+                        st.root(),
+                        self.call(&each, "self")
                     ));
                 }
             }
@@ -82,7 +82,7 @@ impl Gen {
         self.line(format!("    {DEBUG}"));
         self.line("    fn dev_save(&self) -> ::rui::dev::Value {");
         self.line("        ::rui::dev::Value::Map(::std::vec![");
-        for st in &ui.stores {
+        for st in ui.stores.iter().filter(|s| !s.is_part()) {
             self.line(format!(
                 "            (::std::string::String::from({:?}), ::rui::dev::State::save(&self.{})),",
                 st.name, st.name
@@ -94,7 +94,7 @@ impl Gen {
         self.line(format!("    {DEBUG}"));
         self.line("    #[allow(unused_variables)]");
         self.line("    fn dev_load(&mut self, from: &::rui::dev::Value) {");
-        for st in &ui.stores {
+        for st in ui.stores.iter().filter(|s| !s.is_part()) {
             let load = match st.rows {
                 None => format!("::rui::dev::State::load(&mut self.{}, v);", st.name),
                 // As many copies as this build has rows.
@@ -115,34 +115,55 @@ impl Gen {
         self.line(
             "    fn dev_lists(&self, see: &mut dyn FnMut(&'static str, usize, usize, usize)) {",
         );
-        for sp in self.spans.clone() {
-            if sp.window.is_some() {
-                continue; // shows every row
-            }
-            let l = &ui.lists[sp.list];
-            let store = &ui.stores[l.store].name;
-            let max = sp.max;
-            let row = match sp.stride().0 {
+        for k in 0..self.spans.len() {
+            let sp = self.spans[k];
+            let first = one(match sp.stride().0 {
                 0 => ui.texts[sp.texts.0].origin,
                 _ => ui.boxes[sp.boxes.0].origin,
-            };
-            let first = one(row);
-            match sp.parent.map(|p| self.spans[p]) {
-                None => self.line(format!(
-                    "        see({:?}, self.{store}.{}.len(), {max}, {first});",
-                    format!("{store}.{}", l.name),
-                    l.name
-                )),
-                Some(o) => {
-                    let outer = &ui.lists[o.list].name;
-                    self.line(format!(
-                        "        for it in &self.{store}.{outer} {{ see({:?}, it.{}.len(), {max}, {first}); }}",
-                        format!("{store}.{outer}[..].{}", l.name),
-                        l.name
-                    ));
-                }
-            }
+            });
+            self.see_len(ui, &sp, |name, len, max| {
+                format!("see({name:?}, {len}, {max}, {first});")
+            });
         }
         self.line("    }");
+    }
+
+    /// Runs `code(name, length, most shown)` for the list of `sp`, in every
+    /// row around it. Not for a virtual list, which shows every row.
+    pub(super) fn see_len(
+        &mut self,
+        ui: &Ui,
+        sp: &Span,
+        code: impl Fn(&str, &str, usize) -> String,
+    ) {
+        if sp.window.is_some() {
+            return;
+        }
+        let around = self.cur_list.replace(Some(sp.list));
+        let (mut loops, mut ends) = (String::new(), String::new());
+        for c in self.chain(sp.list).into_iter().filter(|&c| c != sp.list) {
+            let (i, it) = (self.index(c, At::Method), self.item(c));
+            let (list, max) = (self.list_by_item(c), self.lists[c].max);
+            loops += &format!(
+                "for ({i}, {it}) in {list}.iter().take({max}).enumerate() {{ let _ = ({i}, {it}); "
+            );
+            ends += " }";
+        }
+        // As it is written: `board.cols[..].cards`.
+        let mut name = ui.lists[sp.list].name.clone();
+        let mut top = sp.list;
+        while let Some(p) = ui.lists[top].parent {
+            name = format!("{}[..].{name}", ui.lists[p].name);
+            top = p;
+        }
+        let store = &ui.stores[ui.lists[top].store];
+        let store = match store.rows {
+            Some(_) => in_row(&store.name, ".."),
+            None => store.name.clone(),
+        };
+        let len = format!("{}.len()", self.list_by_item(sp.list));
+        self.cur_list.set(around);
+        let run = code(&format!("{store}.{name}"), &len, sp.max);
+        self.line(format!("        {loops}{run}{ends}"));
     }
 }

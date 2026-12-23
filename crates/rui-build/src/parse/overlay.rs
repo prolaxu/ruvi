@@ -3,10 +3,21 @@
 use super::*;
 
 impl<'a, 'input> Ctx<'a, 'input> {
-    /// The overlays from number `from` on are in an element shown only while
-    /// `show` holds. They aren't drawn in it, so they need to know.
-    pub(super) fn show_overlays(&mut self, from: usize, show: &Expr) {
-        let new = &mut self.overlays[from..];
+    /// How many overlays there are, for `show_overlays`.
+    pub(super) fn overlays_so_far(&self) -> (usize, usize) {
+        (self.overlays.len(), self.apart.len())
+    }
+
+    /// The overlays since `from` are in an element shown only while `show`
+    /// holds. They aren't drawn in it, so they need to know.
+    pub(super) fn show_overlays(&mut self, from: (usize, usize), show: &Expr) {
+        for p in &mut self.apart[from.1..] {
+            Self::show_these(&mut p.overlays, show);
+        }
+        Self::show_these(&mut self.overlays[from.0..], show);
+    }
+
+    fn show_these(new: &mut [Overlay], show: &Expr) {
         let spans: Vec<(usize, usize)> = new.iter().map(|o| o.boxes).collect();
         for o in new {
             // One in another goes with that one.
@@ -58,12 +69,6 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 return Err(self.err(node, format!("unknown attribute '{}' on <overlay>; it takes v-if, position, backdrop, @close, auto-close, timeout, passive, hover, role and aria-label", a.name)));
             }
         }
-        if self.alias.is_some() {
-            return Err(self.err(
-                node,
-                "an <overlay> can't be inside v-for; put it beside the list",
-            ));
-        }
         let place = match self.raw(node, "position").as_deref().unwrap_or("center") {
             "center" => Place::Center,
             "top" => Place::Top,
@@ -98,6 +103,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
         } else {
             None
         };
+        let copied = self.is_copied();
+        if anchor.is_some_and(|a| copied && a < self.row_box) {
+            return Err(self.err(node, "position=\"anchor\" places it under its parent, which must draw: put it in a <box>, inside the same v-for row"));
+        }
         let show = if self.has(node, "v-if") {
             Some(self.cond(node, "v-if")?)
         } else {
@@ -132,6 +141,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 "an <overlay> holds exactly one element: what it shows",
             ));
         };
+        // One for all rows, not a copy in each.
+        let around = copied.then(|| self.set_apart());
         let (b0, t0) = (self.boxes.len(), self.texts.len());
         self.boxes.push(GenBox {
             bg: (backdrop_color, backdrop_color),
@@ -179,6 +190,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             texts: (t0, self.texts.len()),
             show,
             close,
+            list: self.alias.as_ref().map(|a| a.list),
             place,
             anchor,
             hover,
@@ -186,6 +198,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             auto_close: auto,
             timeout,
         });
+        if let Some(around) = around {
+            self.go_back(around);
+        }
         Ok(())
     }
 }

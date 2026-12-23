@@ -4,30 +4,54 @@
 use super::*;
 
 impl<'a, 'input> Ctx<'a, 'input> {
+    /// The names of the `v-for`s that what is parsed now is in, innermost
+    /// first.
+    pub(super) fn rows_around(&self) -> impl Iterator<Item = &Alias> {
+        self.alias.iter().chain(self.outer.iter().rev())
+    }
+
+    /// Whether the innermost `v-for` around is `virtual`.
+    pub(super) fn for_virtual(&self) -> bool {
+        self.for_node.is_some_and(|n| self.has(n, "virtual"))
+    }
+
+    /// The list `name` of store `s`.
+    pub(super) fn store_list(&self, s: usize, name: &str) -> Option<usize> {
+        // The first is the store's own; the others repeat it elsewhere.
+        let mut lists = self.lists.iter();
+        lists.position(|l| l.parent.is_none() && l.store == s && l.name == name)
+    }
+
+    /// How many rows list `l` has in all, in the rows of those around it.
+    pub(super) fn rows_of(&self, l: usize) -> usize {
+        let chain = chain_of(&self.lists, l).into_iter();
+        chain.map(|l| self.lists[l].max).product()
+    }
+
+    /// List `l`, as one repeated in the rows this is in.
+    fn list_here(&mut self, l: usize) -> usize {
+        let within = self.alias.as_ref().map(|a| a.list);
+        if self.lists[l].within == within {
+            return l;
+        }
+        let first = self.lists[l].same.unwrap_or(l);
+        let mut lists = self.lists.iter();
+        if let Some(k) = lists.position(|x| x.same == Some(first) && x.within == within) {
+            return k;
+        }
+        self.lists.push(ListDef {
+            within,
+            same: Some(first),
+            ..self.lists[first].clone()
+        });
+        self.lists.len() - 1
+    }
+
     /// `v-for="t in g.tasks"` inside `v-for="g in store.groups"`: the list
-    /// for the outer item's `Vec` field, made the first time it is used.
-    pub(super) fn nested_list(
-        &mut self,
-        node: XNode,
-        outer: &Alias,
-        path: &str,
-    ) -> Result<usize, Error> {
-        // A virtual list has as many rows as it shows, however long it is.
-        let (rows, most) = match self.for_node.is_some_and(|n| self.has(n, "virtual")) {
-            true => (VIRTUAL_SLOTS, MAX_CELLS),
-            false => (self.lists[outer.list].max, MAX_NESTED),
-        };
-        let o = &self.lists[outer.list];
-        let Some(field) = path.strip_prefix(&format!("{}.", outer.item)) else {
-            return Err(self.err(
-                node,
-                format!(
-                    "a v-for inside another repeats over a list of the outer item, like v-for=\"x in {}.{}\"",
-                    outer.item,
-                    o.subs.first().map_or("items", |x| x.0.as_str())
-                ),
-            ));
-        };
+    /// for the `Vec` field of an item around it, made the first time it is
+    /// used.
+    fn nested_list(&mut self, node: XNode, outer: usize, field: &str) -> Result<usize, Error> {
+        let o = &self.lists[outer];
         let Some((_, ty, max)) = o.subs.iter().find(|x| x.0 == field).cloned() else {
             let have: Vec<&str> = o.subs.iter().map(|x| x.0.as_str()).collect();
             return Err(self.err(
@@ -43,40 +67,67 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ),
             ));
         };
-        if rows * max.unwrap_or(100) > most {
-            return Err(self.err(
-                node,
-                format!(
-                    "{} rows of {} items each is too many slots ({}, at most {most}); lower one with #[rui(max = N)] on the Vec field",
-                    rows,
-                    max.unwrap_or(100),
-                    rows * max.unwrap_or(100)
-                ),
-            ));
-        }
-        if let Some(k) = self
-            .lists
-            .iter()
-            .position(|l| l.parent == Some(outer.list) && l.name == field)
-        {
+        let mut lists = self.lists.iter();
+        if let Some(k) = lists.position(|l| l.parent == Some(outer) && l.name == field) {
             return Ok(k);
         }
-        let members = match self.structs.iter().find(|x| x.name == ty) {
-            Some(it) => item_members(it),
-            None => Vec::new(),
+        let (members, subs) = match self.structs.iter().find(|x| x.name == ty) {
+            Some(it) => (self.item_members(it), self.item_lists(it)),
+            None => Default::default(),
         };
-        let store = self.lists[outer.list].store;
+        let o = &self.lists[outer];
         self.lists.push(ListDef {
             name: field.to_string(),
             item: ty,
-            computed: self.lists[outer.list].computed,
+            computed: o.computed,
             max: max.unwrap_or(100),
-            store,
+            store: o.store,
             members,
-            subs: Vec::new(),
-            parent: Some(outer.list),
+            subs,
+            parent: Some(outer),
+            within: Some(outer),
+            same: None,
         });
         Ok(self.lists.len() - 1)
+    }
+
+    /// The list that `path` names here: one of an item around, or a store's.
+    fn list_at(&mut self, node: XNode, path: &str) -> Result<usize, Error> {
+        if let Some((head, field)) = path.split_once('.') {
+            let of = self.rows_around().find(|a| a.item == head).map(|a| a.list);
+            if let Some(l) = of {
+                let l = self.nested_list(node, l, field)?;
+                return Ok(self.list_here(l));
+            }
+        }
+        let path = self.local(path);
+        let path = path.as_str();
+        let (store, _) = path.split_once('.').ok_or_else(|| {
+            self.err(
+                node,
+                format!("v-for repeats over a store's list: write store.{path}"),
+            )
+        })?;
+        let Some((s, name)) = self.split_store(path) else {
+            return Err(self.err(node, format!("v-for: no store '{store}'")));
+        };
+        if let Some(l) = self.store_list(s, name) {
+            return Ok(self.list_here(l));
+        }
+        let own = |l: &&ListDef| l.store == s && l.parent.is_none() && l.same.is_none();
+        let have: Vec<&str> = self.lists.iter().filter(own).map(|l| &*l.name).collect();
+        Err(self.err(
+            node,
+            format!(
+                "v-for: {} has no pub Vec field '{name}'{}",
+                self.stores[s].ty,
+                if have.is_empty() {
+                    String::new()
+                } else {
+                    format!("; its lists are: {}", have.join(", "))
+                }
+            ),
+        ))
     }
 
     /// `:key="t.id"` on a `v-for` of `t`, as the code after the item: `.id`.
@@ -128,8 +179,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
         clip: Option<usize>,
         flow: Flow,
     ) -> Result<Node, Error> {
-        if self.outer.is_some() {
-            return Err(self.err(node, "v-for goes two deep at most: a list in a list's rows"));
+        if self.outer.len() + 1 >= MAX_LISTS {
+            return Err(self.err(
+                node,
+                format!("v-for goes {MAX_LISTS} deep at most, a list in a list's rows"),
+            ));
         }
         let spec = self.raw(node, "v-for").unwrap_or_default();
         let bad = || {
@@ -148,24 +202,34 @@ impl<'a, 'input> Ctx<'a, 'input> {
             .and_then(|n| n.strip_suffix(')'))
             .unwrap_or(names);
         let mut parts = names.split(',').map(str::trim);
-        let item = parts
+        let mut item = parts
             .next()
             .filter(|s| !s.is_empty())
             .ok_or_else(bad)?
             .to_string();
-        let index = parts.next().map(str::to_string);
+        let mut index = parts.next().map(str::to_string);
         if parts.next().is_some() {
             return Err(bad());
         }
-        for n in std::iter::once(&item).chain(index.as_ref()) {
+        let list = self.list_at(node, path.trim())?;
+        // A component's own names don't clash with those of the page it is
+        // used in: there, they stand for others.
+        let mut renamed = Vec::new();
+        for n in std::iter::once(&mut item).chain(index.as_mut()) {
             self.check_rust_name(node, n, "v-for name")?;
-            if let Some(a) = &self.alias {
-                if a.item == *n || a.index.as_deref() == Some(n.as_str()) {
+            let taken = |a: &&Alias| a.item == *n || a.index.as_ref() == Some(&*n);
+            let taken = self.rows_around().find(taken).map(|a| a.frame);
+            if let Some(frame) = taken {
+                if frame == self.frames.len() {
                     return Err(self.err(
                         node,
                         format!("v-for name '{n}' is already the outer v-for's; pick another"),
                     ));
                 }
+                let new = format!("{n}_in_{}", self.frames.len());
+                let frame = self.frames.last_mut().expect("a component");
+                let was = frame.props.insert(n.clone(), Prop::bound(new.clone()));
+                renamed.push((std::mem::replace(n, new), was));
             }
             if self.stores.iter().any(|s| s.name == *n) {
                 return Err(self.err(
@@ -174,46 +238,30 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ));
             }
         }
-        let list = if let Some(outer) = self.alias.clone() {
-            self.nested_list(node, &outer, path.trim())?
-        } else {
-            let path = self.local(path.trim());
-            let path = path.as_str();
-            let (store, name) = path.split_once('.').ok_or_else(|| {
-                self.err(
-                    node,
-                    format!("v-for repeats over a store's list: write store.{path}"),
-                )
-            })?;
-            let Some(s) = self.stores.iter().position(|x| x.name == store) else {
-                return Err(self.err(node, format!("v-for: no store '{store}'")));
-            };
-            let Some(list) = self
-                .lists
-                .iter()
-                .position(|l| l.store == s && l.name == name)
-            else {
-                let have: Vec<&str> = self
-                    .lists
-                    .iter()
-                    .filter(|l| l.store == s)
-                    .map(|l| l.name.as_str())
-                    .collect();
-                return Err(self.err(
-                    node,
-                    format!(
-                        "v-for: {} has no pub Vec field '{name}'{}",
-                        self.stores[s].ty,
-                        if have.is_empty() {
-                            String::new()
-                        } else {
-                            format!("; its lists are: {}", have.join(", "))
-                        }
-                    ),
-                ));
-            };
-            list
-        };
+        let r = self.rows(node, clip, flow, list, item, index);
+        if let Some(frame) = self.frames.last_mut() {
+            for (n, was) in renamed {
+                match was {
+                    Some(p) => frame.props.insert(n, p),
+                    None => frame.props.remove(&n),
+                };
+            }
+        }
+        r
+    }
+
+    /// The rows of `list` on the element `node`, each called `item`.
+    fn rows(
+        &mut self,
+        node: XNode<'a, 'input>,
+        clip: Option<usize>,
+        flow: Flow,
+        list: usize,
+        item: String,
+        index: Option<String>,
+    ) -> Result<Node, Error> {
+        let path = self.raw(node, "v-for").unwrap_or_default();
+        let path = path.rsplit([' ']).next().unwrap_or_default();
         let l = &self.lists[list];
         if l.members.is_empty() && l.subs.is_empty() {
             return Err(self.err(node, format!("v-for: the items of '{path}' have no pub fields; make the item struct and its fields pub, in an <rscript>")));
@@ -226,14 +274,40 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let nested = self.alias.is_some();
         let outer_row = std::mem::replace(&mut self.row_box, b0);
         if nested && self.has(node, "virtual") {
-            return Err(self.err(node, "a list inside another list's rows can't be virtual"));
+            let message = match self.is_copied() {
+                true => "a list inside another list's rows can't be virtual",
+                false => "a list in a popup of a v-for row can't be virtual",
+            };
+            return Err(self.err(node, message));
         }
-        self.outer = self.alias.take();
+        let max = match self.has(node, "virtual") {
+            true => VIRTUAL_SLOTS,
+            false => self.lists[list].max,
+        };
+        let most = if self.in_virtual || self.for_virtual() {
+            MAX_CELLS
+        } else {
+            MAX_NESTED
+        };
+        if nested && self.room * max > most {
+            return Err(self.err(
+                node,
+                format!(
+                    "{} rows of {max} items each is too many slots ({}, at most {most}); lower one with #[rui(max = N)] on the Vec field",
+                    self.room,
+                    self.room * max
+                ),
+            ));
+        }
+        let room = self.room;
+        self.room *= max;
+        self.outer.extend(self.alias.take());
         self.alias = Some(Alias {
             item,
             index,
             list,
             key,
+            frame: self.frames.len(),
         });
         let outer_for = self.for_node.replace(node);
         let around = self.in_virtual;
@@ -244,6 +318,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             } else {
                 None
             };
+            let before = self.overlays_so_far();
             let mut item = self.node(node, clip, flow)?;
             let aligned = self.aligned(&item);
             flow.fit(&mut item, aligned);
@@ -254,6 +329,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ));
             }
             if let Some(s) = show {
+                self.show_overlays(before, &s);
                 item.show = Some(match item.show.take() {
                     Some(inner) => and(s, inner),
                     None => s,
@@ -264,7 +340,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         self.for_node = outer_for;
         self.in_virtual = around;
         self.row_box = outer_row;
-        self.alias = self.outer.take();
+        self.room = room;
+        self.alias = self.outer.pop();
         let item = r?;
         let (b1, t1) = (self.boxes.len(), self.texts.len());
         let window = if self.has(node, "virtual") {
@@ -283,17 +360,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     "a virtual list can't hide rows with v-if; filter the list in the store",
                 ));
             }
-            let Height::Px(h) = item.height else {
-                return Err(self.err(node, "a virtual list's rows need a fixed height, like class=\"h-14\", so it knows where every row is without laying them all out"));
+            // All as tall as each other, or each as tall as it turns out.
+            let same = |a: &Node| a.height == item.height && a.margin == item.margin;
+            let pitch = match item.height {
+                Height::Px(h) if item.alts.iter().all(|(_, a)| same(a)) => {
+                    h + item.margin.top + item.margin.bottom + flow.gap
+                }
+                _ if b1 == b0 => return Err(self.err(node, "a virtual list's rows need a fixed height, like class=\"h-14\", or to be a box, which can be as tall as what is in it")),
+                _ => 0.0,
             };
-            if item
-                .alts
-                .iter()
-                .any(|(_, a)| a.height != item.height || a.margin != item.margin)
-            {
-                return Err(self.err(node, "a virtual list's row height can't change with md:"));
-            }
-            let pitch = h + item.margin.top + item.margin.bottom + flow.gap;
             self.windows += 1;
             Some((self.windows - 1, pitch))
         } else {
@@ -307,15 +382,18 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         // Slots 1.. are copies of slot 0 with shifted indices; codegen builds
         // them with a loop, but every index is reserved here.
-        let max = if window.is_some() {
-            VIRTUAL_SLOTS
-        } else {
-            self.lists[list].max
-        };
         let (sb, st) = (b1 - b0, t1 - t0);
         // Every row's <scroll> scrolls on its own.
         let mut areas = self.scrolls.clone();
         areas.retain(|a| (b0..b1).contains(&a.index));
+        let anchors = self.apart.iter().flat_map(|p| p.overlays[0].anchor);
+        let scrolled = |b: usize| areas.iter().any(|a| (a.boxes.0..a.boxes.1).contains(&b));
+        if anchors.into_iter().any(|b| b != b0 && scrolled(b)) {
+            return Err(self.err(
+                node,
+                "an <overlay> at an anchor can't be in a <scroll> of a v-for row; put the <scroll> around the list",
+            ));
+        }
         for i in 1..max {
             self.scrolls.extend(areas.iter().map(|a| ScrollArea {
                 index: a.index + i * sb,
@@ -350,7 +428,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 "a virtual list's rows are placed one after another; they can't have left or top",
             ));
         }
-        Ok(Node {
+        let list = Node {
             free,
             grow: false,
             wide: false,
@@ -381,6 +459,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             alts: Vec::new(),
             boxes: (b0, self.boxes.len()),
             texts: (t0, self.texts.len()),
-        })
+        };
+        self.attach();
+        Ok(list)
     }
 }

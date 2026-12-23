@@ -230,8 +230,12 @@ impl<V: View> Engine<V> {
         self.resized = false;
         self.replace = false;
         self.place(fonts, snap);
-        // Rows came into view that the window does not cover yet.
-        if self.update_windows() {
+        // Rows came into view that the window does not cover yet. Uneven ones
+        // can turn out shorter than expected, which brings more into view.
+        for _ in 0..4 {
+            if !self.update_windows() {
+                break;
+            }
             self.place(fonts, true);
         }
     }
@@ -239,12 +243,14 @@ impl<V: View> Engine<V> {
     fn place(&mut self, fonts: &mut dyn Fonts, snap: bool) {
         let (w, h) = self.size;
         self.set_scrolled();
+        let seen = self.first_seen();
         let content_h = self.view.layout(w, h, &mut |text, size, weight, wrap| {
             fonts.measure(text, size, weight, wrap)
         });
         self.scroll.set_extent(h, content_h);
         self.motion.retarget(self.view.boxes(), snap);
         self.set_area_extents();
+        self.keep_seen(seen);
         self.track_modals();
     }
 

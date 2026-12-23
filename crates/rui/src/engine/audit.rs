@@ -107,7 +107,7 @@ impl<V: View> Engine<V> {
     fn missing_rows(&self, out: &mut Found) {
         self.view.dev_lists(&mut |name, len, max, origin| {
             if len > max {
-                let what = format!("{name} has {len} items but shows only the first {max}; add `virtual`, or #[rui(max = {len})] on the field");
+                let what = crate::util::rows_missing(name, len, max);
                 out.add(Level::Error, "rows", origin, Rect::default(), what);
             }
         });
@@ -463,7 +463,11 @@ impl<V: View> Engine<V> {
                     .iter()
                     .any(|o| o.index == host && (o.boxes.0..o.boxes.1).contains(&it.index))
         };
-        layers.filter_map(|l| l.hover).any(around)
+        // Those in the rows of a list aren't there for a screen reader.
+        layers
+            .filter(|l| !l.rows)
+            .filter_map(|l| l.hover)
+            .any(around)
     }
 }
 

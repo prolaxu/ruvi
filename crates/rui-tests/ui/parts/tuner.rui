@@ -1,0 +1,43 @@
+<!-- A component whose own state holds another store. -->
+<rscript>
+#[derive(rui::Props)]
+pub struct Props {
+    pub name: String,
+}
+
+#[derive(rui::Store)]
+pub struct Tuner {
+    pub dial: Dial,
+}
+
+#[derive(rui::Store)]
+pub struct Dial {
+    pub at: i32,
+    #[rui(max = 4)]
+    pub marks: Vec<Mark>,
+}
+
+#[derive(rui::Item)]
+pub struct Mark {
+    pub n: i32,
+}
+
+impl Dial {
+    pub fn init(&mut self) {
+        self.at = 90;
+    }
+
+    pub fn mark(&mut self) {
+        self.marks.push(Mark { n: self.at });
+    }
+}
+</rscript>
+
+<template>
+    <row class="gap-2">
+        <box class="min-h-6 px-2" @click="dial.at += 1"><text>tune {{ name }}</text></box>
+        <box class="min-h-6 px-2" @click="dial.mark"><text>mark {{ name }}</text></box>
+        <text>{{ name }}: {{ dial.at }}</text>
+        <text v-for="m in dial.marks">{{ name }} marked {{ m.n }}</text>
+    </row>
+</template>

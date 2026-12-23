@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
 First version.
 
@@ -11,7 +11,7 @@ First version.
 - Events with a value, `Picked(i32)`: `$emit('picked', id)`, read as `$event` or passed to a method. `v-model:title="..."` binds the prop `title`, for components with several models.
 - A store in its own file, `<rscript src="stores/todos.rs" />`, is shared by every page and component that names it; one written in a component is its own state.
 - Pinia-style stores in Rust: `#[derive(rui::Store)]` fields, getters and actions; `#[derive(rui::Item)]` list items.
-- `v-if` / `v-else-if` / `v-else`, `v-for` (nested two deep, `virtual` for long lists), `v-model`, `@click`, `@drag`, inline handlers.
+- `v-if` / `v-else-if` / `v-else`, `v-for` (nested, `virtual` for long lists), `v-model`, `@click`, `@drag`, inline handlers.
 - `:border`, `:radius`, and `:class` entries with `border-…` and `rounded-…` can follow state. Binding a prop that is settled at build time is an error that names the prop.
 - Tailwind-style utility classes with `hover:`, `press:`, `focus:` and `md:` variants.
 - `overflow-hidden`, `*:rounded-none` for a box's children, `text-center`, and `max-h-80` / `max-h-screen` on a `<scroll>`, which can now hold other `<scroll>`s. `$event.start` in `@drag`.
@@ -43,8 +43,15 @@ First version.
 - `role` and `aria-…` attributes, and `alt` on an `<img>`, for screen readers.
 - `app-id` and `icon` on the window's `<template>`, for its `.desktop` file and its title bar.
 
+- Lists can be 8 deep, not two, and any store's list can be repeated in another's rows. A component whose own state has a list can be in a `v-for`.
+- `<overlay>` in the rows of a `v-for`, and so `<menu>`, `<select>`, `<tooltip>` and `<date>`.
+- The rows of a `virtual` list can differ in height: without a fixed one, each is as tall as what is in it.
+- Stores in stores, `app.player.volume`, and structs in list items, `note.author.name`.
+- An inner row that shows a field of the item around it follows changes to that field; before, it kept the old value until the row itself changed.
+
 ### Runtime
 
+- More than one window: `rui::open_window` opens another, `rui::close` and `Control::close` close the one they are called in, and `rui::Opened` tells whether it is open, brings it to the front or closes it. The app ends with its last window. `Screen::opened` has it in a test.
 - Screen readers: rui tells the desktop what is on screen, through AccessKit, and does what a reader asks. Buttons, text fields, lists, dialogs and toasts need nothing for it, and the kit's components say what they are. Nothing is worked out while no reader runs.
 - `rui::Files`: the desktop's dialogs to open and save files and to choose a folder. `Screen::choose_files` answers them in a test.
 - `Screen::read_out`, `reader_press`, `reader_set` and `reader_step`: a test sees and uses the app as a screen reader does.
@@ -52,6 +59,8 @@ First version.
 - `wgpu` 30 and `glyphon` 0.12, without the `lru` version that had two memory-safety warnings.
 - Tests that take screenshots at the same time no longer crash in the Vulkan loader, now and then: they take turns.
 - The library and the apps made with it build for Windows and macOS, where they are not tested. `rui-dev` needs Unix.
+- `list.len` in a template is the number of items; before, it stopped at the list's `max`, so a page could show a wrong count.
+- A list with more items than it has rows for says so in release builds too, once on stderr; before, only `rui-dev` and `Screen::check` did. Notes and the app `rui-new` makes show lists of any length.
 - A `v-for` row hidden by its `v-if` takes no gap, and no share of a row; before, hidden rows left empty space.
 - An app can keep its window open or save first when the user closes it: `App::close`, `Event::Close` and `Control::stay_open`. `rui::exit()` closes it from an action, and `Screen::close` in a test.
 - OpenGL is really used when Vulkan can't draw to the window; before, the app ended with an error or a panic.

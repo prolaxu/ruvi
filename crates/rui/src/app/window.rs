@@ -1,15 +1,17 @@
-//! The real window: turns `winit` events into calls on the [`Engine`] and
-//! draws its frames. Nothing is decided here, so it stays small: this is the
-//! part tests can't run.
+//! The real windows: turns `winit` events into calls on each one's [`Engine`]
+//! and draws its frames. Nothing is decided here, so it stays small: this is
+//! the part tests can't run.
 
 use super::link::Link;
 use super::snapshot::{make_frame, pair, Snapshot};
 use super::{Control, Event, View, WindowConfig};
+use crate::asks::Opened;
 use crate::background::Bell;
 use crate::engine::{Clipboard, Engine};
 use crate::render::Renderer;
 use crate::Error;
-use std::sync::Arc;
+use std::any::Any;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize};
@@ -39,7 +41,7 @@ where
     if let Some((w, h)) = size.and_then(|v| pair(&v, 'x')) {
         (config.width, config.height) = (w, h);
     }
-    let reduced = std::env::var_os("RUI_REDUCED_MOTION").is_some_and(|v| v != "0");
+    let reduced = reduced_motion();
     let size = (config.width as f32, config.height as f32);
     if let Some(snapshot) = Snapshot::from_env() {
         return snapshot.take(&config, Engine::new(view, size, reduced), &mut handler);
@@ -64,29 +66,152 @@ where
     });
     let proxy = event_loop.create_proxy();
     event_loop.set_control_flow(ControlFlow::Wait);
-    let mut shell = Shell {
-        engine: Engine::new(view, size, reduced),
-        config,
-        handler,
-        renderer: None,
-        reader: None,
+    let mut first = Shell::new(config, view, handler, Opened::default());
+    first.link = link;
+    let mut windows = Windows {
+        all: vec![Box::new(first)],
         proxy,
-        told: None,
-        reopened: 0,
-        clipboard: SystemClipboard(None),
-        last_frame: None,
-        tick: None,
-        next_tick: None,
-        pointer: false,
-        typing: None,
-        wake: None,
         error: None,
-        link,
-        pressed: (0.0, 0.0),
-        pressed_test: String::new(),
     };
-    event_loop.run_app(&mut shell).map_err(Error::EventLoop)?;
-    shell.error.map_or(Ok(()), Err)
+    event_loop.run_app(&mut windows).map_err(Error::EventLoop)?;
+    windows.error.map_or(Ok(()), Err)
+}
+
+fn reduced_motion() -> bool {
+    std::env::var_os("RUI_REDUCED_MOTION").is_some_and(|v| v != "0")
+}
+
+/// A window for [`crate::open_window`], not open yet. `ui` is its `(V, A)`.
+pub(crate) fn shell<V, A>(config: WindowConfig, ui: Box<dyn Any>, handle: Opened) -> Box<dyn Win>
+where
+    V: View + 'static,
+    A: super::App<V> + 'static,
+{
+    let (view, mut app) = *ui.downcast::<(V, A)>().expect("the window's own");
+    let handler = move |ui: &mut V, event: Event<'_>, ctl: &mut Control| {
+        super::handle(&mut app, ui, event, ctl)
+    };
+    Box::new(Shell::new(config, view, handler, handle))
+}
+
+/// One of the app's windows, whatever its UI.
+pub(crate) trait Win {
+    fn id(&self) -> Option<WindowId>;
+    /// Opens it, if it isn't yet.
+    fn open(&mut self, event_loop: &ActiveEventLoop, proxy: &Proxy) -> Result<(), Error>;
+    fn event(&mut self, event: WindowEvent);
+    /// A screen reader started, or wants something done.
+    fn reader(&mut self, event: accesskit_winit::WindowEvent);
+    /// Background work has something, if it `rung`, or `rui-dev` does.
+    fn look(&mut self, rung: bool);
+    /// Does what is due, and says when to do so again.
+    fn due(&mut self) -> Option<Instant>;
+    /// How it ended, if it did.
+    fn end(&mut self) -> Option<End>;
+}
+
+/// Why a window is closed.
+pub(crate) enum End {
+    /// Only this one.
+    Closed,
+    /// The app ends.
+    Exit,
+    Failed(Error),
+}
+
+type Proxy = EventLoopProxy<Wake>;
+
+/// All windows of the app: gives each event to the one it is for.
+struct Windows {
+    all: Vec<Box<dyn Win>>,
+    proxy: Proxy,
+    error: Option<Error>,
+}
+
+impl Windows {
+    /// After every event: opens and closes windows as the stores asked.
+    fn update(&mut self, event_loop: &ActiveEventLoop) {
+        // A new one can open another as it starts.
+        for new in std::iter::from_fn(|| Some(crate::asks::take_windows())).take(8) {
+            if new.is_empty() {
+                break;
+            }
+            for n in new {
+                let mut w = (n.shell)(n.config, n.ui, n.handle.clone());
+                match w.open(event_loop, &self.proxy) {
+                    Ok(()) => self.all.push(w),
+                    // The app goes on with those it has.
+                    Err(e) => {
+                        eprintln!("rui: can't open the window {:?}: {e}", n.config.title);
+                        n.handle.gone();
+                    }
+                }
+            }
+        }
+        let mut exit = false;
+        self.all.retain_mut(|w| match w.end() {
+            None => true,
+            Some(end) => {
+                exit |= !matches!(end, End::Closed);
+                if let End::Failed(e) = end {
+                    self.error.get_or_insert(e);
+                }
+                false
+            }
+        });
+        if exit || self.all.is_empty() {
+            event_loop.exit();
+        }
+    }
+
+    /// Gives something to the window `id`, if it is still there.
+    fn with(&mut self, event_loop: &ActiveEventLoop, id: WindowId, f: impl FnOnce(&mut dyn Win)) {
+        if let Some(w) = self.all.iter_mut().find(|w| w.id() == Some(id)) {
+            f(&mut **w);
+        }
+        self.update(event_loop);
+    }
+}
+
+impl ApplicationHandler<Wake> for Windows {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, wake: Wake) {
+        match wake {
+            Wake::Reader(e) => {
+                self.with(event_loop, e.window_id, |w| w.reader(e.window_event));
+            }
+            Wake::Look => {
+                let rung = Bell::here().take();
+                self.all.iter_mut().for_each(|w| w.look(rung));
+                self.update(event_loop);
+            }
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let next = self.all.iter_mut().filter_map(|w| w.due()).min();
+        event_loop.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+        self.update(event_loop);
+    }
+
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        // The GPU surfaces must go while the display connection is still open.
+        self.all.clear();
+    }
+
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        for w in &mut self.all {
+            if let Err(e) = w.open(event_loop, &self.proxy) {
+                self.error = Some(e);
+                event_loop.exit();
+                return;
+            }
+        }
+        self.update(event_loop);
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        self.with(event_loop, id, |w| w.event(event));
+    }
 }
 
 /// The most pixels a side of the window's icon.
@@ -135,7 +260,7 @@ impl Clipboard for SystemClipboard {
 }
 
 /// What wakes the event loop besides the window.
-enum Wake {
+pub(crate) enum Wake {
     /// Background work has something, or `rui-dev` does.
     Look,
     Reader(accesskit_winit::Event),
@@ -153,9 +278,9 @@ struct Shell<V, F> {
     handler: F,
     /// Open while the window is.
     renderer: Option<Renderer>,
+    window: Weak<Window>,
     /// To the desktop's screen reader, if one runs.
     reader: Option<accesskit_winit::Adapter>,
-    proxy: EventLoopProxy<Wake>,
     /// When it was last told what is on screen.
     told: Option<Instant>,
     /// How often the GPU was opened again since a frame was last shown.
@@ -171,7 +296,9 @@ struct Shell<V, F> {
     typing: Option<[f32; 4]>,
     /// When an overlay closes by itself.
     wake: Option<Instant>,
-    error: Option<Error>,
+    end: Option<End>,
+    /// What whoever opened it holds.
+    handle: Opened,
     /// To `rui-dev`, if it started the app.
     link: Option<Link>,
     /// For `rui-dev`: where the button went down, and the line of a test that
@@ -180,8 +307,51 @@ struct Shell<V, F> {
     pressed_test: String,
 }
 
+impl<V, F> Drop for Shell<V, F> {
+    fn drop(&mut self) {
+        self.handle.gone();
+        // It has the window's place in the desktop, so it goes before that.
+        self.reader = None;
+    }
+}
+
 impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
-    fn deliver(&mut self, event_loop: &ActiveEventLoop, event: Option<Event<'_>>) {
+    fn new(config: WindowConfig, view: V, handler: F, handle: Opened) -> Self {
+        let size = (config.width as f32, config.height as f32);
+        Shell {
+            engine: Engine::new(view, size, reduced_motion()),
+            config,
+            handler,
+            renderer: None,
+            window: Weak::new(),
+            reader: None,
+            told: None,
+            reopened: 0,
+            clipboard: SystemClipboard(None),
+            last_frame: None,
+            tick: None,
+            next_tick: None,
+            pointer: false,
+            typing: None,
+            wake: None,
+            end: None,
+            handle,
+            link: None,
+            pressed: (0.0, 0.0),
+            pressed_test: String::new(),
+        }
+    }
+
+    /// From now on it is this window's turn: dialogs open over it.
+    fn here(&self) {
+        crate::files::open_over(self.window.clone());
+    }
+
+    fn window(&self) -> Option<&Window> {
+        self.renderer.as_ref().and_then(Renderer::window)
+    }
+
+    fn deliver(&mut self, event: Option<Event<'_>>) {
         let Some(event) = event else { return };
         let closing = matches!(event, Event::Close);
         let control = self.engine.deliver(event, &mut self.handler);
@@ -189,16 +359,21 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             self.tick = tick;
             self.next_tick = tick.map(|d| Instant::now() + d);
         }
-        if control.exit || (closing && !control.stay) {
-            event_loop.exit();
+        if control.exit {
+            self.end = Some(End::Exit);
+        } else if control.close || (closing && !control.stay) {
+            self.end.get_or_insert(End::Closed);
         }
     }
 
     /// After every event: does what the stores asked for, asks for a frame
     /// and shows the right cursor, if the engine wants them changed.
-    fn update_window(&mut self, event_loop: &ActiveEventLoop) {
+    fn update_window(&mut self) {
+        if crate::asks::take_close() {
+            self.end.get_or_insert(End::Closed);
+        }
         if crate::asks::take_exit() {
-            event_loop.exit();
+            self.end = Some(End::Exit);
         }
         if let Some(text) = crate::asks::take_copy() {
             self.clipboard.set(text);
@@ -226,11 +401,6 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
                 CursorIcon::Default
             });
         }
-    }
-
-    fn fail(&mut self, event_loop: &ActiveEventLoop, error: Error) {
-        self.error = Some(error);
-        event_loop.exit();
     }
 
     fn draw(&mut self) -> Result<(), Error> {
@@ -271,14 +441,13 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         });
     }
 
-    /// A screen reader started, or wants something done.
-    fn ask(&mut self, event_loop: &ActiveEventLoop, event: accesskit_winit::WindowEvent) {
+    fn ask(&mut self, event: accesskit_winit::WindowEvent) {
         match event {
             accesskit_winit::WindowEvent::InitialTreeRequested => self.tell_reader(),
             accesskit_winit::WindowEvent::ActionRequested(ask) => {
                 let Some(r) = &mut self.renderer else { return };
                 let out = self.engine.access(&ask, r.fonts());
-                self.deliver(event_loop, out);
+                self.deliver(out);
             }
             accesskit_winit::WindowEvent::AccessibilityDeactivated => {}
         }
@@ -315,7 +484,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         self.renderer = Some(renderer);
     }
 
-    fn open(&mut self, event_loop: &ActiveEventLoop) -> Result<(), Error> {
+    fn start(&mut self, event_loop: &ActiveEventLoop, proxy: &Proxy) -> Result<(), Error> {
         let c = &self.config;
         let attrs = Window::default_attributes()
             .with_title(c.title)
@@ -330,12 +499,13 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(
             event_loop,
             &window,
-            self.proxy.clone(),
+            proxy.clone(),
         ));
         window.set_visible(true);
-        crate::files::open_over(&window);
+        self.window = Arc::downgrade(&window);
+        self.here();
         self.show(Renderer::new(window)?);
-        self.deliver(event_loop, Some(Event::Start));
+        self.deliver(Some(Event::Start));
         if let Some(link) = &mut self.link {
             link.hello(&self.engine);
         }
@@ -489,17 +659,47 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
     }
 }
 
-impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> ApplicationHandler<Wake> for Shell<V, F> {
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, wake: Wake) {
-        if let Wake::Reader(e) = wake {
-            self.logged(
-                |_| ("screen reader".into(), String::new()),
-                |s| s.ask(event_loop, e.window_event),
-            );
-            self.update_window(event_loop);
-            return;
+impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Win for Shell<V, F> {
+    fn id(&self) -> Option<WindowId> {
+        self.window().map(Window::id)
+    }
+
+    fn open(&mut self, event_loop: &ActiveEventLoop, proxy: &Proxy) -> Result<(), Error> {
+        if self.renderer.is_none() {
+            self.start(event_loop, proxy)?;
+            self.update_window();
         }
-        if Bell::here().take() {
+        Ok(())
+    }
+
+    fn event(&mut self, event: WindowEvent) {
+        self.here();
+        let window = self.renderer.as_ref().and_then(Renderer::window);
+        if let (Some(reader), Some(w)) = (&mut self.reader, window) {
+            reader.process_event(w, &event);
+        }
+        if self.pick(&event) {
+            self.update_window();
+        } else if matches!(event, WindowEvent::RedrawRequested) {
+            self.input(event);
+        } else {
+            let what = self.link.is_some().then(|| self.name_of(&event));
+            self.logged(|_| what.unwrap_or_default(), |s| s.input(event));
+        }
+    }
+
+    fn reader(&mut self, event: accesskit_winit::WindowEvent) {
+        self.here();
+        self.logged(
+            |_| ("screen reader".into(), String::new()),
+            |s| s.ask(event),
+        );
+        self.update_window();
+    }
+
+    fn look(&mut self, rung: bool) {
+        self.here();
+        if rung {
             self.logged(
                 |_| ("background".into(), String::new()),
                 |s| s.engine.background(),
@@ -511,14 +711,15 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> ApplicationHandler<Wake
         if let (Some(link), Some(r)) = (&mut self.link, &mut self.renderer) {
             link.answer(&mut self.engine, r.fonts());
         }
-        self.update_window(event_loop);
+        self.update_window();
     }
 
-    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+    fn due(&mut self) -> Option<Instant> {
+        self.here();
         let now = Instant::now();
         self.wake = self.engine.timers(now);
         if self.engine.redraw {
-            self.update_window(event_loop);
+            self.update_window();
         }
         let frozen = self.link.as_ref().is_some_and(Link::frozen);
         if frozen {
@@ -531,57 +732,34 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> ApplicationHandler<Wake
             }
             self.logged(
                 |_| ("~timer".into(), String::new()),
-                |s| s.deliver(event_loop, Some(Event::Tick)),
+                |s| s.deliver(Some(Event::Tick)),
             );
-            self.update_window(event_loop);
+            self.update_window();
         }
         let mut look = None;
         if let (Some(link), Some(r)) = (&mut self.link, &mut self.renderer) {
             look = link.look(&mut self.engine, r.fonts(), now);
         }
-        let next = self
-            .next_tick
-            .filter(|_| !frozen)
-            .into_iter()
-            .chain(self.wake)
-            .chain(look)
-            .min();
-        event_loop.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+        let tick = self.next_tick.filter(|_| !frozen);
+        tick.into_iter().chain(self.wake).chain(look).min()
     }
 
-    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
-        // The GPU surface must go while the display connection is still open.
-        self.reader = None;
-        self.renderer = None;
-    }
-
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.renderer.is_none() {
-            if let Err(e) = self.open(event_loop) {
-                self.fail(event_loop, e);
+    fn end(&mut self) -> Option<End> {
+        if self.handle.take_focus() {
+            if let Some(w) = self.window() {
+                w.set_minimized(false);
+                w.focus_window();
             }
-            self.update_window(event_loop);
         }
-    }
-
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
-        let window = self.renderer.as_ref().and_then(Renderer::window);
-        if let (Some(reader), Some(w)) = (&mut self.reader, window) {
-            reader.process_event(w, &event);
+        if self.handle.closing() {
+            self.end.get_or_insert(End::Closed);
         }
-        if self.pick(&event) {
-            self.update_window(event_loop);
-        } else if matches!(event, WindowEvent::RedrawRequested) {
-            self.input(event_loop, event);
-        } else {
-            let what = self.link.is_some().then(|| self.name_of(&event));
-            self.logged(|_| what.unwrap_or_default(), |s| s.input(event_loop, event));
-        }
+        self.end.take()
     }
 }
 
 impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
-    fn input(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
+    fn input(&mut self, event: WindowEvent) {
         let Some(r) = &mut self.renderer else { return };
         let engine = &mut self.engine;
         let event = match event {
@@ -599,7 +777,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             }
             WindowEvent::RedrawRequested => {
                 if let Err(e) = self.draw() {
-                    self.fail(event_loop, e);
+                    self.end = Some(End::Failed(e));
                     return;
                 }
                 self.engine.hover_after_frame()
@@ -662,12 +840,12 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 let text = event.text.as_deref();
                 let out = engine.key(&event.logical_key, text, r.fonts(), &mut self.clipboard);
-                self.deliver(event_loop, out);
+                self.deliver(out);
                 None
             }
             _ => return,
         };
-        self.deliver(event_loop, event);
-        self.update_window(event_loop);
+        self.deliver(event);
+        self.update_window();
     }
 }

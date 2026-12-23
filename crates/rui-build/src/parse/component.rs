@@ -454,20 +454,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 let rows = match &self.alias {
                     None => None,
                     Some(a) => {
-                        if self.in_virtual || self.for_node.is_some_and(|n| self.has(n, "virtual"))
-                        {
+                        if self.in_virtual || self.for_virtual() {
                             return Err(self.err(node, format!("<{tag}> has its own state, so it can't be in a virtual list's rows (they show different items as you scroll); keep the state in the item")));
                         }
-                        if st
-                            .fields
-                            .iter()
-                            .any(|f| f.public && matches!(f.ty, RustTy::List(_)))
-                        {
-                            return Err(self.err(node, format!("<{tag}> has a list in its state, so v-for can't repeat it yet; keep the list in the item")));
-                        }
-                        let l = &self.lists[a.list];
-                        let count = l.max * l.parent.map_or(1, |p| self.lists[p].max);
-                        Some((a.list, count))
+                        Some((a.list, self.rows_of(a.list)))
                     }
                 };
                 // Named by its id, so Rust can reach it (`ui.wifi`); else <tag>_<n>.
@@ -513,7 +503,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             emits,
             events,
         });
-        let before = self.overlays.len();
+        let before = self.overlays_so_far();
         let r = self.node(root, clip, flow).and_then(|mut n| {
             // The root's own v-if / v-show, with this use's props.
             for key in ["v-if", "v-show"] {
@@ -640,15 +630,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
     fn list_items(&self, path: &str) -> Option<String> {
         let path = path.trim();
         let (head, name) = path.split_once('.')?;
-        let mut around = self.alias.iter().chain(&self.outer);
+        let mut around = self.rows_around();
         if let Some(a) = around.find(|a| a.item == head) {
             let mut subs = self.lists[a.list].subs.iter();
             return subs.find(|x| x.0 == name).map(|x| x.1.clone());
         }
-        let s = self.stores.iter().position(|s| s.name == head)?;
-        let mut lists = self.lists.iter();
-        let l = lists.find(|l| l.parent.is_none() && l.store == s && l.name == name)?;
-        Some(l.item.clone())
+        let (s, name) = self.split_store(path)?;
+        Some(self.lists[self.store_list(s, name)?].item.clone())
     }
 
     /// Props that the component changes and this use doesn't give: as with
@@ -670,7 +658,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             .iter()
             .any(|(p, d)| own(p, d) && !props.contains_key(p));
         // A virtual list's rows show different items as you scroll.
-        if !needs || self.in_virtual || self.for_node.is_some_and(|n| self.has(n, "virtual")) {
+        if !needs || self.in_virtual || self.for_virtual() {
             return Ok(());
         }
         let st = match self.owned.get(tag) {
@@ -710,10 +698,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 st
             }
         };
-        let rows = self.alias.as_ref().map(|a| {
-            let l = &self.lists[a.list];
-            (a.list, l.max * l.parent.map_or(1, |p| self.lists[p].max))
-        });
+        let list = self.alias.as_ref().map(|a| a.list);
+        let rows = list.map(|l| (l, self.rows_of(l)));
         let n = self.instances.entry(format!("{tag} own")).or_insert(0);
         *n += 1;
         let store = format!("{}_own_{n}", tag.replace('-', "_"));

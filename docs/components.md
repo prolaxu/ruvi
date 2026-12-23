@@ -42,8 +42,8 @@ Conventions:
 | Functions `mask`, `initials`, `len`, `upper`, `lower`, `hex` | ✅ | password, avatar, color-picker |
 | Snapshots scrolled down (`RUI_SNAPSHOT_SCROLL`) | ✅ | testing long pages |
 | A component with its own state inside `v-for` (also nested): one copy of its store per row, `ui.expansion_item_1[row]` from Rust | ✅ | a list of expansion items |
-| `v-for` inside `v-for`, two deep: `v-for="t in g.tasks"` in `v-for="(g, gi) in s.groups"`; both items and indexes readable; `s.move(gi, ti)` actions; `g.tasks.len` | ✅ | tree, grid of a list, calendar, kanban |
-| Overlay layer: `<overlay v-if position @close auto-close hover passive>`, drawn on top, modal (unless `passive`), Esc closes | ✅ | dialog, drawer, menu, select, notify, confirm, tooltip |
+| `v-for` inside `v-for`, 8 deep at most: `v-for="t in g.tasks"` in `v-for="(g, gi) in s.groups"`; both items and indexes readable; `s.move(gi, ti)` actions; `g.tasks.len` | ✅ | tree, grid of a list, calendar, kanban |
+| Overlay layer: `<overlay v-if position @close auto-close hover passive>`, drawn on top, modal (unless `passive`), Esc closes; also in the rows of a `v-for` | ✅ | dialog, drawer, menu, select, notify, confirm, tooltip |
 | Handlers and props resolved where they're written (fallthrough `@click`, `$emit` through a child) | ✅ | btn-dropdown, confirm |
 | Hover snapshots (`RUI_SNAPSHOT_CURSOR=x,y`) | ✅ | testing tooltips |
 | Drag input: `@drag="..."` with `$event.x` / `$event.y` (0 to 1 across the box), `$event.dx` / `$event.dy`, `$event.start` and `$event.end` | ✅ | slider, range |
@@ -105,7 +105,7 @@ Conventions:
 | autocomplete | ✅ | your store filters: `@change` fills a list of `<select-option>`s; `:empty` hides it |
 | slider | ✅ | `min`, `max`, `step`, `label`; arrows, Page Up / Down, Home, End |
 | range | ✅ | `v-model:lo` and `v-model:hi` (two fields), `min`, `max`, `step` |
-| date | ✅ | a calendar; the value is `"2026-03-09"`; weeks start on Monday. Not inside a `v-for` |
+| date | ✅ | a calendar; the value is `"2026-03-09"`; weeks start on Monday |
 | time | ✅ | the value is `"14:30"`; `step` for the minutes |
 | color-picker | ✅ | the value is a `rui::Color`: hue, saturation and brightness sliders, hex, swatches |
 | file picker | 🔴 | system dialog |

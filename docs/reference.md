@@ -121,6 +121,8 @@ They go on an element, a component or the window's `<template>`, and count for e
 
 One that closes gives the focus back to what had it before.
 
+In the rows of a `v-for`, one row's is open at a time: the first whose `v-if` holds. A tooltip there doesn't name its control for screen readers, so give that an `aria-label`. An anchored one can't be in a `<scroll>` that is itself in the row, and a list in one can't be `virtual`.
+
 ## Screen readers
 
 What an element is and says is worked out from the page: a box with `@click` is a button named by the text in it, or else by its tooltip; a `v-model` box is a text field; a `v-for` is a list; an `<overlay>` is a dialog named by its first text, and a `passive` one is read out when it opens. These attributes say more, or something else:
@@ -156,6 +158,7 @@ A weight the font doesn't have falls back to the nearest one it does, as in CSS.
 | `<color>` tokens | `ui::colors::NAME`, as `[f32; 4]` |
 | an `id` | `ui::BOX_ID` / `ui::TEXT_ID` (outside lists) |
 | `v-model` fields | `ui.focus(Some("notes.title"))`, `ui.focused_input()` |
+| a store that is a field of `Notes` | `ui.notes.<field>` |
 | a component with its own state | a field per use: `ui.confirm_button_1`, a `Vec` when it is in a `v-for` |
 
 ## Events
@@ -168,7 +171,7 @@ A weight the font doesn't have falls back to the nearest one it does, as in CSS.
 | `Event::Hover { target, item }` | The cursor moved onto a different box with an id. |
 | `Event::Key { key, text, modifiers }` | A key the runtime didn't use for focus or scrolling. |
 | `Event::Resize { width, height }` | The window was resized. |
-| `Event::Close` | The user is closing the window. It closes after this, unless you call `control.stay_open()`. Not sent for `control.exit()` and `rui::exit()`. |
+| `Event::Close` | The user is closing the window. It closes after this, unless you call `control.stay_open()`. Not sent when the app closes it itself, with `control.close()` or `rui::close()`, or ends, with `control.exit()` or `rui::exit()`. |
 
 With `rui::launch`, each of these calls the `App` method of the same name. `view` is called after `start`, `tick`, `click`, `key` and `close`; `@click` actions run before `click`.
 

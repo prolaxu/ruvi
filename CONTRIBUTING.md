@@ -22,6 +22,7 @@ cargo run -q -p rui-build --bin rui-check -- $(git ls-files '*.rui')
 node editors/vscode-rui/test/run.js
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 cargo build -p counter && ci/window.sh     # needs xvfb, xdotool and Mesa
+cargo build -p two-windows && ci/two-windows.sh
 ```
 
 `ci/window.sh` covers what the tests can't: a real window, on Vulkan and on the OpenGL fallback, that opens, draws and closes.

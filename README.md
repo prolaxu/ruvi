@@ -45,7 +45,6 @@ A store is plain Rust. `ui/stores/todos.rs`, shortened:
 #[derive(rui::Store)]
 pub struct Todos {
     pub draft: String,
-    #[rui(max = 200)]
     pub items: Vec<Todo>,
 }
 
@@ -149,6 +148,7 @@ The process manager example uses about 100 MB of memory, mostly the NVIDIA drive
 | `examples/db-client` | A database client for SQLite and MySQL: a schema tree, an SQL editor with completion, and a grid you can edit. |
 | `examples/gallery` | Every kit component, a page per kind; the sidebar switches between them. |
 | `examples/counter` | The smallest one: a store, getters, actions with an index, and components with their tests. |
+| `examples/two-windows` | An app that opens its settings in a second window. |
 | `examples/notes` | A SQLite notes app: two components sharing a store, over a database module that a command line tool also uses. |
 | `examples/rs-process-manager` | A Linux process manager: live charts and a sortable, filterable process table, with event code of its own (`rui::App`). |
 | `editors/vscode-rui` | The VS Code / Cursor extension. |
@@ -165,7 +165,7 @@ The process manager example uses about 100 MB of memory, mostly the NVIDIA drive
 
 ```sh
 python3 editors/vscode-rui/pack.py
-cursor --install-extension editors/vscode-rui/rui-lang-0.9.0.vsix   # or: code --install-extension ...
+cursor --install-extension editors/vscode-rui/rui-lang-0.10.0.vsix   # or: code --install-extension ...
 cargo build --release -p rui-build --bin rui-check                  # for live errors
 ```
 
@@ -175,12 +175,12 @@ cargo build --release -p rui-build --bin rui-check                  # for live e
 
 These are deliberate, for now:
 
-- The tree is fixed at build time. Lists vary only in length, up to their `max` (or without limit when `virtual`), and nest two deep. A component whose own state holds a list, like `<date>`, can't be in a `v-for`.
-- The rows of a `virtual` list all have the same height.
-- One window per app.
-- `margin`, `align` and `justify` can't follow state (they can change with window width, through `md:` utilities). Ids are static.
+- The tree is fixed at build time: `v-if` shows and hides what is written, and `v-for` repeats it. A list that isn't `virtual` shows its first `max` rows (100 unless you say otherwise) and prints a warning when it has more, and lists in each other for 4,000 together, 8 deep at most.
+- A `virtual` list has no such limit, but only goes top to bottom, and can't be in another list's rows.
+- `margin`, `align`, `justify` and a `<text>`'s size can't follow state (they can change with window width, through `md:` utilities). Ids are static.
 - A `<text>`'s size and color don't change with window width; only its visibility does (`md:hidden`).
-- Store fields must be plain values or `Vec`s of items; a store can't hold another store.
+- Store fields are plain values, other stores, or `Vec`s of items; a `Vec` of numbers or text needs an item struct around them.
+- Windows don't share stores; they send each other values.
 - Made for and tested on Linux (Vulkan, with an OpenGL fallback). It builds for Windows and macOS, but nobody has tried it there.
 
 ## Develop

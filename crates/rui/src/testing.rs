@@ -21,6 +21,7 @@
 //! Text is measured roughly (half its size per character), so test what is
 //! shown and what happens, not exact pixel positions.
 
+use crate::asks::{NewWindow, Opened};
 use crate::background::Bell;
 use crate::dev::{Issue, Level};
 use crate::edit::{Geometry, Line};
@@ -35,6 +36,10 @@ pub struct Screen<V: View, A: App<V> = ()> {
     app: A,
     clipboard: Copied,
     exited: bool,
+    /// What [`crate::open_window`] opened from here, and what whoever opened
+    /// this one holds.
+    opened: Vec<NewWindow>,
+    handle: Opened,
     /// The pretend clock, moved by [`Screen::wait`].
     now: Instant,
 }
@@ -47,7 +52,7 @@ impl<V: View> Screen<V> {
 
     /// Shows `view` in a `width` x `height` window (`md:` styles apply from 768 wide).
     pub fn with_size(view: V, width: f32, height: f32) -> Self {
-        Self::start(view, (), width, height)
+        Self::start(view, (), width, height, Opened::default())
     }
 }
 
@@ -55,16 +60,18 @@ impl<V: View, A: App<V>> Screen<V, A> {
     /// Shows `view` in a 1000 x 800 window with `app` handling its events,
     /// as [`crate::launch`] would.
     pub fn with_app(view: V, app: A) -> Self {
-        Self::start(view, app, 1000.0, 800.0)
+        Self::start(view, app, 1000.0, 800.0, Opened::default())
     }
 
-    fn start(view: V, app: A, width: f32, height: f32) -> Self {
+    fn start(view: V, app: A, width: f32, height: f32, handle: Opened) -> Self {
         crate::files::pretend(None);
         let mut s = Self {
             engine: Engine::new(view, (width, height), true),
             app,
             clipboard: Copied::default(),
             exited: false,
+            opened: Vec::new(),
+            handle,
             now: Instant::now(),
         };
         s.deliver(Some(Event::Start));
@@ -87,8 +94,24 @@ impl<V: View, A: App<V>> Screen<V, A> {
         &self.app
     }
 
+    /// The first window that [`crate::open_window`] opened from here and that
+    /// this wasn't asked for yet, with the UI and the app it was given:
+    /// `s.opened::<settings::UiState, ()>()`. `None` if there is none, or it
+    /// has another UI.
+    pub fn opened<W, B>(&mut self) -> Option<Screen<W, B>>
+    where
+        W: View + 'static,
+        B: App<W> + 'static,
+    {
+        let at = self.opened.iter().position(|n| n.ui.is::<(W, B)>())?;
+        let new = self.opened.remove(at);
+        let (view, app) = *new.ui.downcast::<(W, B)>().ok()?;
+        let (w, h) = (new.config.width as f32, new.config.height as f32);
+        Some(Screen::start(view, app, w, h, new.handle))
+    }
+
     /// Whether the window closed: by [`Screen::close`], or by the app itself
-    /// with [`crate::Control::exit`] or [`crate::exit`].
+    /// with [`crate::close`] or [`crate::exit`].
     pub fn exited(&self) -> bool {
         self.exited
     }
@@ -99,7 +122,16 @@ impl<V: View, A: App<V>> Screen<V, A> {
         if let Some(text) = crate::asks::take_copy() {
             self.clipboard.set(text);
         }
-        self.exited |= crate::asks::take_exit();
+        let closed = [
+            crate::asks::take_exit(),
+            crate::asks::take_close(),
+            self.handle.closing(),
+        ];
+        self.exited |= closed.contains(&true);
+        if self.exited {
+            self.handle.gone();
+        }
+        self.opened.extend(crate::asks::take_windows());
         // Each frame may need another: scrolling brings new rows into view.
         for _ in 0..10 {
             if !self.engine.frame(0.5, &mut Estimate) {
@@ -625,7 +657,7 @@ impl<V: View, A: App<V>> Screen<V, A> {
             let control = self.engine.deliver(event, &mut |ui, event, ctl| {
                 crate::app::handle(app, ui, event, ctl)
             });
-            self.exited |= control.exit || (closing && !control.stay);
+            self.exited |= control.exit || control.close || (closing && !control.stay);
         }
         self.update();
         // What moved may now be under a still pointer.

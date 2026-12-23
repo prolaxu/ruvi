@@ -118,6 +118,8 @@ pub(super) struct Alias {
     pub(super) list: usize,
     /// `:key="t.id"`, as code: `.id`.
     pub(super) key: Option<String>,
+    /// How many components it is in: names of others can be the same.
+    pub(super) frame: usize,
 }
 
 /// How the parent lays out its children, which a `v-for` list follows.
@@ -307,8 +309,10 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) linked: Vec<PathBuf>,
     /// The `v-for` whose template is being parsed.
     pub(super) alias: Option<Alias>,
-    /// In a nested `v-for`: the outer one's names.
-    pub(super) outer: Option<Alias>,
+    /// In a nested `v-for`: the names of those around it, outermost first.
+    pub(super) outer: Vec<Alias>,
+    /// How many copies of what is parsed now the lists around it make.
+    pub(super) room: usize,
     /// The element with that `v-for`, while it is parsed as the template.
     pub(super) for_node: Option<XNode<'a, 'input>>,
     /// In a virtual list's rows, at any depth.
@@ -334,6 +338,11 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) instances: HashMap<String, usize>,
     /// `<overlay>`s found so far.
     pub(super) overlays: Vec<Overlay>,
+    /// Those in the rows of the list being parsed.
+    pub(super) apart: Vec<Apart>,
+    /// How many `v-for`s are around the overlay being parsed, whose boxes
+    /// aren't copied for their rows.
+    pub(super) base: usize,
     /// Closing actions of the `auto-close` overlays being parsed: every
     /// click inside one also closes it.
     pub(super) auto_close: Vec<Action>,
@@ -398,7 +407,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             scripts: Vec::new(),
             linked: Vec::new(),
             alias: None,
-            outer: None,
+            outer: Vec::new(),
+            room: 1,
             for_node: None,
             in_virtual: false,
             overrides: HashSet::new(),
@@ -414,6 +424,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             child_radius: None,
             effects: Effects::default(),
             overlays: Vec::new(),
+            apart: Vec::new(),
+            base: 0,
             auto_close: Vec::new(),
             structs: Vec::new(),
             root_local: None,

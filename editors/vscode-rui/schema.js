@@ -74,7 +74,7 @@ const directives = {
   'v-show': { doc: 'Like `v-if`.', kind: 'bool', expr: true },
   'v-for': { doc: 'Repeats the element for each item of a store\'s list: `v-for="note in notes.all"` or `v-for="(note, i) in notes.all"`. Inside, `note.field` reads the item and `i` is its index.', kind: 'for' },
   key: { doc: 'With `v-for`: what no other item has, `:key="note.id"`. A component\'s own state then follows its item when the list changes.', expr: true },
-  virtual: { doc: 'With `v-for` on rows of a fixed height (`h-10`): lays out only the rows on screen, so a list of any length costs the same. Put the list in a `<scroll>`. Takes no value.', bare: true },
+  virtual: { doc: 'With `v-for`: lays out only the rows on screen, so a list of any length costs the same. Rows with a fixed height (`h-10`) cost the least; without one, each is as tall as what is in it. Put the list in a `<scroll>`. Takes no value.', bare: true },
 };
 
 const ROLES = [

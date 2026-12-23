@@ -56,14 +56,15 @@ impl Resolve for Scope<'_, '_, '_> {
                 None => Err("'focused' can only be used inside a box with v-model".into()),
             };
         }
-        for a in cx.alias.iter().chain(cx.outer.as_ref()) {
+        for a in cx.rows_around() {
             if a.index.as_deref() == Some(path) {
                 return Ok((Sym::Index(a.list), VarType::F32));
             }
             if parts[0] == a.item {
                 let l = &cx.lists[a.list];
                 // `g.tasks.len`: how many items a nested list has.
-                if let [_, sub, "len"] = parts[..] {
+                let member = path[a.item.len()..].trim_start_matches('.');
+                if let Some(sub) = member.strip_suffix(".len") {
                     if l.subs.iter().any(|x| x.0 == sub) {
                         return Ok((
                             Sym::Item {
@@ -77,13 +78,13 @@ impl Resolve for Scope<'_, '_, '_> {
                         ));
                     }
                 }
-                let [_, member] = parts[..] else {
+                if member.is_empty() {
                     let names: Vec<&str> = l.members.iter().map(|m| m.name.as_str()).collect();
                     return Err(format!(
                         "'{path}' is an item; use one of its fields: {}",
                         names.join(", ")
                     ));
-                };
+                }
                 let m = l.members.iter().find(|m| m.name == member).ok_or_else(|| {
                     let names: Vec<&str> = l.members.iter().map(|m| m.name.as_str()).collect();
                     let subs = if l.subs.iter().any(|x| x.0 == member) {
@@ -111,8 +112,7 @@ impl Resolve for Scope<'_, '_, '_> {
         }
         let full = cx.local(path);
         let path = full.as_str();
-        let parts: Vec<&str> = path.split('.').collect();
-        let Some(s) = cx.stores.iter().position(|s| s.name == parts[0]) else {
+        let Some((s, rest)) = cx.split_store(path) else {
             let names: Vec<&str> = cx.stores.iter().map(|s| s.name.as_str()).collect();
             return Err(if names.is_empty() {
                 format!("undefined name '{path}'; there are no stores (#[derive(rui::Store)] in an <rscript>)")
@@ -124,7 +124,8 @@ impl Resolve for Scope<'_, '_, '_> {
             });
         };
         let store = &cx.stores[s];
-        match parts[1..] {
+        let parts: Vec<&str> = rest.split('.').filter(|p| !p.is_empty()).collect();
+        match parts[..] {
             [] => Err(format!(
                 "'{path}' is a store; use one of its fields, like {path}.<name>"
             )),
@@ -139,17 +140,21 @@ impl Resolve for Scope<'_, '_, '_> {
                 {
                     return Ok((Sym::Getter(g), cx.getters[g].ty));
                 }
-                if cx.lists.iter().any(|l| l.store == s && l.name == name) {
+                if cx.store_list(s, name).is_some() {
                     return Err(format!(
                         "'{path}' is a list; repeat over it with v-for=\"x in {path}\" or count it with {path}.len"
                     ));
                 }
                 Err(cx.no_member(s, name, &store.ty))
             }
-            [name, "len"] => match cx.lists.iter().position(|l| l.store == s && l.name == name) {
+            [name, "len"] => match cx.store_list(s, name) {
                 Some(l) => Ok((Sym::ListLen(l), VarType::F32)),
                 None => Err(format!("store '{}' has no list '{name}'", store.name)),
             },
+            // Not a store in this one.
+            [name, ..] if cx.store_list(s, name).is_none() && !cx.is_var(s, name) => {
+                Err(cx.no_member(s, name, &store.ty))
+            }
             _ => Err(format!(
                 "'{path}': write store.field, store.getter or store.list.len"
             )),
@@ -231,6 +236,14 @@ impl Ctx<'_, '_> {
     pub(super) fn members_of(&self, name: &str) -> Vec<Member> {
         let mut all = self.structs.iter();
         all.find(|x| x.name == name)
-            .map_or(Vec::new(), item_members)
+            .map_or(Vec::new(), |it| self.item_members(it))
+    }
+
+    /// Whether store `s` has a field or getter `name`.
+    fn is_var(&self, s: usize, name: &str) -> bool {
+        let mut vars = self.vars.iter();
+        let mut getters = self.getters.iter();
+        vars.any(|v| v.store == s && v.name == name)
+            || getters.any(|g| g.store == s && g.name == name)
     }
 }

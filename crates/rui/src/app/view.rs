@@ -99,6 +99,16 @@ pub trait View {
     fn focus_on(&mut self, path: &str) {
         let _ = path;
     }
+    /// Which row an overlay in the rows of a list shows (`layer` is its
+    /// `Meta::layers` index); none when it is closed.
+    fn open_row(&self, _layer: usize) -> Option<usize> {
+        None
+    }
+    /// For a tooltip in the rows of a list: the row that the pointer is over
+    /// the host of. Returns whether that changes what it shows.
+    fn set_open_row(&mut self, _layer: usize, _row: Option<usize>) -> bool {
+        false
+    }
     /// Runs the `@close` of overlay `layer` (`Meta::layers` index).
     fn close(&mut self, layer: usize) -> bool {
         let _ = layer;
@@ -124,6 +134,10 @@ pub trait View {
     fn window(&self, list: usize) -> usize {
         let _ = list;
         0
+    }
+    /// How tall the rows of an uneven virtual list are.
+    fn rows(&self, _list: usize) -> Option<&crate::Rows> {
+        None
     }
     /// Shows rows from `first` on in a virtual list. Returns true if that
     /// changed what it shows.

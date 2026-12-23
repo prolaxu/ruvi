@@ -83,6 +83,12 @@ fn scroll_areas_and_virtual_lists() {
         r#"<col><text v-for="p in sys.procs" virtual>{{ p.name }}</text></col>"#,
     ));
     assert!(m.contains("fixed height"), "{m}");
+    // A box without one is as tall as what is in it.
+    let c = code(&app(
+        r#"<scroll class="h-40"><col v-for="p in sys.procs" virtual><text>{{ p.name }}</text></col></scroll>"#,
+    ));
+    assert!(c.contains("::rui::layout::window_of("));
+    assert!(c.contains("uneven: true") && c.contains("fn rows("));
     let (m, _) = fail(&app(r#"<text virtual>x</text>"#));
     assert!(m.contains("virtual goes on an element with v-for"), "{m}");
     let c = code(&app(
@@ -91,6 +97,63 @@ fn scroll_areas_and_virtual_lists() {
     assert!(c.contains("::rui::ScrollArea { index: "));
     assert!(c.contains("::rui::layout::window("));
     assert!(c.contains("cx.extent(0, "), "the area's content height");
+}
+
+#[test]
+fn popups_in_rows() {
+    // One set of boxes, whatever the number of rows.
+    let menu = r#"<overlay v-if="p.cpu > 1" position="anchor" @close="p.cpu = 0"><box class="p-2"><text>{{ p.name }}</text></box></overlay>"#;
+    let row = |inside: &str| {
+        app(&format!(
+            r#"<col><box v-for="p in sys.procs" class="h-8">{inside}</box></col>"#
+        ))
+    };
+    let c = code(&row(menu));
+    assert!(c.contains("rui_open") && c.contains("fn rui_find_0"), "{c}");
+    assert_eq!(c.matches("::rui::Layer {").count(), 1);
+
+    let (m, _) = fail(&app(
+        r#"<box class="p-2 bg-white/5"><col v-for="p in sys.procs"><text>{{ p.name }}</text><overlay v-if="p.cpu > 1" position="anchor" @close="p.cpu = 0"><box><text>x</text></box></overlay></col></box>"#,
+    ));
+    assert!(m.contains("inside the same v-for row"), "{m}");
+    let (m, _) = fail(&row(&format!(
+        r#"<scroll class="h-4"><box>{menu}</box></scroll>"#
+    )));
+    assert!(m.contains("<scroll>"), "{m}");
+    let (m, _) = fail(&row(
+        r#"<overlay v-if="p.cpu > 1" @close="p.cpu = 0"><scroll class="h-20"><box v-for="q in sys.procs" virtual class="h-8"><text>{{ q.name }}</text></box></scroll></overlay>"#,
+    ));
+    assert!(
+        m.contains("a list in a popup of a v-for row can't be virtual"),
+        "{m}"
+    );
+}
+
+#[test]
+fn lists_of_any_depth() {
+    // `Card` has cards, and so on.
+    let deep = |n: usize| {
+        let mut s = r#"<col v-for="c0 in board.cols"><text>{{ c0.name }}</text>"#.to_string();
+        for k in 1..n {
+            s += &format!(r#"<col v-for="c{k} in c{}.cards">"#, k - 1);
+        }
+        s + "<text>x</text>" + &"</col>".repeat(n)
+    };
+    let small = BOARD.replace(
+        "pub cards: Vec<Card>,",
+        "#[rui(max = 1)] pub cards: Vec<Card>,",
+    );
+    let small = small.replace("#[rui(max = 5)]", "");
+    let src = |n| format!("{small}<template><col>{}</col></template>", deep(n));
+    let c = code(&src(4));
+    assert!(c.contains("cx.at[2] = cx.slot;"));
+    code(&src(8));
+    let (m, _) = fail(&src(9));
+    assert!(m.contains('8'), "{m}");
+    // The same list in the rows of another, and of itself.
+    code(&app(
+        r#"<col><row v-for="p in sys.procs"><text>{{ p.name }}</text><text v-for="q in sys.procs">{{ q.name }}{{ p.name }}</text></row></col>"#,
+    ));
 }
 
 #[test]
@@ -108,8 +171,8 @@ fn nested_v_for() {
         c.contains("v.board.cols[cx.slot].cards.len()"),
         "inner list length"
     );
-    assert!(c.contains("cx.outer = cx.slot;"));
-    assert!(c.contains("for (row, it0) in self.board.cols.iter().skip(first).take(4).enumerate()"));
+    assert!(c.contains("cx.at[0] = cx.slot;"));
+    assert!(c.contains("for (r0, it0) in self.board.cols.iter().take(4).enumerate()"));
     assert!(
         c.contains("it.title") && c.contains("it0.name"),
         "inner and outer items"
@@ -119,10 +182,6 @@ fn nested_v_for() {
     assert!(c.contains("parent: Some(0)"));
 
     let cases = [
-        (
-            r#"<col v-for="c in board.cols"><text v-for="k in board.cols">x</text></col>"#,
-            "repeats over a list of the outer item",
-        ),
         (
             r#"<col v-for="c in board.cols"><text v-for="k in c.nope">x</text></col>"#,
             "their lists are: cards, many",
@@ -136,8 +195,8 @@ fn nested_v_for() {
             "too many slots",
         ),
         (
-            r#"<col v-for="c in board.cols"><col v-for="k in c.cards"><text v-for="z in k.cards">x</text></col></col>"#,
-            "two deep at most",
+            r#"<col v-for="c in board.cols"><col v-for="k in c.cards"><col v-for="z in k.cards"><text v-for="y in z.cards">x</text></col></col></col>"#,
+            "too many slots",
         ),
         (
             r#"<col v-for="c in board.cols"><text v-for="k in c.cards" virtual class="h-8">x</text></col>"#,
@@ -206,9 +265,9 @@ fn stateful_components_in_v_for() {
         c.contains("v.fold_1[cx.slot].open"),
         "layout reads the row's copy"
     );
-    assert!(c.contains("v.fold_2[cx.outer * 5 + cx.slot].open"));
+    assert!(c.contains("v.fold_2[cx.at[0] * 5 + cx.slot].open"));
     assert!(c.contains("self.fold_1[i].bump()"));
-    assert!(c.contains("self.fold_2[(i0 * 5 + i)].bump()"));
+    assert!(c.contains("self.fold_2[i0 * 5 + i].bump()"));
     assert!(
         c.contains("self.fold_1[i].open = !"),
         "assignments use the row too"
@@ -218,4 +277,24 @@ fn stateful_components_in_v_for() {
         "{BOARD}{comp}<template><scroll class=\"h-20\"><col v-for=\"c in board.big\" virtual class=\"h-8\"><fold label=\"x\" /></col></scroll></template>"
     ));
     assert!(m.contains("can't be in a virtual list"), "{m}");
+}
+
+#[test]
+fn a_list_too_long_for_its_rows_is_reported_in_every_build() {
+    let c = code(&board(
+        r#"<col><col v-for="c in board.cols"><text v-for="k in c.cards">{{ k.title }}</text></col></col>"#,
+    ));
+    let line = |what: &str| {
+        let at = c.find(what).unwrap_or_else(|| panic!("no {what} in\n{c}"));
+        c[..at].lines().last().unwrap_or_default().to_string()
+    };
+    line(r#"::rui::__cut("board.cols","#);
+    let inner = line(r#"::rui::__cut("board.cols[..].cards","#);
+    assert!(inner.contains("for ("), "in each outer row: {inner}");
+    assert!(!inner.contains("debug_assertions"));
+    // A virtual list shows all of its rows.
+    let c = code(&app(
+        r#"<col><scroll height="80"><row v-for="p in sys.procs" virtual height="20"><text>{{ p.name }}</text></row></scroll></col>"#,
+    ));
+    assert!(!c.contains("__cut"));
 }

@@ -184,6 +184,8 @@ pub(super) const BUILTIN_TAGS: &[&str] = &[
 pub(super) const DECL_TAGS: &[&str] = &["import", "rscript", "style", "component", "template"];
 /// Upper bound on a list's `max`, to keep the box arrays sane.
 pub(super) const MAX_LIST: usize = 10_000;
+/// How deep `v-for`s go in one another; `rui::layout::Cx::at` has this many.
+pub(super) const MAX_LISTS: usize = 8;
 /// The most row slots a list inside a list may have in all (outer max
 /// times inner max).
 pub(super) const MAX_NESTED: usize = 4000;
@@ -241,6 +243,9 @@ pub(super) const DEFAULT_TEXT_COLOR: [f32; 4] = [0.973, 0.980, 0.988, 1.0];
 pub(super) const DEFAULT_RIPPLE: [f32; 4] = [1.0, 1.0, 1.0, 0.22];
 
 /// Names the generated `UiState` already uses, plus keywords.
+/// How deep stores and items can be in each other.
+pub(super) const MAX_PARTS: usize = 8;
+
 pub(super) const RESERVED: &[&str] = &[
     "new",
     "default",

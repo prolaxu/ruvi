@@ -168,7 +168,8 @@ fn vue_template_syntax() {
     let Step::Call(c) = &pick.steps[0] else {
         panic!()
     };
-    assert_eq!(c.index.as_deref(), Some("procs"));
+    assert_eq!(c.index.len(), 1);
+    assert_eq!(ui.lists[c.index[0]].name, "procs");
 }
 
 #[test]

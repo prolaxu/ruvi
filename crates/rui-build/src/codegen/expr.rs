@@ -7,6 +7,11 @@ impl Gen {
     /// Code for whether overlay `o` is open: its own `v-if`, and that of any
     /// overlay it is in.
     pub(super) fn overlay_open(&self, ui: &Ui, o: &Overlay, at: At) -> String {
+        if o.list.is_some() {
+            let k = ui.overlays.iter().position(|p| p.backdrop == o.backdrop);
+            let base = if at == At::Layout { "v" } else { "self" };
+            return format!("{base}.rui_open[{}].is_some()", k.expect("one of them"));
+        }
         let own = o.show.as_ref().map(|e| self.code(e, at));
         let around = ui.overlay_around(o).map(|p| self.overlay_open(ui, p, at));
         match (around, own) {
@@ -51,20 +56,9 @@ impl Gen {
                 )
             }
             Sym::ListLen(l) => {
-                let d = &self.lists[*l];
-                // A virtual list shows every item; others at most `max`.
-                if self
-                    .spans
-                    .iter()
-                    .any(|sp| sp.list == *l && sp.window.is_some())
-                {
-                    format!("({base}.{}.{}.len() as f32)", self.stores[d.store], d.name)
-                } else {
-                    format!(
-                        "({base}.{}.{}.len().min({}) as f32)",
-                        self.stores[d.store], d.name, d.max
-                    )
-                }
+                // All of them, also those there is no row for: a page can then
+                // say how many it doesn't show.
+                format!("({}.len() as f32)", self.list_in(*l, base, at))
             }
             Sym::Getter(g) => {
                 let g = &self.getters[*g];
@@ -81,35 +75,16 @@ impl Gen {
                 call,
                 ..
             } => {
-                // The current row's item, or in a nested list the outer row's.
-                let own = self.is_own(*list);
                 let place = match at {
                     At::Layout => {
-                        let l = &self.lists[*list];
-                        let s = &self.stores[l.store];
-                        match l.parent {
-                            None if own => format!("v.{s}.{}[cx.slot]", l.name),
-                            None => format!("v.{s}.{}[cx.outer]", l.name),
-                            Some(p) => format!(
-                                "v.{s}.{}[cx.outer].{}[cx.slot]",
-                                self.lists[p].name, l.name
-                            ),
-                        }
+                        let i = self.index(*list, at);
+                        format!("{}[{i}]", self.list_in(*list, "v", at))
                     }
-                    _ if own => "it".into(),
-                    _ => "it0".into(),
+                    At::Method => self.item(*list),
                 };
                 read(format!("{place}.{field}"), *access, *call)
             }
-            Sym::Index(list) => {
-                let own = self.is_own(*list);
-                match (at, own) {
-                    (At::Layout, true) => "(cx.slot as f32)".into(),
-                    (At::Layout, false) => "(cx.outer as f32)".into(),
-                    (_, true) => "(i as f32)".into(),
-                    (_, false) => "(i0 as f32)".into(),
-                }
-            }
+            Sym::Index(list) => format!("({} as f32)", self.index(*list, at)),
             Sym::Focused(k) => {
                 let row = self.inputs[*k].map_or("0".into(), |l| self.row_of(l, at));
                 format!("({base}.rui_focus == ::std::option::Option::Some(({k}, {row})))")

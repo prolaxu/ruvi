@@ -1,0 +1,132 @@
+<!-- Stores in stores, and structs in list items. -->
+<rscript>
+import { input } from "rui:kit";
+import tuner from "@/parts/tuner.rui";
+
+#[derive(rui::Store)]
+pub struct App {
+    pub title: String,
+    pub player: Player,
+    #[rui(max = 4)]
+    pub people: Vec<Person>,
+    log: Vec<String>,
+}
+
+#[derive(rui::Store)]
+pub struct Player {
+    pub name: String,
+    pub volume: i32,
+    pub mix: Mix,
+    #[rui(max = 4)]
+    pub queue: Vec<Song>,
+}
+
+#[derive(rui::Store)]
+pub struct Mix {
+    #[rui(default = 3)]
+    pub bass: i32,
+    pub muted: bool,
+}
+
+#[derive(rui::Item)]
+pub struct Song {
+    pub name: String,
+    pub by: Person,
+}
+
+#[derive(rui::Item)]
+pub struct Person {
+    pub name: String,
+    pub home: Address,
+}
+
+#[derive(rui::Item)]
+pub struct Address {
+    pub town: String,
+    pub open: bool,
+    #[rui(max = 4)]
+    pub rooms: Vec<Room>,
+}
+
+#[derive(rui::Item)]
+pub struct Room {
+    pub name: String,
+}
+
+impl App {
+    pub fn init(&mut self) {
+        // What is in it has started already.
+        self.title = format!("started with {}", self.player.name);
+    }
+
+    pub fn loud(&self) -> bool {
+        self.player.loud()
+    }
+
+    pub fn quiet(&mut self) {
+        self.player.volume = 0;
+        self.log.push("quiet".into());
+    }
+}
+
+impl Player {
+    pub fn init(&mut self) {
+        self.name = "radio".into();
+    }
+
+    pub fn loud(&self) -> bool {
+        self.volume > 5
+    }
+
+    pub fn up(&mut self, by: i32) {
+        self.volume += by;
+    }
+
+    pub fn play(&mut self, i: usize) {
+        self.name = self.queue[i].name.clone();
+    }
+}
+
+impl Mix {
+    pub fn label(&self) -> String {
+        format!("bass {}", self.bass)
+    }
+}
+
+impl Address {
+    pub fn label(&self) -> String {
+        format!("of {}", self.town)
+    }
+}
+</rscript>
+
+<template title="nested" width="500" height="900">
+    <col class="p-4 gap-2">
+        <text>{{ app.title }}</text>
+        <text>{{ app.player.name }} at {{ app.player.volume }}</text>
+        <text v-if="app.loud">app loud</text>
+        <text v-if="app.player.loud">player loud</text>
+        <text>{{ app.player.mix.label }}</text>
+        <text v-if="app.player.mix.muted">muted</text>
+        <box class="min-h-6 px-2" @click="app.player.up(4)"><text>up</text></box>
+        <box class="min-h-6 px-2" @click="app.player.mix.bass += 1"><text>more bass</text></box>
+        <box class="min-h-6 px-2" @click="app.player.mix.muted = !app.player.mix.muted"><text>mute</text></box>
+        <box class="min-h-6 px-2" @click="app.quiet"><text>quiet</text></box>
+        <input id="name" v-model="app.player.name" class="w-full" aria-label="Name" />
+        <text>queue {{ app.player.queue.len }}</text>
+        <row v-for="(s, i) in app.player.queue" class="gap-2">
+            <box class="min-h-6 px-2" @click="app.player.play(i)"><text>play {{ s.name }}</text></box>
+            <text>{{ s.by.name }} {{ s.by.home.label }}</text>
+            <box class="min-h-6 px-2" @click="s.by.home.open = !s.by.home.open"><text>rooms of {{ s.by.name }}</text></box>
+            <text>{{ s.by.home.rooms.len }} rooms</text>
+            <row v-if="s.by.home.open" class="gap-1">
+                <text v-for="r in s.by.home.rooms">{{ r.name }}</text>
+            </row>
+        </row>
+        <tuner name="first" />
+        <row v-for="p in app.people" class="gap-2">
+            <input v-model="p.home.town" class="w-32" :aria-label="'Town of ' + p.name" />
+            <tuner :name="p.name" />
+        </row>
+    </col>
+</template>

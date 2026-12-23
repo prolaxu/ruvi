@@ -23,8 +23,9 @@ pub struct Cx<'a> {
     pub ob: usize,
     pub ot: usize,
     pub slot: usize,
-    /// In a nested list's row: the outer list's row.
-    pub outer: usize,
+    /// In a nested list's row: the rows of the lists around it, outermost
+    /// first.
+    pub at: [usize; 8],
     /// The window's width, for `md:`-style variants.
     pub window: f32,
     /// The window's height, for `max-h-screen`.
@@ -36,6 +37,8 @@ pub struct Cx<'a> {
     pub words: bool,
     /// In a grid: its cells, for the list in it to place its items in.
     cells: Option<Cells>,
+    /// The row heights of the virtual lists whose rows differ.
+    pub rows: Vec<crate::Rows>,
     /// Content height of each box that is a `<scroll>` area.
     pub extents: Vec<f32>,
     /// The children of every container being laid out, innermost last: one
@@ -77,7 +80,8 @@ impl<'a> Cx<'a> {
             ob: 0,
             ot: 0,
             slot: 0,
-            outer: 0,
+            at: [0; 8],
+            rows: Vec::new(),
             window: 0.0,
             height: 0.0,
             natural: false,
@@ -482,6 +486,45 @@ pub fn window<V>(
     } else {
         len as f32 * pitch - (pitch - row_height(pitch, l.gap))
     };
+    [inner_w, h]
+}
+
+/// The same for rows that differ in height, which `cx.rows[known]` keeps:
+/// each is right after the one before it.
+pub fn window_of<V>(
+    v: &V,
+    cx: &mut Cx,
+    l: &List<V>,
+    len: usize,
+    first: usize,
+    known: usize,
+    inner_w: f32,
+) -> [f32; 2] {
+    let (sb, st) = (l.boxes.1 - l.boxes.0, l.texts.1 - l.texts.0);
+    let (ob, ot, slot) = (cx.ob, cx.ot, cx.slot);
+    let mut rows = std::mem::take(&mut cx.rows[known]);
+    rows.fit(len, inner_w);
+    let shown = len.saturating_sub(first).min(l.max);
+    let at = |cx: &mut Cx, s: usize| {
+        cx.ob = ob + s * sb;
+        cx.ot = ot + s * st;
+        cx.slot = first + s;
+    };
+    for s in 0..shown {
+        at(cx, s);
+        let size = (l.item)(v, cx, inner_w, None);
+        rows.set(first + s, size[1] + l.gap);
+    }
+    let mut y = rows.top(first);
+    for s in 0..shown {
+        at(cx, s);
+        cx.shift(l.boxes, l.texts, 0.0, y);
+        y = rows.top(first + s + 1);
+    }
+    (cx.ob, cx.ot, cx.slot) = (ob, ot, slot);
+    hide_slots(cx, l, shown);
+    let h = (rows.top(len) - l.gap).max(0.0);
+    cx.rows[known] = rows;
     [inner_w, h]
 }
 

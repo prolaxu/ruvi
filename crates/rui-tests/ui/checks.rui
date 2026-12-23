@@ -52,6 +52,7 @@ pub struct Checks {
         <box v-if="checks.show == 'small'" class="w-4 h-4 bg-primary" @click="checks.clicked = 'small'" />
         <box v-if="checks.show == 'drag'" class="h-8 bg-surface" @drag="checks.rate = $event.x" />
         <text v-for="r in checks.rows" class="text-sm text-text">{{ r.name }}</text>
+        <text v-if="checks.rows.len > 3" class="text-sm text-text">{{ checks.rows.len - 3 }} more</text>
         <overlay v-if="checks.open"><box class="p-4 bg-surface"><text class="text-sm text-text">Stuck</text></box></overlay>
     </col>
 </template>

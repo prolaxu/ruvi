@@ -21,7 +21,7 @@ impl Gen {
             let (before, text) = match &i.target {
                 Some(t) => (String::new(), self.text_of(t)),
                 None => {
-                    let item = i.list.map_or(String::new(), |l| self.item_lets(l));
+                    let item = i.list.map_or(String::new(), |l| self.items_try(l, true));
                     let value = self.code(&i.value, At::Method);
                     (
                         format!("{item}let now = ::std::string::ToString::to_string(&{value}); if self.rui_typed != now {{ self.rui_typed = now; }} "),
@@ -205,7 +205,7 @@ impl Gen {
             self.line("        if key.is(NamedKey::Escape) {");
             for o in closing.iter().rev() {
                 let show = self.overlay_open(ui, o, At::Method);
-                let run = self.run(o.close.as_ref().expect("filtered"));
+                let run = self.run_close(ui, o, o.close.as_ref().expect("filtered"));
                 self.line(format!("            if {show} {{ {run} return true; }}"));
             }
             self.line("        }");
@@ -415,7 +415,10 @@ impl Gen {
                 let Some(close) = o.close.as_ref().filter(|_| o.timeout > 0.0) else {
                     continue;
                 };
-                self.line(format!("            {k} => {{ {} true }}", self.run(close)));
+                self.line(format!(
+                    "            {k} => {{ {} true }}",
+                    self.run_close(ui, o, close)
+                ));
             }
             self.line("            _ => false,");
             self.line("        }");
@@ -428,20 +431,38 @@ impl Gen {
         }
     }
 
-    /// `run`, given the row `item` from the runtime: `i` (and in a nested
-    /// list the outer row `i0`) when the action uses them.
+    /// `run`, given the row `item` from the runtime: `i`, and in a nested
+    /// list `i0` and so on, when the action uses them.
     pub(super) fn with_item(&self, a: &Action) -> String {
         if !a.uses_index() {
             return self.run(a);
         }
-        match a.list.map(|l| &self.lists[l]) {
-            Some(l) if l.parent.is_some() => format!(
-                "#[allow(unused_variables)] if let Some((i0, i)) = item.map(|item| (item / {m}, item % {m})) {}",
-                self.run(a),
-                m = l.max
+        let run = self.run(a);
+        let Some(l) = a.list else {
+            return format!("if let Some(i) = item {run}");
+        };
+        let around = self.cur_list.replace(Some(l));
+        let (names, each) = self.rows_from(l, "item");
+        self.cur_list.set(around);
+        match names.starts_with('(') {
+            true => format!(
+                "#[allow(unused_variables)] if let Some({names}) = item.map(|item| {each}) {run}"
             ),
-            _ => format!("if let Some(i) = item {}", self.run(a)),
+            false => format!("if let Some(i) = item {run}"),
         }
+    }
+
+    /// What closes overlay `o`: for one in a list's rows, in the row it shows.
+    fn run_close(&self, ui: &Ui, o: &Overlay, close: &Action) -> String {
+        if o.list.is_none() {
+            return self.run(close);
+        }
+        let k = ui.overlays.iter().position(|p| p.backdrop == o.backdrop);
+        format!(
+            "{{ let item = self.rui_open[{}]; {} }}",
+            k.expect("one of them"),
+            self.with_item(close)
+        )
     }
 
     /// What an event runs, as a block in a `UiState` method; `i` is the
@@ -457,7 +478,7 @@ impl Gen {
         let mut out = String::from("{ ");
         for (k, step) in a.steps.iter().enumerate() {
             match step {
-                Step::Call(c) => out.push_str(&c.call_on("self", "i")),
+                Step::Call(c) => out.push_str(&self.call(c, "self")),
                 Step::Let(n, ty, e) => {
                     let code = self.code(e, At::Method);
                     // A number passed on as it is keeps its own type, so a
@@ -480,10 +501,7 @@ impl Gen {
                 }
                 Step::LetItem(n, from) => {
                     let _ = match from {
-                        ItemFrom::Row(l) if self.is_own(*l) => {
-                            write!(out, "let ev{n} = it.clone();")
-                        }
-                        ItemFrom::Row(_) => write!(out, "let ev{n} = it0.clone();"),
+                        ItemFrom::Row(l) => write!(out, "let ev{n} = {}.clone();", self.item(*l)),
                         ItemFrom::Payload(p) => write!(out, "let ev{n} = ev{p}.clone();"),
                     };
                 }
@@ -507,33 +525,16 @@ impl Gen {
             out = out[2..out.len() - 2].to_string(); // the step's own block
         }
         if let [Step::Call(c)] = a.steps.as_slice() {
-            return c.call_on("self", "i"); // checks the index itself
+            return self.call(c, "self"); // checks the index itself
         }
         let Some(l) = a.list.filter(|_| a.uses_index()) else {
             return out;
         };
-        let def = &self.lists[l];
-        let store = &self.stores[def.store];
-        let list = &def.name;
-        match def.parent {
-            None => {
-                let it = if a.uses_item() {
-                    format!("let it = self.{store}.{list}[i].clone(); ")
-                } else {
-                    String::new()
-                };
-                format!("{{ if i < self.{store}.{list}.len() {{ {it}{out} }} }}")
-            }
-            Some(p) => {
-                let outer = &self.lists[p].name;
-                let it = if a.uses_item() {
-                    format!("let it0 = self.{store}.{outer}[i0].clone(); let it = it0.{list}[i].clone(); let _ = (&it0, &it); ")
-                } else {
-                    String::new()
-                };
-                format!("{{ if i0 < self.{store}.{outer}.len() && i < self.{store}.{outer}[i0].{list}.len() {{ {it}{out} }} }}")
-            }
-        }
+        let items = match a.uses_item() {
+            true => self.items_let(l),
+            false => String::new(),
+        };
+        format!("{{ if {} {{ {items}{out} }} }}", self.has_rows(l))
     }
 
     /// `field = value` and the like, as a block.
@@ -544,7 +545,10 @@ impl Gen {
                 let place = format!("self.{}.{}", self.store_at(v.store, At::Method), v.name);
                 (place, None)
             }
-            Sym::Item { list, field, .. } => (format!("x.{field}"), Some(self.item_mut(*list))),
+            Sym::Item { list, field, .. } => (
+                format!("x.{field}"),
+                Some(self.item_in(*list, "self", "get_mut")),
+            ),
             _ => unreachable!("a target is a field"),
         };
         let o = op.trim_end_matches('=');
@@ -585,60 +589,37 @@ impl Gen {
         }
     }
 
-    /// `it` (or in a nested list's row `it0` too) once more, after a change.
+    /// The item of list `l` once more, after a change.
     fn item_again(&self, l: usize) -> String {
-        let def = &self.lists[l];
-        let store = &self.stores[def.store];
-        match def.parent {
-            None if self.is_own(l) => format!(
-                "let it = self.{store}.{}.get(i).cloned().unwrap_or(it);",
-                def.name
-            ),
-            None => format!(
-                "let it0 = self.{store}.{}.get(i0).cloned().unwrap_or(it0);",
-                def.name
-            ),
-            Some(p) => format!(
-                "let it = self.{store}.{}.get(i0).and_then(|o| o.{}.get(i)).cloned().unwrap_or(it);",
-                self.lists[p].name, def.name
-            ),
-        }
+        let (it, now) = (self.item(l), self.item_in(l, "self", "get"));
+        format!("let {it} = {now}.cloned().unwrap_or({it});")
     }
 
-    /// `i` (and `i0`) from `row`, the row of list `l` a text box is in.
+    /// `i` (and `i0`, ...) from `row`, the row of list `l` a text box is in.
     fn row_lets(&self, l: usize) -> String {
-        let def = &self.lists[l];
-        match def.parent {
-            None => "let i = row; ".into(),
-            Some(_) => format!("let (i0, i) = (row / {m}, row % {m}); ", m = def.max),
-        }
-    }
-
-    /// `it` (and `it0`), copied out of the state, in a function that returns
-    /// an `Option`.
-    fn item_lets(&self, l: usize) -> String {
-        let def = &self.lists[l];
-        let store = &self.stores[def.store];
-        match def.parent {
-            None => format!("let it = self.{store}.{}.get(i)?.clone(); ", def.name),
-            Some(p) => format!(
-                "let it0 = self.{store}.{}.get(i0)?.clone(); let it = it0.{}.get(i)?.clone(); ",
-                self.lists[p].name, def.name
-            ),
-        }
+        let (names, each) = self.rows_from(l, "row");
+        format!("let {names} = {each}; ")
     }
 
     /// The text a box edits, in the row `i`.
     fn text_of(&self, t: &Target) -> String {
         match &t.sym {
-            Sym::Item { list, field, .. } => format!("&mut {}?.{field}", self.item_mut(*list)),
+            Sym::Item { list, field, .. } => {
+                format!("&mut {}?.{field}", self.item_in(*list, "self", "get_mut"))
+            }
             Sym::Var(v) => {
                 let v = &self.vars[*v];
-                format!(
-                    "&mut self.{}.{}",
-                    self.store_at(v.store, At::Method),
-                    v.name
-                )
+                match self.store_rows[v.store] {
+                    None => format!("&mut self.{}.{}", self.stores[v.store], v.name),
+                    Some((l, _)) => {
+                        let (root, part) = match self.stores[v.store].split_once('.') {
+                            Some((root, part)) => (root, format!("{part}.")),
+                            None => (self.stores[v.store].as_str(), String::new()),
+                        };
+                        let row = self.row_of(l, At::Method);
+                        format!("&mut self.{root}.get_mut({row})?.{part}{}", v.name)
+                    }
+                }
             }
             _ => unreachable!("a target is a field"),
         }
@@ -651,23 +632,30 @@ impl Gen {
         let Some(l) = input.label else {
             return NONE.into();
         };
-        let mut spans = self.spans.iter();
-        let Some(sp) = input
-            .list
-            .and_then(|li| spans.find(|sp| sp.list == li && (sp.texts.0..sp.texts.1).contains(&l)))
-        else {
-            return format!("::std::option::Option::Some({l})");
+        let shows =
+            |sp: &Span| Some(sp.list) == input.list && (sp.texts.0..sp.texts.1).contains(&l);
+        // In an overlay of a row, while it shows this one.
+        let popup = self.popup_of(l, true).map(|p| {
+            let row = self.row_of(self.popups[p].list.expect("in a list"), At::Method);
+            format!(".filter(|_| self.rui_open[{p}] == ::std::option::Option::Some({row}))")
+        });
+        let popup = popup.unwrap_or_default();
+        let Some(k) = self.spans.iter().position(shows) else {
+            return format!("::std::option::Option::Some({l}){popup}");
         };
+        let spans = self.span_chain(k);
         // The outermost list, whose rows can be a window.
-        let (outer, row, inner) = match sp.parent {
-            None => (sp, "i", String::new()),
-            Some(p) => (&self.spans[p], "i0", format!(" + i * {}", sp.stride().1)),
-        };
-        let at = format!("{l} + r * {}{inner}", outer.stride().1);
+        let root = spans[0];
+        let mut at = format!("{l} + r * {}", root.stride().1);
+        for sp in &spans[1..] {
+            let i = self.index(sp.list, At::Method);
+            at += &format!(" + {i} * {}", sp.stride().1);
+        }
         format!(
-            "{row}.checked_sub({}).filter(|r| *r < {}).map(|r| {at})",
-            outer.first(),
-            outer.max
+            "{}.checked_sub({}).filter(|r| *r < {}).map(|r| {at}){popup}",
+            self.index(root.list, At::Method),
+            root.first(),
+            root.max
         )
     }
 
@@ -676,15 +664,38 @@ impl Gen {
         let Some(l) = input.list else {
             return "0".into();
         };
-        let def = &self.lists[l];
-        let own_store = match input.target.as_ref().map(|t| &t.sym) {
-            Some(Sym::Var(v)) => ui.stores[ui.vars[*v].store].rows,
-            _ => None,
-        };
-        match (own_store, def.parent) {
-            (Some((r, _)), _) if r == l => "row(0)".into(),
-            (_, None) => "row(0)".into(),
-            (_, Some(_)) => format!("row(0) * {} + row(1)", def.max),
+        // The lists that the path has a `[]` for.
+        let (mut named, mut copies) = (Vec::new(), None);
+        match input.target.as_ref().map(|t| &t.sym) {
+            Some(Sym::Var(v)) => copies = ui.stores[ui.vars[*v].store].rows,
+            Some(Sym::Item { list, .. }) => {
+                let mut next = Some(*list);
+                while let Some(l) = next {
+                    named.push(l);
+                    next = self.lists[l].parent;
+                }
+                let root = named[named.len() - 1];
+                copies = ui.stores[self.lists[root].store].rows;
+            }
+            _ => named = self.chain(l),
         }
+        let (mut out, mut k) = (String::from("0"), 0);
+        for c in self.chain(l) {
+            if copies.is_some_and(|(r, _)| r == c) {
+                out = format!("row({k})");
+                k += 1;
+                continue;
+            }
+            let max = self.lists[c].max;
+            let own = named.contains(&c);
+            out = match (out.as_str(), own) {
+                ("0", false) => out,
+                ("0", true) => format!("row({k})"),
+                (_, false) => format!("({out}) * {max}"),
+                (_, true) => format!("({out}) * {max} + row({k})"),
+            };
+            k += usize::from(own);
+        }
+        out
     }
 }

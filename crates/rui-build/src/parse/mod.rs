@@ -36,6 +36,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
 mod action;
+mod apart;
 mod attrs;
 mod component;
 mod context;
@@ -51,13 +52,13 @@ mod stores;
 
 pub use attrs::{const_name, parse_hex};
 // Helpers the modules share.
+use apart::*;
 use attrs::*;
 use component::*;
 use context::*;
 use names::*;
 use prepare::*;
 use resolve::*;
-use stores::*;
 
 /// Reads an imported file.
 pub type Loader<'l> = &'l dyn Fn(&Path) -> std::io::Result<String>;

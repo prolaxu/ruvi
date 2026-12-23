@@ -94,6 +94,11 @@ pub struct Layer {
     pub hover: Option<usize>,
     /// For one: that box and what is in it.
     pub host: (usize, usize),
+    /// In the rows of a list: `View::open_row` is the one it shows. For one
+    /// placed against something in the row, that is in this list
+    /// (`Meta::lists` index), and `hover` and `host` are in its first row.
+    pub rows: bool,
+    pub list: Option<usize>,
     /// A toast: the page and overlays under it stay usable.
     pub passive: bool,
     /// A menu: a click anywhere inside it closes it, like one on the backdrop.
@@ -125,6 +130,8 @@ pub struct ListMeta {
     pub max: usize,
     /// A virtual list: the distance from one row to the next. 0 otherwise.
     pub pitch: f32,
+    /// One whose rows differ in height: `View::rows` has them.
+    pub uneven: bool,
     /// A list inside another list's rows (nested `v-for`): the outer list.
     /// `first_box` is then in the outer list's first row, and each outer
     /// row has its own copy of this list.
@@ -132,40 +139,47 @@ pub struct ListMeta {
 }
 
 impl Meta {
-    /// The list row (slot) box `index` belongs to, if it is inside a
-    /// `<list>` row. In a virtual list, add the window's first row.
-    pub fn item_of(&self, index: usize) -> Option<usize> {
-        self.slot_of(index).map(|(_, s)| s)
+    /// The same box as `index` in the first row of every list it is in, and
+    /// the innermost of those lists with the number of the row that `index`
+    /// is in: over all the rows around it, outer row `o`, inner row `j` is
+    /// `o * max + j`.
+    pub fn home(&self, index: usize) -> (usize, Option<(usize, usize)>) {
+        let (mut at, mut found) = (index, None);
+        // A list comes after the one it is in.
+        for (k, l) in self.lists.iter().enumerate() {
+            let end = l.first_box + l.stride * l.max;
+            if l.parent != found.map(|(k, _)| k) || !(l.first_box..end).contains(&at) {
+                continue;
+            }
+            let row = (at - l.first_box) / l.stride;
+            at -= row * l.stride;
+            let around = found.map_or(0, |(_, n)| n);
+            found = Some((k, around * l.max + row));
+        }
+        (at, found)
     }
 
-    /// The list (by `lists` index) and slot box `index` is in: the
-    /// innermost list. For a nested list the slot counts across the outer
-    /// rows: outer row `o`, inner slot `j` is `o * max + j`.
+    /// The list (by `lists` index) and row number of box `index`, see `home`.
     pub fn slot_of(&self, index: usize) -> Option<(usize, usize)> {
-        let within = |l: &ListMeta, i: usize| {
-            let end = l.first_box + l.stride * l.max;
-            (l.stride > 0 && (l.first_box..end).contains(&i)).then(|| (i - l.first_box) / l.stride)
-        };
-        let mut found = None;
-        for (k, l) in self.lists.iter().enumerate() {
-            match l.parent {
-                None => {
-                    if found.is_none() {
-                        found = within(l, index).map(|s| (k, s));
-                    }
-                }
-                Some(p) => {
-                    let o = &self.lists[p];
-                    let Some(row) = within(o, index) else {
-                        continue;
-                    };
-                    if let Some(j) = within(l, index - row * o.stride) {
-                        return Some((k, row * l.max + j));
-                    }
-                }
-            }
+        self.home(index).1
+    }
+
+    /// The number of the item in row `n` of `list`: further on when the
+    /// outermost list around it is a virtual one that has been scrolled.
+    pub fn row<V: crate::View + ?Sized>(&self, view: &V, list: usize, n: usize) -> usize {
+        let (mut top, mut under) = (list, 1);
+        while let Some(p) = self.lists[top].parent {
+            under *= self.lists[top].max;
+            top = p;
         }
-        found
+        n + view.window(top) * under
+    }
+
+    /// How many rows `list` has in each row of the outermost list around it
+    /// that is not in the same overlay, all in all.
+    pub fn rows_in(&self, list: usize) -> usize {
+        let l = &self.lists[list];
+        l.max * l.parent.map_or(1, |p| self.rows_in(p))
     }
 
     /// How far from `list`'s first row each of its rows is, in boxes and in

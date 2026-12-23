@@ -15,7 +15,11 @@ impl Gen {
                     // Given below, no wider than the window.
                     n.width = Width::Auto;
                 }
-                self.node(&n)
+                // In a list's rows: laid out for the row it shows.
+                let around = self.cur_list.replace(o.list);
+                let k = self.node(&n);
+                self.cur_list.set(around);
+                k
             })
             .collect();
         self.line(format!(
@@ -26,8 +30,14 @@ impl Gen {
         self.line("fn layout_all(s: &mut UiState, width: f32, height: f32, measure: &mut dyn FnMut(&str, f32, u16, f32) -> [f32; 2]) -> f32 {");
         self.line("    let mut boxes = ::std::mem::take(&mut s.rui_boxes);");
         self.line("    let mut texts = ::std::mem::take(&mut s.rui_texts);");
+        if self.uneven() {
+            self.line("    let rows = ::std::mem::take(&mut s.rui_rows);");
+        }
         self.line("    let v: &UiState = s;");
         self.line("    let mut cx = ::rui::layout::Cx::new(&mut boxes, &mut texts, measure);");
+        if self.uneven() {
+            self.line("    cx.rows = rows;");
+        }
         self.line("    cx.window = width;");
         self.line("    cx.height = height;");
         self.line("    let root = ::rui::layout::Stack { rigid: false, row: false, wrap: false, gap: 0.0, line_gap: 0.0, cols: 0, justify: ::rui::layout::Justify::Start, align: ::rui::layout::Align::Start, padding: [0.0; 4] };");
@@ -55,6 +65,17 @@ impl Gen {
                 _ => 560.0,
             };
             self.line(format!("    if {show} {{"));
+            let cur = self.cur_list.replace(o.list);
+            if let Some(l) = o.list {
+                let (names, each) = self.rows_from(l, "row");
+                self.line(format!(
+                    "        #[allow(unused_variables)] let {names} = {{ let row = v.rui_open[{at}].unwrap_or(0); {each} }};"
+                ));
+                for c in self.chain(l) {
+                    let (to, i) = (self.index(c, At::Layout), self.index(c, At::Method));
+                    self.line(format!("        {to} = {i};"));
+                }
+            }
             if !o.hover {
                 self.line(format!(
                     "        cx.boxes[{}].rect = [0.0, 0.0, width, {}];",
@@ -64,7 +85,7 @@ impl Gen {
             self.line(format!(
                 "        let anchor = {};",
                 match o.anchor {
-                    Some(a) => format!("cx.boxes[{a}].rect"),
+                    Some(a) => format!("cx.boxes[{a}{}].rect", self.anchor_row(o, a)),
                     None if o.place == Place::Pointer => {
                         "[v.rui_pointer[0], v.rui_pointer[1], 0.0, 0.0]".into()
                     }
@@ -92,6 +113,10 @@ impl Gen {
                 "        cx.shift({:?}, {:?}, ox, oy);",
                 o.node.boxes, o.node.texts
             ));
+            if o.list.is_some() {
+                self.line("        cx.slot = 0;");
+            }
+            self.cur_list.set(cur);
             self.line("    } else {");
             self.line(format!("        cx.hide({:?}, {:?});", o.boxes, o.texts));
             self.line("    }");
@@ -114,7 +139,13 @@ impl Gen {
         if !ui.scrolls.is_empty() {
             self.line("    let extents = ::std::mem::take(&mut cx.extents);");
         }
+        if self.uneven() {
+            self.line("    let rows = ::std::mem::take(&mut cx.rows);");
+        }
         self.line("    drop(cx);");
+        if self.uneven() {
+            self.line("    s.rui_rows = rows;");
+        }
         if !ui.scrolls.is_empty() {
             self.line("    s.rui_extents = extents;");
         }
@@ -125,34 +156,45 @@ impl Gen {
         self.line("");
     }
 
+    /// From box `a` of the first row to that of the row that `o`, placed
+    /// against it, shows.
+    fn anchor_row(&self, o: &Overlay, a: usize) -> String {
+        let mut out = String::new();
+        let Some(k) = self.innermost(a, false).filter(|_| o.list.is_some()) else {
+            return out;
+        };
+        for sp in self.span_chain(k) {
+            let i = self.index(sp.list, At::Layout);
+            let slot = match sp.window {
+                None => i,
+                Some((w, _)) => format!("{i}.saturating_sub(v.rui_win[{w}]).min({})", sp.max - 1),
+            };
+            out += &format!(" + {slot} * {}", sp.stride().0);
+        }
+        out
+    }
+
     /// Clips label `i`, in every row if it is in a list, to box `b`.
     fn clip_label(&mut self, i: usize, b: usize, clip: &str) {
-        let Some(sp) = self.innermost(i, true).map(|k| self.spans[k]) else {
+        let Some(sp) = self.innermost(i, true) else {
             self.line(format!("    cx.{clip}({i}, {b});"));
             return;
         };
-        let (sb, st) = sp.stride();
-        let mut bx = if (sp.boxes.0..sp.boxes.1).contains(&b) {
-            format!("{b} + i * {sb}")
-        } else {
-            b.to_string()
-        };
-        match sp.parent.map(|p| self.spans[p]) {
-            None => self.line(format!(
-                "    for i in 0..{} {{ cx.{clip}({i} + i * {st}, {bx}); }}",
-                sp.max
-            )),
-            Some(o) => {
-                let (osb, ost) = o.stride();
-                if (o.boxes.0..o.boxes.1).contains(&b) {
-                    bx = format!("{bx} + o * {osb}");
-                }
-                self.line(format!(
-                    "    for o in 0..{} {{ for i in 0..{} {{ cx.{clip}({i} + o * {ost} + i * {st}, {bx}); }} }}",
-                    o.max, sp.max
-                ));
+        let (mut text, mut bx) = (i.to_string(), b.to_string());
+        let mut code = format!("cx.{clip}(");
+        let mut loops = String::from("    ");
+        let mut ends = String::new();
+        for (d, o) in self.span_chain(sp).into_iter().enumerate() {
+            let (sb, st) = o.stride();
+            text += &format!(" + r{d} * {st}");
+            if (o.boxes.0..o.boxes.1).contains(&b) {
+                bx += &format!(" + r{d} * {sb}");
             }
+            loops += &format!("for r{d} in 0..{} {{ ", o.max);
+            ends += " }";
         }
+        code += &format!("{text}, {bx});");
+        self.line(format!("{loops}{code}{ends}"));
     }
 
     /// Emits the functions for `nodes` and returns their `Child` descriptors.
@@ -223,14 +265,14 @@ impl Gen {
                 let item = self.node(&l.item);
                 self.cur_list.set(outer_list);
                 let def = self.lists[l.list].clone();
-                let name = match def.parent {
-                    None => format!("{}.{}", self.stores[def.store], def.name),
-                    // This outer row's own list: the outer row is cx.slot here.
-                    Some(p) => format!(
-                        "{}.{}[cx.slot].{}",
-                        self.stores[def.store], self.lists[p].name, def.name
-                    ),
-                };
+                // The row around it is still `cx.slot` here.
+                let around = self.cur_list.replace(def.within);
+                let name = self.list_in(l.list, "v", At::Layout);
+                self.cur_list.set(around);
+                let enter = def.within.map(|w| {
+                    let d = self.chain(w).len() - 1;
+                    format!("    cx.at[{d}] = cx.slot;")
+                });
                 let max = self
                     .spans
                     .iter()
@@ -247,19 +289,22 @@ impl Gen {
                 ));
                 self.hide_unless(n, false);
                 match l.window {
+                    Some((w, pitch)) if pitch <= 0.0 => self.line(format!(
+                        "    ::rui::layout::window_of(v, cx, &LIST{k}, {name}.len(), v.rui_win[{w}], {w}, aw)"
+                    )),
                     Some((w, pitch)) => self.line(format!(
-                        "    ::rui::layout::window(v, cx, &LIST{k}, v.{name}.len(), v.rui_win[{w}], {pitch:?}, aw)"
+                        "    ::rui::layout::window(v, cx, &LIST{k}, {name}.len(), v.rui_win[{w}], {pitch:?}, aw)"
                     )),
                     None => {
-                        if def.parent.is_some() {
-                            self.line("    cx.outer = cx.slot;");
+                        if let Some(enter) = &enter {
+                            self.line(enter);
                         }
                         if n.free.is_some() {
-                            self.line(format!("    ::rui::layout::free_list(v, cx, &LIST{k}, v.{name}.len(), aw, ah);"));
+                            self.line(format!("    ::rui::layout::free_list(v, cx, &LIST{k}, {name}.len(), aw, ah);"));
                             self.line("    [0.0, 0.0]");
                         } else {
                         self.line(format!(
-                            "    ::rui::layout::list(v, cx, &LIST{k}, v.{name}.len(), aw)"
+                            "    ::rui::layout::list(v, cx, &LIST{k}, {name}.len(), aw)"
                         ))
                         }
                     }
@@ -275,11 +320,11 @@ impl Gen {
                 if l.window.is_some() {
                     self.line("    Some(f32::MIN_POSITIVE)");
                 } else {
-                    if def.parent.is_some() {
-                        self.line("    cx.outer = cx.slot;");
+                    if let Some(enter) = &enter {
+                        self.line(enter);
                     }
                     self.line(format!(
-                        "    Some(::rui::layout::list_width(v, cx, &LIST{k}, v.{name}.len(), aw))"
+                        "    Some(::rui::layout::list_width(v, cx, &LIST{k}, {name}.len(), aw))"
                     ));
                 }
                 self.line("}");

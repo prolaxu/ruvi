@@ -177,7 +177,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 Some(Expr::Bool(true)) => show = None,
                 _ => {}
             }
-            let before = self.overlays.len();
+            let before = self.overlays_so_far();
             let mut n = self.node(c, clip, flow)?;
             let aligned = self.aligned(&n);
             flow.fit(&mut n, aligned);
@@ -586,7 +586,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Some(_) => return Err(self.err(node, "sideways goes on a <scroll>, without a value")),
         };
         let scroll = if tag == "scroll" {
-            if self.in_virtual || self.for_node.is_some_and(|n| self.has(n, "virtual")) {
+            if self.in_virtual || self.for_virtual() {
                 return Err(self.err(node, "a <scroll> can't be in a virtual list's rows, which show different items as you scroll"));
             }
             Some(self.scrolls.len())
@@ -617,6 +617,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             || listens
             || aria.is_some()
             || base.free.is_some()
+            // Where the rows of a virtual list are is read from their boxes.
+            || self.has(node, "virtual")
             || interactive;
 
         let mut box_index = None;

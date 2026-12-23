@@ -96,3 +96,69 @@ fn inputs_focus_and_keys() {
     assert_eq!(ui.autofocus, Some(0));
     assert_eq!(ui.slot_count(), 7, "plus the focus slot");
 }
+
+const PARTS: &str = r##"<rscript>
+#[derive(rui::Store)]
+pub struct App { pub player: Player, inner: Player }
+#[derive(rui::Store)]
+pub struct Player {
+    pub volume: i32,
+    #[rui(max = 3)]
+    pub queue: Vec<Song>,
+}
+#[derive(rui::Item)]
+pub struct Song { pub name: String, pub by: Person }
+#[derive(rui::Item)]
+pub struct Person { pub name: String }
+impl App {
+    pub fn loud(&self) -> bool { self.player.volume > 5 }
+}
+impl Player {
+    pub fn next(&mut self) {}
+    pub fn half(&self) -> i32 { self.volume / 2 }
+}
+</rscript>
+"##;
+
+#[test]
+fn stores_in_stores() {
+    let page = |t: &str| format!("{PARTS}<template><col>{t}</col></template>");
+    let c = code(&page(
+        r#"<text>{{ app.player.volume }} {{ app.player.half }}</text>
+        <text v-if="app.loud">loud</text>
+        <box class="h-8" @click="app.player.next"><text>next</text></box>
+        <box class="h-8" @click="app.player.volume += 1"><text>up</text></box>
+        <text v-for="s in app.player.queue">{{ s.name }} by {{ s.by.name }}</text>"#,
+    ));
+    assert!(c.contains("self.app.player.next()"));
+    assert!(c.contains("self.app.player.volume"));
+    assert!(c.contains("it.by.name"));
+    // It is a field of the other, not of `UiState`.
+    assert!(!c.contains("pub player:  ") && !c.contains("app.player: Player"));
+    assert_eq!(c.matches("pub app: App,").count(), 1);
+
+    let cases = [
+        ("<text>{{ app.player }}</text>", "'app.player' is a store"),
+        ("<text>{{ player.volume }}</text>", "app.player"),
+        (
+            "<text>{{ app.player.nope }}</text>",
+            "store 'app.player' (Player) has no pub field or getter 'nope'",
+        ),
+        (
+            "<text>{{ app.inner.volume }}</text>",
+            "no pub field or getter 'inner'",
+        ),
+        (
+            r#"<box class="h-8" @click="app.player"><text>x</text></box>"#,
+            "is a store; call one of its methods",
+        ),
+        (
+            r#"<text v-for="s in app.player.queue">{{ s.by }}</text>"#,
+            "by.name",
+        ),
+    ];
+    for (t, want) in cases {
+        let (m, _) = fail(&page(t));
+        assert!(m.contains(want), "{t}: {m}");
+    }
+}

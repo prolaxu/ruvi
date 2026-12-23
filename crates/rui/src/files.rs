@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::{Arc, Weak};
+use std::sync::Weak;
 use winit::window::Window;
 
 /// The desktop's dialog to choose files or a folder. The window stays alive
@@ -156,8 +156,8 @@ thread_local! {
     static ANSWERS: RefCell<Option<VecDeque<Vec<PathBuf>>>> = const { RefCell::new(None) };
 }
 
-pub(crate) fn open_over(window: &Arc<Window>) {
-    WINDOW.set(Arc::downgrade(window));
+pub(crate) fn open_over(window: Weak<Window>) {
+    WINDOW.set(window);
 }
 
 /// From now on no dialog opens on this thread; `next` answers one, and one

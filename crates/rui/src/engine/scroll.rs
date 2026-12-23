@@ -16,6 +16,8 @@ pub(crate) struct Scroll {
     pub offset: f32,
     target: f32,
     max: f32,
+    /// Before the last layout, it was at the end or on the way there.
+    at_end: bool,
     view_h: f32,
     content_h: f32,
     bar_left: f32,
@@ -33,9 +35,25 @@ impl Scroll {
     pub fn set_extent(&mut self, view_h: f32, content_h: f32) {
         self.view_h = view_h;
         self.content_h = content_h;
+        // At the end, it stays there.
+        self.at_end = self.max > 0.0 && self.target >= self.max;
         self.max = (content_h - view_h).max(0.0);
         self.target = self.target.clamp(0.0, self.max);
         self.offset = self.offset.clamp(0.0, self.max);
+    }
+
+    /// What is shown moved down by `by`: goes with it. On the way to the
+    /// start or the end, it still goes there.
+    pub fn slide(&mut self, by: f32) {
+        if by == 0.0 {
+            return;
+        }
+        self.offset = (self.offset + by).clamp(0.0, self.max);
+        self.target = match self.target {
+            t if t <= 0.0 => 0.0,
+            _ if self.at_end => self.max,
+            t => (t + by).clamp(0.0, self.max),
+        };
     }
 
     pub fn max(&self) -> f32 {

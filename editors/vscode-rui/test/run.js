@@ -246,4 +246,25 @@ for (const [file, check] of [
   if (!pass) fail++;
   console.log(`${pass ? 'ok  ' : 'FAIL'} imports from @/`);
 }
+{
+  // Stores in stores, and structs in items.
+  const src = `<rscript>
+#[derive(rui::Store)]
+pub struct App { pub title: String, pub player: Player }
+#[derive(rui::Store)]
+pub struct Player { pub volume: i32, pub queue: Vec<Song> }
+impl Player { pub fn next(&mut self) {} pub fn loud(&self) -> bool { true } }
+#[derive(rui::Item)]
+pub struct Song { pub name: String, pub by: Person }
+#[derive(rui::Item)]
+pub struct Person { pub name: String }
+</rscript>`;
+  const a = t.indexAll(doc(src));
+  const paths = (k) => a[k].map((x) => x.path || x.name).join();
+  const pass = paths('stores') === 'app,app.player' && paths('vars') === 'app.title,app.player.volume'
+    && paths('lists') === 'app.player.queue' && a.lists[0].fields.map((f) => f.name).join() === 'name,by.name'
+    && paths('getters') === 'app.player.loud' && paths('actions') === 'app.player.next';
+  if (!pass) fail++;
+  console.log(`${pass ? 'ok  ' : 'FAIL'} stores in stores: ${paths('stores')} / ${paths('vars')} / ${paths('lists')}`);
+}
 process.exit(fail ? 1 : 0);

@@ -174,6 +174,9 @@ impl<V: View> Engine<V> {
     fn update_hover(&mut self) -> Option<Event<'static>> {
         let meta = self.view.meta();
         // Tooltips come and go with the pointer.
+        if self.point_out_rows() {
+            (self.replace, self.redraw) = (true, true);
+        }
         let tips = meta
             .layers
             .iter()

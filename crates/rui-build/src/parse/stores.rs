@@ -16,6 +16,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
             let rust::Kind::Store(name) = &st.kind else {
                 continue;
             };
+            if self.is_part(st) {
+                self.check_store(st)?;
+                continue;
+            }
             let owner = local
                 .iter()
                 .find(|(f, a, b, _)| *f == st.file && (*a..=*b).contains(&st.line))
@@ -54,6 +58,37 @@ impl<'a, 'input> Ctx<'a, 'input> {
         Ok(())
     }
 
+    /// The struct a field of this type is, if it is one with fields that can
+    /// be shown.
+    fn part(&self, t: &RustTy) -> Option<&rust::Struct> {
+        let RustTy::Named(n) = t else { return None };
+        let mut all = self.structs.iter();
+        all.find(|s| s.name == *n && matches!(s.kind, rust::Kind::Store(_) | rust::Kind::Item))
+    }
+
+    /// Whether store `st` is a field of another one: then it is that one's,
+    /// not a store of its own.
+    fn is_part(&self, st: &rust::Struct) -> bool {
+        let of = |s: &rust::Struct| {
+            let mut fields = s.fields.iter();
+            matches!(s.kind, rust::Kind::Store(_) | rust::Kind::Item)
+                && fields.any(|f| f.public && f.ty == RustTy::Named(st.name.clone()))
+        };
+        self.structs.iter().any(of)
+    }
+
+    /// The store that `path` starts with, and what follows: `app.player`, in
+    /// `app.player.volume`, if `app` has such a store.
+    pub(super) fn split_store<'p>(&self, path: &'p str) -> Option<(usize, &'p str)> {
+        let rest = |s: &Store| match path.strip_prefix(s.name.as_str())? {
+            "" => Some(""),
+            more => more.strip_prefix('.'),
+        };
+        let all = self.stores.iter().enumerate();
+        all.filter_map(|(k, s)| Some((k, rest(s)?)))
+            .min_by_key(|(_, rest)| rest.len())
+    }
+
     /// Adds a store named `name` of type `st`: a field of `UiState`, with
     /// its fields, lists and getters. Returns its index.
     pub(super) fn instantiate(
@@ -64,7 +99,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
     ) -> Result<usize, Error> {
         let fail = |m: String| Err(Self::rust_err(&st.file, st.line, m));
         self.check_store(st)?;
-        if !valid_name(&name) || RESERVED.contains(&name.as_str()) {
+        if name.split('.').any(|n| !valid_name(n)) || RESERVED.contains(&name.as_str()) {
             return fail(format!("store name '{name}' can't be used; rename the struct or add #[rui(name = \"...\")]"));
         }
         if self.stores.iter().any(|s| s.name == name) {
@@ -72,12 +107,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         let s = self.stores.len();
         let key = rows.and_then(|_| {
-            let of = |a: &Option<Alias>| a.as_ref().and_then(|a| a.key.clone());
-            let key = RowKey {
-                outer: of(&self.outer),
-                own: of(&self.alias),
-            };
-            (key.outer.is_some() || key.own.is_some()).then_some(key)
+            let mut keys: Vec<_> = self.rows_around().map(|a| a.key.clone()).collect();
+            keys.reverse();
+            keys.iter().any(Option::is_some).then_some(RowKey(keys))
         });
         let on_error = st.methods.iter().any(|m| {
             m.name == "on_error" && m.public && m.mutable == Some(true) && m.args.len() == 1
@@ -92,11 +124,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 answers: false,
                 store: name.clone(),
                 name: wanted.into(),
-                index: None,
-                nested: None,
+                index: Vec::new(),
                 values: Vec::new(),
-                outer: false,
-                row: false,
+                row: None,
                 fallible: m.fallible,
                 on_error,
             })
@@ -115,7 +145,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         for f in st.fields.iter().filter(|f| f.public) {
             if let RustTy::List(item) = &f.ty {
                 let members = match self.structs.iter().find(|x| x.name == *item) {
-                    Some(it) => item_members(it),
+                    Some(it) => self.item_members(it),
                     None => Vec::new(),
                 };
                 let max = f.max.unwrap_or(100);
@@ -123,7 +153,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     return fail(format!("max for '{}' must be 1 to {MAX_LIST}", f.name));
                 }
                 let subs = match self.structs.iter().find(|x| x.name == *item) {
-                    Some(it) => item_lists(it),
+                    Some(it) => self.item_lists(it),
                     None => Vec::new(),
                 };
                 self.lists.push(ListDef {
@@ -135,6 +165,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     members,
                     subs,
                     parent: None,
+                    within: rows.map(|(l, _)| l),
+                    same: None,
                 });
             } else if let Some((ty, access)) = var_type(&f.ty) {
                 self.vars.push(Var {
@@ -145,6 +177,21 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     editable: f.ty == (RustTy::Text { owned: true }),
                 });
             }
+        }
+        // The stores in it: `app.player` for a field `player` of `app`.
+        for f in st.fields.iter().filter(|f| f.public) {
+            let Some(part) = self.part(&f.ty).cloned() else {
+                continue;
+            };
+            if name.matches('.').count() >= MAX_PARTS {
+                return fail(format!(
+                    "'{name}.{}': stores can be {MAX_PARTS} deep in each other at most",
+                    f.name
+                ));
+            }
+            let in_it = self.instantiate(&part, format!("{name}.{}", f.name), rows)?;
+            // The state in a row moves as one.
+            self.stores[in_it].key = None;
         }
         // Getters, with what they read: fields directly, or through other methods.
         let methods = &st.methods;
@@ -183,7 +230,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
                             {
                                 deps.push(Dep::List(l));
                             } else {
-                                deps.push(Dep::Whole(s));
+                                // One in it: as a whole, but not all of this.
+                                let name = format!("{}.{f}", self.stores[s].name);
+                                let part = self.stores.iter().position(|x| x.name == name);
+                                let whole = part.unwrap_or(s);
+                                self.stores[whole].whole = true;
+                                deps.push(Dep::Whole(whole));
                             }
                         }
                     }
@@ -234,7 +286,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     .filter(|l| l.store == s)
                     .map(|l| l.name.clone()),
             )
-            .chain(self.methods[s].iter().map(|m| m.name.clone()));
+            .chain(self.methods[s].iter().map(|m| m.name.clone()))
+            .chain(self.stores.iter().filter_map(|p| {
+                let part = p.name.strip_prefix(st.as_str())?.strip_prefix('.')?;
+                (!part.contains('.')).then(|| part.to_string())
+            }));
         for n in names {
             members.insert(n.clone(), Prop::bound(format!("{st}.{n}")));
         }
@@ -250,8 +306,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
         };
         let head = path.split(['.', '(']).next().unwrap_or("").trim();
         let st = &self.stores[s];
+        let part = |p: &Store| {
+            let rest = p.name.strip_prefix(st.name.as_str());
+            rest.and_then(|r| r.strip_prefix('.')) == Some(head)
+        };
         let member = self.vars.iter().any(|v| v.store == s && v.name == head)
-            || self.lists.iter().any(|l| l.store == s && l.name == head)
+            || self.stores.iter().any(part)
+            || self.store_list(s, head).is_some()
             || self.methods[s].iter().any(|m| m.name == head);
         if member {
             format!("{}.{}", st.name, path.trim())
@@ -261,25 +322,53 @@ impl<'a, 'input> Ctx<'a, 'input> {
     }
 }
 
-/// What `v-for` items offer: `pub` fields and `pub fn x(&self) -> T`.
-/// An item's `pub` `Vec` fields: name, item type and max.
-pub(super) fn item_lists(it: &rust::Struct) -> Vec<(String, String, Option<usize>)> {
-    it.fields
-        .iter()
-        .filter(|f| f.public)
-        .filter_map(|f| match &f.ty {
-            RustTy::List(t) => Some((f.name.clone(), t.clone(), f.max)),
-            _ => None,
-        })
-        .collect()
+impl Ctx<'_, '_> {
+    /// Each struct that is a field of `it`, or of one of those, with the path
+    /// to it: `author.`; `it` itself first.
+    fn parts_of<'s>(&'s self, it: &'s rust::Struct) -> Vec<(String, &'s rust::Struct)> {
+        let mut out = vec![(String::new(), it)];
+        let mut next = 0;
+        while let Some((path, it)) = out.get(next).cloned() {
+            next += 1;
+            if path.matches('.').count() < MAX_PARTS {
+                let fields = it.fields.iter().filter(|f| f.public);
+                out.extend(
+                    fields.filter_map(|f| Some((format!("{path}{}.", f.name), self.part(&f.ty)?))),
+                );
+            }
+        }
+        out
+    }
+
+    /// An item's `pub` `Vec` fields: name, item type and max.
+    pub(super) fn item_lists(&self, it: &rust::Struct) -> Vec<(String, String, Option<usize>)> {
+        let mut out = Vec::new();
+        for (path, it) in self.parts_of(it) {
+            for f in it.fields.iter().filter(|f| f.public) {
+                if let RustTy::List(t) = &f.ty {
+                    out.push((format!("{path}{}", f.name), t.clone(), f.max));
+                }
+            }
+        }
+        out
+    }
+
+    /// What `v-for` items offer: `pub` fields and `pub fn x(&self) -> T`.
+    pub(super) fn item_members(&self, it: &rust::Struct) -> Vec<Member> {
+        let parts = self.parts_of(it).into_iter();
+        parts
+            .flat_map(|(path, it)| own_members(&path, it))
+            .collect()
+    }
 }
 
-pub(super) fn item_members(it: &rust::Struct) -> Vec<Member> {
-    let mut out = Vec::new();
+/// What `it` offers itself, each after `path`.
+fn own_members(path: &str, it: &rust::Struct) -> Vec<Member> {
+    let mut out: Vec<Member> = Vec::new();
     for f in it.fields.iter().filter(|f| f.public) {
         if let Some((ty, access)) = var_type(&f.ty) {
             out.push(Member {
-                name: f.name.clone(),
+                name: format!("{path}{}", f.name),
                 ty,
                 access,
                 call: false,
@@ -290,9 +379,10 @@ pub(super) fn item_members(it: &rust::Struct) -> Vec<Member> {
     for m in &it.methods {
         if m.public && m.mutable == Some(false) && m.args.is_empty() {
             if let Some((ty, access)) = m.ret.as_ref().and_then(var_type) {
-                if !out.iter().any(|x| x.name == m.name) {
+                let name = format!("{path}{}", m.name);
+                if !out.iter().any(|x| x.name == name) {
                     out.push(Member {
-                        name: m.name.clone(),
+                        name,
                         ty,
                         access,
                         call: true,

@@ -229,13 +229,14 @@ impl Gen {
             .iter()
             .map(|sp| {
                 format!(
-                    "::rui::ListMeta {{ first_box: {}, stride: {}, first_text: {}, texts: {}, max: {}, pitch: {:?}, parent: {:?} }}",
+                    "::rui::ListMeta {{ first_box: {}, stride: {}, first_text: {}, texts: {}, max: {}, pitch: {:?}, uneven: {}, parent: {:?} }}",
                     sp.boxes.0,
                     sp.stride().0,
                     sp.texts.0,
                     sp.stride().1,
                     sp.max,
                     sp.window.map_or(0.0, |w| w.1),
+                    sp.window.is_some_and(|w| w.1 <= 0.0),
                     sp.parent
                 )
             })
@@ -251,13 +252,15 @@ impl Gen {
             .iter()
             .map(|o| {
                 format!(
-                    "::rui::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, anchored: {}, hover: {:?}, host: {:?}, passive: {}, auto_close: {}, timeout: {:?} }}",
+                    "::rui::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, anchored: {}, hover: {:?}, host: {:?}, rows: {}, list: {:?}, passive: {}, auto_close: {}, timeout: {:?} }}",
                     o.boxes,
                     o.texts,
                     ui.overlay_fixed(o),
                     matches!(o.place, Place::Anchor | Place::AnchorTop),
                     o.anchor.filter(|_| o.hover),
                     o.anchor.map_or((0, 0), |a| ui.boxes[a].subtree.0),
+                    o.list.is_some(),
+                    o.anchor.filter(|_| o.list.is_some()).and_then(|a| self.innermost(a, false)),
                     o.passive,
                     o.auto_close,
                     o.timeout

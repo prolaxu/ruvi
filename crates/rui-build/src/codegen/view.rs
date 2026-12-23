@@ -8,6 +8,12 @@ impl Gen {
         self.spans.iter().filter(|sp| sp.window.is_some()).count()
     }
 
+    /// Whether one has rows that differ in height.
+    pub(super) fn uneven(&self) -> bool {
+        let mut all = self.spans.iter();
+        all.any(|sp| sp.window.is_some_and(|w| w.1 <= 0.0))
+    }
+
     /// `View::window` / `set_window`: which rows each virtual list shows.
     pub(super) fn window_fns(&mut self, ui: &Ui) {
         let spans: Vec<(usize, usize, usize)> = self
@@ -27,6 +33,18 @@ impl Gen {
         self.line("            _ => 0,");
         self.line("        }");
         self.line("    }");
+        if self.uneven() {
+            self.line("    fn rows(&self, list: usize) -> ::std::option::Option<&::rui::Rows> {");
+            self.line("        match list {");
+            for (k, sp) in self.spans.clone().into_iter().enumerate() {
+                if let Some((w, _)) = sp.window.filter(|w| w.1 <= 0.0) {
+                    self.line(format!("            {k} => self.rui_rows.get({w}),"));
+                }
+            }
+            self.line("            _ => ::std::option::Option::None,");
+            self.line("        }");
+            self.line("    }");
+        }
         self.line("    fn set_window(&mut self, list: usize, first: usize) -> bool {");
         self.line("        match list {");
         for (k, w, name) in &spans {
@@ -36,15 +54,14 @@ impl Gen {
             ));
             self.line(format!("                self.rui_win[{w}] = first;"));
             self.line(format!("                self.rui_fill_{name}(true);"));
-            for (li, _) in ui
-                .lists
-                .iter()
-                .enumerate()
-                .filter(|(_, l)| l.parent == Some(*name))
-            {
-                if self.spans.iter().any(|sp| sp.list == li) {
+            for li in (0..ui.lists.len()).filter(|li| li != name) {
+                let shown = self.spans.iter().any(|sp| sp.list == li);
+                if shown && self.chain(li).contains(name) {
                     self.line(format!("                self.rui_fill_{li}(true);"));
                 }
+            }
+            if ui.overlays.iter().any(|o| o.list.is_some()) {
+                self.line("                self.rui_show_all();");
             }
             self.line("                self.rui_dirty = true;");
             self.line("                true");
@@ -117,7 +134,7 @@ impl Gen {
 
     /// `e`, for box `i`: in a list, about its row's item.
     fn in_row(&self, i: usize, e: &Expr) -> String {
-        let list = self.innermost(i, false).map(|k| self.spans[k].list);
+        let list = self.list_of_box(i);
         let prev = self.cur_list.replace(list);
         let code = self.code(e, At::Method);
         self.cur_list.set(prev);
@@ -133,63 +150,51 @@ impl Gen {
         self.line(format!(
             "    fn {name}(&self, index: usize) -> ::std::option::Option<{ty}> {{"
         ));
-        self.line("        match index {");
-        for (i, value) in values {
-            let span = self.innermost(i, false).map(|k| self.spans[k]);
-            match span {
-                None => self.line(format!(
-                    "            {i} => ::std::option::Option::Some({value}),"
-                )),
-                Some(sp) => {
-                    let (first, stride) = (sp.boxes.0, sp.stride().0);
-                    let def = self.lists[sp.list].clone();
-                    let store = self.stores[def.store].clone();
-                    let around = sp.parent.map(|p| self.spans[p]);
-                    let from = match around.map_or(first, |o| o.boxes.0) {
-                        0 => String::new(),
-                        n => format!("i >= {n} && "),
-                    };
-                    match around {
-                        None => {
-                            self.line(format!(
-                                "            i if {from}(i - {first}) % {stride} == {} && (i - {first}) / {stride} < {} => {{",
-                                i - first,
-                                sp.max
-                            ));
-                            self.line(format!(
-                                "                let it = self.{store}.{}.get((i - {first}) / {stride} + {})?;",
-                                def.name,
-                                sp.first()
-                            ));
-                        }
-                        Some(o) => {
-                            // Outer row, then this list's slot within it.
-                            let (of, os) = (o.boxes.0, o.stride().0);
-                            self.line(format!(
-                                "            i if {from}(i - {of}) / {os} < {} && {{ let r = (i - {of}) % {os} + {of}; r >= {first} && (r - {first}) % {stride} == {} && (r - {first}) / {stride} < {} }} => {{",
-                                o.max,
-                                i - first,
-                                sp.max
-                            ));
-                            self.line(format!(
-                                "                let it0 = self.{store}.{}.get((i - {of}) / {os} + {})?;",
-                                self.lists[o.list].name,
-                                o.first()
-                            ));
-                            self.line(format!(
-                                "                let it = it0.{}.get(((i - {of}) % {os} + {of} - {first}) / {stride})?;",
-                                def.name
-                            ));
-                            self.line("                let _ = it0;");
-                        }
-                    }
-                    self.line("                let _ = it;");
-                    self.line(format!(
-                        "                ::std::option::Option::Some({value})"
-                    ));
-                    self.line("            }");
+        self.line("        #[allow(unused_variables)]");
+        self.line("        let (home, item) = META.home(index);");
+        if values
+            .iter()
+            .any(|(i, _)| self.innermost(*i, false).is_some())
+        {
+            // What the row shows, in a virtual list.
+            self.line("        let item = item.map(|(list, n)| META.row(self, list, n));");
+        }
+        let popups: Vec<usize> = values
+            .iter()
+            .filter_map(|(i, _)| self.popup_of(*i, false))
+            .collect();
+        if !popups.is_empty() {
+            // In an overlay of a row, that row counts too.
+            let mut last = 0;
+            for p in popups {
+                if last == p + 1 {
+                    continue;
                 }
+                last = p + 1;
+                let (a, b) = self.popups[p].boxes;
+                self.line(format!("        let item = if ({a}..{b}).contains(&home) {{ let (n, of) = item.map_or((0, 1), |n| (n, META.home(index).1.map_or(1, |(l, _)| META.rows_in(l)))); self.rui_open[{p}].map(|row| row * of + n) }} else {{ item }};"));
             }
+        }
+        self.line("        match home {");
+        for (i, value) in values {
+            let Some(l) = self.list_of_box(i) else {
+                self.line(format!(
+                    "            {i} => ::std::option::Option::Some({value}),"
+                ));
+                continue;
+            };
+            let around = self.cur_list.replace(Some(l));
+            let (names, each) = self.rows_from(l, "item");
+            let items = self.items_try(l, false);
+            self.cur_list.set(around);
+            self.line(format!("            {i} => {{"));
+            self.line("                let item = item?;");
+            self.line(format!("                let {names} = {each};"));
+            self.line(format!("                {items}"));
+            self.line(format!(
+                "                ::std::option::Option::Some({value})"
+            ));
+            self.line("            }");
         }
         self.line("            _ => ::std::option::Option::None,");
         self.line("        }");
