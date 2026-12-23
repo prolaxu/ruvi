@@ -28,7 +28,7 @@ impl Notes { pub fn open(&mut self, index: usize) { /* ... */ } }
   - `String` fields for `v-model`, lists for `v-for`, and the `v-for` alias's fields (`note.title`) inside it
 - **Tailwind-style utilities** in `class="..."` and `<class apply="...">`: completion of named classes, variants (`hover:`, `press:`, `focus:`, `sm:` … `2xl:`) and utilities, including ones made from your tokens and the kit's (`bg-surface`, `text-muted`, `border-line`, `shadow-card`). After a variant, only what it takes. Each completion shows what it sets (`p-4` → `padding="16"`), and so does hovering a utility. Variant prefixes are highlighted.
 - **Context-aware completion** of sections, elements, attributes (`:` for bound ones, `@` for events), component props, `$tokens`, classes and files to import.
-- **Imports are followed**: tokens, stores and components (including file components, named after their file) from imported files.
+- **Imports are followed**: tokens, stores and components (including file components, named after their file) from imported files, whether with `<import>` or `import { btn } from "rui:kit";` in an `<rscript>`, and `@/...` paths.
 - **Hover docs** for elements, attributes, directives, keywords, functions, tokens, store fields, getters, actions and components.
 - **Go to definition** (F12) for tokens, classes, components, imported files, and store fields, getters and actions (into the Rust).
 - **Color swatches and a color picker** for every `#hex` value.

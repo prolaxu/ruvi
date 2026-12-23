@@ -180,7 +180,7 @@ function declaredApi(code) {
       let f;
       while ((f = fre.exec(body))) {
         const d = /\bdefault\s*=\s*(?:"([^"]*)"|([^,)\]]+))/.exec(f[1]);
-        const def = d ? (d[1] ?? d[2].trim()) : f[3].trim() === 'bool' ? 'false' : undefined;
+        const def = d ? (d[1] ?? d[2].trim()) : f[3].trim() === 'bool' ? 'false' : /^Option\s*</.test(f[3]) ? 'None' : undefined;
         props.push({ name: f[2], def, type: f[3].trim() });
       }
       (api ||= { props: [], emits: [] }).props = props;
@@ -272,6 +272,9 @@ function index(raw, file, out = emptyIndex(), main = true) {
     } else if (!parent && tag === 'rscript') {
       const src = attrOf(attrs, 'src');
       if (src) out.links.push({ src, at: m.index + m[0].indexOf(src), file });
+      const start = m.index + m[0].length;
+      const end = raw.indexOf('</rscript', start);
+      if (!selfClose) scriptImports(raw.slice(start, end < 0 ? raw.length : end), start, file, out);
     }
     const id = attrOf(attrs, 'id');
     if (id) out.ids.push({ name: id, at: m.index + m[0].indexOf(`"${id}"`) + 1, tag, file });
@@ -280,9 +283,89 @@ function index(raw, file, out = emptyIndex(), main = true) {
   return out;
 }
 
+/** What `import { btn } from "rui:kit";` at the top of an `<rscript>` imports. */
+const SCRIPT_IMPORT = /^[ \t]*import\s+(?:(\{[^}]*\}|[\w-]+)\s+from\s*)?(["'])([^"'\n]+)\2/gm;
+
+/** `TodoItem` is `<todo-item>`. */
+const tagName = (n) => n.replace(/(?!^)([A-Z])/g, '-$1').toLowerCase();
+
+/** The imports of a script's `code`, which starts at `base` in its file. */
+function scriptImports(code, base, file, out) {
+  for (const m of code.matchAll(SCRIPT_IMPORT)) {
+    const [, names, , src] = m;
+    const at = base + m.index + m[0].lastIndexOf(src);
+    if (src.endsWith('.rs')) {
+      out.links.push({ src, at, file });
+      continue;
+    }
+    const braces = names && names.startsWith('{');
+    const list = (names || '').replace(/[{}]/g, '').split(',').map((n) => n.trim()).filter(Boolean).map(tagName);
+    if (braces && !src.endsWith('.rui')) {
+      for (const n of list) out.imports.push({ src: src.startsWith('rui:') ? kitModule(src, n) : `${src}/${n}.rui`, at, file });
+    } else {
+      out.imports.push({ src: src.startsWith('rui:') || src.endsWith('.rui') ? src : `${src}.rui`, at, file });
+    }
+  }
+}
+
+/** The kit's folder: shipped with the extension, or in the rui checkout. */
+function kitDir() {
+  const bundled = path.join(__dirname, 'kit');
+  return fs.existsSync(bundled) ? bundled : path.join(__dirname, '..', '..', 'crates', 'rui-build', 'kit');
+}
+
+/** Every component of the kit, as [name, its module]. */
+function kitComponents() {
+  const dir = kitDir();
+  const out = [];
+  try {
+    for (const section of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!section.isDirectory()) continue;
+      for (const f of fs.readdirSync(path.join(dir, section.name))) {
+        if (f.endsWith('.rui')) out.push([f.slice(0, -4), `rui:kit/${section.name}/${f.slice(0, -4)}`]);
+      }
+    }
+  } catch { /* no kit here */ }
+  return out;
+}
+
+/** `btn` in `rui:kit` is the module `rui:kit/buttons/btn`. */
+function kitModule(from, name) {
+  const found = kitComponents().find(([n, m]) => n === name && (m === from || m.startsWith(`${from}/`)));
+  return found ? found[1] : from;
+}
+
+/** The root of the project around `file`: the folder of the nearest
+ * Cargo.toml with a `[package]`. */
+function projectRoot(file) {
+  for (let dir = path.dirname(path.resolve(file)); ; dir = path.dirname(dir)) {
+    if (/^\s*\[package\]\s*$/m.test(read(path.join(dir, 'Cargo.toml')) || '')) return dir;
+    if (path.dirname(dir) === dir) return undefined;
+  }
+}
+
+/** `@/components/card.rui`: in the project's `ui/`, or else in it. */
+function projectFile(from, src) {
+  const root = projectRoot(from) || path.dirname(from);
+  const ui = path.join(root, 'ui', src.slice(2));
+  const top = path.join(root, src.slice(2));
+  return !fs.existsSync(ui) && fs.existsSync(top) ? top : ui;
+}
+
+/** What can be written at the end of `line`, in an import of a script:
+ * `names` to import, or the `src` they are from. */
+function importAt(line, after) {
+  if (/^\s*import\s*\{[^}]*$/.test(line)) {
+    const from = /^[^}\n]*\}\s*from\s*["']([^"']+)["']/.exec(after);
+    return { names: true, from: from ? from[1] : 'rui:kit' };
+  }
+  return /^\s*import\s+(?:.*from\s*)?["'][^"']*$/.test(line) ? { src: true } : undefined;
+}
+
 /** The file an `<import src>` names: a path relative to `from`, or a built-in
  * `rui:` module shipped with the extension (or found in the rui checkout). */
 function resolveImport(from, src) {
+  if (src.startsWith('@/')) return projectFile(from, src);
   if (!src.startsWith('rui:')) return path.resolve(path.dirname(from), src);
   // rui:kit, rui:theme, and the kit's parts: rui:kit/buttons -> buttons.rui.
   const name = `${src.slice(4).replace(/^kit\//, '')}.rui`;
@@ -314,7 +397,7 @@ function indexAll(doc) {
     index(src, file, out, file === path.resolve(main));
     if (file !== path.resolve(main)) out.ids.length = before.ids; // ids: this file's only
     for (const l of out.links.slice(before.links)) {
-      const rs = path.resolve(path.dirname(file), l.src);
+      const rs = resolveImport(file, l.src);
       if (seen.has(rs)) continue;
       seen.add(rs);
       const code = read(rs);
@@ -625,13 +708,40 @@ function actionItems(ctx, idx) {
     });
 }
 
+/** Completion for an `import` in a script. */
+function importItems(doc, line, after) {
+  const at = importAt(line, after);
+  if (!at) return [];
+  const K = vscode.CompletionItemKind;
+  const dir = path.dirname(doc.uri.fsPath);
+  if (at.src) {
+    const files = [...nearFiles(dir, '.rui'), ...nearFiles(dir, '.rs')].filter((f) => path.resolve(dir, f) !== path.resolve(doc.uri.fsPath));
+    const root = projectRoot(doc.uri.fsPath);
+    const ui = root && path.join(root, 'ui');
+    const named = ui && fs.existsSync(ui) ? [...nearFiles(ui, '.rui'), ...nearFiles(ui, '.rs')].filter((f) => !f.startsWith('..')).map((f) => `@/${f}`) : [];
+    return [item('rui:kit', K.Module, 'The built-in components'), ...files.map((f) => item(f, K.File)), ...named.map((f) => item(f, K.File, 'From the project\'s `ui` folder'))];
+  }
+  if (at.from.startsWith('rui:')) return kitComponents().map(([n, m]) => item(n, K.Class, `\`${m}\``));
+  const from = resolveImport(doc.uri.fsPath, at.from);
+  if (at.from.endsWith('.rui')) {
+    const text = read(from);
+    return text === undefined ? [] : index(text, from, emptyIndex(), false).components.map((c) => item(c.name, K.Class));
+  }
+  try {
+    return fs.readdirSync(from).filter((f) => f.endsWith('.rui')).map((f) => item(f.slice(0, -4), K.Class));
+  } catch {
+    return [];
+  }
+}
+
 function provideCompletion(doc, pos) {
   const text = doc.getText();
   const offset = doc.offsetAt(pos);
   const ctx = context(text, offset);
+  const line = doc.lineAt(pos.line).text.slice(0, pos.character);
+  if (ctx.inRust && !ctx.inComment) return importItems(doc, line, text.slice(offset));
   if (ctx.inComment || ctx.inRust) return [];
   const idx = indexAll(doc);
-  const line = doc.lineAt(pos.line).text.slice(0, pos.character);
 
   // An expression: `{{ ... }}` in text, or a `:bound` / `v-if` value.
   const exprAttr = ctx.inTag && ctx.attr !== undefined && schema.isExpr(ctx.attr);
@@ -666,7 +776,8 @@ function provideCompletion(doc, pos) {
     }
     if (ctx.attr.startsWith('@')) return actionItems(ctx, idx);
     if (ctx.attr === 'v-model') {
-      return idx.vars.filter((v) => v.editable).map((v) => item(v.path, vscode.CompletionItemKind.Variable, `\`String\` field this text field edits`));
+      const row = (ctx.aliases || []).flatMap((a) => (aliasList(idx, a)?.fields || []).filter((f) => !f.getter).map((f) => item(`${a.alias}.${f.name}`, vscode.CompletionItemKind.Variable, 'Field of this row')));
+      return [...row, ...idx.vars.filter((v) => v.editable).map((v) => item(v.path, vscode.CompletionItemKind.Variable, `\`String\` field this text field edits`))];
     }
     if (ctx.attr.startsWith('v-model:')) {
       return idx.vars.map((v) => item(v.path, vscode.CompletionItemKind.Variable, 'Field this prop reads and writes'));
@@ -692,7 +803,7 @@ function provideCompletion(doc, pos) {
       // (classes are handled above)
     } else if (ctx.attr === 'src' && ctx.tag === 'import') {
       const dir = path.dirname(doc.uri.fsPath);
-      items.push(item('rui:kit', vscode.CompletionItemKind.Module, 'Built-in: the theme plus ready-made parts (page, card, panel, button, chip, text-input, list-row, badge, banner, ...).'));
+      items.push(item('rui:kit', vscode.CompletionItemKind.Module, 'Built-in: the theme plus ready-made parts (page, card, btn, chip, input, item, badge, banner, ...).'));
       items.push(item('rui:theme', vscode.CompletionItemKind.Module, 'Built-in: just the kit\'s colors and style classes.'));
       nearFiles(dir, '.rui')
         .filter((f) => path.resolve(dir, f) !== path.resolve(doc.uri.fsPath))
@@ -748,6 +859,14 @@ function symbolAt(doc, pos) {
     return undefined;
   }
   if ((m = at(/\bsrc\s*=\s*"([^"]*)"/g))) return { kind: 'file', name: m[1] };
+  if ((m = at(/^\s*import\b.*?["']([^"'\n]+)["']/g))) {
+    // On a component's name: that one's file. Else the file it is from.
+    const word = [...line.matchAll(/[\w-]+/g)].find((w) => pos.character >= w.index && pos.character <= w.index + w[0].length);
+    const out = emptyIndex();
+    scriptImports(line, 0, '', out);
+    const one = word && out.imports.find((i) => path.basename(i.src, '.rui') === tagName(word[0]));
+    return { kind: 'file', name: (one || out.imports[0] || { src: m[1] }).src };
+  }
   if ((m = at(/<\/?([A-Za-z][\w-]*)/g))) return { kind: 'tag', name: m[1] };
   // In an expression: `{{ }}`, or the value of a bound attribute, an event, v-for or v-model.
   const before = line.slice(0, pos.character);
@@ -961,7 +1080,7 @@ function check(doc, diagnostics) {
       if (!m) continue;
       if (path.resolve(m[1]) !== path.resolve(doc.uri.fsPath)) {
         // In an imported file: report it on this file's imports.
-        const imp = /<import\b/.exec(doc.getText());
+        const imp = /<import\b|^[ \t]*import\s/m.exec(doc.getText());
         const at = imp ? doc.positionAt(imp.index + 1) : new vscode.Position(0, 0);
         const d = new vscode.Diagnostic(doc.getWordRangeAtPosition(at) || new vscode.Range(at, at), `${path.relative(path.dirname(doc.uri.fsPath), m[1])}:${m[2]}:${m[3]}: ${m[5]}`, vscode.DiagnosticSeverity.Error);
         d.source = 'rui';

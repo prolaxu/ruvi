@@ -30,9 +30,9 @@ const layout = {
   'max-height': { doc: 'On a `<scroll>`: as tall as its content up to this, a number or `screen`.', kind: 'text' },
   overflow: { doc: '`hidden` cuts what is inside off at the rounded edge.', kind: 'enum', values: ['hidden', 'visible'] },
   'child-radius': { doc: 'Corner radius of its children, over their own (`*:rounded-none`).', kind: 'number' },
-  padding: { doc: '1–4 numbers, as in CSS: `16`, `8 16`, `8 16 12`, `8 16 12 4`.', kind: 'edges' },
+  padding: { doc: '1–4 numbers, as in CSS: `16`, `8 16`, `8 16 12`, `8 16 12 4`. Bound: a number, or a text to pick, `:padding="small ? \'4 8\' : \'12 16\'"`.', kind: 'edges' },
   margin: { doc: '1–4 numbers, as in CSS.', kind: 'edges' },
-  gap: { doc: 'Space between children.', kind: 'number' },
+  gap: { doc: 'Space between children. Bound: `:gap="small ? 4 : 12"`.', kind: 'number' },
   align: { doc: 'Cross axis: `start`, `center`, `end`.', values: values.align },
   justify: { doc: 'Main axis: `start`, `center`, `end`, `between`.', values: values.justify },
   wrap: { doc: 'On a `<row>`: move children to a new line when they no longer fit at their `min-width`.', values: values.bool },
@@ -42,7 +42,7 @@ const style = {
   bg: { doc: 'Background: `#hex`, `$color`, `$gradient`, `linear(#a, #b)` or `transparent`. Bound: `:bg="on ? $accent : transparent"`.', kind: 'fill' },
   border: { doc: '`width color`, like `1 #334155` or `1 $line`; or `none`.', kind: 'border' },
   radius: { doc: 'Corner radius.', kind: 'number' },
-  shadow: { doc: '`x y blur color`, `$shadow` or `none`.', values: values.shadow, kind: 'shadow' },
+  shadow: { doc: '`x y blur color`, `$shadow` or `none`. Bound, it picks between those: `:shadow="on ? \'$lift\' : \'none\'"`.', values: values.shadow, kind: 'shadow' },
   opacity: { doc: 'How solid the box and all in it are, 0 to 1. Bound: `:opacity="on ? 1 : 0.5"`.', kind: 'number' },
   arc: { doc: 'Draws only this part of a ring as wide as the `border`: 0 to 1, clockwise from the top. Bound: `:arc="job.done"`.', kind: 'number' },
   animate: { doc: '`pulse` fades it out and in, `spin` turns its `arc`.', values: ['spin', 'pulse', 'none'] },
@@ -73,13 +73,35 @@ const directives = {
   'v-else': { doc: 'Right after a `v-if` / `v-else-if`: shows when all of them are false. Takes no value.', bare: true },
   'v-show': { doc: 'Like `v-if`.', kind: 'bool', expr: true },
   'v-for': { doc: 'Repeats the element for each item of a store\'s list: `v-for="note in notes.all"` or `v-for="(note, i) in notes.all"`. Inside, `note.field` reads the item and `i` is its index.', kind: 'for' },
+  key: { doc: 'With `v-for`: what no other item has, `:key="note.id"`. A component\'s own state then follows its item when the list changes.', expr: true },
   virtual: { doc: 'With `v-for` on rows of a fixed height (`h-10`): lays out only the rows on screen, so a list of any length costs the same. Put the list in a `<scroll>`. Takes no value.', bare: true },
+};
+
+const ROLES = [
+  'button', 'link', 'checkbox', 'switch', 'radio', 'radiogroup', 'tab', 'tablist', 'tabpanel',
+  'menu', 'menuitem', 'combobox', 'listbox', 'option', 'slider', 'progressbar', 'dialog',
+  'alertdialog', 'alert', 'status', 'tooltip', 'heading', 'img', 'list', 'listitem', 'tree',
+  'treeitem', 'table', 'row', 'cell', 'columnheader', 'group', 'toolbar', 'navigation', 'search',
+];
+
+/** For screen readers. What isn't said is worked out from the page. */
+const aria = {
+  role: { doc: 'What it is, for a screen reader, when it isn\'t what it looks like to rui: `role="switch"`.', values: ROLES },
+  'aria-label': { doc: 'Its name for a screen reader, over the text in it: for a button with only an icon.' },
+  'aria-checked': { doc: 'Whether it is on: `:aria-checked="on"`.', kind: 'bool' },
+  'aria-selected': { doc: 'Whether it is the chosen one: `:aria-selected="tab == 1"`.', kind: 'bool' },
+  'aria-expanded': { doc: 'Whether what it opens is open.', kind: 'bool' },
+  'aria-hidden': { doc: 'Leaves it and what is in it out for a screen reader.', kind: 'bool' },
+  'aria-valuenow': { doc: 'The number a slider or progress bar is at.', kind: 'number' },
+  'aria-valuemin': { doc: 'The least it can be.', kind: 'number' },
+  'aria-valuemax': { doc: 'The most it can be.', kind: 'number' },
 };
 
 const common = {
   id: { doc: 'snake_case name. Clicks report it, Tab can focus it, and it generates a `BOX_<ID>` constant.', kind: 'id' },
   class: { doc: 'Named `<class>`es from a `<style>` and Tailwind-style utilities: `p-4 rounded-xl bg-surface hover:bg-surface-2 md:flex-row`. Bound: `:class="{ \'bg-accent\': on }"` (bg and text color).', kind: 'class' },
   ...directives,
+  ...aria,
   'no-ripple': { doc: 'No click ripples on it and in it, components too. On the window, `:no-ripple` can follow state.', bare: true },
   'no-animation': { doc: 'Nothing on it and in it eases or moves, components too. On the window, `:no-animation` can follow state.', bare: true },
 };
@@ -106,7 +128,7 @@ const container = {
   ...interaction,
   ...events,
   'v-model': {
-    doc: 'Makes the box a text field that edits a `String` field of a store (`v-model="notes.title"`): click to focus, type to edit, Tab to the next field, Esc to leave. Inside it, `focused` is true while it has the keyboard. `rui:kit` has a styled one: `<text-input v-model="..."/>`.',
+    doc: 'Makes the box a text field that edits a `String` field of a store (`v-model="notes.title"`), or of a `v-for` item (`v-model="row.name"`): click to focus, type to edit, Tab to the next field, Esc to leave. `v-model.trim` drops the spaces around the text when it is left. Inside it, `focused` is true while it has the keyboard. `rui:kit` has a styled one: `<input v-model="..."/>`.',
     kind: 'model',
   },
   maxlength: { doc: 'With `v-model`: the most characters it takes.', kind: 'number' },
@@ -120,6 +142,8 @@ const SECTIONS = ['import', 'rscript', 'style', 'component', 'template'];
 
 const windowAttrs = {
   title: { doc: 'Window title.' },
+  'app-id': { doc: 'What the desktop knows the app by: the name of its `.desktop` file, like `org.example.Notes`. Default: the crate\'s name.' },
+  icon: { doc: 'A PNG, JPEG or WebP file next to this one: the window\'s icon on X11. Wayland takes the one in the `.desktop` file.' },
   width: { doc: 'Initial window width.', kind: 'number' },
   height: { doc: 'Initial window height.', kind: 'number' },
   'min-width': { doc: 'Smallest window width (default 320).', kind: 'number' },
@@ -180,14 +204,14 @@ const elements = {
     children: [],
   },
   img: {
-    doc: 'A PNG or JPEG picture: `<img src="assets/logo.png" class="w-12 h-12 rounded-full"/>`.',
+    doc: 'A PNG, JPEG or WebP picture, or the first frame of a GIF: `<img src="assets/logo.png" class="w-12 h-12 rounded-full"/>`.',
     attrs: {
       ...common,
       ...layout,
       ...style,
       src: { doc: 'A file relative to this one, embedded at build time. Bound: `:src="store.photo"` (a `rui::ImageSrc`, loaded once on screen; the img then needs a size).', kind: 'file' },
       fit: { doc: '`cover` (default) fills the box and crops; `contain` shows the whole picture.', values: ['cover', 'contain'] },
-      alt: { doc: 'What the picture shows.' },
+      alt: { doc: 'What the picture shows, for screen readers. `alt=""`: it is only there for its looks.' },
     },
     children: [],
   },
@@ -247,6 +271,7 @@ const functions = {
   thousands: { sig: 'thousands(n) -> string', doc: 'Groups digits: `1234567` → `1,234,567`.' },
   duration: { sig: 'duration(secs) -> string', doc: 'A length of time: `3h 2m`.' },
   hex: { sig: 'hex(color) -> string', doc: 'A color as `#rrggbb`.' },
+  trim: { sig: 'trim(text) -> string', doc: 'Without the spaces around it.' },
   fixed: { sig: 'fixed(n, decimals) -> string', doc: 'A number with that many decimals (a literal 0–9).' },
   percent: { sig: 'percent(part, whole) -> f32', doc: '`part` as a percentage of `whole`; 0 when `whole` is 0.' },
   round: { sig: 'round(n) -> f32', doc: 'The nearest whole number.' },

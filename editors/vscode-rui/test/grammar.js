@@ -19,6 +19,8 @@ const grammarPath = require('path').join(__dirname, '..', 'syntaxes', 'rui.tmLan
   const lines = [
     `<rscript>`,
     `pub fn open(&mut self, index: usize) { self.all.len(); }`,
+    `import { btn, todo-item } from "rui:kit";`,
+    `pub fn open(&mut self) {}`,
     `</rscript>`,
     `<box @click="notes.open(i)" v-if="count != 0 and not busy" :bg="x > 80 ? $danger : #ffffff0a" v-else autofocus>`,
     `<text>Load {{ fixed(sys.cpu, 1) }}% {{ p.name }} {{ notes.all.len }}</text>`,
@@ -43,6 +45,8 @@ const grammarPath = require('path').join(__dirname, '..', 'syntaxes', 'rui.tmLan
     };
     if (line === '<rscript>') {
       want('rscript', 'entity.name.tag.structure');
+    } else if (line.startsWith('import')) {
+      want('import', 'keyword.control.import'); want('from', 'keyword.control.from'); want('todo-item', 'support.class.component'); want('"rui:kit"', 'string.quoted');
     } else if (line.startsWith('pub fn')) {
       want('fn', 'source.rust'); want('self', 'source.rust');
     } else if (line === '</rscript>') {

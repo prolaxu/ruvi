@@ -575,7 +575,42 @@
       "contentName": "source.rust",
       "patterns": [
         {
+          "include": "#script-import"
+        },
+        {
           "include": "source.rust"
+        }
+      ]
+    },
+    "script-import": {
+      "name": "meta.import.rui",
+      "begin": "^\\s*(import)\\b(?=\\s+[\\w{\"'])",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.import.rui"
+        }
+      },
+      "end": "(\"[^\"\\n]*\"|'[^'\\n]*')\\s*(;?)|(?=</rscript)",
+      "endCaptures": {
+        "1": {
+          "name": "string.quoted.import.rui"
+        },
+        "2": {
+          "name": "punctuation.terminator.rui"
+        }
+      },
+      "patterns": [
+        {
+          "match": "\\bfrom\\b(?=\\s*[\"'])",
+          "name": "keyword.control.from.rui"
+        },
+        {
+          "match": "[A-Za-z][\\w-]*",
+          "name": "support.class.component.rui"
+        },
+        {
+          "match": "[{},]",
+          "name": "punctuation.separator.rui"
         }
       ]
     }

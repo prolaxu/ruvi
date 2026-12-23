@@ -7,6 +7,7 @@ class Position { constructor(l, c) { this.line = l; this.character = c; } transl
 class Range { constructor(a, b) { this.start = a; this.end = b; } union(o) { return this; } }
 const vscode = {
   Position, Range,
+  Uri: { file: (f) => ({ fsPath: f }) },
   CompletionItem: class { constructor(label, kind) { this.label = label; this.kind = kind; } },
   CompletionItemKind: new Proxy({}, { get: (_, k) => k }),
   SymbolKind: new Proxy({}, { get: (_, k) => k }),
@@ -146,6 +147,11 @@ const cases = [
   ['kit components', '<import src="rui:kit"/><template><col><|', (r) => ['input', 'btn', 'card', 'item', 'scroll', 'img'].every((l) => labels(r).includes(l))],
   ['props and events from Rust', sfc + '<template><col><chip |', (r) => ['label', 'size', '@removed', '@value-changed'].every((l) => labels(r).includes(l))],
   ['props and own state inside', sfcFile + '<template><text>{{ |', (r) => ['label', 'size', 'open'].every((l) => labels(r).includes(l)) && !labels(r).includes('chip')],
+  ['kit names in an import', '<rscript>\nimport { b| } from "rui:kit";\n</rscript>', (r) => labels(r).includes('btn') && labels(r).includes('checkbox') && !labels(r).includes('buttons')],
+  ['files in an import', '<rscript>\nimport "|', (r) => labels(r).includes('rui:kit')],
+  ['nothing in other Rust', '<rscript>\nlet a = |', (r) => labels(r).length === 0],
+  ['a component imported in a script', '<rscript>\nimport { btn } from "rui:kit";\n</rscript>\n<template><|', (r) => labels(r).includes('btn') && !labels(r).includes('checkbox')],
+  ['several lines, Vue names', '<rscript>\nimport {\n  Checkbox,\n  btn,\n} from "rui:kit"\n</rscript>\n<template><|', (r) => labels(r).includes('btn') && labels(r).includes('checkbox')],
 ];
 let fail = 0;
 for (const [name, text, ok] of cases) {
@@ -190,6 +196,16 @@ for (const [name, text, re] of hc) { const v = hov(text); const pass = re.test(v
   if (!pass) fail++;
   console.log(`${pass ? 'ok  ' : 'FAIL'} definition: store field -> line ${loc && loc.pos.line}`);
 }
+for (const [name, text, file] of [
+  ['an imported component', '<rscript>\nimport { btn, check|box } from "rui:kit";\n</rscript>', 'inputs/checkbox.rui'],
+  ['where it is from', '<rscript>\nimport btn from "rui:kit/butt|ons/btn";\n</rscript>', 'buttons/btn.rui'],
+]) {
+  const [d, p] = at(text);
+  const loc = t.provideDefinition(d, p);
+  const pass = loc && String(loc.uri.fsPath).endsWith(path.join(...file.split('/')));
+  if (!pass) fail++;
+  console.log(`${pass ? 'ok  ' : 'FAIL'} definition: ${name} -> ${loc && loc.uri.fsPath}`);
+}
 { const c = t.provideColors(doc(base)); const pass = c.length === 4 && Math.abs(c[3].color.alpha - 0.4) < 0.01; if (!pass) fail++; console.log(`${pass ? 'ok  ' : 'FAIL'} colors: ${c.length} found`); }
 {
   const s = t.provideSymbols(doc(base + comp + '<template><box id="save"/></template>'));
@@ -213,5 +229,21 @@ for (const [file, check] of [
   const pass = check(all);
   if (!pass) fail++;
   console.log(`${pass ? 'ok  ' : 'FAIL'} index ${path.basename(path.dirname(path.dirname(file)))}: ${all.stores.length} stores, ${all.components.length} components, ${all.colors.length} colors, ${all.vars.length} fields, ${all.getters.length} getters, ${all.actions.length} actions`);
+}
+{
+  // `@/...` is the project's ui folder, from any file in it.
+  const file = ex('counter', 'tests', 'ui', 'x.rui');
+  const at2 = (text) => { const [d, p] = at(text); d.uri = { fsPath: file }; return [d, p]; };
+  const [d] = at2('<rscript>\nimport stat from "@/components/stat.rui";\n</rscript>|');
+  const [c, p] = at2('<rscript>\nimport "|');
+  const [n, q] = at2('<rscript>\nimport { | } from "@/components";\n</rscript>');
+  const [g, r] = at2('<rscript>\nimport st|at from "@/components/stat.rui";');
+  const loc = t.provideDefinition(g, r);
+  const pass = t.indexAll(d).components.some((x) => x.name === 'stat')
+    && labels(t.provideCompletion(c, p)).includes('@/components/stat.rui')
+    && labels(t.provideCompletion(n, q)).includes('panel')
+    && loc && loc.uri.fsPath === ex('counter', 'ui', 'components', 'stat.rui');
+  if (!pass) fail++;
+  console.log(`${pass ? 'ok  ' : 'FAIL'} imports from @/`);
 }
 process.exit(fail ? 1 : 0);

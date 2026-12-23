@@ -6,6 +6,8 @@
     ],
     "body": [
       "<rscript>",
+      "import { page, heading, input, card, item } from \"rui:kit\";",
+      "",
       "#[derive(rui::Store)]",
       "pub struct ${1:Todos} {",
       "    pub draft: String,",
@@ -35,16 +37,14 @@
       "}",
       "</rscript>",
       "",
-      "<import src=\"rui:kit\" />",
-      "",
       "<template title=\"${3:My app}\" width=\"${4:720}\" height=\"${5:640}\" bg=\"\\$bg\">",
       "    <page>",
       "        <heading title=\"$3\" :sub=\"${6:todos}.left + ' left'\" />",
-      "        <text-input v-model=\"$6.draft\" placeholder=\"What next?\" @submit=\"$6.add\" autofocus />",
+      "        <input v-model=\"$6.draft\" placeholder=\"What next?\" @submit=\"$6.add\" autofocus />",
       "        <card>",
-      "            <list-row v-for=\"(item, i) in $6.items\" @click=\"$6.toggle(i)\" :selected=\"item.done\">",
-      "                <text class=\"body\">{{ item.text }}</text>",
-      "            </list-row>",
+      "            <item v-for=\"(it, i) in $6.items\" clickable @click=\"$6.toggle(i)\">",
+      "                <text class=\"body\" :color=\"it.done ? \\$faint : \\$text\">{{ it.text }}</text>",
+      "            </item>",
       "        </card>",
       "    </page>",
       "</template>"
@@ -58,16 +58,23 @@
     ],
     "body": [
       "<!-- <${TM_FILENAME_BASE} ${1:label}=\"...\"> -->",
-      "<import src=\"${2:../theme.rui}\" />",
+      "<rscript>",
+      "import \"${2:../theme.rui}\";",
       "",
-      "<template props=\"${1:label} ${3:tone=\\$accent}\">",
-      "    <box class=\"${4:card}\" :bg=\"${5:tone}\">",
+      "#[derive(rui::Props)]",
+      "pub struct Props {",
+      "    pub $1: ${3:String},",
+      "}",
+      "</rscript>",
+      "",
+      "<template>",
+      "    <box class=\"${4:card}\">",
       "        <text>{{ $1 }}</text>",
       "        <slot />$0",
       "    </box>",
       "</template>"
     ],
-    "description": "A component file: its name is the file's, its props are on <template>"
+    "description": "A component file, named after itself: its props in <rscript>, its look in <template>"
   },
   "Component": {
     "prefix": [
@@ -261,5 +268,15 @@
       "${1:on} ? ${2:\\$accent} : ${3:transparent}"
     ],
     "description": "One of two values depending on a bool"
+  },
+  "Import components": {
+    "prefix": [
+      "import-from",
+      "imp"
+    ],
+    "body": [
+      "import { ${1:btn} } from \"${2:rui:kit}\";$0"
+    ],
+    "description": "In an <rscript>: import the components you use"
   }
 }
