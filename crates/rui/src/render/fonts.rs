@@ -345,7 +345,10 @@ fn font_system() -> FontSystem {
     scan.load_system_fonts();
     let mut db = glyphon::fontdb::Database::new();
     // The icons of `<icon name="...">`, drawn as text with weight 0.
-    db.load_font_data(ICON_FONT.to_vec());
+    // Read from the binary, not copied to the heap.
+    db.load_font_source(glyphon::fontdb::Source::Binary(std::sync::Arc::new(
+        ICON_FONT,
+    )));
     for face in scan.faces() {
         let mut face = face.clone();
         face.monospaced = false;
