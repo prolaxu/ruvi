@@ -204,6 +204,8 @@ fn a_problem_leads_to_its_element() {
 
 #[test]
 fn survives_a_monkey() {
+    // It finds the button that opens the editor too: not the developer's own.
+    std::env::set_var("RUI_EDITOR", "true");
     for seed in 0..3 {
         let (mut s, _given) = tools();
         let (_, all) = app("monkey");
