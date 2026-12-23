@@ -83,6 +83,7 @@ First version.
 - Text editing with a caret, selection, the clipboard and multi-line fields.
 - Keyboard focus, eased transitions, ripples, page and area scrolling.
 - Redraws only what changed; idle apps sleep.
+- Drawing takes much less of the GPU: a frame of the gallery went from 2.7 to 0.5 ms on an Intel UHD 770, and from 36 to 17 ms on a Galaxy A13. It looks the same.
 - A change of colors, borders or corners repaints without a layout. Updates write labels in place, and a layout allocates a couple of times instead of once or more per container.
 - Text off screen stays shaped through animations and scrolling, so the next change after one doesn't shape the page again.
 - A list shown only by one virtual list is compared by the rows in view, so its length costs nothing.

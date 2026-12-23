@@ -39,7 +39,7 @@ impl Image {
 
 impl Renderer {
     /// Something to draw on when there is no window.
-    fn target(&self) -> wgpu::Texture {
+    pub fn target(&self) -> wgpu::Texture {
         let (w, h) = (self.config.width, self.config.height);
         self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("rui capture"),
@@ -63,10 +63,9 @@ impl Renderer {
         done.map(|_| ()).map_err(|e| Error::Lost(e.to_string()))
     }
 
-    /// Draws `frame` off-screen and waits for the GPU to finish, for
-    /// measuring.
-    pub fn draw_and_wait(&mut self, frame: &Frame) -> Result<(), Error> {
-        let view = self.target().create_view(&Default::default());
+    /// Draws `frame` on `to` and waits for the GPU to finish, for measuring.
+    pub fn draw_and_wait(&mut self, frame: &Frame, to: &wgpu::Texture) -> Result<(), Error> {
+        let view = to.create_view(&Default::default());
         self.draw(frame, &view)?;
         self.wait()?;
         Ok(())

@@ -119,10 +119,12 @@ These defaults apply to every rui app, with no setup:
 - **Drivers:** Vulkan is tried first, and OpenGL is loaded only if Vulkan fails. The Vulkan loader is limited to drivers for the GPUs in the machine (from `/sys/class/drm`), so unused Mesa drivers and LLVM aren't loaded. It is left alone if you set any `VK_LOADER_*`, `VK_DRIVER_FILES` or `VK_ICD_FILENAMES` variable yourself.
 - **Fonts:** the system font list is indexed, but a font file is read only when text first uses it. No thread pool is started for it.
 - **Text and lists:** text is shaped once per distinct string and size, then cached. Hidden list slots and off-screen boxes and text are skipped when drawing.
+- **Boxes:** the even middle of a big box, which is most of a window, is filled by a shader that works out nothing. Only its edges, corners and shadow are worked out per pixel, and boxes with nothing to show aren't sent to the GPU.
+- **Unchanged text:** a frame with the same text as the one before, as in most animations, doesn't write it to the GPU again.
 - **State:** after an event, only bindings whose inputs changed are recomputed, through getters too. If nothing changed, nothing is laid out or drawn; if only colors, borders or corners did, the page is redrawn without a layout.
 - **Generated code:** plain Rust functions with every fixed value worked out at build time. Labels are rewritten in place and a layout shares one buffer, so updates hardly touch the heap.
 
-Measured on an Intel UHD 770 without a window (`RUI_BENCH`), release builds: the counter takes 35 MB and the gallery, with every component of the kit, 34 MB. About 15 MB of that is memory of the Vulkan driver, 9 MB the program itself, and less than 1 MB what rui keeps on the heap for the counter. Laying out the 359 boxes of the gallery takes 0.17 ms.
+Measured on an Intel UHD 770 without a window (`RUI_BENCH`), release builds: the counter takes 35 MB and the gallery, with every component of the kit, 34 MB. About 15 MB of that is memory of the Vulkan driver, 9 MB the program itself, and less than 1 MB what rui keeps on the heap for the counter. Laying out the 359 boxes of the gallery takes 0.17 ms. A whole frame of the gallery, 1100 by 1700 pixels, takes about 0.5 ms there and 17 ms on a Galaxy A13, a cheap phone; one of the counter takes 0.4 ms and 7.5 ms.
 
 With an NVIDIA GPU, the process manager example uses about 100 MB of memory, mostly the NVIDIA driver, and 6 threads. It refreshes its full process table every second. Per tick, the UI work (copying into stores, diffing, layout) takes about 0.2 ms; reading `/proc` takes about 8 ms; total CPU is 1–4% of one core, mostly drawing.
 

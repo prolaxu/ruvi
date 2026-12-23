@@ -1,11 +1,16 @@
-// One instanced quad per box: rounded rect, vertical gradient, border,
-// soft drop shadow, and an optional rounded clip rect (used by ripples).
+// The edges of a box: rounded rect, vertical gradient, border, soft drop
+// shadow, and an optional rounded clip rect (used by ripples). Four quads
+// around its middle, which `middle.wgsl` fills, or all of a box without one.
 
 struct Globals {
     screen_size: vec2<f32>,
     _pad: vec2<f32>,
 };
 @group(0) @binding(0) var<uniform> globals: Globals;
+
+// Whether this is for boxes that are arcs, lines or have a gradient that isn't
+// from top to bottom. Few are, and without all that the others are cheaper.
+override FANCY: bool;
 
 struct BoxInstance {
     @location(0) rect: vec4<f32>,
@@ -21,21 +26,25 @@ struct BoxInstance {
     // 2 to 5: a line across the box, see `sd_line`; 6 to 8: a gradient to
     // the right, the bottom right and the bottom left)
     @location(7) extra: vec4<f32>,
+    // left, top, right, bottom of the part to leave out
+    @location(8) middle: vec4<f32>,
 };
 
+// Only the place differs within a box. The rest is `flat`: what isn't, a GPU
+// works out for each pixel.
 struct VertexOut {
     @builtin(position) clip_pos: vec4<f32>,
     @location(0) local_pos: vec2<f32>,
-    @location(1) half_size: vec2<f32>,
-    @location(2) bg_start: vec4<f32>,
-    @location(3) bg_end: vec4<f32>,
-    @location(4) shadow_color: vec4<f32>,
-    @location(5) style: vec4<f32>,
-    @location(6) border_color: vec4<f32>,
+    @location(1) @interpolate(flat) half_size: vec2<f32>,
+    @location(2) @interpolate(flat) bg_start: vec4<f32>,
+    @location(3) @interpolate(flat) bg_end: vec4<f32>,
+    @location(4) @interpolate(flat) shadow_color: vec4<f32>,
+    @location(5) @interpolate(flat) style: vec4<f32>,
+    @location(6) @interpolate(flat) border_color: vec4<f32>,
     // Clip rect relative to the box center: center xy, half size zw.
-    @location(7) clip: vec4<f32>,
+    @location(7) @interpolate(flat) clip: vec4<f32>,
     // Border width, clip radius.
-    @location(8) extra: vec2<f32>,
+    @location(8) @interpolate(flat) extra: vec2<f32>,
     // Arc start and length, 16 bits each: GPUs pass on 31 numbers at most.
     @location(9) @interpolate(flat) arc: u32,
 };
@@ -94,14 +103,43 @@ fn vs_main(@builtin(vertex_index) v_idx: u32, inst: BoxInstance) -> VertexOut {
         vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 0.0), vec2<f32>(0.0, 1.0),
         vec2<f32>(1.0, 0.0), vec2<f32>(1.0, 1.0), vec2<f32>(0.0, 1.0),
     );
-    let uv = corners[v_idx];
+    let uv = corners[v_idx % 6u];
 
-    let blur = inst.style.y;
-    let margin = blur * 2.0 + abs(inst.style.z) + abs(inst.style.w) + 2.0;
+    // No more pixels than can show something: the box and its soft edge, its
+    // shadow if it has one, and of those what the clip leaves.
     let size = inst.rect.zw;
-    let expanded_pos = inst.rect.xy - vec2<f32>(margin);
-    let expanded_size = size + vec2<f32>(margin * 2.0);
-    let world_pos = expanded_pos + uv * expanded_size;
+    var low = inst.rect.xy - vec2<f32>(1.0);
+    var high = inst.rect.xy + size + vec2<f32>(1.0);
+    if (inst.shadow_color.a > 0.0) {
+        let blur = inst.style.y + 1.0;
+        low = min(low, inst.rect.xy + inst.style.zw - vec2<f32>(blur));
+        high = max(high, inst.rect.xy + size + inst.style.zw + vec2<f32>(blur));
+    }
+    if (inst.clip.z > 0.0) {
+        low = max(low, inst.clip.xy - vec2<f32>(1.0));
+        high = max(low, min(high, inst.clip.xy + inst.clip.zw + vec2<f32>(1.0)));
+    }
+    // Above the middle, below it, left and right of it. Without one, all is
+    // below.
+    var hole = inst.middle;
+    if (hole.z <= hole.x) {
+        hole = vec4<f32>(low, low);
+    }
+    let part = v_idx / 6u;
+    if (part == 0u) {
+        high.y = hole.y;
+    } else if (part == 1u) {
+        low.y = hole.w;
+    } else {
+        low.y = hole.y;
+        high.y = hole.w;
+        if (part == 2u) {
+            high.x = hole.x;
+        } else {
+            low.x = hole.z;
+        }
+    }
+    let world_pos = mix(low, high, uv);
 
     let ndc = vec2<f32>(
         (world_pos.x / globals.screen_size.x) * 2.0 - 1.0,
@@ -133,12 +171,7 @@ fn vs_main(@builtin(vertex_index) v_idx: u32, inst: BoxInstance) -> VertexOut {
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let radius = min(max(in.style.x, 0.0), min(in.half_size.x, in.half_size.y));
-    let blur = max(in.style.y, 0.001);
-    let shadow_offset = in.style.zw;
     let border = in.extra.x;
-
-    let d_shadow = sd_rounded_box(in.local_pos - shadow_offset, in.half_size, radius);
-    let shadow = premul(in.shadow_color) * (1.0 - smoothstep(-blur, blur, d_shadow));
 
     let d_box = sd_rounded_box(in.local_pos, in.half_size, radius);
     let box_alpha = 1.0 - smoothstep(-0.5, 0.5, d_box);
@@ -146,7 +179,7 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let arc = unpack2x16unorm(in.arc);
     let at = clamp((in.local_pos + in.half_size) / (in.half_size * 2.0), vec2<f32>(0.0), vec2<f32>(1.0));
     var t = at.y;
-    if (arc.y == 0.0 && arc.x > 0.1) {
+    if (FANCY && arc.y == 0.0 && arc.x > 0.1) {
         if (arc.x > 0.6) {
             t = at.x;
         } else if (arc.x > 0.4) {
@@ -156,10 +189,10 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
         }
     }
     var fill = premul(mix(in.bg_start, in.bg_end, t));
-    if (in.style.x < -1.5) {
+    if (FANCY && in.style.x < -1.5) {
         let d_line = sd_line(in.local_pos, in.half_size - vec2<f32>(border), round(-in.style.x));
         fill = premul(in.border_color) * (1.0 - smoothstep(-0.5, 0.5, d_line - border * 0.5));
-    } else if (arc.y > 0.0) {
+    } else if (FANCY && arc.y > 0.0) {
         let r = min(in.half_size.x, in.half_size.y) - border * 0.5;
         let d_arc = sd_arc(in.local_pos, r, border, arc.x, arc.y);
         let drawn = select(1.0, 0.0, arc.y < 0.001);
@@ -172,7 +205,13 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     fill = fill * box_alpha;
 
     // Box over its own shadow, both premultiplied.
-    var out = fill + shadow * (1.0 - fill.a);
+    var out = fill;
+    if (in.shadow_color.a > 0.0 && fill.a < 1.0) {
+        let blur = max(in.style.y, 0.001);
+        let d_shadow = sd_rounded_box(in.local_pos - in.style.zw, in.half_size, radius);
+        let shadow = premul(in.shadow_color) * (1.0 - smoothstep(-blur, blur, d_shadow));
+        out = out + shadow * (1.0 - fill.a);
+    }
 
     if (in.clip.z > 0.0) {
         let half = in.clip.zw;

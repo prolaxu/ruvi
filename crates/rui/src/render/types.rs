@@ -176,3 +176,20 @@ pub struct TextLabel {
     pub cut: bool,
     pub highlight: Option<Highlight>,
 }
+
+/// All that is drawn of it.
+impl std::hash::Hash for TextLabel {
+    fn hash<H: std::hash::Hasher>(&self, to: &mut H) {
+        let clip = self.clip.map(|c| [c.x, c.y, c.w, c.h].map(f32::to_bits));
+        let place = [self.x, self.y, self.size, self.scale, self.wrap].map(f32::to_bits);
+        self.text.hash(to);
+        (place, self.color.map(f32::to_bits), clip).hash(to);
+        let look = (
+            self.look.align,
+            self.look.leading.to_bits(),
+            self.look.lines,
+        );
+        let highlight = self.highlight.map(|h| h.0 as usize);
+        (self.weight, look, self.cut, highlight).hash(to);
+    }
+}

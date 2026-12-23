@@ -29,6 +29,7 @@ pub(super) fn run<V: View>(
     wait_for_work(&mut engine);
     // The first ones load fonts and fill caches.
     let warm_up = 10;
+    let target = r.target();
     let mut parts: [Vec<Duration>; 4] = Default::default();
     for n in 0..frames + warm_up {
         let start = Instant::now();
@@ -36,7 +37,7 @@ pub(super) fn run<V: View>(
         let ticked = Instant::now();
         make_frame(&mut engine, &mut r, 1.0 / 60.0);
         let laid_out = Instant::now();
-        r.draw_and_wait(&engine.frame)?;
+        r.draw_and_wait(&engine.frame, &target)?;
         let done = Instant::now();
         if n >= warm_up {
             parts[0].push(ticked - start);

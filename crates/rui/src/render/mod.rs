@@ -16,6 +16,7 @@ use glyphon::{
     Cache, Color, ColorMode, Resolution, SwashCache, TextArea, TextAtlas, TextBounds, TextRenderer,
     Viewport,
 };
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use wgpu::CurrentSurfaceTexture;
 use winit::window::Window;
@@ -56,11 +57,16 @@ pub(crate) struct Renderer {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     pipeline: wgpu::RenderPipeline,
+    middle_pipeline: wgpu::RenderPipeline,
+    /// For arcs, lines and gradients to a side.
+    fancy_pipeline: wgpu::RenderPipeline,
     bind_group: wgpu::BindGroup,
     globals_buf: wgpu::Buffer,
     instance_buf: wgpu::Buffer,
     instance_cap: usize,
-    scratch: Vec<BoxInstance>,
+    scratch: Vec<Quad>,
+    /// The fewest pixels for a middle to be drawn on its own.
+    least_middle: f32,
     /// True when the surface is sRGB, so the sRGB input colors must be linearized first.
     linearize: bool,
     background: [f32; 4],
@@ -71,6 +77,8 @@ pub(crate) struct Renderer {
     /// One for each time labels are drawn in a frame: those of the page, of
     /// each open overlay, and those that something later covers.
     text: Vec<TextRenderer>,
+    /// What `text` has, as a hash.
+    written: Option<u64>,
     /// Box and label ranges drawn after everything else, in order.
     layers: &'static [crate::Layer],
     /// `Meta::raised`.
@@ -86,6 +94,73 @@ pub(crate) struct Renderer {
     /// What the system covers of the window, and nothing is drawn on but the
     /// background: left, top, right, bottom.
     covered: [u32; 4],
+}
+
+/// A box as the GPU gets it, in physical pixels.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Quad {
+    shape: BoxInstance,
+    /// The even middle: left, top, right, bottom. `shaders/box.wgsl` leaves
+    /// it out and `shaders/middle.wgsl` fills it, as most of a box's pixels
+    /// are there and need none of the work an edge does. Empty: no middle.
+    middle: [f32; 4],
+}
+
+impl Quad {
+    /// Whether its middle has a color: that of one with just a border hasn't.
+    fn fills(&self) -> bool {
+        let b = &self.shape;
+        self.middle[2] > 0.0 && b.bg_color_start[3] + b.bg_color_end[3] + b.shadow_color[3] > 0.0
+    }
+}
+
+/// Middles smaller than this many pixels aren't worth a draw of their own.
+const MIDDLE: f32 = 4096.0;
+
+/// Whether a box has any color of its own.
+fn shows(b: &BoxInstance) -> bool {
+    let fill = b.bg_color_start[3] > 0.0 || b.bg_color_end[3] > 0.0;
+    // Lines and arcs are borders too.
+    let border = b.border_color[3] > 0.0 && b.extra[0] > 0.0;
+    fill || border || b.shadow_color[3] > 0.0
+}
+
+/// The part of `b` that is away from its edges, border and corners, from the
+/// soft part of its shadow and from the end of its clip.
+fn middle(b: &BoxInstance, least: f32) -> Option<[f32; 4]> {
+    let ([x, y, w, h], [radius, blur, dx, dy]) = (b.rect, b.style);
+    let [border, clip_radius, _, turns] = b.extra;
+    // Not of lines, arcs and gradients that aren't from top to bottom.
+    if turns != 0.0 {
+        return None;
+    }
+    let radius = radius.clamp(0.0, (w.min(h) / 2.0).max(0.0));
+    let inside = |[x, y, w, h]: [f32; 4], by: f32| [x + by, y + by, x + w - by, y + h - by];
+    let both = |a: [f32; 4], b: [f32; 4]| {
+        let ([l, t, r, u], [l2, t2, r2, u2]) = (a, b);
+        [l.max(l2), t.max(t2), r.min(r2), u.min(u2)]
+    };
+    let mut m = inside(b.rect, radius.max(border) + 1.0);
+    let solid = b.bg_color_start[3].min(b.bg_color_end[3]) >= 1.0;
+    if b.shadow_color[3] > 0.0 && !solid {
+        // The shadow shows through, and its color mixes evenly with one only.
+        if b.bg_color_start != b.bg_color_end {
+            return None;
+        }
+        m = both(m, inside([x + dx, y + dy, w, h], radius.max(blur) + 1.0));
+    }
+    let [_, _, cw, ch] = b.clip;
+    if cw > 0.0 {
+        m = both(
+            m,
+            inside(b.clip, clip_radius.min(cw / 2.0).min(ch / 2.0) + 1.0),
+        );
+    }
+    // Whole pixels, so each belongs to one of the two.
+    let m = [m[0].ceil(), m[1].ceil(), m[2].floor(), m[3].floor()];
+    let (w, h) = (m[2] - m[0], m[3] - m[1]);
+    (w > 0.0 && h > 0.0 && w * h >= least).then_some(m)
 }
 
 /// Held by the only off-screen renderer there is. Tests run in threads, and
@@ -192,47 +267,59 @@ impl Renderer {
                 resource: globals_buf.as_entire_binding(),
             }],
         });
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("rui box shader"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/box.wgsl").into()),
-        });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("rui boxes"),
             bind_group_layouts: &[Some(&bgl)],
             immediate_size: 0,
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("rui boxes"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<BoxInstance>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &wgpu::vertex_attr_array![
-                        0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4,
-                        4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4
-                    ],
-                })],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let pipeline = |label, source: &'static str, constants: &[(&str, f64)]| {
+            let options = wgpu::PipelineCompilationOptions {
+                constants,
+                ..Default::default()
+            };
+            let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(label),
+                source: wgpu::ShaderSource::Wgsl(source.into()),
+            });
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<Quad>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &wgpu::vertex_attr_array![
+                            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4,
+                            4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4,
+                            8 => Float32x4
+                        ],
+                    })],
+                    compilation_options: options.clone(),
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_main"),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                    compilation_options: options,
+                }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let boxes = include_str!("shaders/box.wgsl");
+        let fancy_pipeline = pipeline("rui fancy boxes", boxes, &[("FANCY", 1.0)]);
+        let middles = include_str!("shaders/middle.wgsl");
+        let middle_pipeline = pipeline("rui middles", middles, &[]);
+        let pipeline = pipeline("rui boxes", boxes, &[("FANCY", 0.0)]);
 
         let images = image::Images::new(&device, &bgl, format, linearize, shown.is_none());
         let instance_buf = make_instance_buf(&device, INITIAL_INSTANCES);
@@ -253,11 +340,14 @@ impl Renderer {
             queue,
             config,
             pipeline,
+            middle_pipeline,
+            fancy_pipeline,
             bind_group,
             globals_buf,
             instance_buf,
             instance_cap: INITIAL_INSTANCES,
             scratch: Vec::new(),
+            least_middle: MIDDLE,
             linearize,
             background: [0.0, 0.0, 0.0, 1.0],
             fonts: fonts::Text::new(),
@@ -265,6 +355,7 @@ impl Renderer {
             viewport,
             atlas,
             text: Vec::new(),
+            written: None,
             layers: &[],
             raised: &[],
             images,
@@ -449,6 +540,7 @@ impl Renderer {
         // Where pictures go between the boxes: (boxes before it, instance).
         let mut splits: Vec<(usize, usize)> = Vec::new();
         let (scratch, images) = (&mut self.scratch, &mut self.images);
+        let least = self.least_middle;
         let covers = |b: &BoxInstance, t: &TextLabel| {
             let ([x, y, w, h], s) = (b.rect, shaped.get(t));
             t.x < x + w
@@ -457,7 +549,7 @@ impl Renderer {
                 && t.y + s.height * t.scale > y
         };
         // Lines under and through labels, drawn right after them.
-        let lines = |which: &[usize], out: &mut Vec<BoxInstance>| {
+        let lines = |which: &[usize], out: &mut Vec<Quad>| {
             for t in which.iter().map(|&i| &texts[i]) {
                 if !(t.look.underline || t.look.strike) {
                     continue;
@@ -479,7 +571,10 @@ impl Renderer {
                             clip: t.clip.map_or([0.0; 4], |c| [c.x, c.y, c.w.max(0.01), c.h]),
                             ..Default::default()
                         };
-                        out.push(convert(&b));
+                        out.push(Quad {
+                            shape: convert(&b),
+                            middle: [0.0; 4],
+                        });
                     }
                 }
             }
@@ -510,8 +605,17 @@ impl Renderer {
                     }
                 }
                 let c = convert(b);
-                scratch.push(c);
-                if let Some(k) = index.and_then(|i| images.push(i, &c)) {
+                let picture = index.and_then(|i| images.push(i, &c));
+                // Many boxes only lay others out, and have nothing to show.
+                // One with a picture keeps its place.
+                if !shows(&c) && picture.is_none() {
+                    return;
+                }
+                scratch.push(Quad {
+                    shape: c,
+                    middle: middle(&c, least).unwrap_or_default(),
+                });
+                if let Some(k) = picture {
                     splits.push((scratch.len(), k));
                 }
             }
@@ -579,17 +683,30 @@ impl Renderer {
             let one = TextRenderer::new(&mut self.atlas, &self.device, sampling, None);
             self.text.push(one);
         }
-        for ((_, which), text) in writes.iter().zip(&mut self.text) {
-            text.prepare(
-                &self.device,
-                &self.queue,
-                system,
-                &mut self.atlas,
-                &self.viewport,
-                which.iter().map(|&i| area(&texts[i])),
-                &mut self.swash,
-            )
-            .map_err(|e| Error::Text(e.to_string()))?;
+        // Most frames of an animation have the same text as the one before,
+        // and the GPU still has it.
+        let mut now = DefaultHasher::new();
+        (pw, ph, scale.to_bits()).hash(&mut now);
+        for (_, which) in &writes {
+            which.len().hash(&mut now);
+            which.iter().for_each(|&i| texts[i].hash(&mut now));
+        }
+        let now = Some(now.finish());
+        if self.written != now {
+            self.written = None; // if it fails
+            for ((_, which), text) in writes.iter().zip(&mut self.text) {
+                text.prepare(
+                    &self.device,
+                    &self.queue,
+                    system,
+                    &mut self.atlas,
+                    &self.viewport,
+                    which.iter().map(|&i| area(&texts[i])),
+                    &mut self.swash,
+                )
+                .map_err(|e| Error::Text(e.to_string()))?;
+            }
+            self.written = now;
         }
 
         let mut clear = self.background;
@@ -626,10 +743,35 @@ impl Renderer {
                 if range.is_empty() {
                     return;
                 }
-                pass.set_pipeline(&self.pipeline);
                 pass.set_bind_group(0, &self.bind_group, &[]);
                 pass.set_vertex_buffer(0, self.instance_buf.slice(..));
-                pass.draw(0..6, range.start as u32..range.end as u32);
+                let mut draw = |pipeline, corners, boxes: std::ops::Range<usize>| {
+                    pass.set_pipeline(pipeline);
+                    pass.draw(0..corners, boxes.start as u32..boxes.end as u32);
+                };
+                // As many at once as are drawn alike, and each middle right after
+                // its own edges, before what is over it.
+                let fancy = |i: usize| self.scratch[i].shape.extra[3] != 0.0;
+                let mut at = range.start;
+                while at < range.end {
+                    let kind = fancy(at);
+                    let mut end = at + 1;
+                    let mut last = self.scratch[at].fills();
+                    while !last && end < range.end && fancy(end) == kind {
+                        last = self.scratch[end].fills();
+                        end += 1;
+                    }
+                    let edges = if kind {
+                        &self.fancy_pipeline
+                    } else {
+                        &self.pipeline
+                    };
+                    draw(edges, 24, at..end);
+                    if last {
+                        draw(&self.middle_pipeline, 6, end - 1..end);
+                    }
+                    at = end;
+                }
             };
             // Boxes in order, each picture right after its own box.
             let draw_all = |pass: &mut wgpu::RenderPass, range: std::ops::Range<usize>| {
@@ -771,7 +913,7 @@ fn config(
 fn make_instance_buf(device: &wgpu::Device, cap: usize) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("rui boxes"),
-        size: (cap * std::mem::size_of::<BoxInstance>()) as u64,
+        size: (cap * std::mem::size_of::<Quad>()) as u64,
         usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     })
@@ -795,6 +937,8 @@ fn to_color(c: [f32; 4]) -> Color {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     /// A GPU needs only pass on 31 numbers between shader stages, and `wgpu`
     /// refuses a shader with more, when an app starts.
     #[test]
@@ -802,6 +946,7 @@ mod tests {
         for shader in [
             include_str!("shaders/box.wgsl"),
             include_str!("shaders/image.wgsl"),
+            include_str!("shaders/middle.wgsl"),
         ] {
             let (_, out) = shader.split_once("struct VertexOut {").expect("outputs");
             let (out, _) = out.split_once('}').expect("its end");
@@ -815,5 +960,190 @@ mod tests {
                 .sum();
             assert!((1..=31).contains(&numbers), "{numbers}");
         }
+    }
+
+    fn drawn(r: &mut Renderer, boxes: Vec<BoxInstance>, texts: Vec<TextLabel>) -> Vec<u8> {
+        let frame = Frame {
+            boxes,
+            texts,
+            ..Default::default()
+        };
+        r.capture(&frame).expect("a picture").rgba
+    }
+
+    /// A box drawn in two parts, its edges and its middle, looks like one
+    /// drawn whole: no gaps, no seams, no part drawn twice.
+    #[test]
+    fn a_box_in_two_parts_looks_whole() {
+        let (red, blue) = ([0.9, 0.2, 0.1, 1.0], [0.1, 0.3, 0.9, 1.0]);
+        let glass = [0.2, 0.8, 0.4, 0.5];
+        let plain = BoxInstance {
+            rect: [20.3, 15.6, 150.5, 120.2],
+            bg_color_start: red,
+            bg_color_end: red,
+            ..Default::default()
+        };
+        let shadow = BoxInstance {
+            shadow_color: [0.0, 0.0, 0.0, 0.6],
+            style: [12.0, 14.0, 5.0, 9.0],
+            ..plain
+        };
+        let border = BoxInstance {
+            border_color: blue,
+            extra: [3.0, 0.0, 0.0, 0.0],
+            ..plain
+        };
+        let clip = [40.2, 5.0, 100.0, 90.7];
+        let see_through = |b: BoxInstance| BoxInstance {
+            bg_color_start: glass,
+            bg_color_end: glass,
+            ..b
+        };
+        let kinds = [
+            ("plain", plain),
+            ("half seen", see_through(plain)),
+            (
+                "two colors",
+                BoxInstance {
+                    bg_color_end: blue,
+                    ..plain
+                },
+            ),
+            ("shadow", shadow),
+            ("shadow seen through", see_through(shadow)),
+            (
+                "just a shadow",
+                BoxInstance {
+                    bg_color_start: [0.0; 4],
+                    bg_color_end: [0.0; 4],
+                    ..shadow
+                },
+            ),
+            ("border", border),
+            ("border, half seen", see_through(border)),
+            (
+                "just a border",
+                BoxInstance {
+                    bg_color_start: [0.0; 4],
+                    bg_color_end: [0.0; 4],
+                    ..border
+                },
+            ),
+            (
+                "round corners",
+                BoxInstance {
+                    style: [35.0, 0.0, 0.0, 0.0],
+                    ..plain
+                },
+            ),
+            (
+                "a pill",
+                BoxInstance {
+                    style: [999.0, 0.0, 0.0, 0.0],
+                    ..plain
+                },
+            ),
+            (
+                "clipped",
+                BoxInstance {
+                    clip,
+                    extra: [0.0, 20.0, 0.0, 0.0],
+                    ..see_through(shadow)
+                },
+            ),
+            (
+                "clipped away",
+                BoxInstance {
+                    clip: [300.0, 300.0, 9.0, 9.0],
+                    ..plain
+                },
+            ),
+            (
+                "off the edge",
+                BoxInstance {
+                    rect: [-60.0, -40.5, 400.0, 150.0],
+                    ..see_through(plain)
+                },
+            ),
+            (
+                "to the right",
+                BoxInstance {
+                    bg_color_end: blue,
+                    extra: [0.0, 0.0, 0.0, 6.0],
+                    ..plain
+                },
+            ),
+        ];
+        for scale in [1.0, 1.5] {
+            let Ok(mut r) = Renderer::offscreen((200.0, 160.0), scale) else {
+                return; // no GPU, not even a software one
+            };
+            for (name, b) in kinds {
+                r.least_middle = 1.0;
+                let parts = drawn(&mut r, vec![b], vec![]);
+                let split = r.scratch.iter().any(|q| q.middle != [0.0; 4]);
+                let never = ["a pill", "to the right", "clipped away"].contains(&name);
+                assert_eq!(split, !never, "{name}: has a middle");
+                r.least_middle = f32::MAX;
+                let whole = drawn(&mut r, vec![b], vec![]);
+                let off = parts.iter().zip(&whole).map(|(a, b)| a.abs_diff(*b)).max();
+                // Not 0: GPUs round differently across a smaller part, which
+                // tells on the soft edge.
+                assert!(off <= Some(2), "{name} at {scale}: {off:?} off");
+            }
+        }
+    }
+
+    /// Text that is the same as in the frame before isn't written again, and
+    /// any other is.
+    #[test]
+    fn text_is_written_again_when_it_changed() {
+        let label = |change: &dyn Fn(&mut TextLabel)| {
+            let mut t = TextLabel {
+                text: "Hello".into(),
+                x: 10.0,
+                y: 10.0,
+                size: 24.0,
+                weight: 400,
+                color: [0.0, 0.0, 0.0, 1.0],
+                clip: None,
+                scale: 1.0,
+                wrap: 0.0,
+                look: Look::PLAIN,
+                cut: false,
+                highlight: None,
+            };
+            change(&mut t);
+            t
+        };
+        let Ok(mut r) = Renderer::offscreen((200.0, 80.0), 1.0) else {
+            return; // no GPU, not even a software one
+        };
+        r.background = [1.0; 4];
+        let first = drawn(&mut r, vec![], vec![label(&|_| ())]);
+        let written = r.written;
+        assert!(written.is_some());
+        assert_eq!(drawn(&mut r, vec![], vec![label(&|_| ())]), first);
+        assert_eq!(r.written, written, "the same");
+        type Change<'a> = &'a dyn Fn(&mut TextLabel);
+        let changes: [(&str, Change); 7] = [
+            ("text", &|t| t.text = "Jello".into()),
+            ("place", &|t| t.x += 3.0),
+            ("size", &|t| t.size = 30.0),
+            ("color", &|t| t.color = [1.0, 0.0, 0.0, 1.0]),
+            ("clip", &|t| t.clip = Some(Rect::new(0.0, 0.0, 30.0, 80.0))),
+            ("scale", &|t| t.scale = 1.2),
+            ("fade", &|t| t.color[3] = 0.4),
+        ];
+        for (name, change) in changes {
+            assert_ne!(drawn(&mut r, vec![], vec![label(change)]), first, "{name}");
+            assert_eq!(
+                drawn(&mut r, vec![], vec![label(&|_| ())]),
+                first,
+                "{name}, back"
+            );
+        }
+        let none = drawn(&mut r, vec![], vec![]);
+        assert!(none.iter().all(|v| *v == 255), "nothing is left of it");
     }
 }
