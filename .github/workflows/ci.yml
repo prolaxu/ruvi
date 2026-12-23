@@ -70,6 +70,8 @@ jobs:
   # A real window, on Vulkan and on the OpenGL fallback.
   window:
     runs-on: ubuntu-latest
+    # Installing the packages has hung before.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
