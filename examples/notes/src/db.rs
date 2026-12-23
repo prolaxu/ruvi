@@ -95,7 +95,7 @@ pub fn db_path() -> String {
     let own = || {
         // Phones have no folder one starts an app in.
         let phone = cfg!(any(target_os = "android", target_os = "ios"));
-        let dir = phone.then(|| rui::data_dir("notes")).flatten();
+        let dir = phone.then(|| ruvi::data_dir("notes")).flatten();
         dir.unwrap_or_default().join("notes.db")
     };
     env::var("NOTES_DB").unwrap_or_else(|_| own().display().to_string())
@@ -108,7 +108,7 @@ mod tests {
 
     fn temp_db() -> (TempDb, Db) {
         let path = std::env::temp_dir().join(format!(
-            "rui-crud-{}-{}.db",
+            "ruvi-crud-{}-{}.db",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

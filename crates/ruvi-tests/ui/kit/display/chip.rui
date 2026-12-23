@@ -1,0 +1,24 @@
+<import src="ruvi:kit/display/chip" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub removed: u32,
+    pub clicked: u32,
+    pub on: bool,
+    pub off: bool,
+}
+</rscript>
+
+<template title="chip">
+    <col class="gap-4">
+        <chip id="tag" label="Rust" removable @click="page.clicked += 1" @remove="page.removed += 1" />
+        <chip label="Picked" selected />
+        <chip label="Hot" icon="star" color="negative" selected />
+        <chip label="Line" outline />
+        <chip label="Tight" dense />
+        <chip label="Still" clickable="false" />
+        <chip label="Filter" :selected="page.on" @click="page.on = !page.on" />
+        <chip label="Off" disable removable @remove="page.off = true" />
+    </col>
+</template>

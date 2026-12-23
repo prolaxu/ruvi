@@ -2,8 +2,8 @@
 
 use db_client::db::{Kind, Target};
 use db_client::ui::UiState;
-use rui::testing::Screen;
-use rui::{Key, ModifiersState, NamedKey};
+use ruvi::testing::Screen;
+use ruvi::{Key, ModifiersState, NamedKey};
 use std::path::PathBuf;
 
 struct App {

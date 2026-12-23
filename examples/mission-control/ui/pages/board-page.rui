@@ -1,6 +1,6 @@
 <!-- Cards you drag from column to column. The one in hand is drawn on its own,
      above the rest, and its place opens up under it. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 <import src="../components/task-card.rui" />
 <rscript src="../stores/board.rs" />
 

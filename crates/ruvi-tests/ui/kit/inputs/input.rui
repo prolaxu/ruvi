@@ -1,0 +1,24 @@
+<import src="ruvi:kit/inputs/input" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub name: String,
+    pub secret: String,
+    pub sent: u32,
+    pub city: String,
+    pub zip: String,
+    pub what: String,
+    pub off: String,
+}
+</rscript>
+
+<template title="input">
+    <col class="gap-4">
+        <input v-model="page.name" label="Name" placeholder="Ada" maxlength="8" @submit="page.sent += 1" />
+        <input v-model="page.secret" label="Password" password />
+        <input id="dense" v-model="page.city" label="City" dense />
+        <input id="bound" v-model="page.zip" :label="page.what" />
+        <input v-model="page.off" placeholder="Off" disable />
+    </col>
+</template>

@@ -745,10 +745,10 @@ dependencies = [
 
 [[package]]
 name = "counter"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
- "rui",
- "rui-build",
+ "ruvi",
+ "ruvi-build",
 ]
 
 [[package]]
@@ -827,13 +827,13 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "db-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "mysql",
- "rui",
- "rui-build",
  "rusqlite",
  "rustls",
+ "ruvi",
+ "ruvi-build",
 ]
 
 [[package]]
@@ -1193,10 +1193,10 @@ dependencies = [
 
 [[package]]
 name = "gallery"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
- "rui",
- "rui-build",
+ "ruvi",
+ "ruvi-build",
 ]
 
 [[package]]
@@ -1794,10 +1794,10 @@ dependencies = [
 
 [[package]]
 name = "mission-control"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
- "rui",
- "rui-build",
+ "ruvi",
+ "ruvi-build",
 ]
 
 [[package]]
@@ -1933,11 +1933,11 @@ dependencies = [
 
 [[package]]
 name = "notes"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
- "rui",
- "rui-build",
  "rusqlite",
+ "ruvi",
+ "ruvi-build",
 ]
 
 [[package]]
@@ -2777,11 +2777,11 @@ dependencies = [
 
 [[package]]
 name = "rs-process-manager"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
- "rui",
- "rui-build",
+ "ruvi",
+ "ruvi-build",
 ]
 
 [[package]]
@@ -2791,73 +2791,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "353b74f9810d5b085b6c42c9d86a5f0fdb795553235cdd48753b32e3809d18a7"
 dependencies = [
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "rui"
-version = "0.1.0"
-dependencies = [
- "accesskit",
- "accesskit_winit",
- "arboard",
- "bytemuck",
- "gif",
- "glyphon",
- "image-webp",
- "jni",
- "jpeg-decoder",
- "png",
- "pollster",
- "rayon-core",
- "rfd",
- "rui-macros",
- "wgpu",
- "winit",
-]
-
-[[package]]
-name = "rui-build"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "roxmltree 0.20.0",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "rui-dev"
-version = "0.1.0"
-dependencies = [
- "rui",
- "rui-build",
-]
-
-[[package]]
-name = "rui-macros"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "rui-net"
-version = "0.1.0"
-dependencies = [
- "rui",
- "serde",
- "serde_json",
- "ureq",
-]
-
-[[package]]
-name = "rui-tests"
-version = "0.1.0"
-dependencies = [
- "rui",
- "rui-build",
 ]
 
 [[package]]
@@ -2971,6 +2904,73 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "ruvi"
+version = "0.2.0"
+dependencies = [
+ "accesskit",
+ "accesskit_winit",
+ "arboard",
+ "bytemuck",
+ "gif",
+ "glyphon",
+ "image-webp",
+ "jni",
+ "jpeg-decoder",
+ "png",
+ "pollster",
+ "rayon-core",
+ "rfd",
+ "ruvi-macros",
+ "wgpu",
+ "winit",
+]
+
+[[package]]
+name = "ruvi-build"
+version = "0.2.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "roxmltree 0.20.0",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "ruvi-cli"
+version = "0.2.0"
+dependencies = [
+ "ruvi",
+ "ruvi-build",
+]
+
+[[package]]
+name = "ruvi-macros"
+version = "0.2.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "ruvi-net"
+version = "0.2.0"
+dependencies = [
+ "ruvi",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
+name = "ruvi-tests"
+version = "0.2.0"
+dependencies = [
+ "ruvi",
+ "ruvi-build",
+]
 
 [[package]]
 name = "saturating"
@@ -3505,10 +3505,10 @@ dependencies = [
 
 [[package]]
 name = "two-windows"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
- "rui",
- "rui-build",
+ "ruvi",
+ "ruvi-build",
 ]
 
 [[package]]

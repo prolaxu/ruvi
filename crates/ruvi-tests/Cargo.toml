@@ -1,0 +1,24 @@
+[package]
+name = "ruvi-tests"
+description = "Behavior tests: .rui pages compiled by ruvi-build and driven through ruvi's engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false
+# One test program, not one per file: tests/main.rs.
+autotests = false
+
+[[test]]
+name = "pages"
+path = "tests/main.rs"
+
+[dev-dependencies]
+ruvi.workspace = true
+
+[build-dependencies]
+ruvi-build.workspace = true
+
+[lints]
+workspace = true

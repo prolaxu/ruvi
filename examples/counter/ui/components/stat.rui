@@ -2,12 +2,12 @@
 <import src="../theme.rui" />
 
 <rscript>
-#[derive(rui::Props)]
+#[derive(ruvi::Props)]
 pub struct Props {
     pub label: String,
     pub value: f32,
-    #[rui(default = "$text")]
-    pub color: rui::Color,
+    #[ruvi(default = "$text")]
+    pub color: ruvi::Color,
 }
 </rscript>
 

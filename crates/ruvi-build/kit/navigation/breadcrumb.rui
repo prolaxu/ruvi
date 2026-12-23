@@ -1,0 +1,17 @@
+<!-- One place in <breadcrumbs>; `last` is where you are. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub label: String,
+    pub last: bool,
+}
+</rscript>
+
+<template>
+    <row class="w-fit min-h-6 gap-2 items-center">
+        <text class="text-sm" :color="last ? $text : $muted">{{ label }}</text>
+        <text v-if="!last" class="text-sm text-faint">/</text>
+    </row>
+</template>

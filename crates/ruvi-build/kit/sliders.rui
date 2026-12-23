@@ -1,0 +1,5 @@
+<!-- ruvi:kit/sliders: slider and range. Part of ruvi:kit; import it alone with
+     <import src="ruvi:kit/sliders"/>. -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/sliders/slider" />
+<import src="ruvi:kit/sliders/range" />

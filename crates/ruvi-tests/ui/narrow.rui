@@ -1,0 +1,32 @@
+<!-- What gives way when there is less room than the content wants. -->
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "Hi")]
+    pub label: String,
+    #[ruvi(default = "Save")]
+    pub word: String,
+    pub tall: bool,
+}
+</rscript>
+
+<template title="narrow">
+    <col class="gap-4 p-4">
+        <!-- As wide as its text, or as the window. -->
+        <box id="fit" class="w-fit p-2 bg-[#111111]"><text class="text-[10]">{{ page.label }}</text></box>
+        <!-- The label wraps, the fixed box and the badge keep their size. -->
+        <row class="w-fit gap-2">
+            <box id="mark" class="w-5 h-5 bg-[#222222]" />
+            <text class="text-[10]">{{ page.label }}</text>
+            <box id="badge" class="w-fit bg-[#333333]"><text class="text-[10] whitespace-nowrap">{{ page.word }}</text></box>
+        </row>
+        <!-- Containers share what is missing, down to their longest word. -->
+        <row class="gap-2">
+            <box id="a" class="w-fit bg-[#444444]"><text class="text-[10]">one two three four</text></box>
+            <box id="b" class="w-fit bg-[#555555]"><text class="text-[10]">one two three four</text></box>
+            <box id="c" class="w-fit bg-[#666666]"><text class="text-[10]">five</text></box>
+        </row>
+        <!-- At least 40 tall, its content centered in that. -->
+        <row id="min" class="w-fit min-h-10 items-center bg-[#777777]"><text class="text-[10] text-center">{{ page.word }}</text></row>
+    </col>
+</template>

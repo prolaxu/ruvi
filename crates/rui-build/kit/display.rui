@@ -1,9 +1,0 @@
-<!-- rui:kit/display: avatar, badge, chip, kbd, stat, empty state. Part of rui:kit; import it alone with
-     <import src="rui:kit/display"/>. -->
-<import src="rui:theme" />
-<import src="rui:kit/display/avatar" />
-<import src="rui:kit/display/badge" />
-<import src="rui:kit/display/chip" />
-<import src="rui:kit/display/kbd" />
-<import src="rui:kit/display/stat" />
-<import src="rui:kit/display/empty-state" />

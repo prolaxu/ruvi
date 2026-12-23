@@ -1,0 +1,19 @@
+<import src="ruvi:kit/inputs/date" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "2024-02-29")]
+    pub leaves: String,
+    pub any: String,
+    pub off: String,
+}
+</rscript>
+
+<template title="date">
+    <col class="gap-4">
+        <date v-model="page.leaves" label="Leaving" color="negative" />
+        <date v-model="page.any" />
+        <date v-model="page.off" label="Off" disable />
+    </col>
+</template>

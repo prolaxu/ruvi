@@ -1,0 +1,15 @@
+<import src="ruvi:kit/navigation/breadcrumb" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub went: u32,
+}
+</rscript>
+
+<template title="breadcrumb">
+    <col class="gap-4">
+        <breadcrumb label="Home" @click="page.went += 1" />
+        <breadcrumb label="Here" last />
+    </col>
+</template>

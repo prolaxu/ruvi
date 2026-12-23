@@ -1,0 +1,18 @@
+<import src="ruvi:kit/buttons/fab" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub added: u32,
+    pub asked: u32,
+    pub under: u32,
+}
+</rscript>
+
+<template title="fab">
+    <col class="gap-4">
+        <box class="h-10" @click="page.under += 1"><text>Page</text></box>
+        <fab icon="add" @click="page.added += 1" />
+        <fab icon="question" label="Help" color="negative" text-color="text" position="top-right" @click="page.asked += 1" />
+    </col>
+</template>

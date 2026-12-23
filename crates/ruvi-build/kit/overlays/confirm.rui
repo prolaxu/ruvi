@@ -1,0 +1,40 @@
+<!-- Ask before doing something: <confirm v-model="ui.ask" title="Delete note?"
+     message="This can't be undone." ok="Delete" color="negative" @ok="notes.delete"/> -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/buttons/btn" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: bool,
+    pub title: String,
+    #[ruvi(default = "")]
+    pub message: String,
+    #[ruvi(default = "OK")]
+    pub ok: String,
+    #[ruvi(default = "Cancel")]
+    pub cancel: String,
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    Ok,
+}
+</rscript>
+
+<template>
+    <overlay role="alertdialog" :aria-label="title" v-if="model" @close="model = false">
+        <scroll class="max-h-screen w-[420] rounded-2xl bg-surface border border-line shadow-lift">
+            <col class="p-5 gap-2">
+                <text class="h2">{{ title }}</text>
+                <text v-if="message != ''" class="body text-muted">{{ message }}</text>
+            </col>
+            <row class="px-4 pb-4 gap-2 justify-end flex-wrap">
+                <btn flat :label="cancel" color="text" @click="model = false" />
+                <btn :label="ok" :color="color" @click="model = false; $emit('ok')" />
+            </row>
+        </scroll>
+    </overlay>
+</template>

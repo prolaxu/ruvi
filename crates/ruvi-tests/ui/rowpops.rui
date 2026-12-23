@@ -1,0 +1,101 @@
+<!-- Popups in the rows of lists: menus, dialogs, tooltips and the kit's
+     fields that open something. -->
+<rscript>
+import { date, select, select-option, tooltip } from "ruvi:kit";
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 4)]
+    pub trips: Vec<Trip>,
+    #[ruvi(max = 3)]
+    pub places: Vec<Place>,
+    pub long: Vec<Line>,
+    pub said: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Trip {
+    pub name: String,
+    pub leaves: String,
+    pub to: String,
+    pub menu: bool,
+    pub asks: bool,
+    #[ruvi(max = 3)]
+    pub stops: Vec<Stop>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Stop {
+    pub name: String,
+    pub open: bool,
+}
+
+#[derive(ruvi::Item)]
+pub struct Place {
+    pub name: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Line {
+    pub n: i32,
+    pub open: bool,
+}
+
+impl Page {
+    pub fn drop_stop(&mut self, trip: usize, stop: usize) {
+        self.trips[trip].stops.remove(stop);
+    }
+}
+</rscript>
+
+<template title="rowpops" width="1000" height="900">
+    <col class="gap-4 p-2">
+        <col class="gap-3 w-full max-w-[420]">
+            <box v-for="(t, i) in page.trips" class="gap-2 p-2 bg-surface rounded-lg">
+                <row class="gap-2 items-center flex-wrap">
+                    <text>{{ t.name }} to {{ t.to }} on {{ t.leaves }}</text>
+                    <box class="min-h-7 px-2 bg-surface-2" @click="t.menu = true">
+                        <text>menu {{ t.name }}</text>
+                        <tooltip :text="'about ' + t.name" />
+                        <overlay v-if="t.menu" position="anchor" auto-close @close="t.menu = false">
+                            <col class="w-40 p-1 bg-surface-2">
+                                <box class="min-h-7" @click="page.said = 'copy ' + t.name"><text>Copy {{ t.name }}</text></box>
+                                <box v-for="(s, si) in t.stops" class="min-h-7" @click="page.drop_stop(i, si)"><text>Drop {{ s.name }} of {{ t.name }}</text></box>
+                            </col>
+                        </overlay>
+                    </box>
+                    <box class="min-h-7 px-2 bg-surface-2" @click="t.asks = true"><text>rename {{ t.name }}</text></box>
+                    <overlay v-if="t.asks" @close="t.asks = false">
+                        <col class="w-80 p-4 gap-2 bg-surface-2">
+                            <text>Rename {{ t.name }}?</text>
+                            <box v-model="t.name" aria-label="Name" class="h-8 bg-black"><text>{{ t.name }}</text></box>
+                        </col>
+                    </overlay>
+                </row>
+                <row class="gap-2 flex-wrap">
+                    <date v-model="t.leaves" :label="'Leaving ' + t.name" />
+                    <select v-model="t.to" :label="'To ' + t.name">
+                        <select-option v-for="p in page.places" v-model="t.to" :value="p.name" :label="p.name" />
+                    </select>
+                </row>
+                <row class="gap-2">
+                    <box v-for="s in t.stops" class="min-h-7 px-2 bg-surface-2" @click="s.open = true">
+                        <text>{{ t.name }}-{{ s.name }}</text>
+                        <overlay v-if="s.open" position="anchor" @close="s.open = false">
+                            <box class="p-2 bg-surface-2"><text>stop {{ s.name }} of {{ t.name }}</text></box>
+                        </overlay>
+                    </box>
+                </row>
+            </box>
+        </col>
+        <scroll class="w-[200] h-[200]">
+            <box v-for="l in page.long" virtual class="h-8" @click="l.open = true">
+                <text>line {{ l.n }}</text>
+                <overlay v-if="l.open" position="anchor" @close="l.open = false">
+                    <box class="p-2 bg-surface-2"><text>more of {{ l.n }}</text></box>
+                </overlay>
+            </box>
+        </scroll>
+        <text>said {{ page.said }}</text>
+    </col>
+</template>

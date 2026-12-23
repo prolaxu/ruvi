@@ -1,0 +1,16 @@
+<import src="ruvi:kit/overlays/menu-item" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub renamed: u32,
+}
+</rscript>
+
+<template title="menu-item">
+    <col class="gap-4">
+        <menu-item label="Rename" caption="F2" icon="edit" @click="page.renamed += 1" />
+        <menu-item label="Delete" color="negative" />
+        <menu-item label="Off" disable @click="page.renamed += 1" />
+    </col>
+</template>

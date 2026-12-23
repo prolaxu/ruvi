@@ -1,10 +1,10 @@
 <!-- Buttons: buttons, groups and toggles. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 
 <rscript>
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct ButtonsPage {
-    #[rui(default = "grid")]
+    #[ruvi(default = "grid")]
     pub view: String,
 }
 </rscript>

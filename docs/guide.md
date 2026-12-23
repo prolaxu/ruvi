@@ -1,10 +1,10 @@
 # Guide
 
-How to write a rui app: the `.rui` file, its state, components, the kit and the helpers. For every element and attribute, see the [reference](reference.md).
+How to write a ruvi app: the `.rui` file, its state, components, the kit and the helpers. For every element and attribute, see the [reference](reference.md).
 
 ## Project layout
 
-`rui-new my-app` makes an app laid out like a Vue project. The examples are laid out the same way.
+`ruvi new my-app` makes an app laid out like a Vue project. The examples are laid out the same way.
 
 ```text
 my-app/
@@ -26,43 +26,43 @@ my-app/
 - **Everything that isn't UI** is plain Rust in `src/`, as `examples/notes` does with its database.
 - A small app can be a single `ui/app.rui` with its store in `<rscript>`.
 
-## Add rui to a project
+## Add ruvi to a project
 
 `Cargo.toml`:
 
 ```toml
 [dependencies]
-rui = { git = "https://github.com/prolaxu/ruvi", tag = "v0.1.0" }
+ruvi = "0.2"
 
 [build-dependencies]
-rui-build = { git = "https://github.com/prolaxu/ruvi", tag = "v0.1.0" }
+ruvi-build = "0.2"
 ```
 
-Not `cargo add rui`: that is another library with the same name.
+Not `cargo add ruvi`: that is another library with the same name.
 
 `build.rs` (imports and `<rscript src>` files are found and watched automatically):
 
 ```rust
 fn main() {
-    rui_build::compile("ui/app.rui");
+    ruvi_build::compile("ui/app.rui");
 }
 ```
 
 `src/main.rs`:
 
 ```rust
-rui::main!("app");
+ruvi::main!("app");
 ```
 
-For an app in one file, that is all. `rui::main!` is short for:
+For an app in one file, that is all. `ruvi::main!` is short for:
 
 ```rust
 mod ui {
-    rui::include_ui!("app"); // WINDOW, UiState, your stores, colors::*, ...
+    ruvi::include_ui!("app"); // WINDOW, UiState, your stores, colors::*, ...
 }
 
-fn main() -> Result<(), rui::Error> {
-    rui::launch(ui::WINDOW, ui::UiState::new(), ()) // `()`: no event code of its own
+fn main() -> Result<(), ruvi::Error> {
+    ruvi::launch(ui::WINDOW, ui::UiState::new(), ()) // `()`: no event code of its own
 }
 ```
 
@@ -74,13 +74,13 @@ cargo run -p notes
 cargo run -p rs-process-manager
 ```
 
-While you work on an app, run it with `rui-dev` (`cargo run -p rui-dev -- -p counter` here): it opens the app again after every change, with its state, beside a window with an inspector, live state, problems and requests. See [devkit.md](devkit.md).
+While you work on an app, run it with `ruvi dev` (`cargo run -p ruvi-cli -- dev -p counter` here): it opens the app again after every change, with its state, beside a window with an inspector, live state, problems and requests. See [devkit.md](devkit.md).
 
 Environment variables:
 
-- `RUI_WINDOW_SIZE=800x600`: start at this size.
-- `RUI_SNAPSHOT=out.png`: draw one frame to a PNG file and exit, without opening a window. `RUI_WINDOW_SIZE=800x600` sets its size, `RUI_SNAPSHOT_SCROLL=600` scrolls it first, `RUI_SNAPSHOT_CURSOR=x,y` hovers, and `RUI_SNAPSHOT_SCALE=2` draws it sharper. In a test, `screen.screenshot(&ui::WINDOW, "menu.png")` saves what is on screen after your clicks.
-- `RUI_REDUCED_MOTION=1`: turn animations off.
+- `RUVI_WINDOW_SIZE=800x600`: start at this size.
+- `RUVI_SNAPSHOT=out.png`: draw one frame to a PNG file and exit, without opening a window. `RUVI_WINDOW_SIZE=800x600` sets its size, `RUVI_SNAPSHOT_SCROLL=600` scrolls it first, `RUVI_SNAPSHOT_CURSOR=x,y` hovers, and `RUVI_SNAPSHOT_SCALE=2` draws it sharper. In a test, `screen.screenshot(&ui::WINDOW, "menu.png")` saves what is on screen after your clicks.
+- `RUVI_REDUCED_MOTION=1`: turn animations off.
 
 
 ## A `.rui` file
@@ -90,7 +90,7 @@ A file is a list of sections, like a Vue single-file component:
 | Section | What it holds |
 | --- | --- |
 | `<rscript>` ... `</rscript>` | [Imports](#imports), then Rust: stores, their items, helpers, `use`s. Or `<rscript src="store.rs"/>` to keep it in its own file. |
-| `<import src="..."/>` | Another `.rui` file: its tokens, classes, components and stores. `rui:kit` and `rui:theme` are built in. The same as `import "...";` in an `<rscript>`. |
+| `<import src="..."/>` | Another `.rui` file: its tokens, classes, components and stores. `ruvi:kit` and `ruvi:theme` are built in. The same as `import "...";` in an `<rscript>`. |
 | `<style>` | `<color>`, `<gradient>` and `<shadow>` tokens, and `<class>`es (which may `apply` utilities). |
 | `<template>` | The layout. In the app's main file it is the window, and takes `title`, `app-id`, `icon`, `width`, `height`, `min-width`, `min-height`, `bg`, `resizable` and `focus-color`. In an imported file it is a component named after the file. |
 | `<component name="...">` | A component, for files that hold several. |
@@ -106,7 +106,7 @@ A file is a list of sections, like a Vue single-file component:
 
 ### Template syntax
 
-| Vue | rui | |
+| Vue | ruvi | |
 | --- | --- | --- |
 | `{{ expr }}` | `{{ expr }}` | In `<text>`: `<text>{{ notes.total }} notes</text>`. |
 | `:attr="expr"` | `:attr="expr"` | Binds `bg`, text `color`, `width`, `height`, and component props. |
@@ -194,18 +194,18 @@ Keep raw numbers in stores and format them in the template. Then Rust only copie
 ### Stores are Rust
 
 ```rust
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Notes {
     pub query: String,              // state: any pub field
     pub total: usize,
-    #[rui(max = 500)]               // how many rows the UI has room for (default 100)
+    #[ruvi(max = 500)]               // how many rows the UI has room for (default 100)
     pub all: Vec<Row>,              // a list, for v-for
-    #[rui(default = "Ready")]       // a starting value
+    #[ruvi(default = "Ready")]       // a starting value
     pub status: String,
     cache: Vec<Note>,               // private: not visible to the template
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Row {
     pub title: String,
     pub selected: bool,
@@ -219,35 +219,35 @@ impl Notes {
 }
 ```
 
-- **Names.** The store's name in templates is the struct's name in snake_case (`SystemStats` → `system_stats`), or `#[rui(name = "sys")]`. From Rust it is a field of `UiState`: `ui.notes.query`.
-- **Fields.** `f32` and every other number type (read as `f32`), `bool`, `String` / `&'static str` / `Cow<str>`, `rui::Color` / `[f32; 4]`, and `Vec<Item>` where `Item` has `#[derive(rui::Item)]`. Items can have `&self` getters too.
-- **Stores in stores.** A `pub` field can be another store: `pub player: Player` in `App` is `app.player.volume`, `v-for="s in app.player.queue"` and `@click="app.player.next"` in templates, and `self.player` in the actions of `App`. `Player` is then a part of `App`, not a store of its own. It starts first, so `App::init` finds it ready. An item can have a struct as a field in the same way, `note.author.name`; derive `rui::Item` for that one too.
-- **Getters** are `pub fn x(&self) -> T`. rui reads their bodies to see which fields they use, through private helpers too, so `searching` is recomputed only when `query` changes. A getter that reads private fields is recomputed when anything in the store changes.
+- **Names.** The store's name in templates is the struct's name in snake_case (`SystemStats` → `system_stats`), or `#[ruvi(name = "sys")]`. From Rust it is a field of `UiState`: `ui.notes.query`.
+- **Fields.** `f32` and every other number type (read as `f32`), `bool`, `String` / `&'static str` / `Cow<str>`, `ruvi::Color` / `[f32; 4]`, and `Vec<Item>` where `Item` has `#[derive(ruvi::Item)]`. Items can have `&self` getters too.
+- **Stores in stores.** A `pub` field can be another store: `pub player: Player` in `App` is `app.player.volume`, `v-for="s in app.player.queue"` and `@click="app.player.next"` in templates, and `self.player` in the actions of `App`. `Player` is then a part of `App`, not a store of its own. It starts first, so `App::init` finds it ready. An item can have a struct as a field in the same way, `note.author.name`; derive `ruvi::Item` for that one too.
+- **Getters** are `pub fn x(&self) -> T`. ruvi reads their bodies to see which fields they use, through private helpers too, so `searching` is recomputed only when `query` changes. A getter that reads private fields is recomputed when anything in the store changes.
 - **Actions** are `pub fn x(&mut self)`, and can take numbers, bools, text and colors: `@click="notes.tag(i, 'urgent', n.level + 1)"`. The name of a `v-for` index alone, as the first value, is the item that was clicked. An action may return `Result`; use `?` freely, and errors go to `pub fn on_error(&mut self, error: String)` (or are printed, if there is none). An index from a click is checked against the list first, so a click on a row that just went away does nothing.
 - **Checked at build time:** a missing or private method, a getter used as an action, a field of the wrong type, an action outside `v-for` that needs an index. The error says what the store does have.
-- The derives write `Clone`, `PartialEq` and `Default` for you (rui needs them to see changes), and `Self::ALL_MAX` for each list.
+- The derives write `Clone`, `PartialEq` and `Default` for you (ruvi needs them to see changes), and `Self::ALL_MAX` for each list.
 
 There are no setters and nothing to refresh by hand.
 
 ### Background work
 
-Actions run on the UI thread, so a slow one freezes the window. Put slow work in a `rui::Background` field: `self.load.run(|| fetch())` runs it on a thread of its own, and when it is done rui calls the store's `pub fn on_background(&mut self)`, where `self.load.take()` gives the result. `sender()` is for work that reports more than once. For HTTP there is `rui-net`; [an example](devkit.md#network-requests).
+Actions run on the UI thread, so a slow one freezes the window. Put slow work in a `ruvi::Background` field: `self.load.run(|| fetch())` runs it on a thread of its own, and when it is done ruvi calls the store's `pub fn on_background(&mut self)`, where `self.load.take()` gives the result. `sender()` is for work that reports more than once. For HTTP there is `ruvi-net`; [an example](devkit.md#network-requests).
 
 ### Choosing files
 
-`rui::Files` opens the desktop's own dialogs. The answer comes like that of background work, and is empty if the user cancelled:
+`ruvi::Files` opens the desktop's own dialogs. The answer comes like that of background work, and is empty if the user cancelled:
 
 ```rust
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Photos {
     pub photo: String,
-    #[rui(skip)]
-    chosen: rui::Background<Vec<std::path::PathBuf>>,
+    #[ruvi(skip)]
+    chosen: ruvi::Background<Vec<std::path::PathBuf>>,
 }
 
 impl Photos {
     pub fn choose(&mut self) {
-        rui::Files::new()
+        ruvi::Files::new()
             .filter("Pictures", &["png", "jpg", "webp"])
             .open(&self.chosen);
     }
@@ -271,7 +271,7 @@ As in a Vue file, imports go at the top of the `<rscript>`, and take the compone
 
 ```html
 <rscript>
-import { btn, checkbox } from "rui:kit";
+import { btn, checkbox } from "ruvi:kit";
 import todo-item from "components/todo-item.rui";
 import { todos-page, about-page } from "pages";
 import "theme.rui";
@@ -279,7 +279,7 @@ import "@/stores/todos.rs";
 </rscript>
 ```
 
-- From `rui:kit`, only the components you name are loaded, with what they use.
+- From `ruvi:kit`, only the components you name are loaded, with what they use.
 - From a folder, `{ todos-page }` is the file `todos-page.rui` in it. From a `.rui` file that holds several, it is a `<component>` of it.
 - Without names, everything in the file: its tokens, classes, components and stores.
 - A `.rs` file is a store, shared by every file that imports it, like `<rscript src="...">`.
@@ -299,21 +299,21 @@ import "../theme.rui";
 import action-button from "action-button.rui";
 
 /// What the parent passes in, like Vue's `defineProps`.
-#[derive(rui::Props)]
+#[derive(ruvi::Props)]
 pub struct Props {
     pub label: String,
-    #[rui(default = "Sure?")]
+    #[ruvi(default = "Sure?")]
     pub ask: String,
 }
 
 /// What it tells the parent, like Vue's `defineEmits`.
-#[derive(rui::Emits)]
+#[derive(ruvi::Emits)]
 pub enum Emits {
     Confirmed,
 }
 
 /// Its own state: each <confirm-button> has one.
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct ConfirmButton {
     pub asking: bool,
 }
@@ -336,13 +336,13 @@ import confirm-button from "components/confirm-button.rui";
 <confirm-button label="Reset" @confirmed="counter.reset" v-if="counter.count != 0" />
 ```
 
-- **Props.** Each field is a prop: `label` is `label="..."` or `:label="expr"` at the use site, and `{{ label }}` / `:bg="tone"` inside. `#[rui(default = ...)]` gives a default; a `bool` prop defaults to `false` and can be written bare (`<btn flat/>`); any other prop without a default must be given. Values written as text are checked against the field's type at build time: `size="big"` for an `f32` is an error, and so is `:size="user.name"`. Text, numbers, colors, and flags like `selected` or `loading` can follow state (`:color="note.hot ? $negative : $primary"`). Props that decide a component's shape (`size`, `dense`, `flat`, `align`) are settled when the app is built, so they cost nothing at run time; binding one to state is a build error that names the prop.
+- **Props.** Each field is a prop: `label` is `label="..."` or `:label="expr"` at the use site, and `{{ label }}` / `:bg="tone"` inside. `#[ruvi(default = ...)]` gives a default; a `bool` prop defaults to `false` and can be written bare (`<btn flat/>`); any other prop without a default must be given. Values written as text are checked against the field's type at build time: `size="big"` for an `f32` is an error, and so is `:size="user.name"`. Text, numbers, colors, and flags like `selected` or `loading` can follow state (`:color="note.hot ? $negative : $primary"`). Props that decide a component's shape (`size`, `dense`, `flat`, `align`) are settled when the app is built, so they cost nothing at run time; binding one to state is a build error that names the prop.
 - **Events.** Each variant of the `Emits` enum is an event, in kebab case (`ValueChanged` is `@value-changed`). `$emit('confirmed')` sends it; the use site handles it like `@click`. An event the component doesn't declare is an error at the use site.
-- **Events with a value.** Give the variant a type, `Picked(i32)`, and send it with `$emit('picked', id)`. As in Vue, the handler reads it as `$event` (`@picked="page.at = $event"`), and a method written alone gets it: `@picked="page.pick"` calls `fn pick(&mut self, id: i32)`. In `v-for`, the index comes first: `@picked="page.pick(i, $event)"`. The value is a number, `bool`, `String`, `rui::Color` or a list's item: `Opened(Todo)`, sent with `$emit('opened', todo)`, has its fields in `$event.name` and goes to `fn open(&mut self, todo: &Todo)`. `Moved(i32, i32)` carries two: `$emit('moved', from, to)`, read as `$event.0` and `$event.1`.
+- **Events with a value.** Give the variant a type, `Picked(i32)`, and send it with `$emit('picked', id)`. As in Vue, the handler reads it as `$event` (`@picked="page.at = $event"`), and a method written alone gets it: `@picked="page.pick"` calls `fn pick(&mut self, id: i32)`. In `v-for`, the index comes first: `@picked="page.pick(i, $event)"`. The value is a number, `bool`, `String`, `ruvi::Color` or a list's item: `Opened(Todo)`, sent with `$emit('opened', todo)`, has its fields in `$event.name` and goes to `fn open(&mut self, todo: &Todo)`. `Moved(i32, i32)` carries two: `$emit('moved', from, to)`, read as `$event.0` and `$event.1`.
 - **v-model.** A prop named `model` is what `v-model="store.field"` binds; setting it in the component (`model = !model`) changes the field. For more than one, name the prop: `v-model:title="store.title"` binds `title`. It works on a field of a `v-for` item too: `<checkbox v-for="t in page.todos" v-model="t.done" />`.
 - **Who can change a prop.** Only a use with `v-model` lets the component change the page's data. A prop given as `:open="page.open"` is read-only: if the component sets it, the build fails there. To decide yourself what a change does, take it with `@update`: `:open="page.open" @update:open="page.asked($event)"`. A prop with a default that isn't given is the component's own: `<fold-box label="More" />` opens and closes by itself.
-- **Optional props.** `pub note: Option<String>` need not be given. Inside, `v-if="note.is_some()"` tells whether it was, and `{{ note }}` is its value. Numbers, `bool` and `rui::Color` can be optional too.
-- **State.** A `#[derive(rui::Store)]` in a component is its own state, used by bare name inside (`asking`). Every use gets its own copy, also in `v-for` rows. A store in its own file (`<rscript src="..." />`) is shared by all of them instead.
+- **Optional props.** `pub note: Option<String>` need not be given. Inside, `v-if="note.is_some()"` tells whether it was, and `{{ note }}` is its value. Numbers, `bool` and `ruvi::Color` can be optional too.
+- **State.** A `#[derive(ruvi::Store)]` in a component is its own state, used by bare name inside (`asking`). Every use gets its own copy, also in `v-for` rows. A store in its own file (`<rscript src="..." />`) is shared by all of them instead.
 - **Fallthrough.** Attributes that aren't props (`@click`, `id`, `v-if`, `class`, ...) go on the component's root element, as in Vue. A handler there runs after the component's own for the same event. When the root is an `<overlay>`, they go on what it shows.
 - `Props` and `Emits` exist only for the compiler: the props are filled in at build time and cost nothing at run time.
 - The older short form, `<template props="label tone=$accent" emits="confirmed">`, still works for small components.
@@ -350,9 +350,9 @@ import confirm-button from "components/confirm-button.rui";
 
 ### The built-in kit
 
-`import { btn, input } from "rui:kit";` brings in those two and the kit's dark theme, and `import "rui:kit";` all 75 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component list](components.md) has them all with their props, and `cargo run -p gallery` shows them.
+`import { btn, input } from "ruvi:kit";` brings in those two and the kit's dark theme, and `import "ruvi:kit";` all 75 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component list](components.md) has them all with their props, and `cargo run -p gallery` shows them.
 
-`rui:theme` is just the theme, and `rui:kit/buttons` one section. Each component is a file like yours, with its props in `<rscript>`, so [its source](../crates/rui-build/kit) is also an example to copy.
+`ruvi:theme` is just the theme, and `ruvi:kit/buttons` one section. Each component is a file like yours, with its props in `<rscript>`, so [its source](../crates/ruvi-build/kit) is also an example to copy.
 
 The theme's tokens are `bg`, `surface`, `surface-2`, `line`, `track`, `text`, `muted`, `faint`, `accent`, `on-accent`, `ok`, `warn` and `danger`. Its classes include `h1`, `h2`, `body`, `label` and `sub` for text. Declare a token, class or component with the same name and yours replaces the kit's everywhere, inside its components too: `<style><color name="accent" value="#f472b6"/></style>` recolors every button. If something you pass to a kit component is wrong, the error points at your line.
 
@@ -378,14 +378,14 @@ To change how the whole kit answers a press, redeclare its class: `<class name="
 - `multiline` makes a field that wraps and takes several lines: Enter adds a line, Ctrl+Enter submits. The kit's `<textarea>` is one.
 - Tab and Shift+Tab move between fields and buttons, and Esc leaves the field. A click anywhere else takes the focus away.
 - Ctrl+Z undoes, a word at a time, and Ctrl+Shift+Z or Ctrl+Y redoes.
-- `caret="store.caret"` keeps a `pub caret: rui::Sel` field at the caret, as bytes of the text. Set it to move the caret; `rui::edit::insert` writes at it.
-- `highlight="crate::sql::colors"` on the `<text>` inside colors parts of it: a Rust function from the text to `Vec<(Range<usize>, rui::Color)>`, called when the text changes.
+- `caret="store.caret"` keeps a `pub caret: ruvi::Sel` field at the caret, as bytes of the text. Set it to move the caret; `ruvi::edit::insert` writes at it.
+- `highlight="crate::sql::colors"` on the `<text>` inside colors parts of it: a Rust function from the text to `Vec<(Range<usize>, ruvi::Color)>`, called when the text changes.
 - `@keydown.enter.capture="store.enter"` comes before the field uses the key. If the method returns a `bool`, `false` hands the key on: a list of suggestions takes Enter only while it is open. Put that list in `<overlay v-if="..." position="caret">`, which follows the caret while typing goes on.
-- From an action, `rui::focus("notes.title")` gives a field the keyboard, `rui::focus_all` also selects its text, and `rui::copy(text)` fills the clipboard.
+- From an action, `ruvi::focus("notes.title")` gives a field the keyboard, `ruvi::focus_all` also selects its text, and `ruvi::copy(text)` fills the clipboard.
 - `@submit="store.action"` runs on Enter, and `@change` after each edit.
 - `maxlength="80"` limits the length.
 - `v-model.trim` takes the spaces around the text away when the field is left or submitted.
-- In a `v-for`, `v-model="todo.name"` edits that row's field. `rui::focus("page.todos[2].name")` goes to the third.
+- In a `v-for`, `v-model="todo.name"` edits that row's field. `ruvi::focus("page.todos[2].name")` goes to the third.
 - Input methods for Chinese, Japanese and other languages work: what is being composed shows at the caret, and is in the store once it is finished.
 - Inside the box, `focused` is a bool, for the caret and focus styles: `<box v-if="focused" .../>`.
 
@@ -402,10 +402,10 @@ From Rust, `ui.focus(Some("notes.title"))` moves the keyboard to a field, and `u
 </col>
 ```
 
-The template is compiled once. The runtime creates `max` copies of its boxes when the app starts; slots beyond the current items are hidden. After an event, only the rows that differ from what is shown are rewritten. In Rust the list is a plain `Vec`; `rui::assign` refills it in place, keeping its allocation:
+The template is compiled once. The runtime creates `max` copies of its boxes when the app starts; slots beyond the current items are hidden. After an event, only the rows that differ from what is shown are rewritten. In Rust the list is a plain `Vec`; `ruvi::assign` refills it in place, keeping its allocation:
 
 ```rust
-rui::assign(&mut self.procs, rows.iter().take(Self::PROCS_MAX), |p| ProcRow { name: p.name.clone(), cpu: p.cpu });
+ruvi::assign(&mut self.procs, rows.iter().take(Self::PROCS_MAX), |p| ProcRow { name: p.name.clone(), cpu: p.cpu });
 ```
 
 - The repeated element is laid out like its siblings: put it in a `<row>` to lay items side by side.
@@ -423,11 +423,11 @@ A list's rows can have a list of their own: repeat a `Vec` field of the outer it
 ```
 
 ```rust
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Group {
     pub name: String,
     pub open: bool,
-    #[rui(max = 12)]
+    #[ruvi(max = 12)]
     pub tasks: Vec<Task>,
 }
 
@@ -442,7 +442,7 @@ Every outer row has room for the inner list's `max` items, so keep the `max`es s
 
 A row can have a popup: an `<overlay>` with a `v-if` on the item, like `v-if="t.menu"`, or a component with one, such as `<menu>`, `<select>`, `<tooltip>` or `<date>`. One is open at a time: the first row whose `v-if` holds.
 
-**A list longer than `max` shows only its first `max` items.** `rui-dev` and `Screen::check` call that an error, and every build, a release too, prints it once: `rui: board.cards has 120 items but shows only the first 100`. If a list has no limit of its own, make it `virtual`. If it is cut on purpose, say so on the page:
+**A list longer than `max` shows only its first `max` items.** `ruvi dev` and `Screen::check` call that an error, and every build, a release too, prints it once: `ruvi: board.cards has 120 items but shows only the first 100`. If a list has no limit of its own, make it `virtual`. If it is cut on purpose, say so on the page:
 
 ```html
 <text v-if="board.cards.len > 100">{{ board.cards.len - 100 }} more</text>
@@ -462,7 +462,7 @@ For long lists add `virtual`, and put the list in a `<scroll>`:
 
 Only the rows on screen (64 slots) are laid out and drawn, however long the `Vec` is; `max` doesn't apply.
 
-Rows with a fixed height, as here, cost the least. Without one each is as tall as what is in it, like the messages of a chat. rui learns a row's height when it first comes into view and takes the others to be like those it knows, so the scrollbar can move a little as you go; the rows on screen stay where they are.
+Rows with a fixed height, as here, cost the least. Without one each is as tall as what is in it, like the messages of a chat. ruvi learns a row's height when it first comes into view and takes the others to be like those it knows, so the scrollbar can move a little as you go; the rows on screen stay where they are.
 
 ### Placing things freely
 
@@ -482,7 +482,7 @@ What comes later covers what comes before it, labels too. Places in percent foll
 
 ### Screen readers
 
-People who can't see the window use it through a screen reader, like Orca. rui tells it what is on screen, and most of a page needs nothing for that: a box with `@click` is a button named by the text in it, a `v-model` box a text field, a `v-for` a list, and the components of `rui:kit` say what they are. Two things need words:
+People who can't see the window use it through a screen reader, like Orca. ruvi tells it what is on screen, and most of a page needs nothing for that: a box with `@click` is a button named by the text in it, a `v-model` box a text field, a `v-for` a list, and the components of `ruvi:kit` say what they are. Two things need words:
 
 - **A button with only an icon** has no name. Put a `<tooltip>` on it, or an `aria-label`.
 - **A control of your own** looks like something it doesn't say it is. Give it a `role` and its state:
@@ -497,7 +497,7 @@ A picture has an `alt`. [All attributes](reference.md#screen-readers). A test ca
 
 `<scroll class="h-80">` is a column whose content scrolls inside it, with its own scrollbar. It needs a height (`h-80`, `h-[320]`, `h-full`), or a `max-h-80` (or `max-h-screen`) to be as tall as its content until that. The wheel scrolls the area under the pointer until it reaches its end, then the one around it, then the page. In a `v-for`, each row's `<scroll>` scrolls on its own, like the columns of a board.
 
-`<img src="assets/logo.png" class="w-12 h-12 rounded-full">` shows a PNG, JPEG or WebP picture, embedded in the binary at build time. Of a GIF it shows the first frame. `:src="store.photo"` shows a `rui::ImageSrc` from a store (a file path or bytes), loaded once it is on screen, on another thread: until then its place is empty. `fit="cover"` (default) fills the box and crops; `fit="contain"` shows the whole picture.
+`<img src="assets/logo.png" class="w-12 h-12 rounded-full">` shows a PNG, JPEG or WebP picture, embedded in the binary at build time. Of a GIF it shows the first frame. `:src="store.photo"` shows a `ruvi::ImageSrc` from a store (a file path or bytes), loaded once it is on screen, on another thread: until then its place is empty. `fit="cover"` (default) fills the box and crops; `fit="contain"` shows the whole picture.
 
 ## Utilities
 
@@ -505,12 +505,12 @@ For store code:
 
 | Helper | What it does |
 | --- | --- |
-| `rui::Query` | A search box's text, lowercased once: `q.matches(&title)`, `q.any([&*title, &*body])`. Empty matches everything. |
-| `rui::Items` | `Vec` methods that take an index and can't panic: `edit(i, f)`, `take(i)`, `move_up(i)`, `move_down(i)`; also `push_capped(x, max)`, `push_front_capped(x, max)` (a history), and `mark(\|r\| &mut r.selected, \|r\| r.id == open)`. |
-| `rui::assign` | Refills a list from an iterator, keeping its allocation. |
-| `rui::clip`, `rui::preview` | `clip(text, 40)` cuts to 40 characters with `…`; `preview` takes the first line too. |
-| `rui::fmt` | `bytes(1536)` → `1.5 KB`, `thousands(1234567)` → `1,234,567`, `duration(secs)` → `3h 2m`, `percent(part, whole)`. Same as the template functions. |
-| `rui::color` | `const RED: Color = color::hex("#ef4444")`, checked at compile time; `alpha`, `mix`, `steps`. |
+| `ruvi::Query` | A search box's text, lowercased once: `q.matches(&title)`, `q.any([&*title, &*body])`. Empty matches everything. |
+| `ruvi::Items` | `Vec` methods that take an index and can't panic: `edit(i, f)`, `take(i)`, `move_up(i)`, `move_down(i)`; also `push_capped(x, max)`, `push_front_capped(x, max)` (a history), and `mark(\|r\| &mut r.selected, \|r\| r.id == open)`. |
+| `ruvi::assign` | Refills a list from an iterator, keeping its allocation. |
+| `ruvi::clip`, `ruvi::preview` | `clip(text, 40)` cuts to 40 characters with `…`; `preview` takes the first line too. |
+| `ruvi::fmt` | `bytes(1536)` → `1.5 KB`, `thousands(1234567)` → `1,234,567`, `duration(secs)` → `3h 2m`, `percent(part, whole)`. Same as the template functions. |
+| `ruvi::color` | `const RED: Color = color::hex("#ef4444")`, checked at compile time; `alpha`, `mix`, `steps`. |
 
 For apps with their own event code (timers, keys; see below):
 
@@ -523,10 +523,10 @@ For apps with their own event code (timers, keys; see below):
 
 ### Apps with their own event code
 
-Some state doesn't belong in a store: system samples, open files, a socket. For an app like that, implement [`rui::App`](../crates/rui/src/app/mod.rs) and override only the handlers you need. The handlers change your own state; `view` copies it into the stores, writing everything every time. That is cheap, because only differences reach the screen.
+Some state doesn't belong in a store: system samples, open files, a socket. For an app like that, implement [`ruvi::App`](../crates/ruvi/src/app/mod.rs) and override only the handlers you need. The handlers change your own state; `view` copies it into the stores, writing everything every time. That is cheap, because only differences reach the screen.
 
 ```rust
-impl rui::App<ui::UiState> for Monitor {
+impl ruvi::App<ui::UiState> for Monitor {
     fn start(&mut self, ui: &mut ui::UiState, ctl: &mut Control) {
         ctl.every(Duration::from_secs(1)); // calls tick() every second
     }
@@ -542,12 +542,12 @@ impl rui::App<ui::UiState> for Monitor {
     }
 }
 
-fn main() -> Result<(), rui::Error> {
-    rui::launch(ui::WINDOW, ui::UiState::new(), Monitor::new())
+fn main() -> Result<(), ruvi::Error> {
+    ruvi::launch(ui::WINDOW, ui::UiState::new(), Monitor::new())
 }
 ```
 
-`examples/rs-process-manager` is built this way. `rui::run(window, state, |ui, event, control| ...)` is the lowest level: one closure gets every [`Event`](reference.md#events).
+`examples/rs-process-manager` is built this way. `ruvi::run(window, state, |ui, event, control| ...)` is the lowest level: one closure gets every [`Event`](reference.md#events).
 
 ### Before the window closes
 
@@ -562,24 +562,24 @@ fn close(&mut self, ui: &mut ui::UiState, ctl: &mut Control) {
 }
 ```
 
-`rui::close()` in an action closes it for good: `@ok="notes.discard"` in that dialog would call it. `rui::exit()` ends the whole app. `examples/db-client` does this. A test closes the window with `screen.close()`, and `screen.exited()` tells whether it did.
+`ruvi::close()` in an action closes it for good: `@ok="notes.discard"` in that dialog would call it. `ruvi::exit()` ends the whole app. `examples/db-client` does this. A test closes the window with `screen.close()`, and `screen.exited()` tells whether it did.
 
 ### More windows
 
-Each window is a `.rui` file of its own, compiled in `build.rs` and included in a module. `rui::open_window` opens one from an action, with its state and an `App` (or `()`), as `rui::launch` does for the first:
+Each window is a `.rui` file of its own, compiled in `build.rs` and included in a module. `ruvi::open_window` opens one from an action, with its state and an `App` (or `()`), as `ruvi::launch` does for the first:
 
 ```rust
 pub mod settings {
-    rui::include_ui!("settings");
+    ruvi::include_ui!("settings");
 }
 
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Page {
     pub name: String,
-    #[rui(skip)]
-    settings: rui::Opened,              // the window, while it is open
-    #[rui(skip)]
-    saved: rui::Background<String>,     // what is saved there
+    #[ruvi(skip)]
+    settings: ruvi::Opened,              // the window, while it is open
+    #[ruvi(skip)]
+    saved: ruvi::Background<String>,     // what is saved there
 }
 
 impl Page {
@@ -589,7 +589,7 @@ impl Page {
         }
         let mut ui = crate::settings::UiState::new();
         ui.form.fill(&self.name, self.saved.sender());
-        self.settings = rui::open_window(crate::settings::WINDOW, ui, ());
+        self.settings = ruvi::open_window(crate::settings::WINDOW, ui, ());
     }
     pub fn on_background(&mut self) {
         while let Some(name) = self.saved.take() {
@@ -599,25 +599,25 @@ impl Page {
 }
 ```
 
-Windows have separate states. To tell another one something, give it a `sender()` of a `Background`, as above: what it sends arrives in `on_background`. `rui::close()` closes the window an action is in, `rui::exit()` ends the app, and the app also ends with its last window. `rui-dev` shows the first window only.
+Windows have separate states. To tell another one something, give it a `sender()` of a `Background`, as above: what it sends arrives in `on_background`. `ruvi::close()` closes the window an action is in, `ruvi::exit()` ends the app, and the app also ends with its last window. `ruvi dev` shows the first window only.
 
 In a test no window opens; `screen.opened::<settings::UiState, ()>()` gives a `Screen` of the one that would have. `examples/two-windows` has all of this.
 
 ## Testing
 
-`rui::testing::Screen` runs a UI without a window and drives it the way a user would, like Vue Test Utils: find what is shown by its text, click it, type, drag, then check the state and the screen.
+`ruvi::testing::Screen` runs a UI without a window and drives it the way a user would, like Vue Test Utils: find what is shown by its text, click it, type, drag, then check the state and the screen.
 
 ```rust
 #[cfg(test)]
 mod tests {
-    use rui::testing::Screen;
+    use ruvi::testing::Screen;
 
     #[test]
     fn adds_a_todo() {
         let mut s = Screen::new(super::ui::UiState::new());
         s.click("What needs doing?"); // focuses the input
         s.type_text("Write tests");
-        s.press(rui::NamedKey::Enter);
+        s.press(ruvi::NamedKey::Enter);
         assert!(s.shows("Write tests"));
         s.click("Write tests");
         assert!(s.ui().todos.items[0].done);
@@ -637,7 +637,7 @@ mod tests {
 | `monkey(seed, steps)` | Clicks, types, drags and scrolls at random, and fails if anything breaks. |
 | `read_out()`, `reader_press(name)`, `reader_set(name, value)`, `reader_step(name, up)` | What a [screen reader](#screen-readers) is told, and what it can do. |
 | `choose_files(paths)` | What the next [file dialog](#choosing-files) answers. |
-| `settle()` | Waits for `rui::Background` work and shows what it brought. |
+| `settle()` | Waits for `ruvi::Background` work and shows what it brought. |
 | `resize(w, h)` | Another window size (`md:` styles start at 768). |
 
 ### Testing a component
@@ -648,7 +648,7 @@ Mount a component on a test page of its own, with the props you want to test, as
 <rscript>
 import confirm-button from "../../ui/components/confirm-button.rui";
 
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Events {
     pub confirmed: u32,
 }
@@ -661,13 +661,13 @@ pub struct Events {
 </template>
 ```
 
-Compile the test pages in `build.rs` with `rui_build::compile_dir("tests/ui")`, and include each one in `tests/components.rs`:
+Compile the test pages in `build.rs` with `ruvi_build::compile_dir("tests/ui")`, and include each one in `tests/components.rs`:
 
 ```rust
-use rui::testing::Screen;
+use ruvi::testing::Screen;
 
 mod confirm_button {
-    rui::include_ui!("confirm-button");
+    ruvi::include_ui!("confirm-button");
 }
 
 #[test]
@@ -680,8 +680,8 @@ fn confirm_button_asks_before_it_acts() {
 }
 ```
 
-`rui-new` sets this up for a new app, and `examples/counter` tests each of its components this way.
+`ruvi new` sets this up for a new app, and `examples/counter` tests each of its components this way.
 
 ### Testing an app with its own events
 
-`Screen::with_app(ui::UiState::new(), MyApp::default())` also runs your `rui::App`: `tick()` fires its timer, `app()` reads it, and `exited()` tells whether it closed itself. `Screen` can also `hover`, turn the `wheel`, `press` keys (`press_with` for Ctrl and Shift) and read the `clipboard`. It runs the same code as a real window, so a click under an open dialog lands on the dialog's backdrop.
+`Screen::with_app(ui::UiState::new(), MyApp::default())` also runs your `ruvi::App`: `tick()` fires its timer, `app()` reads it, and `exited()` tells whether it closed itself. `Screen` can also `hover`, turn the `wheel`, `press` keys (`press_with` for Ctrl and Shift) and read the `clipboard`. It runs the same code as a real window, so a click under an open dialog lands on the dialog's backdrop.

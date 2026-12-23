@@ -7,23 +7,23 @@ const SERVICES: [&str; 8] = [
 ];
 const REGIONS: [&str; 6] = ["eu-west", "eu-north", "us-east", "us-west", "ap-south", "sa-east"];
 
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Traces {
     /// Those that match `query`, in order.
     pub rows: Vec<Trace>,
     pub query: String,
-    #[rui(default = "id")]
+    #[ruvi(default = "id")]
     pub by: String,
     pub down: bool,
     pub total: u32,
     pub picked: String,
     all: Vec<Trace>,
-    #[rui(default = 0x2545_f491)]
+    #[ruvi(default = 0x2545_f491)]
     seed: u32,
     frame: u32,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Trace {
     pub id: u32,
     pub service: &'static str,

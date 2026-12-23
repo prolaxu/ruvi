@@ -1,0 +1,16 @@
+<import src="ruvi:kit/navigation/pagination" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub at: i32,
+    #[ruvi(default = 3)]
+    pub pages: i32,
+}
+</rscript>
+
+<template title="pagination">
+    <col class="gap-4">
+        <pagination v-model="page.at" :max="page.pages" />
+    </col>
+</template>

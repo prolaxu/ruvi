@@ -102,7 +102,7 @@ impl Monitor {
 
         self.memory = sys::memory();
         self.load = sys::load_average();
-        let mem_pct = rui::fmt::percent(self.memory.used(), self.memory.total);
+        let mem_pct = ruvi::fmt::percent(self.memory.used(), self.memory.total);
         push(&mut self.cpu_history, self.cpu_total);
         push(&mut self.mem_history, mem_pct);
     }

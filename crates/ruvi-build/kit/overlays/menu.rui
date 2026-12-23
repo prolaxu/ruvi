@@ -1,0 +1,18 @@
+<!-- A menu under its parent, which must be a <box>; any click inside closes it:
+     <box class="w-fit"><btn label="More" @click="ui.menu = true"/><menu v-model="ui.menu">
+     <menu-item label="Rename" @click="files.rename"/></menu></box> -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: bool,
+    pub above: bool,
+}
+</rscript>
+
+<template>
+    <overlay role="menu" v-if="model" :position="above ? 'anchor-top' : 'anchor'" auto-close @close="model = false">
+        <scroll class="max-h-96 w-fit min-w-[180] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift"><slot /></scroll>
+    </overlay>
+</template>

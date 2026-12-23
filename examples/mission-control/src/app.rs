@@ -1,7 +1,7 @@
 //! The clock: moves the open page on, and counts frames.
 
 use crate::ui::UiState;
-use rui::Control;
+use ruvi::Control;
 use std::time::{Duration, Instant};
 
 #[derive(Default)]
@@ -12,7 +12,7 @@ pub struct MissionControl {
     work: Duration,
 }
 
-impl rui::App<UiState> for MissionControl {
+impl ruvi::App<UiState> for MissionControl {
     fn start(&mut self, _: &mut UiState, ctl: &mut Control) {
         ctl.every(Duration::from_micros(16_667));
     }

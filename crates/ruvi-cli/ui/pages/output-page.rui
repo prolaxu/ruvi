@@ -1,0 +1,17 @@
+<!-- What cargo and the app print. -->
+<import src="ruvi:kit" />
+<rscript src="../stores/tools.rs" />
+
+<template>
+    <col height="fill" class="p-3 gap-2">
+        <row class="gap-3 items-center">
+            <col><text class="text-xs text-muted">What cargo and the app print, newest last.</text></col>
+            <btn dense flat label="Clear" @click="tools.clear_output" />
+        </row>
+        <scroll height="fill">
+            <row v-for="l in tools.output" virtual class="h-5 items-center">
+                <text class="text-xs whitespace-nowrap" :color="l.color">{{ l.text }}</text>
+            </row>
+        </scroll>
+    </col>
+</template>

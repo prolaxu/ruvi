@@ -1,0 +1,21 @@
+<!-- A titled group inside a page. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub title: String,
+    #[ruvi(default = "")]
+    pub caption: String,
+}
+</rscript>
+
+<template>
+    <col class="gap-3">
+        <col class="gap-0.5">
+            <box role="heading"><text class="h2">{{ title }}</text></box>
+            <text class="sub" v-if="caption != ''">{{ caption }}</text>
+        </col>
+        <slot />
+    </col>
+</template>

@@ -1,0 +1,556 @@
+//! [`Ctx`]: everything known while a document is read, which every module of
+//! the parser adds to, and errors at the right line.
+
+use super::*;
+
+pub(super) enum Fill {
+    Solid([f32; 4]),
+    Gradient([f32; 4], [f32; 4]),
+}
+
+/// A `<component>`: one root element, and props with optional defaults.
+pub(super) struct ComponentDef<'a, 'input> {
+    pub(super) root: XNode<'a, 'input>,
+    pub(super) props: Vec<(String, Option<String>)>,
+    /// The Rust type of each prop declared with `#[derive(ruvi::Props)]`,
+    /// to check values written at the use site.
+    pub(super) types: HashMap<String, RustTy>,
+    /// Events it sends with `$emit('name')`, handled at the use site.
+    pub(super) emits: Vec<rust::Event>,
+    /// The props it changes itself, with `@click="open = !open"` or by
+    /// giving them to another component's `v-model`.
+    pub(super) sets: HashSet<String>,
+}
+
+/// A component's `#[derive(ruvi::Props)]` fields and `#[derive(ruvi::Emits)]`
+/// events, from its `<rscript>`, like Vue's `defineProps` and `defineEmits`.
+#[derive(Clone, Default)]
+pub(super) struct Declared {
+    pub(super) props: Option<Vec<rust::Field>>,
+    pub(super) emits: Option<Vec<rust::Event>>,
+}
+
+/// A prop's value: expression source, and its text when given statically.
+#[derive(Clone)]
+pub(super) struct Prop {
+    pub(super) expr: String,
+    pub(super) text: Option<String>,
+    /// What the component changes when it sets the prop. `None`: it can't.
+    pub(super) writer: Option<Writer>,
+    /// For an `Option`: whether it wasn't given, which `label.is_some()`
+    /// tells.
+    pub(super) missing: Option<bool>,
+}
+
+impl Prop {
+    /// Given with `:name="expr"`.
+    pub(super) fn bound(expr: String) -> Prop {
+        Prop {
+            expr,
+            text: None,
+            writer: None,
+            missing: None,
+        }
+    }
+}
+
+/// What a change of a prop goes to: what `v-model` binds, and the use
+/// site's `@update:name` handlers.
+#[derive(Clone, Default)]
+pub(super) struct Writer {
+    pub(super) target: Option<Target>,
+    pub(super) updates: Vec<Handler>,
+    /// `v-model.trim`.
+    pub(super) trim: bool,
+}
+
+/// An attribute: its name as written (`bg`, `:bg`, `@click`, `v-if`), its
+/// value, and whether it fell through from a component's use site (then any
+/// props in it were already filled in).
+#[derive(Clone)]
+pub(super) struct Attr {
+    pub(super) name: String,
+    pub(super) value: String,
+    pub(super) outer: bool,
+    /// `v-model.trim`: the name is without the `.trim`.
+    pub(super) trim: bool,
+    /// An event handler from a use site, parsed there (its names and
+    /// `$emit`s mean what they mean where it was written).
+    pub(super) action: Option<Action>,
+}
+
+/// A component being expanded.
+pub(super) struct Frame<'a, 'input> {
+    pub(super) props: HashMap<String, Prop>,
+    /// The use site; its children fill `<slot/>`.
+    pub(super) site: XNode<'a, 'input>,
+    /// The component's root element, which gets `fallthrough`.
+    pub(super) root: XNode<'a, 'input>,
+    /// Use-site attributes that are not props, as in Vue.
+    pub(super) fallthrough: Vec<Attr>,
+    /// The store holding this use's own state, if the component has one.
+    pub(super) local: Option<usize>,
+    /// Its events, and the handlers the use site gave (parsed there).
+    pub(super) emits: Vec<rust::Event>,
+    pub(super) events: HashMap<String, Handler>,
+}
+
+/// A use site's handler of a component's event.
+#[derive(Clone)]
+pub(super) struct Handler {
+    pub(super) action: Action,
+    /// The event's values, which the action may read as `$event`.
+    pub(super) values: Vec<Payload>,
+}
+
+/// `$event` in the handler of an event with a value: the local `ev<n>`.
+#[derive(Clone)]
+pub(super) struct Payload {
+    pub(super) n: usize,
+    pub(super) ty: ValTy,
+}
+
+/// `v-for="(item, i) in store.list"` being expanded.
+#[derive(Clone)]
+pub(super) struct Alias {
+    pub(super) item: String,
+    pub(super) index: Option<String>,
+    pub(super) list: usize,
+    /// `:key="t.id"`, as code: `.id`.
+    pub(super) key: Option<String>,
+    /// How many components it is in: names of others can be the same.
+    pub(super) frame: usize,
+}
+
+/// How the parent lays out its children, which a `v-for` list follows.
+#[derive(Clone, Copy)]
+pub(super) struct Flow {
+    pub(super) row: bool,
+    pub(super) gap: f32,
+    pub(super) align: Align,
+    pub(super) wrap: bool,
+    pub(super) line_gap: f32,
+    /// A grid, which has cells for them.
+    pub(super) grid: bool,
+    /// They take the height of their line.
+    pub(super) stretch: bool,
+}
+
+impl Flow {
+    /// One under the other, without a gap.
+    pub(super) const PLAIN: Flow = Flow {
+        row: false,
+        gap: 0.0,
+        align: Align::Start,
+        wrap: false,
+        line_gap: 0.0,
+        grid: false,
+        stretch: false,
+    };
+
+    /// What `flex-1` and `items-stretch` mean for a child in this parent.
+    pub(super) fn fit(&self, n: &mut Node, aligned: bool) {
+        let own = matches!(n.kind, NodeKind::Container(_));
+        let lines = self.row || self.grid;
+        let fills = n.grow && !lines || self.stretch && lines;
+        if n.free.is_none() && own && n.height == Height::Auto && fills {
+            n.height = Height::Fill;
+        }
+        if n.grow && self.row && n.width == Width::Fit {
+            n.width = Width::Auto;
+        }
+        n.wide = aligned && !self.row;
+        for (_, a) in &mut n.alts {
+            self.fit(a, aligned);
+        }
+    }
+}
+
+/// What an element's classes set, and which class or utility set each.
+pub(super) type ClassAttrs = (HashMap<String, String>, HashMap<String, String>);
+
+/// A container's layout, at one breakpoint.
+pub(super) struct Layout {
+    pub(super) row: bool,
+    pub(super) wrap: bool,
+    pub(super) gap: f32,
+    pub(super) line_gap: f32,
+    pub(super) cols: usize,
+    pub(super) stretch: bool,
+    pub(super) grow: bool,
+    pub(super) align_self: Option<Align>,
+    pub(super) span: usize,
+    pub(super) justify: Justify,
+    pub(super) align: Align,
+    pub(super) padding: Edges,
+    pub(super) bind_gap: Option<Box<[Expr; 2]>>,
+    pub(super) bind_padding: Option<Box<[Expr; 4]>>,
+    pub(super) margin: Edges,
+    pub(super) width: Width,
+    pub(super) height: Height,
+    pub(super) min_width: f32,
+    pub(super) max_width: Option<f32>,
+    pub(super) min_height: f32,
+    pub(super) max_height: Option<MaxHeight>,
+    pub(super) hidden: bool,
+    pub(super) free: Option<(Spot, Spot)>,
+}
+
+impl Layout {
+    pub(super) fn node(
+        self,
+        box_index: Option<usize>,
+        children: Vec<Node>,
+        boxes: (usize, usize),
+        texts: (usize, usize),
+    ) -> Node {
+        Node {
+            kind: NodeKind::Container(Container {
+                row: self.row,
+                wrap: self.wrap,
+                gap: self.gap,
+                line_gap: self.line_gap,
+                cols: self.cols,
+                justify: self.justify,
+                align: self.align,
+                padding: self.padding,
+                bind_gap: self.bind_gap,
+                bind_padding: self.bind_padding,
+                box_index,
+                children,
+            }),
+            margin: self.margin,
+            width: self.width,
+            height: self.height,
+            min_width: self.min_width,
+            max_width: self.max_width,
+            min_height: self.min_height,
+            max_height: self.max_height,
+            show: None,
+            hidden: self.hidden,
+            free: self.free,
+            grow: self.grow,
+            wide: false,
+            align_self: self.align_self,
+            span: self.span,
+            alts: Vec::new(),
+            boxes,
+            texts,
+        }
+    }
+}
+
+/// A `<rscript>` body, cut out before the XML is parsed.
+#[derive(Clone)]
+pub(super) struct RawScript {
+    /// Without its `import`s, which leave blanks.
+    pub(super) code: String,
+    pub(super) line: usize,
+    pub(super) col: usize,
+    pub(super) imports: Vec<Import>,
+}
+
+/// `import { btn, input } from "ruvi:kit";` at the top of an `<rscript>`, or
+/// an `<import src="..."/>`.
+#[derive(Clone)]
+pub(super) struct Import {
+    /// Where it is in the file.
+    pub(super) line: u32,
+    pub(super) col: u32,
+    pub(super) what: Result<Wanted, String>,
+}
+
+/// What an import takes, and from where.
+#[derive(Clone)]
+pub(super) struct Wanted {
+    pub(super) src: String,
+    /// The components: none for all there are.
+    pub(super) names: Vec<String>,
+    /// Written in braces: `src` can be a folder.
+    pub(super) braces: bool,
+}
+
+/// What `no-ripple` and `no-animation` around an element leave it.
+#[derive(Clone, Copy)]
+pub(super) struct Effects {
+    pub(super) ripple: bool,
+    pub(super) animation: bool,
+}
+
+impl Default for Effects {
+    fn default() -> Self {
+        Self {
+            ripple: true,
+            animation: true,
+        }
+    }
+}
+
+pub(super) struct Ctx<'a, 'input> {
+    pub(super) docs: &'a [Document<'input>],
+    pub(super) names: &'a [String],
+    pub(super) paths: &'a [PathBuf],
+    pub(super) raw_scripts: &'a [Vec<RawScript>],
+    pub(super) load: Loader<'a>,
+    pub(super) colors: HashMap<String, [f32; 4]>,
+    pub(super) color_order: Vec<String>,
+    pub(super) grads: HashMap<String, ([f32; 4], [f32; 4])>,
+    pub(super) shadows: HashMap<String, Shadow>,
+    pub(super) classes: HashMap<String, HashMap<String, String>>,
+    pub(super) components: HashMap<String, ComponentDef<'a, 'input>>,
+    pub(super) frames: Vec<Frame<'a, 'input>>,
+    pub(super) stores: Vec<Store>,
+    /// Each store's methods, for checking actions.
+    pub(super) methods: Vec<Vec<rust::Method>>,
+    pub(super) vars: Vec<Var>,
+    pub(super) lists: Vec<ListDef>,
+    pub(super) getters: Vec<Getter>,
+    pub(super) scripts: Vec<Script>,
+    pub(super) linked: Vec<PathBuf>,
+    /// The `v-for` whose template is being parsed.
+    pub(super) alias: Option<Alias>,
+    /// In a nested `v-for`: the names of those around it, outermost first.
+    pub(super) outer: Vec<Alias>,
+    /// How many copies of what is parsed now the lists around it make.
+    pub(super) room: usize,
+    /// The element with that `v-for`, while it is parsed as the template.
+    pub(super) for_node: Option<XNode<'a, 'input>>,
+    /// In a virtual list's rows, at any depth.
+    pub(super) in_virtual: bool,
+    /// Tokens, classes and components the app declares itself: the built-in
+    /// kit's ones with these names are skipped, so the app's win.
+    pub(super) overrides: HashSet<(&'static str, String)>,
+    /// The app file's own `ref` state, which its template reads by bare name.
+    pub(super) root_local: Option<usize>,
+    /// Every struct in the scripts.
+    pub(super) structs: Vec<rust::Struct>,
+    /// A component file's own store, by document: made once per use.
+    pub(super) local_stores: HashMap<String, rust::Struct>,
+    /// What components declare in their `<rscript>`: `Props` and `Emits`.
+    pub(super) declared: HashMap<String, Declared>,
+    /// Checking one file on its own, and it is a component (its template
+    /// has props or emits, or its <rscript> declares them), not an app.
+    pub(super) main_component: bool,
+    /// State for the props a component changes when the use site doesn't
+    /// give them, by component: made once per use.
+    pub(super) owned: HashMap<String, rust::Struct>,
+    /// How many instances of each component's state there are, for names.
+    pub(super) instances: HashMap<String, usize>,
+    /// `<overlay>`s found so far.
+    pub(super) overlays: Vec<Overlay>,
+    /// Those in the rows of the list being parsed.
+    pub(super) apart: Vec<Apart>,
+    /// How many `v-for`s are around the overlay being parsed, whose boxes
+    /// aren't copied for their rows.
+    pub(super) base: usize,
+    /// Closing actions of the `auto-close` overlays being parsed: every
+    /// click inside one also closes it.
+    pub(super) auto_close: Vec<Action>,
+    /// Virtual lists so far.
+    pub(super) windows: usize,
+    /// `<scroll>` areas so far.
+    pub(super) scrolls: Vec<ScrollArea>,
+    /// `overflow-hidden` boxes: each one's index and where its subtree ends.
+    pub(super) clips: Vec<(usize, usize)>,
+    /// The corner radius the element being parsed has from its parent's `*:rounded-…`.
+    pub(super) child_radius: Option<f32>,
+    /// The effects the element being parsed may have.
+    pub(super) effects: Effects,
+    /// The first box of the `v-for` row being parsed.
+    pub(super) row_box: usize,
+    /// Parsing a `@drag` handler, where `$event.x` and `$event.y` work.
+    pub(super) in_drag: std::cell::Cell<bool>,
+    /// Parsing the handler of an event with values: what `$event` is.
+    pub(super) payload: std::cell::RefCell<Vec<Payload>>,
+    /// Handlers made so far, for their ids.
+    pub(super) handlers: std::cell::Cell<usize>,
+    /// The window width being laid out, for `md:` utilities (0: the base).
+    pub(super) bp: std::cell::Cell<f32>,
+    /// The `v-model` box being parsed, for `focused`.
+    pub(super) cur_input: Option<usize>,
+    pub(super) inputs: Vec<Input>,
+    pub(super) autofocus: Option<usize>,
+    pub(super) ids: HashSet<String>,
+    pub(super) boxes: Vec<GenBox>,
+    pub(super) texts: Vec<GenText>,
+    /// Where each element was written, and which one is being parsed.
+    pub(super) origins: Vec<Origin>,
+    pub(super) origin: Option<usize>,
+}
+
+impl<'a, 'input> Ctx<'a, 'input> {
+    pub(super) fn new(
+        docs: &'a [Document<'input>],
+        names: &'a [String],
+        paths: &'a [PathBuf],
+        raw_scripts: &'a [Vec<RawScript>],
+        load: Loader<'a>,
+    ) -> Self {
+        Self {
+            docs,
+            names,
+            paths,
+            raw_scripts,
+            load,
+            colors: HashMap::new(),
+            color_order: Vec::new(),
+            grads: HashMap::new(),
+            shadows: HashMap::new(),
+            classes: HashMap::new(),
+            components: HashMap::new(),
+            frames: Vec::new(),
+            stores: Vec::new(),
+            methods: Vec::new(),
+            vars: Vec::new(),
+            lists: Vec::new(),
+            getters: Vec::new(),
+            scripts: Vec::new(),
+            linked: Vec::new(),
+            alias: None,
+            outer: Vec::new(),
+            room: 1,
+            for_node: None,
+            in_virtual: false,
+            overrides: HashSet::new(),
+            bp: std::cell::Cell::new(0.0),
+            handlers: std::cell::Cell::new(0),
+            in_drag: std::cell::Cell::new(false),
+            row_box: 0,
+            payload: std::cell::RefCell::new(Vec::new()),
+            owned: HashMap::new(),
+            windows: 0,
+            scrolls: Vec::new(),
+            clips: Vec::new(),
+            child_radius: None,
+            effects: Effects::default(),
+            overlays: Vec::new(),
+            apart: Vec::new(),
+            base: 0,
+            auto_close: Vec::new(),
+            structs: Vec::new(),
+            root_local: None,
+            local_stores: HashMap::new(),
+            declared: HashMap::new(),
+            main_component: false,
+            instances: HashMap::new(),
+            cur_input: None,
+            inputs: Vec::new(),
+            autofocus: None,
+            ids: HashSet::new(),
+            boxes: Vec::new(),
+            texts: Vec::new(),
+            origins: Vec::new(),
+            origin: None,
+        }
+    }
+
+    /// Why store `s` has no usable `name`, with what it does have.
+    pub(super) fn no_member(&self, s: usize, name: &str, ty: &str) -> String {
+        let store = &self.stores[s];
+        if let Some(m) = self.methods[s].iter().find(|m| m.name == name) {
+            return if !m.public {
+                format!("{ty}::{name} is private; make it pub")
+            } else if m.mutable == Some(true) {
+                format!("{ty}::{name} is an action (it takes &mut self); call it with @click")
+            } else {
+                format!("{ty}::{name} can't be shown: a getter takes only &self and returns a number, bool, color or text")
+            };
+        }
+        let mut have: Vec<String> = self
+            .vars
+            .iter()
+            .filter(|v| v.store == s)
+            .map(|v| v.name.clone())
+            .chain(
+                self.getters
+                    .iter()
+                    .filter(|g| g.store == s)
+                    .map(|g| g.name.clone()),
+            )
+            .collect();
+        have.sort();
+        format!(
+            "store '{}' ({ty}) has no pub field or getter '{name}'{}",
+            store.name,
+            if have.is_empty() {
+                String::new()
+            } else {
+                format!("; it has: {}", have.join(", "))
+            }
+        )
+    }
+
+    pub(super) fn doc_of(&self, node: XNode) -> usize {
+        self.docs
+            .iter()
+            .position(|d| std::ptr::eq(d, node.document()))
+            .unwrap_or(0)
+    }
+
+    /// True for a declaration of the built-in kit that the app replaces.
+    pub(super) fn overridden(&self, node: XNode, kind: &'static str, name: &str) -> bool {
+        self.names[self.doc_of(node)].starts_with("ruvi:")
+            && self.overrides.contains(&(kind, name.to_string()))
+    }
+
+    /// Notes where `node` was written, for the dev tools, and makes it the
+    /// element being parsed. Returns the one around it, to go back to.
+    pub(super) fn enter(&mut self, node: XNode) -> Option<usize> {
+        let i = self.doc_of(node);
+        let pos = self.docs[i].text_pos_at(node.range().start);
+        let (line, col) = place(pos.row, pos.col);
+        self.origins.push(Origin {
+            tag: node.tag_name().name().to_string(),
+            file: self.names[i].clone(),
+            line,
+            col,
+            parent: self.origin,
+        });
+        self.origin.replace(self.origins.len() - 1)
+    }
+
+    pub(super) fn err(&self, node: XNode, message: impl Into<String>) -> Error {
+        let message = message.into();
+        let i = self.doc_of(node);
+        // Inside a built-in component: point at where the app used it.
+        if self.names[i].starts_with("ruvi:") {
+            if let Some(f) = self
+                .frames
+                .iter()
+                .rev()
+                .find(|f| !self.names[self.doc_of(f.site)].starts_with("ruvi:"))
+            {
+                let j = self.doc_of(f.site);
+                let pos = self.docs[j].text_pos_at(f.site.range().start);
+                let (line, col) = place(pos.row, pos.col);
+                return Error::Schema {
+                    file: self.names[j].clone(),
+                    line,
+                    col,
+                    message: format!(
+                        "{message} (in <{}> from {})",
+                        f.site.tag_name().name(),
+                        self.names[i]
+                    ),
+                };
+            }
+        }
+        let pos = self.docs[i].text_pos_at(node.range().start);
+        let (line, col) = place(pos.row, pos.col);
+        Error::Schema {
+            file: self.names[i].clone(),
+            line,
+            col,
+            message,
+        }
+    }
+
+    pub(super) fn rust_err(file: &str, line: usize, message: impl Into<String>) -> Error {
+        Error::Schema {
+            file: file.to_string(),
+            line: line as u32,
+            col: 1,
+            message: message.into(),
+        }
+    }
+}

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>rui: native apps in Rust, written like Vue</title>
+<title>ruvi: native apps in Rust, written like Vue</title>
 <meta name="description" content="A UI library for native apps in Rust. Write Vue-style .rui files; they compile to one binary that draws on the GPU, with no browser inside.">
-<meta property="og:title" content="rui: native apps in Rust, written like Vue">
+<meta property="og:title" content="ruvi: native apps in Rust, written like Vue">
 <meta property="og:description" content="Vue-style components that compile to one native binary, with no browser inside.">
 <meta property="og:image" content="https://prolaxu.github.io/ruvi/assets/live.webp">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230b1020'/><rect x='8' y='8' width='16' height='6' rx='2' fill='%237c8cff'/><rect x='8' y='18' width='9' height='6' rx='2' fill='%23ffcf4a'/></svg>">
@@ -68,6 +68,7 @@ footer p { margin: 0 auto 0 0; }
   h1 { margin-top: 1.5rem; }
   figure { grid-column: 1 / -1; }
   section { padding-top: 3.5rem; }
+  .bar { gap: .9rem; font-size: .875rem; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 </style>
@@ -76,7 +77,7 @@ footer p { margin: 0 auto 0 0; }
 <header class="top">
   <div class="wrap">
     <nav class="bar" aria-label="Main">
-      <b>rui</b>
+      <b>ruvi</b>
       <a href="docs/guide.html">Guide</a>
       <a href="docs/components.html">Components</a>
       <a href="docs/reference.html">Reference</a>
@@ -126,14 +127,12 @@ footer p { margin: 0 auto 0 0; }
       <p>A mistake in a template fails the build, at its line in your <code>.rui</code> file.</p>
     </div>
     <div>
-<pre class="cmd"><span># the tools: rui-new, rui-check and rui-pack</span>
-cargo install --tag v0.1.0 rui-build \
-    --git https://github.com/prolaxu/ruvi
+<pre class="cmd">cargo install ruvi-cli
 
-rui-new my-app
+ruvi new my-app
 cd my-app
-cargo run</pre>
-      <p class="note">rui isn't on crates.io. The crate named <code>rui</code> there is another project.</p>
+ruvi dev</pre>
+      <p class="note"><code>ruvi dev</code> opens the app again, as it was, after every change you save. On Windows it doesn't work yet: use <code>cargo run</code>.</p>
     </div>
   </section>
 
@@ -188,7 +187,7 @@ cargo run</pre>
 
 <footer>
   <div class="wrap">
-    <p>rui is free software under the MIT licence.</p>
+    <p>ruvi is free software under the MIT licence.</p>
     <a href="docs/changelog.html">Changelog</a>
     <a href="docs/contributing.html">Contributing</a>
     <a href="https://github.com/prolaxu/ruvi">Source</a>

@@ -1,5 +1,5 @@
 <!-- Components that keep state, in a list: each row has its own copy. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 <rscript src="../stores/tasks.rs" />
 
 <template>

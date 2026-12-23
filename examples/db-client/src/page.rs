@@ -15,7 +15,7 @@ pub struct Page {
     /// The table it shows; none for a query.
     pub table: Option<Table>,
     pub text: String,
-    pub caret: rui::Sel,
+    pub caret: ruvi::Sel,
     pub answer: Answer,
     pub widths: Vec<f32>,
     /// By which column, and whether from the highest.

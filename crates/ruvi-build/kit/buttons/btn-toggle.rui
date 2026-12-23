@@ -1,0 +1,12 @@
+<!-- One choice of several, like Quasar's btn-toggle:
+     <btn-toggle><btn-option v-model="ui.view" value="list" label="List"/>...</btn-toggle> -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {}
+</rscript>
+
+<template>
+    <row role="radiogroup" class="w-fit p-1 gap-1 rounded-xl bg-surface-2 border border-line"><slot /></row>
+</template>

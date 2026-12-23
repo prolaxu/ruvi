@@ -1,0 +1,23 @@
+<!-- One tab of <tabs>: it is open while `model` is its `name`. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: String,
+    pub name: String,
+    pub label: String,
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    pub disable: bool,
+}
+</rscript>
+
+<template>
+    <col role="tab" :aria-selected="model == name" class="pressable w-fit gap-0 hover:bg-white/4 rounded-lg press:scale-97" @click="model = name" :disabled="disable" :opacity="disable ? 0.5 : 1">
+        <box class="w-fit px-4 py-2.5">
+            <text class="text-sm font-semibold" :color="model == name ? color : $muted">{{ label }}</text>
+        </box>
+        <box class="h-0.5 rounded-full" :bg="model == name ? color : #00000000" />
+    </col>
+</template>

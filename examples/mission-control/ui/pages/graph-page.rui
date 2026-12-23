@@ -1,6 +1,6 @@
 <!-- A node editor: drag a node by its body, or pull a wire from the dot on its
      right to another node. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 <rscript src="../stores/graph.rs" />
 
 <template>

@@ -1,0 +1,11 @@
+<!-- ruvi:kit/navigation: tabs, breadcrumbs, pagination and steps. Part of ruvi:kit; import it alone with
+     <import src="ruvi:kit/navigation"/>. -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/navigation/tabs" />
+<import src="ruvi:kit/navigation/tab" />
+<import src="ruvi:kit/navigation/tab-panel" />
+<import src="ruvi:kit/navigation/breadcrumbs" />
+<import src="ruvi:kit/navigation/breadcrumb" />
+<import src="ruvi:kit/navigation/pagination" />
+<import src="ruvi:kit/navigation/steps" />
+<import src="ruvi:kit/navigation/step" />

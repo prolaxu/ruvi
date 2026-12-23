@@ -1,0 +1,51 @@
+<!-- Requests made with ruvi-net, and what to do with the next ones. -->
+<import src="ruvi:kit" />
+<rscript src="../stores/tools.rs" />
+
+<template>
+    <row height="fill">
+        <col class="h-full p-3 gap-2">
+            <row class="gap-3 items-center">
+                <col><text class="text-xs text-muted">Requests the app makes with ruvi-net, newest first.</text></col>
+                <btn dense flat label="Clear" @click="tools.clear_requests" />
+            </row>
+            <scroll height="fill">
+                <row v-for="(r, i) in tools.requests" virtual class="h-8 px-2 gap-3 items-center rounded-md hover:bg-white/5"
+                     :bg="r.picked ? #38bdf82e : #00000000" @click="tools.pick_request(i)">
+                    <box class="w-14"><text class="text-xs font-semibold text-text whitespace-nowrap">{{ r.name }}</text></box>
+                    <col><text class="text-xs text-muted whitespace-nowrap">{{ r.text }}</text></col>
+                    <box class="w-fit"><text class="text-xs whitespace-nowrap" :color="r.color">{{ r.note }}</text></box>
+                </row>
+            </scroll>
+            <col v-if="tools.rules.len > 0" class="gap-1">
+                <text class="text-xs font-semibold text-text">Changed answers</text>
+                <row v-for="(r, i) in tools.rules" class="gap-3 items-center">
+                    <box class="w-fit"><text class="text-xs text-warning whitespace-nowrap">{{ r.name }}</text></box>
+                    <col><text class="text-xs text-muted">{{ r.text }}</text></col>
+                    <btn dense flat label="Remove" @click="tools.drop_rule(i)" />
+                </row>
+            </col>
+        </col>
+        <col class="w-[420] h-full p-4 gap-3 bg-surface">
+            <text v-if="tools.request == 0" class="text-xs text-muted">Choose a request to see what was sent and answered, and to answer the next ones with something else, slow them down or make them fail.</text>
+            <col v-else class="gap-3" height="fill">
+                <text class="text-[13] font-semibold text-text">{{ tools.request_title }}</text>
+                <scroll height="fill">
+                    <box v-for="l in tools.request_text" virtual class="h-5">
+                        <text class="text-xs whitespace-nowrap" :color="l.color">{{ l.text }}</text>
+                    </box>
+                </scroll>
+                <text class="text-xs text-muted">From now on, for this address:</text>
+                <row class="gap-3">
+                    <box class="w-24"><input v-model="tools.answer_status" label="Status" /></box>
+                    <col><textarea v-model="tools.answer_body" label="Answer" rows="3" /></col>
+                </row>
+                <row class="gap-2 items-center">
+                    <btn dense label="Answer with this" @click="tools.answer_with" />
+                    <btn dense outline label="Slow down" @click="tools.slow_down" />
+                    <btn dense outline label="Fail" @click="tools.make_fail" />
+                </row>
+            </col>
+        </col>
+    </row>
+</template>

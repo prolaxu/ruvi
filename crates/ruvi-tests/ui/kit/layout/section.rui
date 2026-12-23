@@ -1,0 +1,7 @@
+<import src="ruvi:kit/layout/section" />
+
+<template title="section">
+    <col class="gap-4">
+        <section title="Account" caption="Your details"><text>Inside</text></section>
+    </col>
+</template>

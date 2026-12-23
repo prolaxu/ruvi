@@ -58,14 +58,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: every .rui file checks
-        run: cargo run -q -p rui-build --bin rui-check -- $(git ls-files '*.rui')
+        run: cargo run -q -p ruvi-cli -- check $(git ls-files '*.rui')
       - name: the examples' first pages have no problems
-        run: for app in counter two-windows notes db-client gallery mission-control rs-process-manager; do cargo run -q -p rui-dev -- check -p $app || exit 1; done
-      - name: rui-new makes an app that builds and passes its tests
+        run: for app in counter two-windows notes db-client gallery mission-control rs-process-manager; do cargo run -q -p ruvi-cli -- check -p $app || exit 1; done
+      - name: ruvi new makes an app that builds and passes its tests
         run: |
-          cargo run -q -p rui-build --bin rui-new -- "$RUNNER_TEMP/new-app"
+          cargo run -q -p ruvi-cli -- new "$RUNNER_TEMP/new-app"
           cd "$RUNNER_TEMP/new-app" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo test
-      - run: node editors/vscode-rui/test/run.js
+      - run: node editors/vscode-ruvi/test/run.js
+      - name: the editor extension has all its files
+        run: python3 editors/vscode-ruvi/pack.py
 
   # A real window, on Vulkan and on the OpenGL fallback.
   window:
@@ -92,10 +94,10 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc, aarch64-apple-darwin, aarch64-apple-ios, aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
-      - run: RUSTFLAGS="-D warnings" cargo check -p rui -p counter --locked --target x86_64-pc-windows-msvc
-      - run: RUSTFLAGS="-D warnings" cargo check -p rui -p counter --locked --target aarch64-apple-darwin
-      - run: RUSTFLAGS="-D warnings" cargo check -p rui -p counter --locked --target aarch64-apple-ios
-      - run: RUSTFLAGS="-D warnings" cargo check -p rui -p counter --locked --target aarch64-linux-android
+      - run: RUSTFLAGS="-D warnings" cargo check -p ruvi -p ruvi-cli -p counter --locked --target x86_64-pc-windows-msvc
+      - run: RUSTFLAGS="-D warnings" cargo check -p ruvi -p counter --locked --target aarch64-apple-darwin
+      - run: RUSTFLAGS="-D warnings" cargo check -p ruvi -p counter --locked --target aarch64-apple-ios
+      - run: RUSTFLAGS="-D warnings" cargo check -p ruvi -p counter --locked --target aarch64-linux-android
 
   # `rust-version` in Cargo.toml.
   oldest-rust:
@@ -113,7 +115,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo package --locked -p rui-macros -p rui-build -p rui -p rui-net -p rui-dev
+      - run: cargo package --locked -p ruvi-macros -p ruvi-build -p ruvi -p ruvi-net -p ruvi-cli
 
   # Fails on known vulnerabilities; crates nobody maintains are only listed.
   audit:

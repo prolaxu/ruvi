@@ -1,0 +1,30 @@
+[package]
+name = "ruvi-net"
+description = "HTTP requests for ruvi apps, shown and controlled in ruvi dev and faked in tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[features]
+default = ["json"]
+# `Response::json` and `Request::json`, for types with serde.
+json = ["dep:serde", "dep:serde_json"]
+
+[dependencies]
+ruvi.workspace = true
+ureq = { version = "3.4", default-features = false, features = ["rustls", "gzip"] }
+serde = { version = "1", optional = true }
+serde_json = { version = "1", optional = true }
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[lints]
+workspace = true

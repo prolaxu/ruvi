@@ -1,18 +1,18 @@
 <!-- The first window: what the settings are, and a button to change them. -->
 <rscript>
-import { btn } from "rui:kit";
+import { btn } from "ruvi:kit";
 
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Page {
-    #[rui(default = "Ada")]
+    #[ruvi(default = "Ada")]
     pub name: String,
     pub loud: bool,
     /// The settings window, while it is open.
-    #[rui(skip)]
-    settings: rui::Opened,
+    #[ruvi(skip)]
+    settings: ruvi::Opened,
     /// What is saved there.
-    #[rui(skip)]
-    saved: rui::Background<(String, bool)>,
+    #[ruvi(skip)]
+    saved: ruvi::Background<(String, bool)>,
 }
 
 impl Page {
@@ -23,7 +23,7 @@ impl Page {
         }
         let mut ui = crate::settings::UiState::new();
         ui.form.fill(&self.name, self.loud, self.saved.sender());
-        self.settings = rui::open_window(crate::settings::WINDOW, ui, ());
+        self.settings = ruvi::open_window(crate::settings::WINDOW, ui, ());
     }
 
     pub fn on_background(&mut self) {
@@ -34,7 +34,7 @@ impl Page {
     }
 
     pub fn quit(&mut self) {
-        rui::exit();
+        ruvi::exit();
     }
 }
 </rscript>

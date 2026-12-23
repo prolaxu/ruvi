@@ -1,0 +1,42 @@
+<!-- The tools window: how the app is going, and a tab for each tool. All state
+     is in stores/tools.rs, which gets it from the runner. -->
+<import src="ruvi:kit" />
+<import src="pages/elements-page.rui" />
+<import src="pages/state-page.rui" />
+<import src="pages/events-page.rui" />
+<import src="pages/problems-page.rui" />
+<import src="pages/network-page.rui" />
+<import src="pages/performance-page.rui" />
+<import src="pages/output-page.rui" />
+<rscript src="stores/tools.rs" />
+
+<template title="ruvi dev" width="1040" height="760" min-width="860" min-height="480" bg="$bg">
+    <col class="h-screen">
+        <row class="px-4 py-2.5 gap-3 items-center bg-surface border border-line">
+            <box class="w-2.5 h-2.5 rounded-full" :bg="tools.light" />
+            <box class="w-fit"><text class="text-sm font-semibold text-text">{{ tools.app }}</text></box>
+            <col><text class="text-xs text-muted">{{ tools.status }}</text></col>
+            <box class="w-fit"><text class="text-xs text-faint whitespace-nowrap">{{ tools.frames }}</text></box>
+            <btn dense flat label="Build again" @click="tools.build_again" />
+            <btn dense outline label="Start fresh" @click="tools.start_fresh" />
+        </row>
+        <box class="px-3 pt-1">
+            <tabs>
+                <tab v-model="tools.tab" name="elements" label="Elements" />
+                <tab v-model="tools.tab" name="state" label="State" />
+                <tab v-model="tools.tab" name="events" label="Events" />
+                <tab v-model="tools.tab" name="problems" :label="tools.problems > 0 ? 'Problems (' + tools.problems + ')' : 'Problems'" />
+                <tab v-model="tools.tab" name="performance" label="Performance" />
+                <tab v-model="tools.tab" name="network" label="Network" />
+                <tab v-model="tools.tab" name="output" label="Output" />
+            </tabs>
+        </box>
+        <elements-page v-if="tools.tab == 'elements'" />
+        <state-page v-if="tools.tab == 'state'" />
+        <events-page v-if="tools.tab == 'events'" />
+        <problems-page v-if="tools.tab == 'problems'" />
+        <performance-page v-if="tools.tab == 'performance'" />
+        <network-page v-if="tools.tab == 'network'" />
+        <output-page v-if="tools.tab == 'output'" />
+    </col>
+</template>

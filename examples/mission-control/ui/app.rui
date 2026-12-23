@@ -1,15 +1,15 @@
 <!-- The window: a header with the four pages, and the open one. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 <import src="pages/live-page.rui" />
 <import src="pages/traces-page.rui" />
 <import src="pages/board-page.rui" />
 <import src="pages/graph-page.rui" />
 
 <rscript>
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Nav {
     /// The open page.
-    #[rui(default = "live")]
+    #[ruvi(default = "live")]
     pub at: String,
     pub paused: bool,
     pub fps: f32,

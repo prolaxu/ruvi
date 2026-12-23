@@ -1,0 +1,17 @@
+<!-- <list bordered><item clickable @click="..."><item-section><item-label label="Inbox"/></item-section></item></list> -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub bordered: bool,
+    pub separator: bool,
+    pub padding: bool,
+}
+</rscript>
+
+<template>
+    <col role="list" :class="{ 'rounded-xl': bordered || separator, 'border border-line': bordered, 'gap-px bg-line overflow-hidden *:rounded-none': separator, 'py-2': padding }">
+        <slot />
+    </col>
+</template>

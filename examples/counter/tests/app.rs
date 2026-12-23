@@ -1,7 +1,7 @@
 //! The counter app, used the way a user would.
 
 use counter::ui;
-use rui::testing::Screen;
+use ruvi::testing::Screen;
 
 #[test]
 fn clicks_update_the_ui() {

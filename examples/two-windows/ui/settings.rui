@@ -1,17 +1,17 @@
 <!-- The second window. "Save" sends the values back and closes it. -->
 <rscript>
-import { btn, checkbox, input } from "rui:kit";
+import { btn, checkbox, input } from "ruvi:kit";
 
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Form {
     pub name: String,
     pub loud: bool,
-    #[rui(skip)]
-    to: Option<rui::Sender<(String, bool)>>,
+    #[ruvi(skip)]
+    to: Option<ruvi::Sender<(String, bool)>>,
 }
 
 impl Form {
-    pub fn fill(&mut self, name: &str, loud: bool, to: rui::Sender<(String, bool)>) {
+    pub fn fill(&mut self, name: &str, loud: bool, to: ruvi::Sender<(String, bool)>) {
         self.name = name.into();
         self.loud = loud;
         self.to = Some(to);
@@ -21,11 +21,11 @@ impl Form {
         if let Some(to) = &self.to {
             to.send((self.name.clone(), self.loud));
         }
-        rui::close();
+        ruvi::close();
     }
 
     pub fn cancel(&mut self) {
-        rui::close();
+        ruvi::close();
     }
 }
 </rscript>

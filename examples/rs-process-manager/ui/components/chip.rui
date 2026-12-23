@@ -2,7 +2,7 @@
 <import src="../theme.rui" />
 
 <rscript>
-#[derive(rui::Props)]
+#[derive(ruvi::Props)]
 pub struct Props {
     pub label: String,
     pub on: bool,

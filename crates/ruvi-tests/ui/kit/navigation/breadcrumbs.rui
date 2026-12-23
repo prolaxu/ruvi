@@ -1,0 +1,8 @@
+<import src="ruvi:kit/navigation/breadcrumbs" />
+<import src="ruvi:kit/navigation/breadcrumb" />
+
+<template title="breadcrumbs">
+    <col class="gap-4">
+        <breadcrumbs><breadcrumb label="Home" /><breadcrumb label="Here" last /></breadcrumbs>
+    </col>
+</template>

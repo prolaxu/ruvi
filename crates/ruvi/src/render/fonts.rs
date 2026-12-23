@@ -1,0 +1,543 @@
+//! Fonts and shaped text: finding the system's fonts, picking weights, and
+//! keeping shaped labels from frame to frame.
+
+use crate::edit::Geometry;
+use crate::{Highlight, Look, TextLabel, ITALIC, MONO};
+use glyphon::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Weight};
+use std::collections::HashMap;
+
+/// The weights a machine has.
+struct Weights {
+    sans: Vec<u16>,
+    mono: Vec<u16>,
+}
+
+impl Weights {
+    fn snap(&self, want: u16) -> u16 {
+        if let Some(want) = want.checked_sub(ITALIC) {
+            return ITALIC + self.snap(want);
+        }
+        match want.checked_sub(MONO) {
+            Some(want) => MONO + snap_weight(&self.mono, want),
+            None => snap_weight(&self.sans, want),
+        }
+    }
+}
+
+fn style(
+    weights: &Weights,
+    size: f32,
+    weight: u16,
+    wrap: f32,
+    look: Look,
+    highlight: Option<Highlight>,
+) -> Style {
+    (
+        size.to_bits(),
+        weights.snap(weight),
+        wrap.to_bits(),
+        if wrap > 0.0 { look.align } else { 0 },
+        (
+            look.leading.to_bits(),
+            if wrap > 0.0 { look.lines } else { 0 },
+        ),
+        highlight.map_or(0, |f| f.0 as usize),
+    )
+}
+
+/// One label's shape and size in logical pixels.
+pub(super) struct Shaped {
+    pub buffer: Buffer,
+    pub width: f32,
+    pub height: f32,
+    /// The [`Text::pass`] it was last measured or drawn in.
+    last_used: u64,
+}
+
+/// Font size (as bits), weight, wrap width (as bits), alignment, line height
+/// (as bits) and most lines, and the address of what colors it.
+type Style = (u32, u16, u32, u8, (u32, u8), usize);
+
+/// The fonts, and every text shaped with them lately.
+pub(super) struct Text {
+    pub system: FontSystem,
+    /// Those the families really have, ascending.
+    weights: Weights,
+    /// By style, then by content.
+    cache: HashMap<Style, HashMap<String, Shaped>>,
+    /// Counts the layouts drawn so far.
+    pass: u64,
+    /// Something was measured since the last frame: a layout ran.
+    measured: bool,
+}
+
+impl Text {
+    pub fn new() -> Self {
+        let mut system = font_system();
+        pick_families(&mut system);
+        Self {
+            weights: Weights {
+                sans: weights_of(&system, &glyphon::fontdb::Family::SansSerif),
+                mono: weights_of(&system, &glyphon::fontdb::Family::Monospace),
+            },
+            system,
+            cache: HashMap::new(),
+            pass: 1,
+            measured: false,
+        }
+    }
+
+    /// Ends a frame. After a new layout, forgets the text that neither it nor
+    /// the one before used. Frames without one (animations, scrolling) forget
+    /// nothing: the next layout measures the same labels again, most of them
+    /// off screen.
+    pub fn end(&mut self) {
+        if !std::mem::take(&mut self.measured) {
+            return;
+        }
+        for by_text in self.cache.values_mut() {
+            by_text.retain(|_, s| s.last_used + 1 >= self.pass);
+        }
+        self.cache.retain(|_, by_text| !by_text.is_empty());
+        self.pass += 1;
+    }
+
+    /// `text` shaped, from the cache if it was before.
+    fn shape(
+        &mut self,
+        text: &str,
+        size: f32,
+        weight: u16,
+        wrap: f32,
+        look: Look,
+        highlight: Option<Highlight>,
+    ) -> &Shaped {
+        let style = style(&self.weights, size, weight, wrap, look, highlight);
+        let by_text = self.cache.entry(style).or_default();
+        if !by_text.contains_key(text) {
+            let mut shaped = shape(&mut self.system, text, size, style, highlight);
+            if wrap < 0.0 && (shaped.width > 0.5 - wrap || text.contains('\n')) {
+                let dots = shape(&mut self.system, "…", size, style, None).width;
+                let short = cut(&shaped.buffer, text, -wrap - dots);
+                shaped = shape(&mut self.system, &short, size, style, highlight);
+            } else if let Some(end) = clamped(&shaped.buffer, text, style.4 .1) {
+                // Back from the end of the last line until "…" fits too.
+                let mut short = text[..end].trim_end();
+                loop {
+                    let cut = format!("{short}…");
+                    shaped = shape(&mut self.system, &cut, size, style, highlight);
+                    let lines = shaped.buffer.layout_runs().count();
+                    if lines <= style.4 .1 as usize || short.is_empty() {
+                        break;
+                    }
+                    let last = short.char_indices().last().map_or(0, |(i, _)| i);
+                    short = short[..last].trim_end();
+                }
+            }
+            by_text.insert(text.to_owned(), shaped);
+        }
+        let shaped = by_text.get_mut(text).expect("just inserted");
+        shaped.last_used = self.pass;
+        shaped
+    }
+
+    pub fn shape_label(&mut self, t: &TextLabel) -> &Shaped {
+        self.shape(&t.text, t.size, t.weight, t.wrap, t.look, t.highlight)
+    }
+}
+
+/// The shape of a label that [`Text::shape_label`] shaped this frame. Apart
+/// from `Text`, so `system` can be borrowed while labels are drawn.
+pub(super) struct ShapedLabels<'a> {
+    cache: &'a HashMap<Style, HashMap<String, Shaped>>,
+    weights: &'a Weights,
+}
+
+impl<'a> ShapedLabels<'a> {
+    pub fn get(&self, t: &TextLabel) -> &'a Shaped {
+        let style = style(self.weights, t.size, t.weight, t.wrap, t.look, t.highlight);
+        &self.cache[&style][t.text.as_ref()]
+    }
+}
+
+impl Text {
+    /// The font system, and the labels shaped this frame.
+    pub fn split(&mut self) -> (&mut FontSystem, ShapedLabels<'_>) {
+        let labels = ShapedLabels {
+            cache: &self.cache,
+            weights: &self.weights,
+        };
+        (&mut self.system, labels)
+    }
+}
+
+impl crate::engine::Fonts for Text {
+    fn measure(&mut self, text: &str, size: f32, weight: u16, wrap: f32) -> [f32; 2] {
+        self.measured = true;
+        let s = self.shape(text, size, weight, wrap, Look::PLAIN, None);
+        [s.width, s.height]
+    }
+
+    fn geometry(&mut self, t: &TextLabel) -> Geometry {
+        Geometry::of(&self.shape_label(t).buffer, &t.text, t.size)
+    }
+}
+
+/// `weight` is one the family has, or 0 for the icon font (`<icon>`).
+fn shape(
+    fonts: &mut FontSystem,
+    text: &str,
+    size: f32,
+    (_, weight, wrap, align, (leading, _), _): Style,
+    highlight: Option<Highlight>,
+) -> Shaped {
+    let wrap = f32::from_bits(wrap);
+    let mut buffer = Buffer::new(fonts, Metrics::new(size, size * f32::from_bits(leading)));
+    // A little slack so text measured at width w fits again in w.
+    let width = (wrap > 0.0).then_some(wrap + 0.5);
+    buffer.set_size(width, None);
+    let (weight, slant) = match weight.checked_sub(ITALIC) {
+        Some(w) => (w, glyphon::Style::Italic),
+        None => (weight, glyphon::Style::Normal),
+    };
+    // Weight 0 is the icon font (`<icon>`).
+    let attrs = if weight == 0 {
+        Attrs::new().family(Family::Name(ICON_FAMILY))
+    } else if weight >= MONO {
+        Attrs::new()
+            .family(Family::Monospace)
+            .weight(Weight(weight - MONO))
+    } else {
+        Attrs::new()
+            .family(Family::SansSerif)
+            .weight(Weight(weight))
+    };
+    let attrs = attrs.style(slant);
+    let align = match align {
+        0 => None,
+        1 => Some(glyphon::cosmic_text::Align::Center),
+        _ => Some(glyphon::cosmic_text::Align::Right),
+    };
+    match highlight.map(|f| spans(text, (f.0)(text))) {
+        Some(spans) => {
+            let spans = spans.into_iter().map(|(t, c)| match c {
+                Some(c) => (t, attrs.clone().color(color(c))),
+                None => (t, attrs.clone()),
+            });
+            buffer.set_rich_text(spans, &attrs, Shaping::Advanced, align);
+        }
+        None => buffer.set_text(text, &attrs, Shaping::Advanced, align),
+    }
+    buffer.shape_until_scroll(fonts, false);
+    let width = buffer.layout_runs().map(|r| r.line_w).fold(0.0, f32::max);
+    let height = buffer
+        .layout_runs()
+        .last()
+        .map_or(size * f32::from_bits(leading), |r| {
+            r.line_top + r.line_height
+        });
+    Shaped {
+        buffer,
+        width,
+        height,
+        last_used: 0,
+    }
+}
+
+/// Where the `most`th line of `text` ends, if there are more; 0: no limit.
+fn clamped(buffer: &Buffer, text: &str, most: u8) -> Option<usize> {
+    let mut runs = buffer.layout_runs().skip((most as usize).checked_sub(1)?);
+    let last = runs.next()?;
+    runs.next()?;
+    // Glyphs count from the start of their paragraph.
+    let before: usize = text
+        .split('\n')
+        .take(last.line_i)
+        .map(|l| l.len() + 1)
+        .sum();
+    let end = last.glyphs.iter().map(|g| g.end).max().unwrap_or(0);
+    Some((before + end).min(text.len())).filter(|&e| text.is_char_boundary(e))
+}
+
+/// As much of the first line of `text` as fits in `room`, and "…".
+fn cut(buffer: &Buffer, text: &str, room: f32) -> String {
+    let line = text.lines().next().unwrap_or("");
+    let glyphs = buffer.layout_runs().next().map_or(&[][..], |r| r.glyphs);
+    let over = glyphs.iter().filter(|g| g.x + g.w > room).map(|g| g.start);
+    let end = over.min().unwrap_or(line.len());
+    line.get(..end).unwrap_or("").trim_end().to_string() + "…"
+}
+
+/// All of `text` in order, in parts: each with its color, if it has one.
+/// Ranges that overlap an earlier one or cut a character in two are left out.
+fn spans(
+    text: &str,
+    mut colors: Vec<(std::ops::Range<usize>, [f32; 4])>,
+) -> Vec<(&str, Option<[f32; 4]>)> {
+    colors.sort_by_key(|(r, _)| r.start);
+    let mut out = Vec::with_capacity(colors.len() * 2 + 1);
+    let mut at = 0;
+    for (r, c) in colors {
+        let Some(part) = text
+            .get(r.clone())
+            .filter(|p| r.start >= at && !p.is_empty())
+        else {
+            continue;
+        };
+        if r.start > at {
+            out.push((&text[at..r.start], None));
+        }
+        out.push((part, Some(c)));
+        at = r.end;
+    }
+    if at < text.len() || out.is_empty() {
+        out.push((&text[at..], None));
+    }
+    out
+}
+
+fn color(c: [f32; 4]) -> glyphon::Color {
+    let [r, g, b, a] = c.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+    glyphon::Color::rgba(r, g, b, a)
+}
+
+/// Monospace families to use, best first.
+const MONO_FAMILIES: &[&str] = &[
+    "JetBrains Mono",
+    "Fira Code",
+    "Cascadia Code",
+    "Source Code Pro",
+    "Noto Sans Mono",
+    "DejaVu Sans Mono",
+    "Ubuntu Mono",
+    "Liberation Mono",
+    "FreeMono",
+    "Menlo",
+    "Consolas",
+    "Droid Sans Mono",
+    "Courier New",
+];
+
+/// Sans-serif families to use, best first. cosmic-text's own default may not
+/// be installed, which makes each weight fall back to an unrelated font.
+const SANS_FAMILIES: &[&str] = &[
+    "Inter",
+    // What Windows, macOS and iOS use themselves, or close to it.
+    "Segoe UI",
+    "Helvetica Neue",
+    "Noto Sans",
+    "Cantarell",
+    "Ubuntu",
+    "Roboto",
+    "Open Sans",
+    "DejaVu Sans",
+    "Liberation Sans",
+    "FreeSans",
+    "Arial",
+];
+
+/// Font Awesome 4.7 (SIL OFL 1.1); see `assets/ICONS-LICENSE.md`.
+const ICON_FONT: &[u8] = include_bytes!("../../assets/icons.ttf");
+const ICON_FAMILY: &str = "FontAwesome";
+
+/// The system fonts, indexed but not loaded.
+///
+/// `FontSystem::new()` also fully loads every monospace font on the system, on
+/// a thread pool with one thread per core, which ruvi never uses. Building the
+/// index here and clearing the monospace flag skips both: fonts are read only
+/// when text first needs them.
+fn font_system() -> FontSystem {
+    let mut scan = glyphon::fontdb::Database::new();
+    scan.load_system_fonts();
+    // Where phones keep them, which it doesn't know.
+    match std::env::consts::OS {
+        "android" => scan.load_fonts_dir("/system/fonts"),
+        "ios" => scan.load_fonts_dir("/System/Library/Fonts"),
+        _ => {}
+    }
+    let mut db = glyphon::fontdb::Database::new();
+    // The icons of `<icon name="...">`, drawn as text with weight 0.
+    // Read from the binary, not copied to the heap.
+    db.load_font_source(glyphon::fontdb::Source::Binary(std::sync::Arc::new(
+        ICON_FONT,
+    )));
+    for face in scan.faces() {
+        let mut face = face.clone();
+        face.monospaced = false;
+        db.push_face_info(face);
+    }
+    // cosmic-text runs a parallel iterator here even with nothing to load,
+    // which would start rayon's global pool: one idle thread per core for
+    // the life of the app. A private pool on this thread avoids that and
+    // leaves the global pool alone for apps that use rayon themselves.
+    let locale = locale();
+    match rayon_core::ThreadPoolBuilder::new()
+        .num_threads(1)
+        .use_current_thread()
+        .build()
+    {
+        Ok(pool) => pool.install(|| FontSystem::new_with_locale_and_db(locale, db)),
+        Err(_) => FontSystem::new_with_locale_and_db(locale, db),
+    }
+}
+
+/// `en_US.UTF-8` -> `en-US`, from the usual environment variables.
+fn locale() -> String {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .filter_map(|v| std::env::var(v).ok())
+        .find(|v| !v.is_empty())
+        .map(|v| v.split(['.', '@']).next().unwrap_or("").replace('_', "-"))
+        .filter(|v| !v.is_empty() && v != "C" && v != "POSIX")
+        .unwrap_or_else(|| "en-US".into())
+}
+
+fn pick_families(fonts: &mut FontSystem) {
+    let installed = |name: &str| {
+        fonts
+            .db()
+            .faces()
+            .any(|f| f.families.iter().any(|(n, _)| n == name))
+    };
+    let sans = SANS_FAMILIES.iter().find(|n| installed(n));
+    let mono = MONO_FAMILIES.iter().find(|n| installed(n));
+    if let Some(name) = sans {
+        fonts.db_mut().set_sans_serif_family(*name);
+    }
+    if let Some(name) = mono {
+        fonts.db_mut().set_monospace_family(*name);
+    }
+}
+
+/// The weights installed of a family.
+fn weights_of(fonts: &FontSystem, family: &glyphon::fontdb::Family<'_>) -> Vec<u16> {
+    let db = fonts.db();
+    let family = db.family_name(family).to_string();
+    let mut weights: Vec<u16> = db
+        .faces()
+        .filter(|f| f.families.iter().any(|(name, _)| *name == family))
+        .filter(|f| f.style == glyphon::fontdb::Style::Normal)
+        .map(|f| f.weight.0)
+        .collect();
+    weights.sort_unstable();
+    weights.dedup();
+    weights
+}
+
+/// Picks the installed weight CSS would use for `want`, so a missing weight
+/// falls back within the family instead of to another font.
+fn snap_weight(weights: &[u16], want: u16) -> u16 {
+    // 0 is the icon font, not a weight.
+    if want == 0 || weights.is_empty() || weights.contains(&want) {
+        return want;
+    }
+    let lighter = weights.iter().rev().find(|&&w| w < want).copied();
+    let heavier = weights.iter().find(|&&w| w > want).copied();
+    let pick = if want > 500 {
+        heavier.or(lighter)
+    } else {
+        lighter.or(heavier)
+    };
+    pick.unwrap_or(want)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{snap_weight, spans, Text};
+    use crate::engine::Fonts;
+    use crate::Look;
+
+    #[test]
+    fn snaps_weights_like_css() {
+        let w = [400, 700];
+        assert_eq!(snap_weight(&w, 600), 700);
+        assert_eq!(snap_weight(&w, 500), 400);
+        assert_eq!(snap_weight(&w, 300), 400);
+        assert_eq!(snap_weight(&w, 900), 700);
+        assert_eq!(snap_weight(&w, 700), 700);
+        assert_eq!(snap_weight(&[], 600), 600);
+    }
+
+    #[test]
+    fn a_long_line_ends_in_dots() {
+        let mut t = Text::new();
+        let full = t
+            .shape("a long line of words", 14.0, 400, 0.0, Look::PLAIN, None)
+            .width;
+        let short = t.shape("a long line of words", 14.0, 400, -60.0, Look::PLAIN, None);
+        assert!(short.width <= 60.5 && short.width > 30.0, "{}", short.width);
+        assert_eq!(
+            t.shape("a", 14.0, 400, -60.0, Look::PLAIN, None)
+                .buffer
+                .lines[0]
+                .text(),
+            "a"
+        );
+        let two = t.shape("one\ntwo", 14.0, 400, -full, Look::PLAIN, None);
+        assert_eq!(
+            (two.buffer.lines.len(), two.buffer.lines[0].text()),
+            (1, "one…")
+        );
+        let tiny = t.shape("wide", 14.0, 400, -1.0, Look::PLAIN, None);
+        assert_eq!(tiny.buffer.lines[0].text(), "…");
+    }
+
+    #[test]
+    fn a_clamped_text_ends_in_dots_on_its_last_line() {
+        let mut t = Text::new();
+        let look = Look {
+            lines: 2,
+            ..Look::PLAIN
+        };
+        let long = "some words that go on for quite a few lines of this width";
+        let full = t.measure(long, 14.0, 400, 90.0)[1];
+        let two = t.shape(long, 14.0, 400, 90.0, look, None);
+        assert!(two.height < full, "{} {full}", two.height);
+        assert_eq!(two.buffer.layout_runs().count(), 2);
+        assert!(two.buffer.lines[0].text().ends_with('…'));
+        let short = t.shape("few", 14.0, 400, 90.0, look, None);
+        assert_eq!(short.buffer.lines[0].text(), "few");
+    }
+
+    #[test]
+    fn colors_split_a_text_in_parts() {
+        let (red, blue) = ([1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]);
+        let all = spans(
+            "a né b",
+            vec![(5..6, blue), (2..5, red), (3..6, blue), (90..99, red)],
+        );
+        assert_eq!(
+            all,
+            [
+                ("a ", None),
+                ("né", Some(red)),
+                (" ", Some(blue)),
+                ("b", None)
+            ]
+        );
+        assert_eq!(spans("é", vec![(1..2, red)]), [("é", None)]);
+        assert_eq!(spans("", vec![]), [("", None)]);
+    }
+
+    #[test]
+    fn text_off_screen_stays_shaped_through_an_animation() {
+        // Icons: the one font every machine has.
+        let mut t = Text::new();
+        let lay_out = |t: &mut Text, labels: &[&str]| {
+            for l in labels {
+                t.measure(l, 14.0, 0, 0.0);
+            }
+        };
+        let kept = |t: &Text| t.cache.values().map(|c| c.len()).sum::<usize>();
+        lay_out(&mut t, &["\u{f067}", "\u{f00c}"]);
+        for _ in 0..10 {
+            t.end();
+        }
+        assert_eq!(kept(&t), 2, "nothing drawn, no new layout");
+        for _ in 0..3 {
+            lay_out(&mut t, &["\u{f067}"]);
+            t.end();
+        }
+        assert_eq!(kept(&t), 1, "the layouts since don't use the other");
+    }
+}

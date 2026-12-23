@@ -1,0 +1,43 @@
+<import src="ruvi:kit/lists/tree-item" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct File {
+    pub name: String,
+    pub level: i32,
+    pub open: bool,
+    pub leaf: bool,
+}
+
+#[derive(ruvi::Store)]
+pub struct Files {
+    #[ruvi(max = 20)]
+    pub shown: Vec<File>,
+    #[ruvi(default = -1)]
+    pub picked: i32,
+}
+
+impl Files {
+    pub fn toggle(&mut self, i: usize) {
+        self.shown[i].open = !self.shown[i].open;
+        if self.shown[i].open {
+            let level = self.shown[i].level + 1;
+            let file = File { name: "main.rs".into(), level, open: false, leaf: true };
+            self.shown.insert(i + 1, file);
+        } else {
+            self.shown.remove(i + 1);
+        }
+    }
+
+    pub fn pick(&mut self, i: usize) {
+        self.picked = i as i32;
+    }
+}
+</rscript>
+
+<template title="tree-item">
+    <col>
+        <tree-item v-for="(f, i) in files.shown" :label="f.name" :level="f.level" :open="f.open" :leaf="f.leaf"
+                   :selected="i == files.picked" @toggled="files.toggle(i)" @click="files.pick(i)" />
+    </col>
+</template>

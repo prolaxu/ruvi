@@ -1,0 +1,11 @@
+<!-- Where you are: <breadcrumbs><breadcrumb label="Home" @click="..."/>...<breadcrumb label="Here" last/></breadcrumbs> -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {}
+</rscript>
+
+<template>
+    <row role="navigation" aria-label="Breadcrumbs" class="w-fit gap-2 items-center flex-wrap"><slot /></row>
+</template>

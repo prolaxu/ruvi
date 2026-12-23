@@ -1,0 +1,13 @@
+<!-- The title in a <toolbar>. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub title: String,
+}
+</rscript>
+
+<template>
+    <text class="text-lg font-semibold text-text">{{ title }}</text>
+</template>

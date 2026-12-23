@@ -1,6 +1,6 @@
 [package]
 name = "counter"
-description = "rui's state management in one small app: a store, getters, actions and components"
+description = "ruvi's state management in one small app: a store, getters, actions and components"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,10 +9,10 @@ license.workspace = true
 publish = false
 
 [dependencies]
-rui.workspace = true
+ruvi.workspace = true
 
 [build-dependencies]
-rui-build.workspace = true
+ruvi-build.workspace = true
 
 [lints]
 workspace = true

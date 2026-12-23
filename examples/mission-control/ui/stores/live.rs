@@ -5,46 +5,46 @@ const POINTS: usize = 240;
 const COLUMNS: usize = 60;
 const ROWS: usize = 24;
 
-const COLORS: [rui::Color; 4] = [
+const COLORS: [ruvi::Color; 4] = [
     [0.545, 0.608, 1.0, 1.0],
     [0.22, 0.741, 0.973, 1.0],
     [0.204, 0.827, 0.6, 1.0],
     [0.984, 0.749, 0.141, 1.0],
 ];
 
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Live {
     pub cpu: f32,
     pub memory: f32,
     pub network: f32,
     pub disk: f32,
-    #[rui(max = 8)]
-    #[rui(default = (0..5).map(|i| Rule { at: i as f32 * 25.0 }).collect::<Vec<_>>())]
+    #[ruvi(max = 8)]
+    #[ruvi(default = (0..5).map(|i| Rule { at: i as f32 * 25.0 }).collect::<Vec<_>>())]
     pub grid: Vec<Rule>,
     /// The lines, as the pieces between their points.
-    #[rui(max = 956)]
+    #[ruvi(max = 956)]
     pub lines: Vec<Piece>,
-    #[rui(max = 1440)]
+    #[ruvi(max = 1440)]
     pub cells: Vec<Cell>,
     time: f32,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Rule {
     pub at: f32,
 }
 
 /// In percent of the chart.
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Piece {
     pub x1: f32,
     pub y1: f32,
     pub x2: f32,
     pub y2: f32,
-    pub color: rui::Color,
+    pub color: ruvi::Color,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Cell {
     /// Percent across, pixels down.
     pub x: f32,

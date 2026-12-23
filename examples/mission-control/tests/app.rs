@@ -2,7 +2,7 @@
 
 use mission_control::app::{step, MissionControl};
 use mission_control::ui::{self, UiState};
-use rui::testing::Screen;
+use ruvi::testing::Screen;
 
 fn open(page: &str) -> Screen<UiState, MissionControl> {
     let mut s = Screen::with_app(UiState::new(), MissionControl::default());

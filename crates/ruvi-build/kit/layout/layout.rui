@@ -1,0 +1,26 @@
+<!-- An app frame as tall as the window: <template #header>, <template #drawer>
+     (a side column, shown from md up), the page in the default slot, and
+     <template #footer>. The page and the drawer scroll on their own; the rest
+     stays in place. Make it the outermost element. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    #[ruvi(default = "240")]
+    pub drawer_width: String,
+}
+</rscript>
+
+<template>
+    <col class="h-screen">
+        <slot name="header" />
+        <row height="fill">
+            <scroll class="hidden md:flex h-full p-3 gap-1" :width="drawer_width">
+                <slot name="drawer" />
+            </scroll>
+            <scroll class="h-full"><slot /></scroll>
+        </row>
+        <slot name="footer" />
+    </col>
+</template>

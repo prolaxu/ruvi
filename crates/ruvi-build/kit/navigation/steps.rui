@@ -1,0 +1,12 @@
+<!-- Steps of a task: <step v-model="wizard.at" index="1" title="Details"/> in a <steps>;
+     mark the final one `last`. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {}
+</rscript>
+
+<template>
+    <row class="gap-3 items-center flex-wrap"><slot /></row>
+</template>

@@ -1,6 +1,6 @@
 # Components
 
-`rui:kit` follows Quasar's component names and props, without the `q-` prefix.
+`ruvi:kit` follows Quasar's component names and props, without the `q-` prefix.
 `examples/gallery` shows every component that is done.
 
 ```html
@@ -10,7 +10,7 @@
 <toggle v-model="prefs.dark" label="Dark mode" />
 ```
 
-Each component is a file like one of yours, `crates/rui-build/kit/<section>/<component>.rui`: its `Props`, `Emits` and state in `<rscript>`, then its `<template>`. `import { btn, input } from "rui:kit";` at the top of an `<rscript>` brings those, `import "rui:kit";` all of them, and `import "rui:kit/buttons";` a section.
+Each component is a file like one of yours, `crates/ruvi-build/kit/<section>/<component>.rui`: its `Props`, `Emits` and state in `<rscript>`, then its `<template>`. `import { btn, input } from "ruvi:kit";` at the top of an `<rscript>` brings those, `import "ruvi:kit";` all of them, and `import "ruvi:kit/buttons";` a section.
 
 Conventions:
 - Flags are bare: `flat`, `outline`, `dense`, `rounded`.
@@ -21,7 +21,7 @@ Conventions:
 
 | Status | Meaning |
 | --- | --- |
-| ✅ | done, in `crates/rui-build/kit/` (one file per component) |
+| ✅ | done, in `crates/ruvi-build/kit/` (one file per component) |
 | 🟡 | needs a compiler feature first |
 | 🔴 | needs a runtime feature first |
 
@@ -29,7 +29,7 @@ Conventions:
 
 | Feature | Status | Unblocks |
 | --- | --- | --- |
-| Stores in Rust, Pinia style (`#[derive(rui::Store)]`) | ✅ | everything |
+| Stores in Rust, Pinia style (`#[derive(ruvi::Store)]`) | ✅ | everything |
 | Utility classes, `:class`, `hover:`/`press:`/`focus:`, `md:` breakpoints | ✅ | styling |
 | A component's own `<rscript>` state, one copy per use (also inside `<component>`) | ✅ | expansion-item |
 | Inline handlers: `@click="on = !on"`, `n += 1`, `a = b; store.save()` | ✅ | small components |
@@ -40,22 +40,22 @@ Conventions:
 | Fixed `:class` entries overriding base utilities (`'h-8': dense`) | ✅ | size and style modifiers |
 | `v-if` on a component's root | ✅ | tab-panel |
 | Functions `mask`, `initials`, `len`, `upper`, `lower`, `hex` | ✅ | password, avatar, color-picker |
-| Snapshots scrolled down (`RUI_SNAPSHOT_SCROLL`) | ✅ | testing long pages |
+| Snapshots scrolled down (`RUVI_SNAPSHOT_SCROLL`) | ✅ | testing long pages |
 | A component with its own state inside `v-for` (also nested): one copy of its store per row, `ui.expansion_item_1[row]` from Rust | ✅ | a list of expansion items |
 | `v-for` inside `v-for`, 8 deep at most: `v-for="t in g.tasks"` in `v-for="(g, gi) in s.groups"`; both items and indexes readable; `s.move(gi, ti)` actions; `g.tasks.len` | ✅ | tree, grid of a list, calendar, kanban |
 | Overlay layer: `<overlay v-if position @close auto-close hover passive>`, drawn on top, modal (unless `passive`), Esc closes; also in the rows of a `v-for` | ✅ | dialog, drawer, menu, select, notify, confirm, tooltip |
 | Handlers and props resolved where they're written (fallthrough `@click`, `$emit` through a child) | ✅ | btn-dropdown, confirm |
-| Hover snapshots (`RUI_SNAPSHOT_CURSOR=x,y`) | ✅ | testing tooltips |
+| Hover snapshots (`RUVI_SNAPSHOT_CURSOR=x,y`) | ✅ | testing tooltips |
 | Drag input: `@drag="..."` with `$event.x` / `$event.y` (0 to 1 across the box), `$event.dx` / `$event.dy`, `$event.start` and `$event.end` | ✅ | slider, range |
 | Percent widths inside a row (were applied twice) | ✅ fixed | range, any `w-1/2` in a row |
-| `#[rui(default = 20)]` for a float field (no Rust warning) | ✅ | |
+| `#[ruvi(default = 20)]` for a float field (no Rust warning) | ✅ | |
 | Icons: `<icon name="search">`, 874 names (Font Awesome 4.7 built in, plus Material names like `close`, `settings`, `more_vert`); `:name="on ? 'check' : 'close'"`; unknown names are a build error with a suggestion | ✅ | icon, icons in btn, chip, avatar, banner, notify, menu-item |
-| Images: `<img src="assets/x.png">` (embedded at build time) or `:src` from a store (`rui::ImageSrc`); PNG, JPEG, WebP and still GIFs; `fit="cover"`/`contain`; loaded only once on screen | ✅ | img, avatar with a picture |
+| Images: `<img src="assets/x.png">` (embedded at build time) or `:src` from a store (`ruvi::ImageSrc`); PNG, JPEG, WebP and still GIFs; `fit="cover"`/`contain`; loaded only once on screen | ✅ | img, avatar with a picture |
 | Text editing: a caret, mouse and Shift selection, double-click words, Ctrl+A/C/X/V, Home/End, Ctrl+arrows by word, undo and redo; `multiline` inputs and wrapping text (`whitespace-normal`) | ✅ | textarea |
 | Keyboard focus: Tab moves through buttons and fields in order, stays inside an open dialog, and scrolls the focused element into view | ✅ | forms, dialogs |
 | Virtual lists: `v-for ... virtual` on fixed-height rows lays out only the rows on screen (10,000 rows cost the same as 30) | ✅ | virtual-scroll, long tables |
 | Scroll areas: `<scroll class="h-80">` clips and scrolls its content, with its own wheel, scrollbar and hit testing | ✅ | scroll-area, virtual-scroll |
-| Animation: `animate-spin` (turns an `arc`) and `animate-pulse`; still with `RUI_REDUCED_MOTION=1` | ✅ | spinner, circular-progress, skeleton, btn `loading` |
+| Animation: `animate-spin` (turns an `arc`) and `animate-pulse`; still with `RUVI_REDUCED_MOTION=1` | ✅ | spinner, circular-progress, skeleton, btn `loading` |
 | Keys: `@keydown.left`, `@keydown.ctrl.s`; up and down in open menus | ✅ | slider, range, number-input, rating, select |
 | Right click: `@contextmenu`, and `<overlay position="pointer">` | ✅ | context-menu |
 | `<overlay timeout="5">` closes by itself | ✅ | notify |
@@ -107,7 +107,7 @@ Conventions:
 | range | ✅ | `v-model:lo` and `v-model:hi` (two fields), `min`, `max`, `step` |
 | date | ✅ | a calendar; the value is `"2026-03-09"`; weeks start on Monday |
 | time | ✅ | the value is `"14:30"`; `step` for the minutes |
-| color-picker | ✅ | the value is a `rui::Color`: hue, saturation and brightness sliders, hex, swatches |
+| color-picker | ✅ | the value is a `ruvi::Color`: hue, saturation and brightness sliders, hex, swatches |
 | file picker | 🔴 | system dialog |
 
 ## List and data

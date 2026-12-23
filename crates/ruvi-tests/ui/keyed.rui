@@ -1,0 +1,41 @@
+<!-- Components with state in the rows of keyed lists. -->
+<rscript>
+import note-card from "./parts/note-card.rui";
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 6)]
+    pub notes: Vec<Note>,
+    #[ruvi(max = 3)]
+    pub groups: Vec<Group>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Note {
+    pub id: u64,
+    pub name: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Group {
+    pub name: String,
+    #[ruvi(max = 4)]
+    pub notes: Vec<Note>,
+}
+</rscript>
+
+<template title="keyed" width="600" height="800">
+    <row>
+        <col>
+            <note-card v-for="n in page.notes" :key="n.id" id="keyed" :name="n.name" />
+        </col>
+        <col>
+            <note-card v-for="n in page.notes" id="placed" :name="'at ' + n.name" />
+        </col>
+        <col>
+            <col v-for="g in page.groups" :key="g.name">
+                <note-card v-for="n in g.notes" :key="n.id" id="nested" :name="g.name + n.name" />
+            </col>
+        </col>
+    </row>
+</template>

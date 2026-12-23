@@ -1,0 +1,22 @@
+<import src="ruvi:kit/overlays/menu" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub open: bool,
+    pub up: bool,
+    pub picked: u32,
+}
+</rscript>
+
+<template title="menu">
+    <col class="gap-4">
+        <box class="w-40 h-10" @click="page.open = true"><text>File</text>
+            <menu v-model="page.open"><box class="h-8" @click="page.picked += 1"><text>Save</text></box><text>Note</text></menu>
+        </box>
+        <box class="h-20" />
+        <box class="w-40 h-10" @click="page.up = true"><text>Up</text>
+            <menu v-model="page.up" above><text>Over</text></menu>
+        </box>
+    </col>
+</template>

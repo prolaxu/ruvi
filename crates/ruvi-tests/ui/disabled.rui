@@ -1,0 +1,46 @@
+<!-- `:disabled` on clicks and drags, and a passive overlay above a dialog. -->
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub off: bool,
+    pub hits: u32,
+    pub at: f32,
+    #[ruvi(max = 4)]
+    pub rows: Vec<Row>,
+    pub dialog: bool,
+    pub toast: bool,
+    pub toast_hits: u32,
+}
+
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub name: String,
+    pub locked: bool,
+}
+
+impl Page {
+    pub fn hit(&mut self) {
+        self.hits += 1;
+    }
+
+    pub fn open(&mut self, index: usize) {
+        self.hits += 10 * (index as u32 + 1);
+    }
+}
+</rscript>
+
+<template title="disabled">
+    <col class="gap-4">
+        <box class="w-40" @click="page.hit" :disabled="page.off"><text>Maybe</text></box>
+        <box class="w-40" @click="page.hit"><text>Always</text></box>
+        <box class="w-40" @click="page.hit" disabled><text>Never</text></box>
+        <box class="w-full h-8" @drag="page.at = $event.x" :disabled="page.off"><text>Drag</text></box>
+        <box v-for="(r, i) in page.rows" class="w-40" @click="page.open(i)" :disabled="r.locked"><text>{{ r.name }}</text></box>
+    </col>
+    <overlay v-if="page.dialog" @close="page.dialog = false">
+        <box class="w-80 h-40 bg-[#222222]"><text>Dialog</text></box>
+    </overlay>
+    <overlay v-if="page.toast" position="top-right" passive @close="page.toast = false">
+        <box class="w-40 h-10 bg-[#333333]" @click="page.toast_hits += 1"><text>Toast</text></box>
+    </overlay>
+</template>

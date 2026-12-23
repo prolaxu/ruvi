@@ -1,0 +1,8 @@
+<import src="ruvi:kit/display/badge" />
+
+<template title="badge">
+    <col class="gap-4">
+        <badge label="New" color="positive" />
+        <badge label="Beta" outline />
+    </col>
+</template>

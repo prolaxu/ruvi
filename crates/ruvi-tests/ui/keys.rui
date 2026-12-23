@@ -1,0 +1,57 @@
+<!-- Keys, right clicks and input methods. -->
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 5)]
+    pub level: i32,
+    pub saved: i32,
+    pub name: String,
+    pub off: bool,
+    pub menu: bool,
+    pub clicks: i32,
+    pub at: String,
+    #[ruvi(max = 5)]
+    pub rows: Vec<Row>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub name: String,
+}
+
+impl Page {
+    pub fn remove(&mut self, index: usize) {
+        self.rows.remove(index);
+    }
+    pub fn right(&mut self, index: usize) {
+        self.at = self.rows[index].name.clone();
+        self.menu = true;
+    }
+}
+</rscript>
+
+<template title="keys">
+    <col @keydown.ctrl.s="page.saved += 1" @contextmenu="page.at = 'page'">
+        <box class="h-10" @click="page.clicks += 1" :disabled="page.off"
+             @keydown.left="page.level -= 1" @keydown.right="page.level += 1"
+             @keydown.shift.ctrl.right="page.level = 100">
+            <text>{{ 'level ' + page.level }}</text>
+        </box>
+        <box v-model="page.name" class="h-10" :disabled="page.off" @keydown.down="page.at = 'down'">
+            <row>
+                <text>{{ page.name }}</text>
+                <text v-if="page.name == ''">Name</text>
+            </row>
+        </box>
+        <box v-for="(r, i) in page.rows" class="h-10" @click="page.clicks += 1"
+             @keydown.delete="page.remove(i)" @contextmenu="page.right(i)">
+            <text>{{ r.name }}</text>
+        </box>
+    </col>
+    <overlay v-if="page.menu" position="pointer" auto-close @close="page.menu = false">
+        <box class="w-40">
+            <box class="h-8" @click="page.at = 'copy'"><text>Copy</text></box>
+            <box class="h-8" @click="page.at = 'paste'"><text>Paste</text></box>
+        </box>
+    </overlay>
+</template>

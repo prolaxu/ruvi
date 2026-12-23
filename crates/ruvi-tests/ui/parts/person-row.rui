@@ -1,0 +1,23 @@
+<!-- A row that says who was picked, and asks for a new name. -->
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub id: u64,
+    pub name: String,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    Picked(u64),
+    Greeted(String),
+    Closed(bool),
+}
+</rscript>
+
+<template>
+    <row class="gap-2">
+        <box class="w-40" @click="$emit('picked', id)"><text>{{ name }}</text></box>
+        <box class="w-40" @click="$emit('greeted', 'Hi ' + name)"><text>greet {{ name }}</text></box>
+        <box class="w-40" @click="$emit('closed', id > 1)"><text>close {{ name }}</text></box>
+    </row>
+</template>

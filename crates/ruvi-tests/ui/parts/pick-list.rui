@@ -1,0 +1,53 @@
+<!-- Its own state is a list of lists, like a calendar's weeks of days. -->
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub name: String,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    Picked(String),
+}
+
+#[derive(ruvi::Store)]
+pub struct PickList {
+    #[ruvi(max = 3)]
+    pub weeks: Vec<PickWeek>,
+    pub last: i32,
+}
+
+#[derive(ruvi::Item)]
+pub struct PickWeek {
+    #[ruvi(max = 2)]
+    pub days: Vec<PickDay>,
+}
+
+#[derive(ruvi::Item)]
+pub struct PickDay {
+    pub day: i32,
+}
+
+impl PickList {
+    pub fn more(&mut self) {
+        let n = self.weeks.len() as i32;
+        let days = (1..=2).map(|d| PickDay { day: n * 2 + d }).collect();
+        self.weeks.push(PickWeek { days });
+    }
+
+    pub fn note(&mut self, week: usize, day: usize) {
+        self.last = self.weeks[week].days[day].day;
+    }
+}
+</rscript>
+
+<template>
+    <row class="gap-2">
+        <box class="min-h-6" @click="more()"><text>more {{ name }} {{ weeks.len }} last {{ last }}</text></box>
+        <row v-for="(w, wi) in weeks" class="gap-1">
+            <box v-for="(d, di) in w.days" class="min-h-6" @click="note(wi, di); $emit('picked', ' day ' + d.day)">
+                <text>{{ name }}:{{ d.day }}</text>
+            </box>
+        </row>
+    </row>
+</template>

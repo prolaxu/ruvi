@@ -3,6 +3,6 @@
 
 use two_windows::ui;
 
-fn main() -> Result<(), rui::Error> {
-    rui::launch(ui::WINDOW, ui::UiState::new(), ())
+fn main() -> Result<(), ruvi::Error> {
+    ruvi::launch(ui::WINDOW, ui::UiState::new(), ())
 }

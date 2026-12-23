@@ -1,0 +1,19 @@
+<!-- A panel sliding over the page from a side: <drawer v-model="ui.nav" side="left">. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: bool,
+    #[ruvi(default = "left")]
+    pub side: String,
+    #[ruvi(default = "300")]
+    pub width: String,
+}
+</rscript>
+
+<template>
+    <overlay v-if="model" :position="side" @close="model = false">
+        <scroll class="h-full p-4 gap-1 bg-surface border border-line" :width="width"><slot /></scroll>
+    </overlay>
+</template>

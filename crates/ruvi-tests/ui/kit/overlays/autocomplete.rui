@@ -1,0 +1,35 @@
+<import src="ruvi:kit/overlays/autocomplete" />
+<import src="ruvi:kit/overlays/select-option" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub city: String,
+    pub off: String,
+    #[ruvi(max = 5)]
+    pub matches: Vec<City>,
+}
+
+#[derive(ruvi::Item)]
+pub struct City {
+    pub name: String,
+}
+
+impl Page {
+    pub fn search(&mut self) {
+        let typed = self.city.to_lowercase();
+        let all = ["Berlin", "Bern", "Oslo"].into_iter();
+        let found = all.filter(|c| c.to_lowercase().starts_with(&typed));
+        self.matches = found.map(|c| City { name: c.into() }).collect();
+    }
+}
+</rscript>
+
+<template title="autocomplete">
+    <col class="gap-4">
+        <autocomplete v-model="page.city" label="City" placeholder="Where to" :empty="page.matches.len == 0" @change="page.search">
+            <select-option v-for="c in page.matches" v-model="page.city" :value="c.name" :label="c.name" />
+        </autocomplete>
+        <autocomplete v-model="page.off" placeholder="Off" disable />
+    </col>
+</template>

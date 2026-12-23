@@ -1,0 +1,25 @@
+<!-- Every store and its fields, live. Click a bool to change it, anything else
+     to type a new value. -->
+<import src="ruvi:kit" />
+<rscript src="../stores/tools.rs" />
+
+<template>
+    <col height="fill" class="p-3 gap-2">
+        <row class="gap-3 items-center">
+            <search v-model="tools.find_field" placeholder="Find a field" @change="tools.list_fields" />
+        </row>
+        <scroll height="fill">
+            <row v-for="(f, i) in tools.fields" virtual class="h-7 px-2 gap-3 items-center rounded-md hover:bg-white/5"
+                 :bg="f.picked ? #38bdf82e : #00000000" @click="tools.pick_field(i)">
+                <box class="h-px" :width="f.indent" />
+                <box class="w-fit"><text class="text-[13] font-medium text-text whitespace-nowrap">{{ f.name }}</text></box>
+                <col><text class="text-[13] whitespace-nowrap" :color="f.color">{{ f.text }}</text></col>
+            </row>
+        </scroll>
+        <row v-if="tools.field != ''" class="gap-3 items-center">
+            <input v-model="tools.value" :label="tools.field" @submit="tools.save_field" />
+            <btn label="Set" @click="tools.save_field" />
+        </row>
+        <text v-if="tools.value_note != ''" class="text-xs text-negative">{{ tools.value_note }}</text>
+    </col>
+</template>

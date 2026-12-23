@@ -1,0 +1,11 @@
+<!-- Takes up the free space in a row, pushing what follows to the end. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {}
+</rscript>
+
+<template>
+    <box class="h-0" />
+</template>

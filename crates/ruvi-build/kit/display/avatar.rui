@@ -1,0 +1,30 @@
+<!-- Initials in a circle: <avatar label="Ada Lovelace"/>, or text="+3". -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    #[ruvi(default = "")]
+    pub label: String,
+    #[ruvi(default = "")]
+    pub text: String,
+    #[ruvi(default = "")]
+    pub icon: String,
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    #[ruvi(default = "$on-primary")]
+    pub text_color: ruvi::Color,
+    #[ruvi(default = "md")]
+    pub size: String,
+    pub square: bool,
+}
+</rscript>
+
+<template>
+    <box role="img" :aria-label="label" class="w-10 h-10 rounded-full justify-center items-center"
+         :class="{ 'w-8 h-8': size == 'sm', 'w-14 h-14': size == 'lg', 'rounded-[10]': square }" :bg="color">
+        <text class="text-sm font-semibold" :class="{ 'text-xs': size == 'sm', 'text-lg': size == 'lg' }"
+              v-if="icon == ''" :color="text_color">{{ text != '' ? text : initials(label) }}</text>
+        <icon v-else :name="icon" class="text-base" :class="{ 'text-sm': size == 'sm', 'text-xl': size == 'lg' }" :color="text_color" />
+    </box>
+</template>

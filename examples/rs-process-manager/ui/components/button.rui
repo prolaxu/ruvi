@@ -2,16 +2,16 @@
 <import src="../theme.rui" />
 
 <rscript>
-#[derive(rui::Props)]
+#[derive(ruvi::Props)]
 pub struct Props {
     pub label: String,
     /// Fill.
-    pub bg: rui::Color,
+    pub bg: ruvi::Color,
     /// Text color.
-    pub fg: rui::Color,
+    pub fg: ruvi::Color,
     /// Fill under the pointer.
-    pub hover: rui::Color,
-    #[rui(default = "none")]
+    pub hover: ruvi::Color,
+    #[ruvi(default = "none")]
     pub border: String,
 }
 </rscript>

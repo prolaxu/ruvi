@@ -1,0 +1,8 @@
+<import src="ruvi:kit/lists/expansion-item" />
+
+<template title="expansion-item">
+    <col class="gap-4">
+        <expansion-item label="First" caption="More"><text>Inside one</text></expansion-item>
+        <expansion-item label="Second"><text>Inside two</text></expansion-item>
+    </col>
+</template>

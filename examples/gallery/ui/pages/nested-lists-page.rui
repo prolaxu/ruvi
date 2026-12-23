@@ -1,5 +1,5 @@
 <!-- Nested lists: a list in each row of a list. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 <rscript src="../stores/tasks.rs" />
 
 <template>

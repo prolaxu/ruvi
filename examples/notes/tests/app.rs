@@ -1,12 +1,12 @@
 //! The notes app, used the way a user would, on a database of its own.
 
 use notes::ui;
-use rui::testing::Screen;
-use rui::NamedKey;
+use ruvi::testing::Screen;
+use ruvi::NamedKey;
 
 #[test]
 fn write_search_and_delete_notes() {
-    let db = std::env::temp_dir().join(format!("rui-notes-test-{}.db", std::process::id()));
+    let db = std::env::temp_dir().join(format!("ruvi-notes-test-{}.db", std::process::id()));
     let _ = std::fs::remove_file(&db);
     std::env::set_var("NOTES_DB", &db);
 

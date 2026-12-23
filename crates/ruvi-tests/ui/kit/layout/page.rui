@@ -1,0 +1,8 @@
+<import src="ruvi:kit/layout/page" />
+
+<template title="page">
+    <col class="gap-4">
+        <page id="page" max="600"><text>Content</text></page>
+        <page max="600" padding="false"><text>Edge</text></page>
+    </col>
+</template>

@@ -1,0 +1,38 @@
+<!-- A message in a corner, over a page that stays usable, shown while `model` is true.
+     It closes after `timeout` seconds (0: only when the user or you close it),
+     but not while the pointer is on it:
+     <notify v-model="ui.saved" message="Saved" color="positive"/> -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: bool,
+    pub message: String,
+    #[ruvi(default = "")]
+    pub caption: String,
+    #[ruvi(default = "check_circle")]
+    pub icon: String,
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    #[ruvi(default = "top-right")]
+    pub position: String,
+    #[ruvi(default = 5)]
+    pub timeout: f32,
+}
+</rscript>
+
+<template>
+    <overlay role="status" v-if="model" :position="position" passive :timeout="timeout" @close="model = false">
+        <row class="w-[340] px-4 py-3 gap-3 rounded-xl items-center bg-surface-2 border border-line shadow-lift">
+            <icon :name="icon" class="text-lg" :color="color" />
+            <col class="gap-0.5">
+                <text class="text-sm font-medium text-text">{{ message }}</text>
+                <text v-if="caption != ''" class="text-xs text-muted">{{ caption }}</text>
+            </col>
+            <box class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-white/8" aria-label="Close" @click="model = false">
+                <icon name="close" class="text-xs text-muted" />
+            </box>
+        </row>
+    </overlay>
+</template>

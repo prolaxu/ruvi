@@ -1,0 +1,39 @@
+<!-- Labels that v-if and v-for hide and show, outside any drawn box. -->
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub on: bool,
+    #[ruvi(max = 3)]
+    pub names: Vec<Name>,
+    #[ruvi(max = 5)]
+    pub marks: Vec<Mark>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Name {
+    pub text: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Mark {
+    pub text: String,
+    pub on: bool,
+}
+</rscript>
+
+<template title="showing">
+    <col>
+        <text v-if="page.on">On</text>
+        <text v-else>Off</text>
+        <text v-for="n in page.names">{{ n.text }}</text>
+        <row class="gap-10">
+            <box v-for="m in page.marks" v-if="m.on" class="w-fit"><text>{{ m.text }}</text></box>
+        </row>
+        <row class="gap-10">
+            <box v-for="m in page.marks" v-if="m.on"><text>{{ '/' + m.text }}</text></box>
+        </row>
+        <col class="gap-10">
+            <box v-for="m in page.marks" v-if="m.on"><text>{{ '-' + m.text }}</text></box>
+        </col>
+    </col>
+</template>

@@ -1,0 +1,19 @@
+<import src="ruvi:kit/layout/layout" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub tall: bool,
+}
+</rscript>
+
+<template title="layout">
+    <layout drawer-width="300">
+        <template #header><text>Header</text></template>
+        <template #drawer><text>Drawer</text></template>
+        <text>Page</text>
+        <box v-if="page.tall" class="h-[2000]" />
+        <text>End</text>
+        <template #footer><text>Footer</text></template>
+    </layout>
+</template>

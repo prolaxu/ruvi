@@ -1,23 +1,23 @@
 //! The counter store. `pub` fields are state, `&self` methods are getters
 //! and `&mut self` methods are actions; `app.rui` shows and calls them.
 
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Counter {
     pub count: i32,
-    #[rui(default = 1)]
+    #[ruvi(default = 1)]
     pub step: i32,
-    #[rui(max = 4)]
+    #[ruvi(max = 4)]
     pub steps: Vec<Step>,
-    #[rui(max = 6)]
+    #[ruvi(max = 6)]
     pub history: Vec<Change>,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Step {
     pub value: i32,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Change {
     pub text: String,
     pub up: bool,

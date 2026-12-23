@@ -1,14 +1,14 @@
 <!-- Navigation: tabs, pagination and steps. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 
 <rscript>
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct NavigationPage {
-    #[rui(default = "a")]
+    #[ruvi(default = "a")]
     pub tab: String,
-    #[rui(default = 3)]
+    #[ruvi(default = 3)]
     pub page: i32,
-    #[rui(default = 2)]
+    #[ruvi(default = 2)]
     pub step: i32,
 }
 </rscript>

@@ -1,0 +1,18 @@
+<import src="ruvi:kit/navigation/tab" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub tab: String,
+    pub off: String,
+}
+</rscript>
+
+<template title="tab">
+    <col class="gap-4">
+        <tab v-model="page.tab" name="mail" label="Mail" />
+        <tab v-model="page.tab" name="files" label="Files" />
+        <tab v-model="page.tab" name="spam" label="Spam" color="negative" />
+        <tab v-model="page.off" name="x" label="Off" disable />
+    </col>
+</template>

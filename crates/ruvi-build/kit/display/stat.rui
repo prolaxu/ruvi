@@ -1,0 +1,19 @@
+<!-- A small number with a label above it. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub label: String,
+    pub value: String,
+    #[ruvi(default = "$text")]
+    pub color: ruvi::Color,
+}
+</rscript>
+
+<template>
+    <col class="w-fit min-w-[90] gap-0.5">
+        <text class="label">{{ label }}</text>
+        <text class="text-[22] font-semibold" :color="color">{{ value }}</text>
+    </col>
+</template>

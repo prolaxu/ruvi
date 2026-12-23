@@ -2,8 +2,8 @@
 #![cfg(target_os = "linux")]
 
 use rs_process_manager::{app::ProcessManager, ui};
-use rui::testing::Screen;
-use rui::NamedKey;
+use ruvi::testing::Screen;
+use ruvi::NamedKey;
 
 #[test]
 fn filter_sort_and_ask_to_end() {

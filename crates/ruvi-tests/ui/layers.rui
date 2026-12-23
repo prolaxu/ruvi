@@ -1,0 +1,61 @@
+<!-- Menus, dialogs and tooltips: lists in them, scrolling, and which side of
+     their parent they open on. -->
+<import src="ruvi:kit/overlays/select" />
+<import src="ruvi:kit/overlays/select-option" />
+<import src="ruvi:kit/overlays/dialog" />
+<import src="ruvi:kit/overlays/drawer" />
+<import src="ruvi:kit/overlays/menu" />
+<import src="ruvi:kit/overlays/menu-item" />
+<import src="ruvi:kit/overlays/tooltip" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 40)]
+    pub rows: Vec<Row>,
+    pub picked: String,
+    pub ran: String,
+    pub dialog: bool,
+    pub drawer: bool,
+    pub menu: bool,
+}
+
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub name: String,
+}
+
+impl Page {
+    pub fn run(&mut self, index: usize) {
+        self.ran = self.rows[index].name.clone();
+    }
+}
+</rscript>
+
+<template title="layers">
+    <col class="gap-4">
+        <box class="w-40 h-10"><text>Hint</text><tooltip text="Top hint" /></box>
+        <box class="h-[1000]"><text>Page</text></box>
+        <box class="w-40 h-10" @click="page.menu = true">
+            <text>Menu</text>
+            <menu v-model="page.menu">
+                <menu-item v-for="(r, i) in page.rows" :label="r.name" @click="page.run(i)" />
+            </menu>
+        </box>
+        <box class="w-40 h-10"><text>Low hint</text><tooltip text="Bottom hint" /></box>
+        <box class="h-[200]" />
+    </col>
+    <drawer v-model="page.drawer">
+        <text v-for="r in page.rows">{{ 'drawer ' + r.name }}</text>
+        <text>Drawer end</text>
+    </drawer>
+    <dialog v-model="page.dialog">
+        <col class="gap-2 bg-[#111111]">
+            <select v-model="page.picked" label="Pick">
+                <select-option v-for="r in page.rows" v-model="page.picked" :value="r.name" :label="r.name" />
+            </select>
+            <text v-for="r in page.rows">{{ 'dialog ' + r.name }}</text>
+            <box class="w-40" @click="page.dialog = false"><text>Done</text></box>
+        </col>
+    </dialog>
+</template>

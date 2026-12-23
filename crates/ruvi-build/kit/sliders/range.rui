@@ -1,0 +1,50 @@
+<!-- Two values, a low and a high: <range v-model:lo="search.min_price" v-model:hi="search.max_price" max="500"/>.
+     Left and Right move the knob dragged last. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub lo: f32,
+    pub hi: f32,
+    #[ruvi(default = 0)]
+    pub min: f32,
+    #[ruvi(default = 100)]
+    pub max: f32,
+    #[ruvi(default = 1)]
+    pub step: f32,
+    #[ruvi(default = "")]
+    pub label: String,
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    pub disable: bool,
+}
+
+/// Its own state: which knob is being dragged.
+#[derive(ruvi::Store)]
+pub struct RuviRange {
+    pub high: bool,
+}
+</rscript>
+
+<template>
+    <col class="gap-1">
+        <row v-if="label != ''" class="justify-between">
+            <text class="text-sm text-muted">{{ label }}</text>
+            <box class="w-fit"><text class="text-sm font-semibold text-text">{{ lo }} – {{ hi }}</text></box>
+        </row>
+        <box role="slider" :aria-label="label" :aria-valuenow="high ? hi : lo" :aria-valuemin="min" :aria-valuemax="max" class="h-7 justify-center transition-160" :disabled="disable" :opacity="disable ? 0.5 : 1"
+             @keydown.left="lo = high ? lo : clamp(snap(lo - step, step, min), min, hi); hi = high ? clamp(snap(hi - step, step, min), lo, max) : hi"
+             @keydown.right="lo = high ? lo : clamp(snap(lo + step, step, min), min, hi); hi = high ? clamp(snap(hi + step, step, min), lo, max) : hi"
+             @drag="high = $event.start ? (min + $event.x * (max - min)) * 2 >= lo + hi : high; lo = high ? lo : clamp(snap(min + $event.x * (max - min), step, min), min, hi); hi = high ? clamp(snap(min + $event.x * (max - min), step, min), lo, max) : hi">
+            <row class="h-1.5 rounded-full bg-track">
+                <box class="h-1.5" :width="percent(clamp(lo, min, max) - min, max - min) + '%'" />
+                <row class="h-1.5 rounded-full items-center justify-between" :bg="color"
+                     :width="percent(clamp(hi, min, max) - clamp(lo, min, max), max - min) + '%'">
+                    <box class="w-4 h-4 rounded-full bg-text shadow-card" />
+                    <box class="w-4 h-4 rounded-full bg-text shadow-card" />
+                </row>
+            </row>
+        </box>
+    </col>
+</template>

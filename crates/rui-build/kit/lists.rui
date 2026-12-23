@@ -1,9 +1,0 @@
-<!-- rui:kit/lists: list, item and expansion-item. Part of rui:kit; import it alone with
-     <import src="rui:kit/lists"/>. -->
-<import src="rui:theme" />
-<import src="rui:kit/lists/list" />
-<import src="rui:kit/lists/item" />
-<import src="rui:kit/lists/item-section" />
-<import src="rui:kit/lists/item-label" />
-<import src="rui:kit/lists/expansion-item" />
-<import src="rui:kit/lists/tree-item" />

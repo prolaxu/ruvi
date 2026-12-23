@@ -2,12 +2,12 @@
 <import src="../theme.rui" />
 
 <rscript>
-#[derive(rui::Props)]
+#[derive(ruvi::Props)]
 pub struct Props {
     /// 0 to 100.
     pub pct: f32,
     /// A color or a gradient.
-    pub fill: rui::Color,
+    pub fill: ruvi::Color,
 }
 </rscript>
 

@@ -1,0 +1,19 @@
+<!-- A gray block standing in while something loads: kind="text", "rect" or "circle".
+     It fades in and out; `still` stops that. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    #[ruvi(default = "text")]
+    pub kind: String,
+    #[ruvi(default = "100%")]
+    pub width: String,
+    pub still: bool,
+}
+</rscript>
+
+<template>
+    <box aria-hidden="true" class="h-3.5 rounded-md bg-white/10 animate-pulse" :width="width"
+         :class="{ 'h-24 rounded-xl': kind == 'rect', 'max-w-10 h-10 rounded-full': kind == 'circle', 'animate-none': still }" />
+</template>

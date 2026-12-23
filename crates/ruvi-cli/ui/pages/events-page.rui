@@ -1,0 +1,24 @@
+<!-- What happened in the app, newest first, and what each event changed. -->
+<import src="ruvi:kit" />
+<rscript src="../stores/tools.rs" />
+
+<template>
+    <col height="fill" class="p-3 gap-2">
+        <row class="gap-3 items-center">
+            <col><text class="text-xs text-muted">What happened, and the state it changed. Click one to put the app back to that moment.</text></col>
+            <btn dense outline :label="tools.stopped ? 'Go on' : 'Stop time'" @click="tools.stop_time" />
+            <btn dense outline label="Save as test" @click="tools.save_test" />
+            <btn dense flat label="Clear" @click="tools.clear_events" />
+        </row>
+        <text v-if="tools.moment != ''" class="text-xs text-info">{{ tools.moment }}</text>
+        <text v-if="tools.test_note != ''" class="text-xs text-info">{{ tools.test_note }}</text>
+        <scroll height="fill">
+            <row v-for="(e, i) in tools.events" virtual class="h-7 px-2 gap-3 items-center rounded-md hover:bg-white/5" @click="tools.go_back(i)">
+                <box class="h-px" :width="e.indent" />
+                <box v-if="e.name != ''" class="w-fit"><text class="text-[13] font-medium whitespace-nowrap" :color="e.color">{{ e.name }}</text></box>
+                <col><text class="text-xs text-muted whitespace-nowrap">{{ e.text }}</text></col>
+                <box class="w-fit"><text class="text-xs text-faint whitespace-nowrap">{{ e.note }}</text></box>
+            </row>
+        </scroll>
+    </col>
+</template>

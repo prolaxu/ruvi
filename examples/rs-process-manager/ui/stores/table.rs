@@ -1,11 +1,11 @@
 //! The rows shown, filled by `src/app.rs`.
 
-use rui::fmt::thousands;
+use ruvi::fmt::thousands;
 
 /// The process table: what is shown and how it is filtered and sorted.
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Table {
-    #[rui(max = 250)]
+    #[ruvi(max = 250)]
     pub procs: Vec<ProcRow>,
     /// Rows that match the filters; at most `PROCS_MAX` of them are in `procs`.
     pub matching: usize,
@@ -13,14 +13,14 @@ pub struct Table {
     pub only_mine: bool,
     pub kernel_threads: bool,
     /// The sorted column's key (name, pid, user, state, threads, cpu, mem).
-    #[rui(default = "cpu")]
+    #[ruvi(default = "cpu")]
     pub sort: &'static str,
-    #[rui(default = true)]
+    #[ruvi(default = true)]
     pub descending: bool,
     pub can_end: bool,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct ProcRow {
     pub name: String,
     pub pid: i32,

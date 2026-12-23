@@ -1,0 +1,18 @@
+<!-- The page: a centered column up to `max` wide. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    #[ruvi(default = 1080)]
+    pub max: f32,
+    #[ruvi(default = true)]
+    pub padding: bool,
+}
+</rscript>
+
+<template>
+    <col height="fill" align="center">
+        <col :max-width="max" class="gap-4.5" :class="{ 'p-7': padding }"><slot /></col>
+    </col>
+</template>

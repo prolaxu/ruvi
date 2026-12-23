@@ -4,21 +4,21 @@
 
 <rscript>
 /// What the parent passes in, like Vue's `defineProps`.
-#[derive(rui::Props)]
+#[derive(ruvi::Props)]
 pub struct Props {
     pub label: String,
-    #[rui(default = "Sure?")]
+    #[ruvi(default = "Sure?")]
     pub ask: String,
 }
 
 /// What it tells the parent, like Vue's `defineEmits`.
-#[derive(rui::Emits)]
+#[derive(ruvi::Emits)]
 pub enum Emits {
     Confirmed,
 }
 
 /// Its own state: each `<confirm-button>` has one.
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct ConfirmButton {
     pub asking: bool,
 }

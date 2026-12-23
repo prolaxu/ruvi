@@ -1,12 +1,12 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/rui",
-    "crates/rui-build",
-    "crates/rui-dev",
-    "crates/rui-macros",
-    "crates/rui-net",
-    "crates/rui-tests",
+    "crates/ruvi",
+    "crates/ruvi-build",
+    "crates/ruvi-cli",
+    "crates/ruvi-macros",
+    "crates/ruvi-net",
+    "crates/ruvi-tests",
     "examples/counter",
     "examples/two-windows",
     "examples/rs-process-manager",
@@ -17,13 +17,13 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.90"
 authors = ["Laxman Adhikari"]
 license = "MIT"
 repository = "https://github.com/prolaxu/ruvi"
-readme = "README.md"
+homepage = "https://prolaxu.github.io/ruvi/"
 keywords = ["gui", "ui", "wgpu", "vue", "declarative"]
 categories = ["gui"]
 
@@ -34,9 +34,9 @@ unsafe_code = "deny"
 [workspace.dependencies]
 # The version is for crates.io, where the path is dropped. Keep it the same as
 # `workspace.package.version`.
-rui = { path = "crates/rui", version = "0.1.0" }
-rui-build = { path = "crates/rui-build", version = "0.1.0" }
-rui-macros = { path = "crates/rui-macros", version = "0.1.0" }
+ruvi = { path = "crates/ruvi", version = "0.2.0" }
+ruvi-build = { path = "crates/ruvi-build", version = "0.2.0" }
+ruvi-macros = { path = "crates/ruvi-macros", version = "0.2.0" }
 winit = "0.30"
 wgpu = "30"
 bytemuck = { version = "1.21", features = ["derive"] }
@@ -48,7 +48,7 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] 
 mysql = { version = "28", default-features = false, features = ["minimal-rust", "rustls-tls"] }
 
 # Every test program and app holds all of wgpu. With full debug info each is
-# 170 MB, and a change to rui writes all of them again. This keeps file and
+# 170 MB, and a change to ruvi writes all of them again. This keeps file and
 # line numbers in panics, for our own code. For a debugger, set `debug = true`.
 [profile.dev]
 debug = "line-tables-only"

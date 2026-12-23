@@ -2,10 +2,10 @@
 <import src="../theme.rui" />
 
 <rscript>
-#[derive(rui::Props)]
+#[derive(ruvi::Props)]
 pub struct Props {
     pub bars: Vec<Bar>,
-    pub color: rui::Color,
+    pub color: ruvi::Color,
 }
 </rscript>
 

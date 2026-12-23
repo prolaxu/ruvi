@@ -1,8 +1,8 @@
 <!-- Overlays: what opens over the page. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 
 <rscript>
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct OverlaysPage {
     pub dialog: bool,
     pub drawer: bool,
@@ -13,7 +13,7 @@ pub struct OverlaysPage {
     pub context: bool,
     pub fab: bool,
     pub only_mine: bool,
-    #[rui(default = "Medium")]
+    #[ruvi(default = "Medium")]
     pub fruit: String,
     pub deleted: i32,
 }

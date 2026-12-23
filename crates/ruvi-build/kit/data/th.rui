@@ -1,0 +1,21 @@
+<!-- A header cell that sorts: <th label="Name" :sorted="t.by == 'name'" :descending="t.down" @click="t.sort_name"/>.
+     The store sorts its list; this shows by what. For a plain one, <td header>. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub label: String,
+    pub sorted: bool,
+    pub descending: bool,
+    #[ruvi(default = "left")]
+    pub align: String,
+}
+</rscript>
+
+<template>
+    <row role="columnheader" class="min-h-6 gap-1 items-center rounded" :class="{ 'justify-end': align == 'right', 'justify-center': align == 'center' }">
+        <text class="text-xs font-semibold whitespace-nowrap" :color="sorted ? $text : $muted">{{ label }}</text>
+        <icon v-if="sorted" :name="descending ? 'arrow_downward' : 'arrow_upward'" class="text-[10] text-primary" />
+    </row>
+</template>

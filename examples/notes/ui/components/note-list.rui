@@ -1,5 +1,5 @@
 <!-- <note-list> : the notes, with a search box. Clicking one opens it. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 <rscript src="../stores/notes.rs" />
 
 <template>

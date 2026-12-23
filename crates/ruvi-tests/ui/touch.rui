@@ -1,0 +1,39 @@
+<!-- What fingers do: tap, swipe, hold and drag. -->
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = (0..500).map(|n| Row { name: format!("Row {n}") }).collect::<Vec<_>>())]
+    pub rows: Vec<Row>,
+    pub chosen: String,
+    pub typed: String,
+    pub level: f32,
+    pub menu: bool,
+    pub saved: i32,
+}
+
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub name: String,
+}
+
+impl Page {
+    pub fn choose(&mut self, i: usize) {
+        self.chosen = self.rows[i].name.clone();
+    }
+}
+</rscript>
+
+<template title="touch">
+    <col class="gap-4">
+        <scroll class="h-[300] w-full">
+            <row v-for="(row, i) in page.rows" virtual class="h-8 w-full" @click="page.choose(i)">
+                <text>{{ row.name }}</text>
+            </row>
+        </scroll>
+        <box class="h-10 w-40" @click="page.saved += 1" @contextmenu="page.menu = true"><text>Save</text></box>
+        <box class="h-10 w-40" @click="page.saved += 10"><text>Plain</text></box>
+        <box class="h-10 w-[200]" @drag="page.level = $event.x"><text>Level</text></box>
+        <box class="w-80 h-10" v-model="page.typed"><text>{{ page.typed == '' ? 'Type here' : page.typed }}</text></box>
+        <box class="h-[1200] w-full"><text>Tall</text></box>
+    </col>
+</template>

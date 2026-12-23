@@ -1,0 +1,23 @@
+<!-- One choice of a <btn-toggle>: it is picked while `model` is its `value`. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: String,
+    pub value: String,
+    pub label: String,
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    #[ruvi(default = "$on-primary")]
+    pub text_color: ruvi::Color,
+    pub disable: bool,
+}
+</rscript>
+
+<template>
+    <box role="radio" :aria-checked="model == value" class="pressable w-fit min-h-8 px-3.5 py-1 rounded-lg justify-center items-center hover:bg-white/5 press:scale-96"
+         :bg="model == value ? color : #00000000" @click="model = value" :disabled="disable" :opacity="disable ? 0.5 : 1">
+        <text class="text-[13] font-semibold text-center" :color="model == value ? text_color : $muted">{{ label }}</text>
+    </box>
+</template>

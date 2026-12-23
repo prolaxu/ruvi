@@ -1,5 +1,5 @@
 //! The MySQL driver, on a server that is there for tests only. It makes and
-//! drops a database named `rui_db_client_test`. Without `DB_CLIENT_TEST_MYSQL`,
+//! drops a database named `ruvi_db_client_test`. Without `DB_CLIENT_TEST_MYSQL`,
 //! these tests do nothing:
 //!
 //! ```text
@@ -8,9 +8,9 @@
 
 use db_client::db::{self, Change, Driver, Kind, Security, Table, Target, Value};
 use db_client::ui::UiState;
-use rui::testing::Screen;
+use ruvi::testing::Screen;
 
-const NAME: &str = "rui_db_client_test";
+const NAME: &str = "ruvi_db_client_test";
 
 fn server() -> Option<(Target, String)> {
     let url = std::env::var("DB_CLIENT_TEST_MYSQL").ok()?;
@@ -190,13 +190,13 @@ fn works_with_a_server() {
     run(&mut *d, &format!("DROP DATABASE {NAME}"));
 
     // An account without a password, and one with it but none given.
-    run(&mut *d, "DROP USER IF EXISTS 'rui_no_password'@'%'");
+    run(&mut *d, "DROP USER IF EXISTS 'ruvi_no_password'@'%'");
     run(
         &mut *d,
-        "CREATE USER 'rui_no_password'@'%' IDENTIFIED BY ''",
+        "CREATE USER 'ruvi_no_password'@'%' IDENTIFIED BY ''",
     );
     without_a_password(&target);
-    run(&mut *d, "DROP USER 'rui_no_password'@'%'");
+    run(&mut *d, "DROP USER 'ruvi_no_password'@'%'");
     let e = db::open(&target, "").err().expect("refused");
     assert!(e.contains("using password: NO"), "{e}");
 
@@ -255,7 +255,7 @@ fn without_a_password(target: &Target) {
     s.click("MySQL");
     let c = &mut s.ui_mut().client;
     c.form_port = target.port.to_string();
-    c.form_user = "rui_no_password".into();
+    c.form_user = "ruvi_no_password".into();
     c.form_name = "Open door".into();
     s.update();
     s.click("Connect");

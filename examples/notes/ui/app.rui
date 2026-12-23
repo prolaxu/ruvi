@@ -1,6 +1,6 @@
 <!-- The window: a header, and the list beside the editor. State and actions are
      in stores/notes.rs, which the components share. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 <import src="components/note-list.rui" />
 <import src="components/note-editor.rui" />
 <rscript src="stores/notes.rs" />

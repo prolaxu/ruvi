@@ -14,14 +14,14 @@ pub const COLUMNS: usize = 40;
 /// The most rows an export asks for.
 const EXPORT: usize = 1_000_000;
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Place {
     pub name: String,
     pub note: String,
 }
 
 /// A line of the tree: a database, a table or a column.
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Node {
     pub label: String,
     pub note: String,
@@ -32,7 +32,7 @@ pub struct Node {
     pub table: usize,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct TabItem {
     pub label: String,
     pub open: bool,
@@ -41,7 +41,7 @@ pub struct TabItem {
     pub edited: bool,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Column {
     pub name: String,
     pub width: f32,
@@ -50,16 +50,16 @@ pub struct Column {
     pub down: bool,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Line {
     pub number: String,
     pub added: bool,
     pub deleted: bool,
-    #[rui(max = 40)]
+    #[ruvi(max = 40)]
     pub cells: Vec<Cell>,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Cell {
     pub text: String,
     pub width: f32,
@@ -69,13 +69,13 @@ pub struct Cell {
     pub at: bool,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct HintItem {
     pub text: String,
     pub note: String,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Past {
     pub sql: String,
 }
@@ -109,10 +109,10 @@ enum Next {
     Quit,
 }
 
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Client {
     // Connections.
-    #[rui(max = 40)]
+    #[ruvi(max = 40)]
     pub places: Vec<Place>,
     pub connected: bool,
     /// The open connection's name, and what it is.
@@ -127,7 +127,7 @@ pub struct Client {
     pub form_user: String,
     pub form_password: String,
     pub form_database: String,
-    #[rui(default = "checked")]
+    #[ruvi(default = "checked")]
     pub form_security: String,
     pub form_note: String,
     pub form_error: bool,
@@ -138,11 +138,11 @@ pub struct Client {
     // The tree.
     pub find: String,
     pub nodes: Vec<Node>,
-    #[rui(default = 270.0)]
+    #[ruvi(default = 270.0)]
     pub tree_width: f32,
 
     // Tabs.
-    #[rui(max = 24)]
+    #[ruvi(max = 24)]
     pub tabs: Vec<TabItem>,
     pub open: usize,
     /// The open tab is a table; else a query.
@@ -150,16 +150,16 @@ pub struct Client {
 
     // The editor.
     pub text: String,
-    pub caret: rui::Sel,
-    #[rui(max = 8)]
+    pub caret: ruvi::Sel,
+    #[ruvi(max = 8)]
     pub hints: Vec<HintItem>,
     pub hinting: bool,
     pub hint: usize,
-    #[rui(default = 240.0)]
+    #[ruvi(default = 240.0)]
     pub editor_height: f32,
 
     // The grid.
-    #[rui(max = 40)]
+    #[ruvi(max = 40)]
     pub columns: Vec<Column>,
     pub lines: Vec<Line>,
     pub grid_width: f32,
@@ -189,7 +189,7 @@ pub struct Client {
     pub history: bool,
     pub past: Vec<Past>,
     pub exporting: bool,
-    #[rui(default = "csv")]
+    #[ruvi(default = "csv")]
     pub format: String,
     pub export_file: String,
     pub export_error: String,
@@ -198,47 +198,47 @@ pub struct Client {
 
     /// The user's own folder, which `~/` stands for. Without one (in tests)
     /// it stands for nothing, so nothing gets written there.
-    #[rui(skip)]
+    #[ruvi(skip)]
     pub home: Option<PathBuf>,
     /// A table to open once connected.
-    #[rui(skip)]
+    #[ruvi(skip)]
     pub first: Option<String>,
-    #[rui(skip)]
+    #[ruvi(skip)]
     folder: Option<PathBuf>,
-    #[rui(skip)]
+    #[ruvi(skip)]
     saved: Vec<Target>,
-    #[rui(skip)]
+    #[ruvi(skip)]
     target: Target,
     /// The saved connection whose password is asked for.
-    #[rui(skip)]
+    #[ruvi(skip)]
     wanted: usize,
-    #[rui(skip)]
+    #[ruvi(skip)]
     link: Option<Link>,
-    #[rui(skip)]
+    #[ruvi(skip)]
     tables: Vec<Table>,
     /// The open tables and databases of the tree.
-    #[rui(skip)]
+    #[ruvi(skip)]
     unfolded: Vec<String>,
-    #[rui(skip)]
+    #[ruvi(skip)]
     pages: Vec<Page>,
-    #[rui(skip)]
+    #[ruvi(skip)]
     last_id: usize,
-    #[rui(skip)]
+    #[ruvi(skip)]
     ran: Vec<String>,
     /// Statements that wait for a "yes".
-    #[rui(skip)]
+    #[ruvi(skip)]
     waiting: Vec<String>,
-    #[rui(skip)]
+    #[ruvi(skip)]
     next: Option<Next>,
-    #[rui(skip)]
+    #[ruvi(skip)]
     hint_from: usize,
     /// The last click on a tree line, to tell a double one.
-    #[rui(skip)]
+    #[ruvi(skip)]
     clicked: Option<(usize, Instant)>,
-    #[rui(skip)]
-    work: rui::Background<(usize, Done)>,
+    #[ruvi(skip)]
+    work: ruvi::Background<(usize, Done)>,
     /// Which connection the work was for: what comes late is dropped.
-    #[rui(skip)]
+    #[ruvi(skip)]
     session: usize,
 }
 
@@ -287,7 +287,7 @@ impl Client {
             self.form_host = "localhost".into();
             self.form_port = "3306".into();
         }
-        rui::focus(if self.form_mysql { "client.form_host" } else { "client.form_file" });
+        ruvi::focus(if self.form_mysql { "client.form_host" } else { "client.form_file" });
     }
 
     pub fn choose_kind(&mut self, mysql: bool) {
@@ -363,7 +363,7 @@ impl Client {
         self.password.clear();
         if t.kind == Kind::Mysql && !t.no_password {
             self.asking = true;
-            rui::focus("client.password");
+            ruvi::focus("client.password");
         } else {
             self.connect(t, String::new());
         }
@@ -637,7 +637,7 @@ impl Client {
     pub fn new_query(&mut self) {
         let n = self.pages.iter().filter(|p| p.table.is_none()).count();
         self.add_page(Page::query(format!("Query {}", n + 1), String::new()));
-        rui::focus("client.text");
+        ruvi::focus("client.text");
     }
 
     fn add_page(&mut self, mut page: Page) {
@@ -658,7 +658,7 @@ impl Client {
             self.open = i;
             self.show_open();
             if !self.is_table {
-                rui::focus("client.text");
+                ruvi::focus("client.text");
             }
         }
     }
@@ -718,7 +718,7 @@ impl Client {
             Some(Next::Close(i)) => self.close_tab(i),
             Some(Next::Reload) => self.reload(),
             Some(Next::Disconnect) => self.disconnect(),
-            Some(Next::Quit) => rui::exit(),
+            Some(Next::Quit) => ruvi::exit(),
             None => {}
         }
     }
@@ -788,8 +788,8 @@ impl Client {
 
     /// A click below the last line is meant for the text.
     pub fn to_editor(&mut self) {
-        self.caret = rui::Sel::at(self.text.len());
-        rui::focus("client.text");
+        self.caret = ruvi::Sel::at(self.text.len());
+        ruvi::focus("client.text");
     }
 
     /// Tab takes a hint, or goes in by two spaces.
@@ -806,12 +806,12 @@ impl Client {
             self.caret.anchor = self.hint_from;
             self.write(&text);
         }
-        rui::focus("client.text");
+        ruvi::focus("client.text");
     }
 
     fn write(&mut self, text: &str) {
-        rui::edit::insert(&mut self.text, &mut self.caret, text, 0, true);
-        rui::focus("client.text");
+        ruvi::edit::insert(&mut self.text, &mut self.caret, text, 0, true);
+        ruvi::focus("client.text");
     }
 
     /// Runs what is selected, or the statement the caret is in.
@@ -863,7 +863,7 @@ impl Client {
         }
         self.error.clear();
         self.note = "Running…".into();
-        rui::focus("client.text");
+        ruvi::focus("client.text");
         let kind = self.target.kind;
         self.ask(move |d| {
             let start = Instant::now();
@@ -939,7 +939,7 @@ impl Client {
             self.new_query();
         }
         let end = self.text.len();
-        self.caret = rui::Sel::at(end);
+        self.caret = ruvi::Sel::at(end);
         let gap = if self.text.trim().is_empty() { "" } else { "\n\n" };
         self.write(&format!("{gap}{s};"));
     }
@@ -1114,7 +1114,7 @@ impl Client {
     /// Ready to type over the value.
     fn caret_in_cell(&mut self) {
         if self.editable {
-            rui::focus_all("client.cell");
+            ruvi::focus_all("client.cell");
         }
     }
 
@@ -1226,7 +1226,7 @@ impl Client {
 
     pub fn copy_cell(&mut self) {
         if let Some((p, (r, c))) = self.page().and_then(|p| Some((p, p.at?))) {
-            rui::copy(export::plain(p.value(r, c)));
+            ruvi::copy(export::plain(p.value(r, c)));
             self.say("Copied the value.");
         }
     }
@@ -1240,7 +1240,7 @@ impl Client {
             ..Answer::default()
         };
         let kind = self.target.kind;
-        rui::copy(match how {
+        ruvi::copy(match how {
             "insert" => {
                 let path = p.table.as_ref().map_or("my_table".into(), |t| t.path(kind));
                 export::inserts(&row, &path, kind)
@@ -1254,7 +1254,7 @@ impl Client {
     pub fn copy_all(&mut self) {
         if let Some(p) = self.page() {
             let n = p.answer.rows.len();
-            rui::copy(export::tsv(&p.answer));
+            ruvi::copy(export::tsv(&p.answer));
             self.say(format!("Copied {n} rows. Paste them in a spreadsheet."));
         }
     }

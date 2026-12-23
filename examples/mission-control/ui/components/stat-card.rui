@@ -1,13 +1,13 @@
 <!-- A number with its name: <stat-card label="CPU" :value="..." /> -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 
 <rscript>
-#[derive(rui::Props)]
+#[derive(ruvi::Props)]
 pub struct Props {
     pub label: String,
     pub value: String,
-    #[rui(default = "$primary")]
-    pub color: rui::Color,
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
 }
 </rscript>
 

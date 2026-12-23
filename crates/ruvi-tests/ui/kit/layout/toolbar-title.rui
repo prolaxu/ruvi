@@ -1,0 +1,7 @@
+<import src="ruvi:kit/layout/toolbar-title" />
+
+<template title="toolbar-title">
+    <col class="gap-4">
+        <toolbar-title title="Inbox" />
+    </col>
+</template>

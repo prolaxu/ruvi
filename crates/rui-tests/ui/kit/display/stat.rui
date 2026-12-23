@@ -1,7 +1,0 @@
-<import src="rui:kit/display/stat" />
-
-<template title="stat">
-    <col class="gap-4">
-        <stat label="Load" value="42" color="positive" />
-    </col>
-</template>

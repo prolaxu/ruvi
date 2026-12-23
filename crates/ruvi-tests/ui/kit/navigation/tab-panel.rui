@@ -1,0 +1,15 @@
+<import src="ruvi:kit/navigation/tab-panel" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub tab: String,
+}
+</rscript>
+
+<template title="tab-panel">
+    <col class="gap-4">
+        <tab-panel v-model="page.tab" name="mail"><text>Letters</text></tab-panel>
+        <tab-panel v-model="page.tab" name="files"><text>Folders</text></tab-panel>
+    </col>
+</template>

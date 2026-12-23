@@ -1,0 +1,17 @@
+<!-- Buttons at the bottom of a card; align="left", "right" or "center". -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    #[ruvi(default = "right")]
+    pub align: String,
+}
+</rscript>
+
+<template>
+    <row class="px-4 py-3 gap-2 items-center flex-wrap"
+         :class="{ 'justify-end': align == 'right', 'justify-center': align == 'center' }">
+        <slot />
+    </row>
+</template>

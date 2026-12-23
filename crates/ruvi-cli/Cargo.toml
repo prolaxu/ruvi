@@ -1,0 +1,32 @@
+[package]
+name = "ruvi-cli"
+description = "The ruvi command: make a native app, run it with hot reload and an inspector, check it, and pack it for Android"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories = ["gui", "development-tools", "command-line-utilities"]
+
+[[bin]]
+name = "ruvi"
+path = "src/main.rs"
+# Its page would take the place of the library `ruvi`'s.
+doc = false
+
+[dependencies]
+ruvi-build.workspace = true
+
+# `ruvi dev` and its tools window: apps talk to it over a Unix socket.
+[target.'cfg(unix)'.dependencies]
+ruvi.workspace = true
+
+[build-dependencies]
+ruvi-build.workspace = true
+
+[lints]
+workspace = true

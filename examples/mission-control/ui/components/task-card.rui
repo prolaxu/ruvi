@@ -1,12 +1,12 @@
 <!-- A card of the board, always 72 high. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 
 <rscript>
-#[derive(rui::Props)]
+#[derive(ruvi::Props)]
 pub struct Props {
     pub title: String,
     pub tag: String,
-    pub color: rui::Color,
+    pub color: ruvi::Color,
     pub lifted: bool,
 }
 </rscript>

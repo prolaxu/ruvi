@@ -1,0 +1,28 @@
+<!-- A ring `value` full, from 0 to 1: <circular-progress :value="job.done"/>.
+     What it holds is shown in the middle; `indeterminate` just turns. -->
+
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    #[ruvi(default = 0)]
+    pub value: f32,
+    #[ruvi(default = 48)]
+    pub size: f32,
+    #[ruvi(default = 5)]
+    pub thickness: f32,
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    #[ruvi(default = "$track")]
+    pub track: ruvi::Color,
+    pub indeterminate: bool,
+}
+</rscript>
+
+<template>
+    <box role="progressbar" :aria-valuenow="round(value * 100)" aria-valuemin="0" aria-valuemax="100" arc="1" :width="size" :height="size" :border="thickness + ' ' + track">
+        <box class="justify-center items-center transition" :class="{ 'animate-spin': indeterminate }" :height="size"
+             :arc="indeterminate ? 0.25 : value" :border="thickness + ' ' + color"><slot /></box>
+    </box>
+</template>

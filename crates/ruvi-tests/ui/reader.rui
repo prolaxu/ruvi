@@ -1,0 +1,77 @@
+<!-- What a screen reader is told: roles, names, states and actions. -->
+<rscript>
+import { btn, checkbox, toggle, slider, input, select, select-option, tabs, tab, dialog, tooltip, notify, textarea, linear-progress } from "ruvi:kit";
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub saved: i32,
+    pub open: bool,
+    pub sync: bool,
+    #[ruvi(default = true)]
+    pub dark: bool,
+    #[ruvi(default = 40.0)]
+    pub volume: f32,
+    pub name: String,
+    #[ruvi(default = "one two\nthree")]
+    pub notes: String,
+    #[ruvi(default = "English")]
+    pub lang: String,
+    #[ruvi(default = "one")]
+    pub tab: String,
+    pub told: bool,
+    #[ruvi(max = 5)]
+    pub items: Vec<Thing>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Thing {
+    pub id: u64,
+    pub name: String,
+}
+
+impl Page {
+    pub fn remove(&mut self, id: u64) {
+        self.items.retain(|t| t.id != id);
+    }
+}
+</rscript>
+
+<template title="Reader" width="700" height="900" bg="#0b1020">
+        <scroll class="p-4 gap-3" height="fill">
+            <box role="heading"><text class="text-xl text-white">Settings</text></box>
+            <row class="gap-2">
+                <btn label="Save" @click="page.saved = page.saved + 1" />
+                <box class="w-fit"><btn icon="delete" @click="page.open = true" /><tooltip text="Delete it all" /></box>
+                <btn label="Later" disable />
+                <box class="w-10 h-10 bg-white/10" aria-label="Refresh" @click="page.saved = 0" />
+            </row>
+            <checkbox v-model="page.sync" label="Sync" />
+            <toggle v-model="page.dark" label="Dark mode" />
+            <slider v-model="page.volume" label="Volume" />
+            <input v-model="page.name" label="Name" placeholder="Anna" />
+            <textarea v-model="page.notes" label="Notes" />
+            <select v-model="page.lang" label="Language">
+                <select-option v-model="page.lang" label="English" value="English" />
+                <select-option v-model="page.lang" label="Nepali" value="Nepali" />
+            </select>
+            <tabs>
+                <tab v-model="page.tab" name="one" label="One" />
+                <tab v-model="page.tab" name="two" label="Two" />
+            </tabs>
+            <linear-progress :value="page.volume / 100" />
+            <box class="bg-white/10 h-4" aria-hidden="true"><text class="text-xs text-white">decoration</text></box>
+            <col class="gap-1">
+                <row v-for="t in page.items" class="gap-2 items-center">
+                    <text class="text-sm text-white">{{ t.name }}</text>
+                    <box class="w-8 h-8 bg-white/10" :aria-label="'Remove ' + t.name" @click="page.remove(t.id)" />
+                </row>
+            </col>
+        </scroll>
+        <dialog v-model="page.open">
+            <col class="p-5 gap-3 bg-white/10">
+                <text class="text-lg text-white">Delete all?</text>
+                <btn label="Cancel" @click="page.open = false" />
+            </col>
+        </dialog>
+        <notify v-model="page.told" message="Saved it" />
+</template>

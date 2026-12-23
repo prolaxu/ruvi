@@ -1,7 +1,7 @@
 //! Messages over the table, filled by `src/app.rs`.
 
 /// The "End task?" confirmation and the short notice after an action.
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Notice {
     /// The process being confirmed; 0 when none.
     pub pid: i32,

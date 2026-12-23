@@ -1,0 +1,32 @@
+<!-- A one-line text field, with its label inside as in Quasar:
+     <input v-model="form.name" label="Name"/>. `password` hides the text.
+     @submit runs on Enter, @change after each edit; Tab moves on, Esc leaves.
+     Add maxlength and autofocus as on any field. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: String,
+    #[ruvi(default = "")]
+    pub label: String,
+    #[ruvi(default = "")]
+    pub placeholder: String,
+    pub password: bool,
+    pub dense: bool,
+    pub disable: bool,
+}
+</rscript>
+
+<template>
+    <box v-model="model" class="px-3.5 rounded-[10] justify-center border border-line bg-surface-2 hover:border-[#3a4a75] transition-160 focus:bg-surface"
+         :height="dense || label == '' ? 42 : 52" :disabled="disable" :opacity="disable ? 0.5 : 1">
+        <box class="gap-0.5">
+            <text v-if="label != ''" class="text-[11] font-semibold whitespace-nowrap" :color="focused ? $primary : $muted">{{ label }}</text>
+            <row class="items-center">
+                <text class="text-sm text-text whitespace-nowrap">{{ password ? mask(model) : model }}</text>
+                <text class="text-sm text-faint whitespace-nowrap" v-if="model == ''">{{ placeholder }}</text>
+            </row>
+        </box>
+    </box>
+</template>

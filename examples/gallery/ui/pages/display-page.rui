@@ -1,14 +1,14 @@
 <!-- Display: chips, badges, pictures, messages. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 
 <rscript>
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct DisplayPage {
     /// A picture read at run time, from a path in state.
-    #[rui(default = concat!(env!("CARGO_MANIFEST_DIR"), "/ui/assets/photo.jpg"))]
+    #[ruvi(default = concat!(env!("CARGO_MANIFEST_DIR"), "/ui/assets/photo.jpg"))]
     pub photo: String,
     pub removed: i32,
-    #[rui(default = 0.7)]
+    #[ruvi(default = 0.7)]
     pub done: f32,
 }
 </rscript>

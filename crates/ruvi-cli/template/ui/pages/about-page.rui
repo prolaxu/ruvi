@@ -1,0 +1,25 @@
+<!-- A second page. It shows the same `todos` store as the first, and opens
+     that page through `nav`. -->
+<rscript>
+import "../theme.rui";
+import "../stores/nav.rs";
+import "../stores/todos.rs";
+</rscript>
+
+<template>
+    <col class="gap-4">
+        <heading title="About" sub="A ruvi app: pages, components and stores" />
+
+        <card>
+            <card-section title="So far">
+                <row class="gap-6">
+                    <stat label="Todos" :value="todos.items.len" />
+                    <stat label="Left" :value="todos.left" />
+                </row>
+            </card-section>
+            <card-actions>
+                <btn flat label="Back to the list" @click="nav.page = 'todos'" />
+            </card-actions>
+        </card>
+    </col>
+</template>

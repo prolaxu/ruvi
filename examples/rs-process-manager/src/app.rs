@@ -1,5 +1,5 @@
 //! What the app does: samples, filters, selection and ending processes. It
-//! keeps its own state and copies it into the stores in `view()`; rui updates
+//! keeps its own state and copies it into the stores in `view()`; ruvi updates
 //! whatever changed.
 //!
 //! Keys: type to filter, Backspace / Esc to clear, ↑ ↓ to select, Delete to
@@ -8,7 +8,7 @@
 use crate::monitor::{Monitor, Proc};
 use crate::ui::{self, UiState};
 use crate::{sys, view};
-use rui::{Click, Control, KeyPress, NamedKey, Query, Selection, Sort, TextInput};
+use ruvi::{Click, Control, KeyPress, NamedKey, Query, Selection, Sort, TextInput};
 use std::time::Duration;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -83,7 +83,7 @@ pub struct ProcessManager {
     toast: Option<Toast>,
 }
 
-impl rui::App<UiState> for ProcessManager {
+impl ruvi::App<UiState> for ProcessManager {
     fn start(&mut self, ui: &mut UiState, ctl: &mut Control) {
         ui.system.host = sys::hostname();
         ui.system.kernel = sys::kernel();
@@ -152,7 +152,7 @@ impl rui::App<UiState> for ProcessManager {
         let rows = self.rows();
         let t = &mut ui.table;
         let selected = |p: &&Proc| self.selected.is(&p.stat.pid);
-        rui::assign(&mut t.procs, rows.iter().take(ui::Table::PROCS_MAX), |p| {
+        ruvi::assign(&mut t.procs, rows.iter().take(ui::Table::PROCS_MAX), |p| {
             view::row(p, selected(p))
         });
         t.matching = rows.len();

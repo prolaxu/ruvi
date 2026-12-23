@@ -2,12 +2,12 @@
 //! actions the buttons and fields call. Notes are kept in SQLite.
 
 use crate::db::{db_path, Db, Note};
-use rui::{Items, Query};
+use ruvi::{Items, Query};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
 type Result<T = ()> = std::result::Result<T, rusqlite::Error>;
 
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Notes {
     pub all: Vec<Row>,
     pub total: usize,
@@ -21,7 +21,7 @@ pub struct Notes {
     pub error: bool,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Row {
     pub id: i64,
     pub title: String,
@@ -51,10 +51,10 @@ impl Notes {
         let q = Query::new(&self.query);
         self.total = all.len();
         let shown = all.iter().rev().filter(|n| q.any([&*n.title, &*n.body]));
-        rui::assign(&mut self.all, shown, |n| Row {
+        ruvi::assign(&mut self.all, shown, |n| Row {
             id: n.id,
             title: n.title.clone(),
-            preview: rui::preview(&n.body, 38),
+            preview: ruvi::preview(&n.body, 38),
             selected: false,
         });
         let open = self.id;

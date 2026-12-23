@@ -1,0 +1,8 @@
+<import src="ruvi:kit/card/card-actions" />
+
+<template title="card-actions">
+    <col class="gap-4">
+        <card-actions><box class="w-20"><text>Right</text></box></card-actions>
+        <card-actions align="left"><box class="w-20"><text>Left</text></box></card-actions>
+    </col>
+</template>

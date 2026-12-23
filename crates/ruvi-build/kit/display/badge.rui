@@ -1,0 +1,19 @@
+<!-- A short label in a pill: <badge label="New" color="positive"/>. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub label: String,
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    pub outline: bool,
+}
+</rscript>
+
+<template>
+    <box class="w-fit px-[9] py-[3] rounded-full"
+         :border="outline ? '1 ' + color : 'none'" :bg="outline ? #00000000 : alpha(color, 0.16)">
+        <text class="text-xs font-semibold" :color="color">{{ label }}</text>
+    </box>
+</template>

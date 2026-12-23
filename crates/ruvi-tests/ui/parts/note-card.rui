@@ -1,0 +1,25 @@
+<!-- A row with state of its own. -->
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub name: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct NoteCard {
+    pub opens: i32,
+    pub started: i32,
+}
+
+impl NoteCard {
+    pub fn init(&mut self) {
+        self.started = 1;
+    }
+}
+</rscript>
+
+<template>
+    <box class="min-h-8" @click="opens += 1">
+        <text>{{ name }} opened {{ opens }} of {{ started }}</text>
+    </box>
+</template>

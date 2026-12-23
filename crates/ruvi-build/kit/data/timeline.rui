@@ -1,0 +1,11 @@
+<!-- Events in order: <timeline><timeline-entry title="Shipped" subtitle="Today"/></timeline> -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {}
+</rscript>
+
+<template>
+    <col class="gap-0"><slot /></col>
+</template>

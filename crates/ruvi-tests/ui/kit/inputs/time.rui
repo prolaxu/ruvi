@@ -1,0 +1,17 @@
+<import src="ruvi:kit/inputs/time" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "14:30")]
+    pub at: String,
+    pub off: String,
+}
+</rscript>
+
+<template title="time">
+    <col class="gap-4">
+        <time v-model="page.at" label="At" step="15" />
+        <time v-model="page.off" label="Off" disable />
+    </col>
+</template>

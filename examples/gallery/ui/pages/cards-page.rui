@@ -1,5 +1,5 @@
 <!-- Cards and lists: cards, lists and expansion items. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 
 <template>
     <section title="Cards and lists">

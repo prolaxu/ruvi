@@ -1,8 +1,0 @@
-<import src="rui:kit/navigation/breadcrumbs" />
-<import src="rui:kit/navigation/breadcrumb" />
-
-<template title="breadcrumbs">
-    <col class="gap-4">
-        <breadcrumbs><breadcrumb label="Home" /><breadcrumb label="Here" last /></breadcrumbs>
-    </col>
-</template>

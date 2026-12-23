@@ -1,12 +1,12 @@
 <!-- Data: a table that sorts, a tree, panes and timelines. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 <rscript src="../stores/people.rs" />
 <rscript src="../stores/files.rs" />
 
 <rscript>
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct DataPage {
-    #[rui(default = 40)]
+    #[ruvi(default = 40)]
     pub split: f32,
 }
 </rscript>

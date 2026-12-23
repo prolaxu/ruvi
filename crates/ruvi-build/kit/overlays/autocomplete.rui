@@ -1,0 +1,41 @@
+<!-- A text field that suggests values while you type. Your store filters them:
+     <autocomplete v-model="trip.city" label="City" @change="trip.search" :empty="trip.matches.len == 0">
+     <select-option v-for="c in trip.matches" v-model="trip.city" :value="c.name" :label="c.name"/></autocomplete>
+     Down moves into the list, Enter picks, Esc closes it. -->
+
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: String,
+    #[ruvi(default = "")]
+    pub label: String,
+    #[ruvi(default = "")]
+    pub placeholder: String,
+    pub empty: bool,
+    pub disable: bool,
+}
+
+/// Its own state: one copy per use.
+#[derive(ruvi::Store)]
+pub struct RuviAutocomplete {
+    pub open: bool,
+}
+</rscript>
+
+<template>
+    <box role="combobox" :aria-expanded="open && !empty" v-model="model" class="px-3.5 rounded-[10] justify-center border border-line bg-surface-2 hover:border-[#3a4a75] transition-160 focus:bg-surface"
+         :height="label == '' ? 42 : 52" :disabled="disable" :opacity="disable ? 0.5 : 1" @change="open = model != ''">
+        <box class="gap-0.5">
+            <text v-if="label != ''" class="text-[11] font-semibold whitespace-nowrap" :color="focused ? $primary : $muted">{{ label }}</text>
+            <row class="items-center">
+                <text class="text-sm text-text whitespace-nowrap">{{ model }}</text>
+                <text class="text-sm text-faint whitespace-nowrap" v-if="model == ''">{{ placeholder }}</text>
+            </row>
+        </box>
+        <overlay role="listbox" v-if="open && !empty" position="anchor" auto-close @close="open = false">
+            <scroll class="max-h-72 w-fit min-w-[240] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift"><slot /></scroll>
+        </overlay>
+    </box>
+</template>

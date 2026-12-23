@@ -1,0 +1,19 @@
+<!-- Something is going on: <spinner v-if="job.running"/>. -->
+
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    #[ruvi(default = 24)]
+    pub size: f32,
+    #[ruvi(default = 3)]
+    pub thickness: f32,
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+}
+</rscript>
+
+<template>
+    <box role="progressbar" aria-label="Loading" class="animate-spin" arc="0.7" :width="size" :height="size" :border="thickness + ' ' + color" />
+</template>

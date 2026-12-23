@@ -1,6 +1,6 @@
 <!-- Four lines of 240 points and a heatmap of 1,440 cells, all of them moving
      every frame. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 <import src="../components/stat-card.rui" />
 <rscript src="../stores/live.rs" />
 

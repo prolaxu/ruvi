@@ -1,0 +1,23 @@
+<!-- A dialog over the page, shown while `model` is true:
+     <dialog v-model="ui.confirm"><card>...</card></dialog>.
+     A click outside or Esc closes it, unless `persistent`. position="top",
+     "bottom" or "center". -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: bool,
+    pub persistent: bool,
+    #[ruvi(default = "center")]
+    pub position: String,
+    #[ruvi(default = "480")]
+    pub width: String,
+}
+</rscript>
+
+<template>
+    <overlay v-if="model" :position="position" @close="model = persistent && model">
+        <scroll class="max-h-screen" :width="width"><slot /></scroll>
+    </overlay>
+</template>

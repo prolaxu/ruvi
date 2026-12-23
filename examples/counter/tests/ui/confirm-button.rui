@@ -2,7 +2,7 @@
 <import src="../../ui/components/confirm-button.rui" />
 
 <rscript>
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Events {
     pub confirmed: u32,
 }

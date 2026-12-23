@@ -1,23 +1,23 @@
 //! The rows of a table, sorted by the column that was clicked.
 
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct People {
-    #[rui(max = 20)]
-    #[rui(default = vec![
+    #[ruvi(max = 20)]
+    #[ruvi(default = vec![
         Person::new("Ada", "Engineer", 98),
         Person::new("Alan", "Mathematician", 95),
         Person::new("Grace", "Admiral", 97),
     ])]
     pub all: Vec<Person>,
     /// The column it is sorted by.
-    #[rui(default = "name")]
+    #[ruvi(default = "name")]
     pub by: String,
     pub down: bool,
-    #[rui(default = "Alan")]
+    #[ruvi(default = "Alan")]
     pub picked: String,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Person {
     pub name: String,
     pub role: String,

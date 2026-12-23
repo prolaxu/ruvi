@@ -6,12 +6,12 @@ const COLUMN: f32 = 216.0 + 16.0;
 const CARD: f32 = 72.0 + 8.0;
 const FIRST: (f32, f32) = (12.0, 52.0);
 
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Board {
-    #[rui(max = 4)]
+    #[ruvi(max = 4)]
     pub columns: Vec<Column>,
     /// The column the card in hand is over, or -1.
-    #[rui(default = -1)]
+    #[ruvi(default = -1)]
     pub over: i32,
     /// The card in hand, and where.
     pub carrying: bool,
@@ -19,21 +19,21 @@ pub struct Board {
     pub y: f32,
     pub title: String,
     pub tag: String,
-    pub color: rui::Color,
+    pub color: ruvi::Color,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Column {
     pub name: String,
-    #[rui(max = 40)]
+    #[ruvi(max = 40)]
     pub cards: Vec<Task>,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Task {
     pub title: String,
     pub tag: String,
-    pub color: rui::Color,
+    pub color: ruvi::Color,
     pub held: bool,
 }
 

@@ -1,6 +1,6 @@
 <!-- The window: a header, the sidebar, and the page picked in it. Each page is
      a file in pages/, with its own state. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 <import src="components/nav-item.rui" />
 <import src="pages/buttons-page.rui" />
 <import src="pages/inputs-page.rui" />
@@ -14,15 +14,15 @@
 <import src="pages/data-page.rui" />
 
 <rscript>
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Nav {
     /// The page picked in the sidebar, or `all`.
-    #[rui(default = "all")]
+    #[ruvi(default = "all")]
     pub at: String,
 }
 </rscript>
 
-<template title="rui kit" width="1100" height="1700" bg="$bg">
+<template title="ruvi kit" width="1100" height="1700" bg="$bg">
     <layout>
         <template #header>
             <toolbar>
@@ -54,7 +54,7 @@ pub struct Nav {
                 <breadcrumb label="Kit" />
                 <breadcrumb label="Gallery" last />
             </breadcrumbs>
-            <heading title="Components" sub="Every rui:kit component, Quasar style" />
+            <heading title="Components" sub="Every ruvi:kit component, Quasar style" />
 
             <buttons-page v-if="nav.at == 'all' || nav.at == 'buttons'" />
             <inputs-page v-if="nav.at == 'all' || nav.at == 'inputs'" />

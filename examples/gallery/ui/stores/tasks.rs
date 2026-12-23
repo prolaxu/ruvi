@@ -1,25 +1,25 @@
 //! Groups of tasks, shared by the pages that show them.
 
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Tasks {
     /// Groups of tasks: a list in each row of a list.
-    #[rui(max = 8)]
-    #[rui(default = vec![
+    #[ruvi(max = 8)]
+    #[ruvi(default = vec![
         Group::new("Today", true, &["Write the docs", "Review the pull request"]),
         Group::new("Later", true, &["Plan the release", "Draw new icons", "Tidy the kit"]),
     ])]
     pub groups: Vec<Group>,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Group {
     pub name: String,
     pub open: bool,
-    #[rui(max = 12)]
+    #[ruvi(max = 12)]
     pub tasks: Vec<Task>,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Task {
     pub title: String,
     pub done: bool,

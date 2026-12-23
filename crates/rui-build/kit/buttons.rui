@@ -1,8 +1,0 @@
-<!-- rui:kit/buttons: buttons, button groups and toggles. Part of rui:kit; import it alone with
-     <import src="rui:kit/buttons"/>. -->
-<import src="rui:theme" />
-<import src="rui:kit/buttons/btn" />
-<import src="rui:kit/buttons/btn-group" />
-<import src="rui:kit/buttons/btn-toggle" />
-<import src="rui:kit/buttons/btn-option" />
-<import src="rui:kit/buttons/fab" />

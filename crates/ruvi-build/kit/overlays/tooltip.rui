@@ -1,0 +1,20 @@
+<!-- A hint shown while the pointer is over its parent, which must be a <box>:
+     <box class="w-fit"><btn label="Save"/><tooltip text="Ctrl+S"/></box> -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub text: String,
+    #[ruvi(default = true)]
+    pub above: bool,
+}
+</rscript>
+
+<template>
+    <overlay hover :position="above ? 'anchor-top' : 'anchor'">
+        <box class="w-fit max-w-[320] px-2.5 py-1.5 rounded-md bg-text shadow-card">
+            <text class="text-xs font-medium text-bg">{{ text }}</text>
+        </box>
+    </overlay>
+</template>

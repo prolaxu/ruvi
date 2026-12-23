@@ -1,0 +1,18 @@
+<import src="ruvi:kit/inputs/rating" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub stars: i32,
+    pub hearts: i32,
+    pub off: f32,
+}
+</rscript>
+
+<template title="rating">
+    <col class="gap-4">
+        <rating v-model="page.stars" />
+        <rating v-model="page.hearts" color="negative" />
+        <rating id="off" v-model="page.off" disable />
+    </col>
+</template>

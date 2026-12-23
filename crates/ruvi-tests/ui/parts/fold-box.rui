@@ -1,0 +1,20 @@
+<!-- Props it changes itself: its own state unless the page binds them. -->
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub label: String,
+    pub open: bool,
+    #[ruvi(default = 2)]
+    pub size: i32,
+    #[ruvi(default = "new")]
+    pub title: String,
+}
+</rscript>
+
+<template>
+    <col>
+        <box class="w-40" @click="open = !open; size += 1"><text>fold {{ label }}</text></box>
+        <text v-if="open">{{ label }} is {{ size }} {{ title }}</text>
+        <box class="w-40" @click="title = 'set ' + label"><text>name {{ label }}</text></box>
+    </col>
+</template>

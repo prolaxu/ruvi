@@ -218,7 +218,7 @@ pub fn parts(text: &str, kind: Kind) -> Vec<(Part, Range<usize>)> {
 }
 
 /// The editor's colors.
-pub fn colors(text: &str) -> Vec<(Range<usize>, rui::Color)> {
+pub fn colors(text: &str) -> Vec<(Range<usize>, ruvi::Color)> {
     let hex = |c: u32| [16, 8, 0].map(|s| ((c >> s) & 255) as f32 / 255.0);
     let color = |c: u32| {
         let [r, g, b] = hex(c);

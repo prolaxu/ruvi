@@ -1,0 +1,25 @@
+<!-- <checkbox v-model="prefs.sync" label="Sync"/> -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: bool,
+    #[ruvi(default = "")]
+    pub label: String,
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    pub dense: bool,
+    pub disable: bool,
+}
+</rscript>
+
+<template>
+    <row role="checkbox" :aria-checked="model" class="pressable w-fit gap-2.5 py-1 items-center press:scale-97" :class="{ 'py-0 gap-2': dense }" @click="model = !model" :disabled="disable" :opacity="disable ? 0.5 : 1">
+        <box class="w-[18] h-[18] rounded-[5] justify-center items-center"
+             :border="'2 ' + (model ? color : $faint)" :bg="model ? color : #00000000">
+            <icon v-if="model" name="check" class="text-[11] text-on-primary" />
+        </box>
+        <text v-if="label != ''" class="text-sm text-text">{{ label }}</text>
+    </row>
+</template>

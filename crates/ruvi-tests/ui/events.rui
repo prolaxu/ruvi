@@ -1,0 +1,48 @@
+<!-- Events that carry values, and v-model with a name. -->
+<import src="parts/person-row.rui" />
+<import src="parts/person-list.rui" />
+<import src="parts/two-models.rui" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub picked: u64,
+    pub said: String,
+    pub closed: bool,
+    #[ruvi(max = 4)]
+    pub people: Vec<Person>,
+    pub on: bool,
+    pub title: String,
+    pub size: i32,
+}
+
+#[derive(ruvi::Item)]
+pub struct Person {
+    pub id: u64,
+    pub name: String,
+}
+
+impl Page {
+    pub fn pick(&mut self, id: u64) {
+        self.picked = id;
+    }
+
+    pub fn say(&mut self, text: String) {
+        self.said = text;
+    }
+
+    pub fn say_at(&mut self, index: usize, text: &str) {
+        self.said = format!("{index}: {text}");
+    }
+}
+</rscript>
+
+<template title="events">
+    <col class="gap-2">
+        <person-row id="7" name="Ada" @picked="page.pick" @greeted="page.say" @closed="page.closed = $event" />
+        <person-row v-for="(p, i) in page.people" :id="p.id" :name="p.name"
+                    @picked="page.pick($event)" @greeted="page.say_at(i, $event)" @closed="page.said = p.name; page.closed = $event" />
+        <person-list id="9" @chosen="page.picked = $event + 1" @tapped="page.say" @at="page.pick($event)" />
+        <two-models v-model="page.on" v-model:title="page.title" v-model:max-size="page.size" />
+    </col>
+</template>

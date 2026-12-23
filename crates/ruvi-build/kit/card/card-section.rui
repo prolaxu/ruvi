@@ -1,0 +1,22 @@
+<!-- A padded part of a <card>, with an optional title. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    #[ruvi(default = "")]
+    pub title: String,
+    #[ruvi(default = "")]
+    pub caption: String,
+}
+</rscript>
+
+<template>
+    <col class="p-5 gap-3">
+        <col class="gap-0.5" v-if="title != '' || caption != ''">
+            <text class="h2" v-if="title != ''">{{ title }}</text>
+            <text class="sub" v-if="caption != ''">{{ caption }}</text>
+        </col>
+        <slot />
+    </col>
+</template>

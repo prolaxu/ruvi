@@ -16,14 +16,14 @@ pub mod saved;
 pub mod sql;
 
 pub mod ui {
-    rui::include_ui!("app");
+    ruvi::include_ui!("app");
 }
 
 /// Keeps the window open while there are edits to ask about.
 pub struct App;
 
-impl rui::App<ui::UiState> for App {
-    fn close(&mut self, ui: &mut ui::UiState, ctl: &mut rui::Control) {
+impl ruvi::App<ui::UiState> for App {
+    fn close(&mut self, ui: &mut ui::UiState, ctl: &mut ruvi::Control) {
         if ui.client.asks_to_quit() {
             ctl.stay_open();
         }

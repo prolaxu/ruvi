@@ -1,0 +1,34 @@
+<!-- `overflow-hidden`, `*:rounded-none`, and `<scroll>` in `<scroll>`. -->
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub hits: u32,
+    #[ruvi(max = 3)]
+    pub rows: Vec<Row>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub name: String,
+}
+</rscript>
+
+<template title="clipping">
+    <col class="gap-4">
+        <box id="round" class="w-20 h-20 rounded-xl border border-white overflow-hidden *:rounded-none">
+            <box id="wide" class="w-40 h-10 rounded-lg bg-[#222222]" @click="page.hits += 1"><box id="inner" class="rounded-lg h-4 bg-[#333333]" /></box>
+        </box>
+        <box id="row" v-for="r in page.rows" class="w-20 h-5 rounded-lg overflow-hidden">
+            <box id="cell" class="w-40 h-4 bg-[#444444]"><text>{{ r.name }}</text></box>
+        </box>
+        <scroll id="outer" class="h-40">
+            <box class="h-10"><text>Outer top</text></box>
+            <scroll id="nested" class="h-20">
+                <box v-for="r in page.rows" class="h-10"><text>{{ 'in ' + r.name }}</text></box>
+                <text>Nested end</text>
+            </scroll>
+            <box class="h-40"><text>Outer middle</text></box>
+            <box class="h-10" @click="page.hits += 10"><text>Outer end</text></box>
+        </scroll>
+    </col>
+</template>

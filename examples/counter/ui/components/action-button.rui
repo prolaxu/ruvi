@@ -2,15 +2,15 @@
 <import src="../theme.rui" />
 
 <rscript>
-#[derive(rui::Props)]
+#[derive(ruvi::Props)]
 pub struct Props {
     pub label: String,
     /// Fill.
-    #[rui(default = "$accent")]
-    pub tone: rui::Color,
+    #[ruvi(default = "$accent")]
+    pub tone: ruvi::Color,
     /// Text color.
-    #[rui(default = "#0b1020")]
-    pub fg: rui::Color,
+    #[ruvi(default = "#0b1020")]
+    pub fg: ruvi::Color,
 }
 </rscript>
 

@@ -1,0 +1,10 @@
+<import src="ruvi:kit/feedback/skeleton" />
+
+<template title="skeleton">
+    <col class="gap-4">
+        <skeleton id="line" width="120" />
+        <skeleton id="rect" kind="rect" />
+        <skeleton id="circle" kind="circle" />
+        <skeleton id="still" still />
+    </col>
+</template>

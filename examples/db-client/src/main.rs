@@ -41,5 +41,5 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state.client.first = std::env::args().nth(2);
         state.client.connect(target, String::new());
     }
-    Ok(rui::launch(ui::WINDOW, state, App)?)
+    Ok(ruvi::launch(ui::WINDOW, state, App)?)
 }

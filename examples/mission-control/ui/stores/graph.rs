@@ -3,13 +3,13 @@
 /// A node's size.
 const NODE: (f32, f32) = (168.0, 72.0);
 
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Graph {
-    #[rui(max = 200)]
+    #[ruvi(max = 200)]
     pub nodes: Vec<Node>,
-    #[rui(max = 400)]
+    #[ruvi(max = 400)]
     pub wires: Vec<Wire>,
-    #[rui(max = 1200)]
+    #[ruvi(max = 1200)]
     pub dots: Vec<Dot>,
     /// The wire being pulled, from a node to the pointer.
     pub pulling: bool,
@@ -22,7 +22,7 @@ pub struct Graph {
     time: f32,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Node {
     pub name: String,
     pub kind: String,
@@ -30,7 +30,7 @@ pub struct Node {
     pub y: f32,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Wire {
     pub x1: f32,
     pub y1: f32,
@@ -38,7 +38,7 @@ pub struct Wire {
     pub y2: f32,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Dot {
     pub x: f32,
     pub y: f32,

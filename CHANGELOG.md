@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.2.0
+
+rui is called **ruvi** now, everywhere, and has one command for everything.
+
+### Coming from 0.1
+
+In an app's folder, this renames what it uses (GNU sed; commit first):
+
+```sh
+grep -rlE 'rui' --include='*.rs' --include='*.rui' --include='*.toml' . --exclude-dir=target |
+  xargs sed -i -E 's/\brui(::|:kit|:theme|_build|_net|-build|-net)/ruvi\1/g; s/#\[rui\(/#[ruvi(/g; s/^rui( *=)/ruvi\1/'
+```
+
+Then set the versions of `ruvi` and `ruvi-build` in `Cargo.toml` to `"0.2"`. Files still end in `.rui`.
+
+| Before | Now |
+| --- | --- |
+| `rui::`, `rui-build`, `rui-net` | `ruvi::`, `ruvi-build`, `ruvi-net` |
+| `#[rui(max = 500)]` | `#[ruvi(max = 500)]` |
+| `rui:kit`, `rui:theme` | `ruvi:kit`, `ruvi:theme` |
+| `rui-new my-app` | `ruvi new my-app` |
+| `rui-dev` | `ruvi dev` |
+| `rui-dev check -p my-app` | `ruvi check -p my-app` |
+| `rui-check FILE...` | `ruvi check FILE...` |
+| `rui-pack android`, `rui-pack ios` | `ruvi android`, `ruvi ios` |
+| `RUI_SNAPSHOT` and the other variables | `RUVI_SNAPSHOT` |
+| the editor's `rui.checkPath` setting | `ruvi.path`, the path of the `ruvi` command |
+
+### New
+
+- **`ruvi`, one command**: `cargo install ruvi-cli`. It says what you likely meant when a command is misspelled, and uses colors only in a terminal (`NO_COLOR` turns them off).
+- `ruvi new` makes the app a git repository, says what to do next, and refuses names that Rust would refuse later.
+- `ruvi dev` and `ruvi check` say so when there is no app in the folder.
+- Importing `rui:kit` is an error that gives the new name.
+- The crates are on crates.io, each with a README of its own.
+
 ## 0.1.0 (2026-12-23)
 
 First version, a beta for Linux and Windows.

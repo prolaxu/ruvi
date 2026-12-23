@@ -1,0 +1,37 @@
+<!-- Pick one value from a list: <select v-model="ui.size" label="Size">
+     <select-option v-model="ui.size" value="s" label="Small"/>...</select>.
+     `display` is what the closed field shows (by default the value). -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/overlays/menu" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: String,
+    #[ruvi(default = "")]
+    pub label: String,
+    #[ruvi(default = "")]
+    pub display: String,
+    pub disable: bool,
+}
+
+/// Its own state: one copy per use.
+#[derive(ruvi::Store)]
+pub struct RuviSelect {
+    pub open: bool,
+}
+</rscript>
+
+<template>
+    <box class="w-full">
+        <row role="combobox" :aria-label="label" :aria-expanded="open" class="pressable px-3.5 gap-2 rounded-[10] items-center border border-line bg-surface-2 hover:border-[#3a4a75]"
+             :height="label == '' ? 42 : 52" @click="open = !open" @keydown.down="open = true" :disabled="disable" :opacity="disable ? 0.5 : 1">
+            <box class="gap-0.5">
+                <text v-if="label != ''" class="text-[11] font-semibold whitespace-nowrap" :color="open ? $primary : $muted">{{ label }}</text>
+                <text class="text-sm text-text whitespace-nowrap">{{ display != '' ? display : model }}</text>
+            </box>
+            <icon :name="open ? 'expand_less' : 'expand_more'" class="text-sm text-muted" />
+        </row>
+        <menu role="listbox" v-model="open"><slot /></menu>
+    </box>
+</template>

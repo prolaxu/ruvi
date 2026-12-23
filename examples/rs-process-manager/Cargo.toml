@@ -1,6 +1,6 @@
 [package]
 name = "rs-process-manager"
-description = "A Linux process manager built with rui"
+description = "A Linux process manager built with ruvi"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,11 +9,11 @@ license.workspace = true
 publish = false
 
 [dependencies]
-rui.workspace = true
+ruvi.workspace = true
 libc = "0.2"
 
 [build-dependencies]
-rui-build.workspace = true
+ruvi-build.workspace = true
 
 # It calls libc, so it can't keep to the libraries' ban on unsafe code.
 [lints]

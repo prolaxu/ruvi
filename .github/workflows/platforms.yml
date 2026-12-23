@@ -1,4 +1,4 @@
-# rui on the systems that aren't Linux, for real: its tests and a window on
+# ruvi on the systems that aren't Linux, for real: its tests and a window on
 # Windows, a package for Android and, when started by hand, macOS and the iOS
 # simulator. Minutes on these machines cost more, so not on every push:
 # `ci.yml` compiles for them.
@@ -31,7 +31,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build -p counter --locked
       - run: ci/window.ps1 windows.png
-      - run: cargo test -p rui -p rui-build -p rui-tests -p counter -p notes --locked --no-fail-fast
+      - run: cargo test -p ruvi -p ruvi-build -p ruvi-cli -p ruvi-tests -p counter -p notes --locked --no-fail-fast
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
@@ -55,7 +55,7 @@ jobs:
       - run: ci/window-mac.sh macos.png
       - run: ci/ios.sh ios.png
         if: ${{ !cancelled() }}
-      - run: cargo test -p rui -p rui-build -p rui-tests -p counter -p notes --locked --no-fail-fast
+      - run: cargo test -p ruvi -p ruvi-build -p ruvi-cli -p ruvi-tests -p counter -p notes --locked --no-fail-fast
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
@@ -73,4 +73,4 @@ jobs:
         with:
           targets: aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
-      - run: cargo run -q -p rui-build --bin rui-pack -- android -p counter
+      - run: cargo run -q -p ruvi-cli -- android -p counter

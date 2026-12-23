@@ -1,0 +1,24 @@
+<!-- An on/off switch: <toggle v-model="prefs.dark" label="Dark mode"/> -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: bool,
+    #[ruvi(default = "")]
+    pub label: String,
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    pub disable: bool,
+}
+</rscript>
+
+<template>
+    <row role="switch" :aria-checked="model" class="pressable w-fit gap-2.5 py-1 items-center press:scale-97" @click="model = !model" :disabled="disable" :opacity="disable ? 0.5 : 1">
+        <row class="w-[38] h-[22] p-[3] rounded-full transition" :bg="model ? color : $track">
+            <box class="h-0" :width="model ? 16 : 0" />
+            <box class="w-4 h-4 rounded-full bg-text" />
+        </row>
+        <text v-if="label != ''" class="text-sm text-text">{{ label }}</text>
+    </row>
+</template>

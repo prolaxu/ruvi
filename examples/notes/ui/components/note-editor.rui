@@ -1,5 +1,5 @@
 <!-- <note-editor> : the open note, or a new one. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 <rscript src="../stores/notes.rs" />
 
 <template>

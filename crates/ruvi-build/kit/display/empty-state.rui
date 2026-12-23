@@ -1,0 +1,18 @@
+<!-- What an empty list shows instead. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub title: String,
+    #[ruvi(default = "")]
+    pub note: String,
+}
+</rscript>
+
+<template>
+    <col class="py-10 gap-1.5 items-center">
+        <text class="text-base font-semibold text-text text-center">{{ title }}</text>
+        <text class="sub text-center" v-if="note != ''">{{ note }}</text>
+    </col>
+</template>

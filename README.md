@@ -1,4 +1,4 @@
-# rui
+# ruvi
 
 [Website](https://prolaxu.github.io/ruvi/) | [Guide](https://prolaxu.github.io/ruvi/docs/guide.html) | [Components](https://prolaxu.github.io/ruvi/docs/components.html)
 
@@ -9,28 +9,39 @@ A small UI library for native apps: Linux first, and Windows, macOS, Android and
 This is a first beta: good to try and to build tools with on Linux and Windows. See the [limits](#limits) and what each [platform](docs/platforms.md) can't do yet.
 
 ```text
-app.rui  ──(build.rs: rui-build)──▶  generated Rust  ──(cargo build)──▶  binary
+app.rui  ──(build.rs: ruvi-build)──▶  generated Rust  ──(cargo build)──▶  binary
 ```
 
 Nothing is parsed or interpreted at run time. The template becomes Rust: one layout function per element, with every size, padding and gap baked in as a literal, taking the window size as input so the UI reflows when you resize. Bindings become Rust expressions, type-checked by rustc against your structs.
 
 State works like [Pinia](https://pinia.vuejs.org) stores, with no runtime cost:
 
-- **State** is the `pub` fields of a struct with `#[derive(rui::Store)]`.
+- **State** is the `pub` fields of a struct with `#[derive(ruvi::Store)]`.
 - **Getters** are its `&self` methods.
 - **Actions** are its `&mut self` methods, called with `@click`, `@submit` and `@change`.
 
-After each event, rui compares the state with what is on screen and updates only the boxes and labels bound to what changed.
+After each event, ruvi compares the state with what is on screen and updates only the boxes and labels bound to what changed.
 
 ## Start an app
 
 ```sh
-cargo install --git https://github.com/prolaxu/ruvi --tag v0.1.0 rui-build
-rui-new my-app
-cd my-app && cargo run
+cargo install ruvi-cli
+ruvi new my-app
+cd my-app
+ruvi dev
 ```
 
-rui isn't on crates.io: the crate named `rui` there is another project. From a checkout of this repository, `cargo run -p rui-build --bin rui-new -- ~/code/my-app` makes an app that uses that checkout.
+`ruvi dev` opens the app, and opens it again as it was after every change you save. There is one command for everything:
+
+| Command | What it does |
+| --- | --- |
+| `ruvi new my-app` | Makes an app. |
+| `ruvi dev` | Runs it with hot reload, beside a window with an inspector, live state and problems. Not on Windows yet: use `cargo run` there. |
+| `ruvi check` | Looks for mistakes, without opening a window. Give it `.rui` files to check only those. |
+| `ruvi android --run` | Makes an `.apk` and starts it on the phone that is connected. |
+| `ruvi ios --run` | Makes an app for the iOS simulator and starts it, on a Mac. |
+
+From a checkout of this repository, `cargo run -p ruvi-cli -- new ~/code/my-app` makes an app that uses that checkout. Coming from 0.1? See [what to change](CHANGELOG.md).
 
 You get a working todo app with two pages, tests, and a folder for each kind of file:
 
@@ -51,7 +62,7 @@ my-app/
 A store is plain Rust. `ui/stores/todos.rs`, shortened:
 
 ```rust
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Todos {
     pub draft: String,
     pub items: Vec<Todo>,
@@ -121,7 +132,7 @@ cargo run -p counter
 
 ## Efficient by default
 
-These defaults apply to every rui app, with no setup:
+These defaults apply to every ruvi app, with no setup:
 
 - **Drawing:** a frame is drawn only when something changed or is animating. An idle app sleeps until the next input or timer, and transitions stop as soon as further change would not be visible.
 - **GPU memory:** wgpu is asked for small memory blocks (`MemoryHints::MemoryUsage`). The default reserves large blocks, which cost over 100 MB of driver memory in a small UI.
@@ -133,7 +144,7 @@ These defaults apply to every rui app, with no setup:
 - **State:** after an event, only bindings whose inputs changed are recomputed, through getters too. If nothing changed, nothing is laid out or drawn; if only colors, borders or corners did, the page is redrawn without a layout.
 - **Generated code:** plain Rust functions with every fixed value worked out at build time. Labels are rewritten in place and a layout shares one buffer, so updates hardly touch the heap.
 
-Measured on an Intel UHD 770 without a window (`RUI_BENCH`), release builds: the counter takes 36 MB and the gallery, with every component of the kit, 41 MB. About 15 MB of that is memory of the Vulkan driver, 9 MB the program itself, and less than 1 MB what rui keeps on the heap for the counter. Laying out the 359 boxes of the gallery takes 0.17 ms. A whole frame of the gallery, 1100 by 1700 pixels, takes about 0.5 ms there and 17 ms on a Galaxy A13, a cheap phone; one of the counter takes 0.4 ms and 7.5 ms.
+Measured on an Intel UHD 770 without a window (`RUVI_BENCH`), release builds: the counter takes 36 MB and the gallery, with every component of the kit, 41 MB. About 15 MB of that is memory of the Vulkan driver, 9 MB the program itself, and less than 1 MB what ruvi keeps on the heap for the counter. Laying out the 359 boxes of the gallery takes 0.17 ms. A whole frame of the gallery, 1100 by 1700 pixels, takes about 0.5 ms there and 17 ms on a Galaxy A13, a cheap phone; one of the counter takes 0.4 ms and 7.5 ms.
 
 With an NVIDIA GPU, the process manager example uses about 100 MB of memory, mostly the NVIDIA driver, and 6 threads. It refreshes its full process table every second. Per tick, the UI work (copying into stores, diffing, layout) takes about 0.2 ms; reading `/proc` takes about 8 ms; total CPU is 1–4% of one core, mostly drawing.
 
@@ -142,7 +153,7 @@ With an NVIDIA GPU, the process manager example uses about 100 MB of memory, mos
 - [Guide](docs/guide.md): writing an app, from the `.rui` file to stores, components, lists and the kit.
 - [Reference](docs/reference.md): every element, attribute, event and key.
 - [Components](docs/components.md): the kit, and what is done and planned.
-- [Dev kit](docs/devkit.md): `rui-dev`, with hot reload, the inspector and automatic checks.
+- [Dev kit](docs/devkit.md): `ruvi dev`, with hot reload, the inspector and automatic checks.
 - [Shipping](docs/shipping.md): a release build, its icon and `.desktop` file, and what it needs to run.
 - [Architecture](docs/architecture.md): how the compiler and runtime work, for contributors.
 - [Contributing](CONTRIBUTING.md) and the [changelog](CHANGELOG.md).
@@ -151,25 +162,25 @@ With an NVIDIA GPU, the process manager example uses about 100 MB of memory, mos
 
 | Path | What it is |
 | --- | --- |
-| `crates/rui-build` | The compiler: `.rui` → Rust, used from `build.rs`. `src/parse/` reads files, `src/codegen/` writes Rust, `kit/` is the built-in component kit (one file per component). Also the `rui-check` and `rui-new` tools. |
-| `crates/rui` | The runtime: the window and event loop (`src/app/`), layout helpers, animation, and drawing boxes (one instanced SDF shader), text (`glyphon`) and images. Also the helpers in the [guide](docs/guide.md#utilities). |
-| `crates/rui-tests` | Behavior tests, with a page and a test for every kit component. |
-| `crates/rui-macros` | `#[derive(rui::Store)]` and `#[derive(rui::Item)]`. |
-| `crates/rui-dev` | `rui-dev`: hot reload that keeps the state, and the tools window ([dev kit](docs/devkit.md)). |
-| `crates/rui-net` | HTTP requests for apps, optional. |
-| `examples/mission-control` | What rui can take: charts that move every frame, a 100,000-row table, a drag-and-drop board and a node editor. |
+| `crates/ruvi-build` | The compiler: `.rui` → Rust, used from `build.rs`. `src/parse/` reads files, `src/codegen/` writes Rust, `kit/` is the built-in component kit (one file per component). |
+| `crates/ruvi` | The runtime: the window and event loop (`src/app/`), layout helpers, animation, and drawing boxes (one instanced SDF shader), text (`glyphon`) and images. Also the helpers in the [guide](docs/guide.md#utilities). |
+| `crates/ruvi-tests` | Behavior tests, with a page and a test for every kit component. |
+| `crates/ruvi-macros` | `#[derive(ruvi::Store)]` and `#[derive(ruvi::Item)]`. |
+| `crates/ruvi-cli` | The `ruvi` command. `ruvi dev` is in it, with its tools window ([dev kit](docs/devkit.md)), and `template/` is what `ruvi new` makes. |
+| `crates/ruvi-net` | HTTP requests for apps, optional. |
+| `examples/mission-control` | What ruvi can take: charts that move every frame, a 100,000-row table, a drag-and-drop board and a node editor. |
 | `examples/db-client` | A database client for SQLite and MySQL: a schema tree, an SQL editor with completion, and a grid you can edit. |
 | `examples/gallery` | Every kit component, a page per kind; the sidebar switches between them. |
 | `examples/counter` | The smallest one: a store, getters, actions with an index, and components with their tests. |
 | `examples/two-windows` | An app that opens its settings in a second window. |
 | `examples/notes` | A SQLite notes app: two components sharing a store, over a database module that a command line tool also uses. |
-| `examples/rs-process-manager` | A Linux process manager: live charts and a sortable, filterable process table, with event code of its own (`rui::App`). |
-| `editors/vscode-rui` | The VS Code / Cursor extension. |
+| `examples/rs-process-manager` | A Linux process manager: live charts and a sortable, filterable process table, with event code of its own (`ruvi::App`). |
+| `editors/vscode-ruvi` | The VS Code / Cursor extension. |
 | `docs/` | The [guide](docs/guide.md), the [reference](docs/reference.md), the [component list](docs/components.md) and the [architecture](docs/architecture.md). |
 
 ## Editor support
 
-`editors/vscode-rui` is an extension for VS Code and Cursor:
+`editors/vscode-ruvi` is an extension for VS Code and Cursor:
 
 - syntax highlighting, with Rust highlighting inside `<rscript>`
 - errors from the compiler while you type, including errors in imported files
@@ -177,12 +188,12 @@ With an NVIDIA GPU, the process manager example uses about 100 MB of memory, mos
 - go to definition across files, color pickers, an outline and snippets
 
 ```sh
-python3 editors/vscode-rui/pack.py
-cursor --install-extension editors/vscode-rui/rui-lang-0.10.0.vsix   # or: code --install-extension ...
-cargo build --release -p rui-build --bin rui-check                  # for live errors
+python3 editors/vscode-ruvi/pack.py
+cursor --install-extension editors/vscode-ruvi/ruvi-lang-0.11.0.vsix   # or: code --install-extension ...
+cargo install ruvi-cli   # for live errors
 ```
 
-`rui-check FILE...` also works on its own, for example in CI or a pre-commit hook. It prints `file:line:col: error: message` and exits with status 1 if there are errors. Component files are checked on their own too.
+A built extension is on each [release](https://github.com/prolaxu/ruvi/releases). `ruvi check FILE...` also works on its own, for example in CI or a pre-commit hook. It prints `file:line:col: error: message` and exits with status 1 if there are errors. Component files are checked on their own too.
 
 ## Limits
 
@@ -202,4 +213,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE), © 2026 Laxman Adhikari. The icon font built into rui is Font Awesome 4.7, under the [SIL Open Font License](crates/rui/assets/ICONS-LICENSE.md).
+[MIT](LICENSE), © 2026 Laxman Adhikari. The icon font built into ruvi is Font Awesome 4.7, under the [SIL Open Font License](crates/ruvi/assets/ICONS-LICENSE.md).

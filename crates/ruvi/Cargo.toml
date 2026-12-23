@@ -1,0 +1,47 @@
+[package]
+name = "ruvi"
+description = "Native apps in Rust, written like Vue: .rui templates compiled to Rust and drawn on the GPU, with no webview"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+# The code is MIT; the icon font in assets/ is under the OFL.
+license = "MIT AND OFL-1.1"
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+ruvi-macros.workspace = true
+winit.workspace = true
+wgpu.workspace = true
+bytemuck.workspace = true
+pollster.workspace = true
+glyphon.workspace = true
+# Already used by glyphon; ruvi only keeps it from starting a thread per core.
+rayon-core = "1.13"
+# Screen readers: AT-SPI on Linux, UI Automation on Windows, NSAccessibility
+# on macOS.
+accesskit = "0.25"
+accesskit_winit = "0.34"
+# Pictures for <img>.
+image-webp = "0.2"
+gif = { version = "0.14", default-features = false, features = ["std"] }
+png = "0.18"
+jpeg-decoder = { version = "0.3", default-features = false }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Copy and paste in text boxes. Text only.
+arboard = { version = "3", default-features = false }
+# The desktop's file dialogs.
+rfd = { version = "0.17", default-features = false, features = ["xdg-portal", "wayland"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { workspace = true, features = ["android-native-activity"] }
+# The same version as in android-activity, for the clipboard and the insets.
+jni = "0.22"
+
+[lints]
+workspace = true

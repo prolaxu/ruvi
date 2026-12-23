@@ -8,7 +8,7 @@ phone=$(xcrun simctl list devices available | grep -oE 'iPhone.*\([0-9A-F-]{36}\
 [ -n "$phone" ] || { echo "no simulator for an iPhone" >&2; exit 1; }
 xcrun simctl boot "$phone" 2>/dev/null || true
 xcrun simctl bootstatus "$phone" -b >/dev/null
-cargo run -q -p rui-build --bin rui-pack -- ios -p counter --run | tee "${1:-ios.png}.log"
+cargo run -q -p ruvi-cli -- ios -p counter --run | tee "${1:-ios.png}.log"
 sleep 10
 xcrun simctl io "$phone" screenshot "${1:-ios.png}"
 xcrun simctl spawn "$phone" launchctl list | grep -q app.counter || {

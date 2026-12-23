@@ -1,0 +1,7 @@
+<import src="ruvi:kit/layout/space" />
+
+<template title="space">
+    <col class="gap-4">
+        <row class="w-[300]"><box class="w-10"><text>A</text></box><space /><box class="w-10"><text>B</text></box></row>
+    </col>
+</template>

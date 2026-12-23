@@ -1,6 +1,6 @@
 //! Both windows, without a real one: `opened` has the second.
 
-use rui::testing::Screen;
+use ruvi::testing::Screen;
 use two_windows::{settings, ui};
 
 type Settings = Screen<settings::UiState>;

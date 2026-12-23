@@ -1,12 +1,12 @@
 //! Raw values: `src/view.rs` copies samples in, and the .rui files decide how
 //! they read (units, colors, what shows when).
 
-use rui::fmt::percent;
+use ruvi::fmt::percent;
 
 /// Machine-wide numbers: the summary cards and cores.
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct System {
-    #[rui(default = "localhost")]
+    #[ruvi(default = "localhost")]
     pub host: String,
     pub kernel: String,
     pub cpu_model: String,
@@ -18,29 +18,29 @@ pub struct System {
     pub load1: f32,
     pub load5: f32,
     pub load15: f32,
-    #[rui(default = 1usize)]
+    #[ruvi(default = 1usize)]
     pub core_count: usize,
     /// Seconds.
     pub uptime: u64,
     pub processes: usize,
     pub threads: u64,
-    #[rui(max = 256)]
+    #[ruvi(max = 256)]
     pub cores: Vec<Core>,
     /// The last minute of samples, oldest first.
-    #[rui(max = 48)]
+    #[ruvi(max = 48)]
     pub cpu_hist: Vec<Bar>,
-    #[rui(max = 48)]
+    #[ruvi(max = 48)]
     pub mem_hist: Vec<Bar>,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Core {
     pub n: usize,
     pub pct: f32,
 }
 
 /// One sparkline bar; `fade` dims older ones.
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct Bar {
     pub pct: f32,
     pub fade: f32,

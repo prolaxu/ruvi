@@ -3,14 +3,14 @@
 <rscript src="../stores/table.rs" />
 
 <rscript>
-#[derive(rui::Props)]
+#[derive(ruvi::Props)]
 pub struct Props {
     /// The key in `table.sort` that this column sorts by.
     pub col: String,
     pub label: String,
-    #[rui(default = "fill")]
+    #[ruvi(default = "fill")]
     pub width: String,
-    #[rui(default = "start")]
+    #[ruvi(default = "start")]
     pub align: String,
 }
 </rscript>

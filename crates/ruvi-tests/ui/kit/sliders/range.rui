@@ -1,0 +1,22 @@
+<import src="ruvi:kit/sliders/range" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub lo: f32,
+    pub hi: f32,
+    #[ruvi(default = 2000.0)]
+    pub from: f32,
+    #[ruvi(default = 2010.0)]
+    pub to: f32,
+    pub off: f32,
+}
+</rscript>
+
+<template title="range">
+    <col class="gap-4">
+        <range v-model:lo="page.lo" v-model:hi="page.hi" label="Price" />
+        <range v-model:lo="page.from" v-model:hi="page.to" label="Year" min="2000" max="2020" step="5" color="negative" />
+        <range v-model:lo="page.off" v-model:hi="page.hi" label="Off" disable />
+    </col>
+</template>

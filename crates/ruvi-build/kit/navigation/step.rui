@@ -1,0 +1,26 @@
+<!-- One step of <steps>. `index` counts from 1. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: f32,
+    pub index: f32,
+    pub title: String,
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    pub last: bool,
+}
+</rscript>
+
+<template>
+    <row :aria-selected="model == index" class="pressable gap-2.5 min-w-36 items-center" @click="model = index">
+        <box class="w-7 h-7 rounded-full justify-center items-center"
+             :border="'2 ' + color" :bg="model >= index ? color : #00000000">
+            <icon v-if="model > index" name="check" class="text-xs text-on-primary" />
+            <text v-else class="text-xs font-bold" :color="model >= index ? $on-primary : color">{{ index }}</text>
+        </box>
+        <box class="w-fit"><text class="text-sm font-medium" :color="model >= index ? $text : $muted">{{ title }}</text></box>
+        <box v-if="!last" class="h-px bg-line" />
+    </row>
+</template>

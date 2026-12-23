@@ -9,13 +9,13 @@ license.workspace = true
 publish = false
 
 [dependencies]
-rui.workspace = true
+ruvi.workspace = true
 rusqlite.workspace = true
 mysql.workspace = true
 rustls.workspace = true
 
 [build-dependencies]
-rui-build.workspace = true
+ruvi-build.workspace = true
 
 [lints]
 workspace = true

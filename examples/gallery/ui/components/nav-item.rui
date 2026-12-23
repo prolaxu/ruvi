@@ -1,9 +1,9 @@
 <!-- A link in the sidebar: clicking it shows the section `name`, which
      `model` holds. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 
 <rscript>
-#[derive(rui::Props)]
+#[derive(ruvi::Props)]
 pub struct Props {
     pub model: String,
     pub name: String,

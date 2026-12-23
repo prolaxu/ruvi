@@ -11,5 +11,5 @@ mod sys;
 mod view;
 
 pub mod ui {
-    rui::include_ui!("app");
+    ruvi::include_ui!("app");
 }

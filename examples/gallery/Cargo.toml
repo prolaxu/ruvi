@@ -1,6 +1,6 @@
 [package]
 name = "gallery"
-description = "Every rui:kit component on one page"
+description = "Every ruvi:kit component on one page"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,10 +9,10 @@ license.workspace = true
 publish = false
 
 [dependencies]
-rui.workspace = true
+ruvi.workspace = true
 
 [build-dependencies]
-rui-build.workspace = true
+ruvi-build.workspace = true
 
 [lints]
 workspace = true

@@ -1,17 +1,18 @@
 # Dev kit
 
 ```sh
-cargo run -p rui-dev -- -p gallery    # in this repo
-cargo install --path crates/rui-dev   # once, then in your app's folder:
-rui-dev
+cargo install ruvi-cli   # once
+ruvi dev                 # in your app's folder
 ```
+
+In a checkout of this repository: `cargo run -p ruvi-cli -- dev -p gallery`.
 
 Your app opens, and the tools in a window beside it. Save a file and the app is
 built and opened again, as it was. While a change has an error, the app that is
-open stays. `rui-dev --no-window` leaves out the tools window.
+open stays. `ruvi dev --no-window` leaves out the tools window.
 
 Everything here is for debug builds: a release build has none of the data and
-doesn't connect to anything. It is only tested on Linux, like rui itself.
+doesn't connect to anything. It is only tested on Linux, like ruvi itself.
 
 | Tab | What it does |
 | --- | --- |
@@ -20,10 +21,10 @@ doesn't connect to anything. It is only tested on Linux, like rui itself.
 | Events | Each click, key, timer and piece of background work, how long it took, and which fields it changed. Marked when it took longer than a frame. Click one to put the app back to the moment after it, with its timers stopped; **Go on** starts them again. **Save as test** writes what you did as a test. |
 | Performance | The last 240 frames as a graph, laying out and drawing apart, and what the app itself took longest for. |
 | Problems | What is wrong with what the app shows now (see below). Click one to see its element. |
-| Network | Requests made with `rui-net`: what was sent and answered. Answer the next ones with something else, slow them down or make them fail. |
+| Network | Requests made with `ruvi-net`: what was sent and answered. Answer the next ones with something else, slow them down or make them fail. |
 | Output | What cargo and the app print. |
 
-**Open** uses `cursor` or `code`; set `RUI_EDITOR` to another program that takes
+**Open** uses `cursor` or `code`; set `RUVI_EDITOR` to another program that takes
 `-g file:line:column`.
 
 ## Going back, and tests from clicks
@@ -42,7 +43,7 @@ changed as notes. Turn the notes that matter into assertions. It starts from
 Store fields that are numbers, text, `bool`s, colors, lists, options and items
 made of those; the size of the window, the scroll positions and the focus. A
 field that is new or has another type gets its default. Other fields, and those
-marked `#[rui(skip)]`, start afresh. **Start fresh** forgets all of it. If the
+marked `#[ruvi(skip)]`, start afresh. **Start fresh** forgets all of it. If the
 app crashes right after it got its state back, it is run again without.
 
 ## Problems it finds
@@ -69,7 +70,7 @@ The same checks run in three places:
   several widths, and `screen.monkey(seed, steps)` clicks, types and scrolls at
   random until something panics or breaks. Every kit component has both. (Don't
   let a monkey loose on an app that deletes files.)
-- **CI**: `rui-dev check -p my-app` looks at the first page without a window and
+- **CI**: `ruvi check -p my-app` looks at the first page without a window and
   fails if something is wrong; `--hints` lists hints too.
 
 They look at one state at a time. A page nobody opens in a test or by hand is
@@ -78,20 +79,20 @@ not checked, and none of them can tell whether the app does what you meant.
 ## Network requests
 
 ```rust
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Posts {
     pub all: Vec<Post>,
     pub error: String,
-    #[rui(skip)]
-    load: rui::Background<Result<Vec<Post>, rui_net::Error>>,
+    #[ruvi(skip)]
+    load: ruvi::Background<Result<Vec<Post>, ruvi_net::Error>>,
 }
 
 impl Posts {
     pub fn refresh(&mut self) {
-        self.load.run(|| rui_net::get("https://example.com/posts").send()?.json());
+        self.load.run(|| ruvi_net::get("https://example.com/posts").send()?.json());
     }
 
-    /// rui calls this when something came back.
+    /// ruvi calls this when something came back.
     pub fn on_background(&mut self) {
         while let Some(posts) = self.load.take() {
             match posts {
@@ -103,7 +104,7 @@ impl Posts {
 }
 ```
 
-In a test, `let _posts = rui_net::fake("https://example.com/posts").text(200, "[]")`
+In a test, `let _posts = ruvi_net::fake("https://example.com/posts").text(200, "[]")`
 answers instead of the network, and `screen.settle()` waits for the background
 work. Requests made with another library work, but aren't listed. The values of
 `Authorization`, `Cookie` and `X-Api-Key` headers are never sent to the tools;
@@ -111,10 +112,10 @@ addresses and bodies are.
 
 ## How it fits together
 
-`rui-dev` starts the app with the path of a socket in `RUI_DEV`, in a folder
+`ruvi dev` starts the app with the path of a socket in `RUVI_DEV`, in a folder
 only you can open. Each message is a line of JSON: the app sends its state,
-events and problems (`crates/rui/src/app/link.rs`), and is told what to show or
-set. The tools window is a rui app (`crates/rui-dev/ui`).
+events and problems (`crates/ruvi/src/app/link.rs`), and is told what to show or
+set. The tools window is a ruvi app (`crates/ruvi-cli/ui`).
 
 The compiler knows where every element was written. In a debug build it adds
 one table with each element's tag, file, line and parent (`codegen/dev.rs`);

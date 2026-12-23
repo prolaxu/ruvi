@@ -25,10 +25,10 @@ Every element also takes `v-if`, `v-else-if`, `v-else` and `v-for`, and with `v-
 
 | In a component's `<rscript>` | Means |
 | --- | --- |
-| `#[derive(rui::Props)] struct Props { ... }` | Its props, one per field. `String` is text, `f32` and other numbers a number, `bool` a flag (default `false`), `rui::Color` a color or token, `Todo` or `Vec<Todo>` a list's item or a list. `Option<String>` need not be given: test it with `note.is_some()` or `note.is_none()`. |
-| `#[rui(default = "...")]` on a prop | Its default; without one (and not a `bool`), the prop must be given. A prop that the component changes and that isn't given is its own state. |
-| `#[derive(rui::Emits)] enum Emits { ... }` | Its events, one per variant: `ValueChanged` is `@value-changed`, sent with `$emit('value-changed')`. `Picked(i32)` carries a value: `$emit('picked', id)`, read as `$event` in the handler. `Moved(i32, i32)` carries several, `$event.0` and `$event.1`; `Opened(Todo)` an item, `$event.name`. |
-| `import { a, b } from "...";` | At the top: components from `rui:kit`, a folder or a `.rui` file. `import "...";` takes a whole `.rui` file, or a store in a `.rs` file. Paths are relative, or start at the project's `ui/` folder: `@/components/card.rui`. |
+| `#[derive(ruvi::Props)] struct Props { ... }` | Its props, one per field. `String` is text, `f32` and other numbers a number, `bool` a flag (default `false`), `ruvi::Color` a color or token, `Todo` or `Vec<Todo>` a list's item or a list. `Option<String>` need not be given: test it with `note.is_some()` or `note.is_none()`. |
+| `#[ruvi(default = "...")]` on a prop | Its default; without one (and not a `bool`), the prop must be given. A prop that the component changes and that isn't given is its own state. |
+| `#[derive(ruvi::Emits)] enum Emits { ... }` | Its events, one per variant: `ValueChanged` is `@value-changed`, sent with `$emit('value-changed')`. `Picked(i32)` carries a value: `$emit('picked', id)`, read as `$event` in the handler. `Moved(i32, i32)` carries several, `$event.0` and `$event.1`; `Opened(Todo)` an item, `$event.name`. |
+| `import { a, b } from "...";` | At the top: components from `ruvi:kit`, a folder or a `.rui` file. `import "...";` takes a whole `.rui` file, or a store in a `.rs` file. Paths are relative, or start at the project's `ui/` folder: `@/components/card.rui`. |
 
 | Where it is used | Means |
 | --- | --- |
@@ -36,7 +36,7 @@ Every element also takes `v-if`, `v-else-if`, `v-else` and `v-for`, and with `v-
 | `v-model="page.on"`, `v-model:open="page.open"` | Also lets the component change the field: a store's, or a `v-for` item's. |
 | `@update:open="page.asked($event)"` | Runs when the component changes `open`, with the new value. |
 | `v-model.trim="page.name"` | For text: without the spaces around it once the field is left or submitted. |
-| `#[derive(rui::Store)] struct ...` | Its own state, used by bare name; a copy per use, and per `v-for` row. |
+| `#[derive(ruvi::Store)] struct ...` | Its own state, used by bare name; a copy per use, and per `v-for` row. |
 
 The short forms, `props="label tone=$accent"` and `emits="confirmed"` on the `<template>` or `<component>`, mean the same; a component uses one form or the other.
 
@@ -71,7 +71,7 @@ These go on `row`, `col` and `box`, or in a `<class>`. Attributes on the element
 | `transition` | Milliseconds. State changes ease instead of jumping. |
 | `opacity` | 0 to 1, or `opacity-50`: fades the box and all in it. Bound: `:opacity="on ? 1 : 0.5"`. |
 | `arc` | 0 to 1: draws only that part of a ring as wide as the `border`, clockwise from the top. Bound: `:arc="job.done"`. |
-| `animate` | `pulse` fades the box out and in; `spin` turns its `arc`. As classes, `animate-pulse` and `animate-spin`; `animate-none` stops one. Only what is on screen is redrawn, and `RUI_REDUCED_MOTION=1` keeps it still. |
+| `animate` | `pulse` fades the box out and in; `spin` turns its `arc`. As classes, `animate-pulse` and `animate-spin`; `animate-none` stops one. Only what is on screen is redrawn, and `RUVI_REDUCED_MOTION=1` keeps it still. |
 | `id` | snake_case. Clicks report it, Tab can focus it, and it generates a `BOX_<ID>` index. |
 | `class` | Name of a `<class>`. |
 
@@ -171,9 +171,9 @@ A weight the font doesn't have falls back to the nearest one it does, as in CSS.
 | `Event::Hover { target, item }` | The cursor moved onto a different box with an id. |
 | `Event::Key { key, text, modifiers }` | A key the runtime didn't use for focus or scrolling. |
 | `Event::Resize { width, height }` | The window was resized. |
-| `Event::Close` | The user is closing the window. It closes after this, unless you call `control.stay_open()`. Not sent when the app closes it itself, with `control.close()` or `rui::close()`, or ends, with `control.exit()` or `rui::exit()`. |
+| `Event::Close` | The user is closing the window. It closes after this, unless you call `control.stay_open()`. Not sent when the app closes it itself, with `control.close()` or `ruvi::close()`, or ends, with `control.exit()` or `ruvi::exit()`. |
 
-With `rui::launch`, each of these calls the `App` method of the same name. `view` is called after `start`, `tick`, `click`, `key` and `close`; `@click` actions run before `click`.
+With `ruvi::launch`, each of these calls the `App` method of the same name. `view` is called after `start`, `tick`, `click`, `key` and `close`; `@click` actions run before `click`.
 
 ## Keyboard
 

@@ -1,0 +1,29 @@
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub name: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct Worker {
+    pub done: i32,
+    #[ruvi(skip)]
+    work: ruvi::Background<i32>,
+}
+
+impl Worker {
+    pub fn start(&mut self) {
+        self.work.run(|| 1);
+    }
+
+    pub fn on_background(&mut self) {
+        while let Some(n) = self.work.take() {
+            self.done += n;
+        }
+    }
+}
+</rscript>
+
+<template>
+    <box @click="start()"><text>{{ name }} {{ done }}</text></box>
+</template>

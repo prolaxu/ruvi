@@ -1,0 +1,8 @@
+<import src="ruvi:kit/feedback/spinner" />
+
+<template title="spinner">
+    <col class="gap-4">
+        <spinner id="plain" />
+        <spinner id="big" size="40" thickness="5" color="negative" />
+    </col>
+</template>

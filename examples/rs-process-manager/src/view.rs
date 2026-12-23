@@ -17,7 +17,7 @@ pub fn system(s: &mut ui::System, m: &Monitor) {
     s.uptime = crate::sys::uptime() as u64;
     s.processes = m.procs.len();
     s.threads = m.thread_count();
-    rui::assign(&mut s.cores, m.cores.iter().enumerate(), |(n, &pct)| {
+    ruvi::assign(&mut s.cores, m.cores.iter().enumerate(), |(n, &pct)| {
         ui::Core { n, pct }
     });
     history(&mut s.cpu_hist, &m.cpu_history);
@@ -51,7 +51,7 @@ fn history(out: &mut Vec<ui::Bar>, values: &std::collections::VecDeque<f32>) {
         };
         (v, fade)
     });
-    rui::assign(out, pad.chain(bars), |(pct, fade)| ui::Bar { pct, fade });
+    ruvi::assign(out, pad.chain(bars), |(pct, fade)| ui::Bar { pct, fade });
 }
 
 fn state_label(s: char) -> &'static str {

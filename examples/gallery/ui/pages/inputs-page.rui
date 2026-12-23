@@ -1,40 +1,40 @@
 <!-- Inputs: text fields, switches, sliders. -->
-<import src="rui:kit" />
+<import src="ruvi:kit" />
 
 <rscript>
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct InputsPage {
     pub name: String,
-    #[rui(default = "Text wraps inside the box and the caret can go anywhere: click, drag to select, arrows, Ctrl+C / Ctrl+V.")]
+    #[ruvi(default = "Text wraps inside the box and the caret can go anywhere: click, drag to select, arrows, Ctrl+C / Ctrl+V.")]
     pub bio: String,
     pub secret: String,
     pub query: String,
     pub dark: bool,
     pub sync: bool,
-    #[rui(default = "m")]
+    #[ruvi(default = "m")]
     pub size: String,
-    #[rui(default = 1)]
+    #[ruvi(default = 1)]
     pub qty: i32,
-    #[rui(default = 4)]
+    #[ruvi(default = 4)]
     pub stars: i32,
-    #[rui(default = rui::color::hex("#8b9bff"))]
-    pub tint: rui::Color,
-    #[rui(default = 40)]
+    #[ruvi(default = ruvi::color::hex("#8b9bff"))]
+    pub tint: ruvi::Color,
+    #[ruvi(default = 40)]
     pub volume: i32,
-    #[rui(default = 20.0)]
+    #[ruvi(default = 20.0)]
     pub lo: f32,
-    #[rui(default = 70.0)]
+    #[ruvi(default = 70.0)]
     pub hi: f32,
     pub city: String,
-    #[rui(max = 8)]
+    #[ruvi(max = 8)]
     pub cities: Vec<City>,
-    #[rui(default = "2026-03-09")]
+    #[ruvi(default = "2026-03-09")]
     pub day: String,
-    #[rui(default = "14:30")]
+    #[ruvi(default = "14:30")]
     pub at: String,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct City {
     pub name: String,
 }

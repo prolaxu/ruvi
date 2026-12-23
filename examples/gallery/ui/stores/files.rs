@@ -1,15 +1,15 @@
 //! A tree, kept as the list of its rows that show.
 
-#[derive(rui::Store)]
+#[derive(ruvi::Store)]
 pub struct Files {
-    #[rui(max = 40)]
-    #[rui(default = children("", 0))]
+    #[ruvi(max = 40)]
+    #[ruvi(default = children("", 0))]
     pub shown: Vec<File>,
-    #[rui(default = "src")]
+    #[ruvi(default = "src")]
     pub picked: String,
 }
 
-#[derive(rui::Item)]
+#[derive(ruvi::Item)]
 pub struct File {
     pub name: String,
     pub level: i32,

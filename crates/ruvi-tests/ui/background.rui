@@ -1,0 +1,68 @@
+<!-- A store that works in the background, and a component with one of its own. -->
+<import src="parts/worker.rui" />
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Jobs {
+    pub found: String,
+    pub busy: bool,
+    pub steps: i32,
+    #[ruvi(skip)]
+    search: ruvi::Background<Result<String, String>>,
+    #[ruvi(skip)]
+    progress: ruvi::Background<i32>,
+    #[ruvi(skip)]
+    chosen: ruvi::Background<Vec<std::path::PathBuf>>,
+}
+
+impl Jobs {
+    pub fn search(&mut self) {
+        self.busy = true;
+        self.search.run(|| Ok("42".into()));
+    }
+
+    pub fn fail(&mut self) {
+        self.busy = true;
+        self.search.run(|| Err("offline".into()));
+    }
+
+    pub fn count(&mut self) {
+        let steps = self.progress.sender();
+        self.search.run(move || {
+            (0..5).for_each(|_| assert!(steps.send(1)));
+            Ok("counted".into())
+        });
+    }
+
+    pub fn choose(&mut self) {
+        let dialog = ruvi::Files::new().title("Pick some").start_in("/");
+        dialog.filter("Text", &["txt", ".md"]).open_many(&self.chosen);
+    }
+
+    pub fn on_background(&mut self) {
+        while let Some(files) = self.chosen.take() {
+            self.steps += 1;
+            self.found = format!("{files:?}");
+        }
+        while let Some(found) = self.search.take() {
+            self.busy = false;
+            self.found = found.unwrap_or_else(|e| format!("Failed: {e}"));
+        }
+        while let Some(n) = self.progress.take() {
+            self.steps += n;
+        }
+    }
+}
+</rscript>
+
+<template title="background">
+    <col>
+        <box @click="jobs.search"><text>Search</text></box>
+        <box @click="jobs.fail"><text>Fail</text></box>
+        <box @click="jobs.count"><text>Count</text></box>
+        <box @click="jobs.choose"><text>Choose</text></box>
+        <text v-if="jobs.busy">Searching</text>
+        <text>{{ jobs.found }}</text>
+        <worker name="Left" />
+        <worker name="Right" />
+    </col>
+</template>

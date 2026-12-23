@@ -1,4 +1,4 @@
 fn main() {
-    rui_build::compile("ui/app.rui");
-    rui_build::compile("ui/settings.rui");
+    ruvi_build::compile("ui/app.rui");
+    ruvi_build::compile("ui/settings.rui");
 }

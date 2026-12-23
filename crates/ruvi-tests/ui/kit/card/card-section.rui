@@ -1,0 +1,9 @@
+<import src="ruvi:kit/card/card-section" />
+
+<template title="card-section">
+    <col class="gap-4">
+        <card-section title="Title" caption="Caption"><text>Body</text></card-section>
+        <card-section caption="Only a caption" />
+        <card-section><text>Only a body</text></card-section>
+    </col>
+</template>

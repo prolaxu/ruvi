@@ -1,0 +1,18 @@
+<import src="ruvi:kit/inputs/color-picker" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = ruvi::color::hex("#1e90ff"))]
+    pub tint: ruvi::Color,
+    #[ruvi(default = ruvi::color::hex("#102030"))]
+    pub off: ruvi::Color,
+}
+</rscript>
+
+<template title="color-picker">
+    <col class="gap-4">
+        <color-picker v-model="page.tint" label="Tint" />
+        <color-picker v-model="page.off" label="Off" disable />
+    </col>
+</template>

@@ -1,14 +1,14 @@
 # Architecture
 
-How rui works inside, for people changing it. For how to use it, see the [guide](guide.md).
+How ruvi works inside, for people changing it. For how to use it, see the [guide](guide.md).
 
 ## The idea
 
 ```text
-app.rui ──(build.rs: rui-build)──▶ $OUT_DIR/rui/app.rs ──(rustc)──▶ binary ──(rui runtime)──▶ window
+app.rui ──(build.rs: ruvi-build)──▶ $OUT_DIR/ruvi/app.rs ──(rustc)──▶ binary ──(ruvi runtime)──▶ window
 ```
 
-All the work that can be done before the app runs is done by the compiler, `rui-build`. The template becomes Rust: one function per element with its sizes baked in, flat arrays of boxes and labels, and a `UiState` struct that compares the state with what is shown. The runtime, `rui`, only lays out, animates and draws; it never reads a `.rui` file.
+All the work that can be done before the app runs is done by the compiler, `ruvi-build`. The template becomes Rust: one function per element with its sizes baked in, flat arrays of boxes and labels, and a `UiState` struct that compares the state with what is shown. The runtime, `ruvi`, only lays out, animates and draws; it never reads a `.rui` file.
 
 So a new feature usually means:
 
@@ -19,15 +19,15 @@ So a new feature usually means:
 
 | Crate | Job |
 | --- | --- |
-| `crates/rui-build` | The compiler. `compile("ui/app.rui")` from `build.rs`. Also `rui-check` (errors for editors and CI) and `rui-new` (a new app, from `template/`). |
-| `crates/rui` | The runtime: window, event loop, layout helpers, animation, drawing. |
-| `crates/rui-tests` | Behavior tests of the two together: a `.rui` page per feature in `ui/`, driven in `tests/`. |
-| `crates/rui-dev` | `rui-dev`: hot reload that keeps the state, and the tools window ([dev kit](devkit.md)). |
-| `crates/rui-net` | HTTP requests for apps, optional. |
-| `crates/rui-macros` | `#[derive(rui::Store)]` / `#[derive(rui::Item)]`: `Clone`, `PartialEq`, `Default`, field defaults and `FIELD_MAX` constants. |
-| `editors/vscode-rui` | The editor extension. `schema.js` lists elements and attributes; keep it in step with the compiler. |
+| `crates/ruvi-build` | The compiler. `compile("ui/app.rui")` from `build.rs`. |
+| `crates/ruvi` | The runtime: window, event loop, layout helpers, animation, drawing. |
+| `crates/ruvi-tests` | Behavior tests of the two together: a `.rui` page per feature in `ui/`, driven in `tests/`. |
+| `crates/ruvi-cli` | The `ruvi` command: `new` (an app from `template/`), `dev` (hot reload that keeps the state, and the tools window: [dev kit](devkit.md)), `check` (errors for editors and CI), `android` and `ios`. |
+| `crates/ruvi-net` | HTTP requests for apps, optional. |
+| `crates/ruvi-macros` | `#[derive(ruvi::Store)]` / `#[derive(ruvi::Item)]`: `Clone`, `PartialEq`, `Default`, field defaults and `FIELD_MAX` constants. |
+| `editors/vscode-ruvi` | The editor extension. `schema.js` lists elements and attributes; keep it in step with the compiler. |
 
-## The compiler (`crates/rui-build/src`)
+## The compiler (`crates/ruvi-build/src`)
 
 `lib.rs` runs the steps: read and check the file into a `model::Ui`, then generate Rust from it.
 
@@ -37,7 +37,7 @@ So a new feature usually means:
 | --- | --- |
 | `names` | The words of the language: attributes, tags, reserved names, defaults and limits. |
 | `context` | `Ctx`, what is known so far while reading, and errors at the right line. |
-| `prepare` | Turns `.rui` text into XML `roxmltree` can read (Vue shorthands like `:attr` and `@click`, `{{ }}` text) and loads imported files, including the built-in `rui:` modules. |
+| `prepare` | Turns `.rui` text into XML `roxmltree` can read (Vue shorthands like `:attr` and `@click`, `{{ }}` text) and loads imported files, including the built-in `ruvi:` modules. |
 | `document` | The top-level sections: `<template>`, `<rscript>`, `<style>` and tokens. It links each `<rscript>` to its component and takes the component's `Props` / `Emits` (blanked from the compiled Rust). |
 | `stores` | Stores from `<rscript>` structs (read with `syn` in `rust.rs`): fields, lists, getters, actions. A component's own store gets one copy per use, or per list row. |
 | `component` | Components are expanded at each use site, with their props, slots, events and fallthrough attributes. |
@@ -47,7 +47,7 @@ So a new feature usually means:
 | `resolve` | Names in expressions: store fields, getters, list items, indexes. |
 | `attrs` | Attributes and classes: reading, checking, utilities (via `utility.rs`) and values. |
 
-Other modules: `expr.rs` parses expressions, `utility.rs` expands Tailwind-style classes into attributes, `icons.rs` maps icon names to characters, `kit.rs` holds the built-in `rui:` modules (`kit/<section>/<component>.rui`, and `kit/<section>.rui`, which imports a section's components).
+Other modules: `expr.rs` parses expressions, `utility.rs` expands Tailwind-style classes into attributes, `icons.rs` maps icon names to characters, `kit.rs` holds the built-in `ruvi:` modules (`kit/<section>/<component>.rui`, and `kit/<section>.rui`, which imports a section's components).
 
 Every element gets a range in two flat arrays: boxes (`GenBox`) and text labels (`GenText`). A list reserves all its row slots up front: slot 0 is parsed, and the rest are copies.
 
@@ -58,14 +58,14 @@ Every element gets a range in two flat arrays: boxes (`GenBox`) and text labels 
 | `consts` | `WINDOW`, color tokens, box and label ids, the `<rscript>` code. |
 | `arrays` | `initial_boxes()` / `initial_texts()` (list slots copied from the first), and `META`, which tells the runtime ids, interaction, lists, overlays, images and scroll areas. |
 | `layout` | `n{k}` (lay out at the origin, return the size) and `w{k}` (the width wanted in a row) for every element, with `md:` variants. |
-| `state` | `UiState`: the stores, `rui_prev` (what is shown), `sync()` (compare by change slot), `rui_apply` and `rui_fill_{list}` (write changed values into boxes and labels). |
+| `state` | `UiState`: the stores, `ruvi_prev` (what is shown), `sync()` (compare by change slot), `ruvi_apply` and `ruvi_fill_{list}` (write changed values into boxes and labels). |
 | `events` | Text fields and keys, `@click` / `@drag` dispatch, and what handler steps run. |
-| `view` | The rest of `rui::View`: virtual list windows, image sources. |
+| `view` | The rest of `ruvi::View`: virtual list windows, image sources. |
 | `expr` | Rust for expressions, in layout code (`v.store.x`, `[cx.slot]`) or in methods (`self.store.x`, `it`). |
 
-Change tracking works on **slots**: one per store field, one per list, one per store whose getters read private fields, and one for focus. `sync()` compares each slot with `rui_prev`, then only the bindings that read a changed slot are recomputed. A layout follows only if a changed slot takes part in it (`layout_slots`: texts, lists, and every expression layout code reads, which `Gen::code` records); colors, borders and corners just repaint. Expressions are simplified as they are parsed (`Expr::simplify`), so what a component's fixed props decide never reaches the generated code. A nested list and a component's per-row store use their list's slot.
+Change tracking works on **slots**: one per store field, one per list, one per store whose getters read private fields, and one for focus. `sync()` compares each slot with `ruvi_prev`, then only the bindings that read a changed slot are recomputed. A layout follows only if a changed slot takes part in it (`layout_slots`: texts, lists, and every expression layout code reads, which `Gen::code` records); colors, borders and corners just repaint. Expressions are simplified as they are parsed (`Expr::simplify`), so what a component's fixed props decide never reaches the generated code. A nested list and a component's per-row store use their list's slot.
 
-## The runtime (`crates/rui/src`)
+## The runtime (`crates/ruvi/src`)
 
 ```text
 winit events ──▶ app/window ──▶ engine ──▶ Frame ──▶ render ──▶ GPU
@@ -76,13 +76,13 @@ The engine has no window, GPU, fonts or clipboard of its own: it gets text measu
 
 | Module | Job |
 | --- | --- |
-| `app/` | The public API (`run`, `launch`, `App`, `Event`, `Control`) in `mod.rs`; `view` is the `View` trait generated code implements; `window` is the real windows, each with an engine of its own; `snapshot` is `RUI_SNAPSHOT`. |
+| `app/` | The public API (`run`, `launch`, `App`, `Event`, `Control`) in `mod.rs`; `view` is the `View` trait generated code implements; `window` is the real windows, each with an engine of its own; `snapshot` is `RUVI_SNAPSHOT`. |
 | `engine/` | Everything between input and drawing. `hit` (what is at a point), `regions` (what scrolls and clips which boxes; hit testing and drawing both go by it), `pointer`, `keyboard`, `scrolling` (areas and virtual lists), `text` (caret and clipboard), `motion` (hover, press, transitions, ripples) and `scroll` (one scrolling thing). |
 | `engine/audit.rs`, `engine/inspect.rs` | Debug builds: what is wrong with what is shown, and what is where. |
-| `dev/`, `app/link.rs` | Debug builds: the table of where elements were written, saving and loading state, and the line to `rui-dev`. |
+| `dev/`, `app/link.rs` | Debug builds: the table of where elements were written, saving and loading state, and the line to `ruvi dev`. |
 | `aria.rs`, `engine/access.rs` | What a screen reader is told (an AccessKit tree, made from `Meta::aria` and what is interactive) and what it asks for. `app/window.rs` only passes both on. |
-| `background.rs` | `rui::Background`: work off the UI thread. |
-| `files.rs` | `rui::Files`: the desktop's file dialogs. |
+| `background.rs` | `ruvi::Background`: work off the UI thread. |
+| `files.rs` | `ruvi::Files`: the desktop's file dialogs. |
 | `render/` | `wgpu`. `frame` is what to draw and in which order, `types` the boxes and labels, `fonts` fonts and shaped text, `image` pictures, `capture` screenshots, `drivers` which Vulkan drivers to load. |
 | `meta.rs` | `Meta`: the tables codegen writes. |
 | `layout.rs` | Helpers the generated layout calls: stacks, rows that wrap, lists, virtual windows, overlay placement. |
@@ -101,25 +101,24 @@ A frame:
 
 | To add | Change |
 | --- | --- |
-| A kit component | A file `crates/rui-build/kit/<section>/<component>.rui`, a line for it in `kit/<section>.rui` and `src/kit.rs`, its page and test in `crates/rui-tests` (`ui/kit/<section>/`, `tests/kit/<section>.rs`; a test fails while they are missing), `docs/components.md`, the gallery (`examples/gallery/ui/app.rui`). |
-| A utility class | `crates/rui-build/src/utility.rs`, and `editors/vscode-rui/utility.js` for completion. |
-| An attribute on elements | The attribute lists in `parse/mod.rs`, reading it in `parse/element.rs` or `parse/attrs.rs`, a field in `model.rs`, its code in `codegen/`, and `editors/vscode-rui/schema.js`. |
-| Something in a new app | A file in `crates/rui-build/template/`, and its line in `src/bin/rui-new.rs`. |
-| A runtime feature | A small function in `crates/rui`, called by generated code, with the data it needs in `Meta`. |
+| A kit component | A file `crates/ruvi-build/kit/<section>/<component>.rui`, a line for it in `kit/<section>.rui` and `src/kit.rs`, its page and test in `crates/ruvi-tests` (`ui/kit/<section>/`, `tests/kit/<section>.rs`; a test fails while they are missing), `docs/components.md`, the gallery (`examples/gallery/ui/app.rui`). |
+| A utility class | `crates/ruvi-build/src/utility.rs`, and `editors/vscode-ruvi/utility.js` for completion. |
+| An attribute on elements | The attribute lists in `parse/mod.rs`, reading it in `parse/element.rs` or `parse/attrs.rs`, a field in `model.rs`, its code in `codegen/`, and `editors/vscode-ruvi/schema.js`. |
+| Something in a new app | A file in `crates/ruvi-cli/template/`, and its line in `src/new.rs`. |
+| A runtime feature | A small function in `crates/ruvi`, called by generated code, with the data it needs in `Meta`. |
 
 ## Where tests go
 
 | To test | Put it in |
 | --- | --- |
-| Compiler output and error messages | `crates/rui-build/src/tests/` |
-| What the UI does: clicks, keys, focus, scrolling, overlays | `crates/rui-tests`: a page in `ui/`, a file in `tests/` |
-| What `rui-dev` finds wrong | `crates/rui-tests/ui/checks.rui`, `tests/checks.rs` |
-| The dev kit | `crates/rui-dev/tests/`: `window` (the tools, fed messages), `socket` and `state` (real apps, without a window) |
-| A kit component | `crates/rui-tests`: its page in `ui/kit/<section>/`, its test in `tests/kit/<section>.rs` (all one program: a new file needs a `mod` line in `tests/main.rs`) |
+| Compiler output and error messages | `crates/ruvi-build/src/tests/` |
+| What the UI does: clicks, keys, focus, scrolling, overlays | `crates/ruvi-tests`: a page in `ui/`, a file in `tests/` |
+| What `ruvi dev` finds wrong | `crates/ruvi-tests/ui/checks.rui`, `tests/checks.rs` |
+| The dev kit | `crates/ruvi-cli/tests/`: `window` (the tools, fed messages), `socket` and `state` (real apps, without a window), `check` and `command` (the program, as people and editors run it) |
+| A kit component | `crates/ruvi-tests`: its page in `ui/kit/<section>/`, its test in `tests/kit/<section>.rs` (all one program: a new file needs a `mod` line in `tests/main.rs`) |
 | One function of the runtime | `#[cfg(test)]` beside it |
-| A program (`rui-check`) | `crates/rui-build/tests/` |
 | An app or its components | The example's `tests/`, with component pages in `tests/ui/` (as in `examples/counter`) |
 
-How it looks is checked with a screenshot (`RUI_SNAPSHOT=out.png cargo run -p gallery`).
+How it looks is checked with a screenshot (`RUVI_SNAPSHOT=out.png cargo run -p gallery`).
 
-Every prop and event of a kit component must be used on its page in `crates/rui-tests/ui/kit/`; `every_prop_and_event_is_used` fails otherwise. Assert what it does, not only that it compiles.
+Every prop and event of a kit component must be used on its page in `crates/ruvi-tests/ui/kit/`; `every_prop_and_event_is_used` fails otherwise. Assert what it does, not only that it compiles.

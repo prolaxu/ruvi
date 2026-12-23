@@ -1,0 +1,37 @@
+<!-- − 3 +, for a number: <number-input v-model="cart.qty" min="1" max="9"/>.
+     Up and Down change it too. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: f32,
+    #[ruvi(default = 1)]
+    pub step: f32,
+    #[ruvi(default = 0)]
+    pub min: f32,
+    #[ruvi(default = 100)]
+    pub max: f32,
+    #[ruvi(default = "")]
+    pub label: String,
+    pub disable: bool,
+}
+</rscript>
+
+<template>
+    <row role="group" :aria-label="label" class="w-fit gap-2 items-center" :opacity="disable ? 0.5 : 1"
+         @keydown.down="model = clamp(snap(model - step, step, model), min, max)" @keydown.up="model = clamp(snap(model + step, step, model), min, max)">
+        <text v-if="label != ''" class="text-sm text-muted">{{ label }}</text>
+        <row class="w-fit rounded-[10] border border-line bg-surface-2 items-center">
+            <box class="pressable w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" :disabled="disable" aria-label="Decrease" @click="model = clamp(snap(model - step, step, model), min, max)">
+                <text class="text-base text-text">−</text>
+            </box>
+            <box class="w-fit min-w-12 px-1 h-9 justify-center items-center">
+                <text class="text-sm font-semibold text-text whitespace-nowrap">{{ model }}</text>
+            </box>
+            <box class="pressable w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" :disabled="disable" aria-label="Increase" @click="model = clamp(snap(model + step, step, model), min, max)">
+                <text class="text-base text-text">+</text>
+            </box>
+        </row>
+    </row>
+</template>

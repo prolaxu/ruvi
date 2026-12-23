@@ -1,0 +1,16 @@
+<!-- A column of an item; `side` keeps it narrow at the end or start. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub side: bool,
+    pub avatar: bool,
+}
+</rscript>
+
+<template>
+    <col class="gap-0.5" :class="{ 'w-fit items-end': side, 'w-fit': avatar }">
+        <slot />
+    </col>
+</template>

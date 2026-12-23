@@ -1,13 +1,13 @@
 //! Each component on a test page of its own (`tests/ui/<component>.rui`),
 //! clicked and read the way a user would.
 
-use rui::testing::Screen;
+use ruvi::testing::Screen;
 
 mod confirm_button {
-    rui::include_ui!("confirm-button");
+    ruvi::include_ui!("confirm-button");
 }
 mod stat {
-    rui::include_ui!("stat");
+    ruvi::include_ui!("stat");
 }
 
 #[test]

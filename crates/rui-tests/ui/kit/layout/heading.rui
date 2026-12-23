@@ -1,8 +1,0 @@
-<import src="rui:kit/layout/heading" />
-
-<template title="heading">
-    <col class="gap-4">
-        <heading title="Notes" sub="All of them" />
-        <heading title="Alone" />
-    </col>
-</template>

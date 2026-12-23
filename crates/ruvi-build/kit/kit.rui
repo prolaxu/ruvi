@@ -1,0 +1,23 @@
+<!-- ruvi:kit: ready-made components, shaped like Quasar's. <import src="ruvi:kit"/>
+     and use them by name.
+
+     - Props with a default (name=value) are optional.
+     - Flags are written bare: <btn flat dense label="Cancel"/>.
+     - Colors take a token's name: color="primary", "positive", "negative",
+       "warning", "info", "secondary", or any token of yours.
+     - As in Vue, attributes that are not props (@click, id, class, v-if,
+       width, ...) go on the component's root element.
+     - Components that hold a value take v-model="store.field". -->
+<!-- Each part is its own file, and can be imported alone: ruvi:kit/buttons. -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/layout" />
+<import src="ruvi:kit/card" />
+<import src="ruvi:kit/buttons" />
+<import src="ruvi:kit/inputs" />
+<import src="ruvi:kit/lists" />
+<import src="ruvi:kit/display" />
+<import src="ruvi:kit/feedback" />
+<import src="ruvi:kit/navigation" />
+<import src="ruvi:kit/data" />
+<import src="ruvi:kit/overlays" />
+<import src="ruvi:kit/sliders" />

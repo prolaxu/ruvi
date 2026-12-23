@@ -1,8 +1,8 @@
 //! The kit's components on the gallery's pages.
 
 use gallery::ui;
-use rui::testing::Screen;
-use rui::View;
+use ruvi::testing::Screen;
+use ruvi::View;
 
 #[test]
 fn controls_change_the_store() {
@@ -16,7 +16,7 @@ fn controls_change_the_store() {
 
 #[test]
 fn text_edits_at_the_caret() {
-    use rui::{Key, KeyPress, ModifiersState, NamedKey};
+    use ruvi::{Key, KeyPress, ModifiersState, NamedKey};
     let mut s = ui::UiState::new();
     s.sync();
     s.focus(Some("inputs_page_1.name"));
@@ -153,11 +153,11 @@ fn overlays_open_and_close() {
     // Esc closes the open overlay.
     assert!(s.action("open_dialog", None));
     assert!(s.overlays_page_1.dialog);
-    let esc = rui::Key::Named(rui::NamedKey::Escape);
-    let press = rui::KeyPress {
+    let esc = ruvi::Key::Named(ruvi::NamedKey::Escape);
+    let press = ruvi::KeyPress {
         key: &esc,
         text: None,
-        modifiers: rui::ModifiersState::default(),
+        modifiers: ruvi::ModifiersState::default(),
     };
     assert!(s.key(&press));
     assert!(!s.overlays_page_1.dialog);
@@ -174,7 +174,7 @@ fn every_component_is_shown() {
             }
         }
     }
-    let kit = here.join("../../crates/rui-build/kit");
+    let kit = here.join("../../crates/ruvi-build/kit");
     let mut missing = Vec::new();
     for section in std::fs::read_dir(kit).expect("the kit").flatten() {
         // The files beside the sections only import them.

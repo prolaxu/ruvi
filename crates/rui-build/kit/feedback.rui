@@ -1,8 +1,0 @@
-<!-- rui:kit/feedback: banner, progress, spinner and skeleton. Part of rui:kit; import it alone with
-     <import src="rui:kit/feedback"/>. -->
-<import src="rui:theme" />
-<import src="rui:kit/feedback/banner" />
-<import src="rui:kit/feedback/linear-progress" />
-<import src="rui:kit/feedback/skeleton" />
-<import src="rui:kit/feedback/spinner" />
-<import src="rui:kit/feedback/circular-progress" />

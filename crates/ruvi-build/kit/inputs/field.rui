@@ -1,0 +1,25 @@
+<!-- A label, a control and a line under it: a hint, or the error when `error`.
+     <field label="Email" :error="form.bad_email" error-message="Not an email"><input .../></field> -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    #[ruvi(default = "")]
+    pub label: String,
+    #[ruvi(default = "")]
+    pub hint: String,
+    pub error: bool,
+    #[ruvi(default = "")]
+    pub error_message: String,
+}
+</rscript>
+
+<template>
+    <col class="gap-1.5">
+        <text v-if="label != ''" class="label">{{ label }}</text>
+        <slot />
+        <text v-if="error && error_message != ''" class="text-xs text-negative">{{ error_message }}</text>
+        <text v-else-if="hint != ''" class="text-xs text-faint">{{ hint }}</text>
+    </col>
+</template>
