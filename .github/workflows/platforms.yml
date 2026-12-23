@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [testable-kit, platforms]
-    paths: ["crates/**", "examples/counter/**", "ci/**", "Cargo.*", ".github/workflows/platforms.yml"]
+    paths: ["crates/**", "examples/counter/**", "examples/notes/**", "ci/**", "Cargo.*", ".github/workflows/platforms.yml"]
 
 permissions:
   contents: read

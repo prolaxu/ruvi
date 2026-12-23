@@ -14,7 +14,7 @@
 
 use notes::db::{db_path, Db, Note};
 use std::env;
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -256,7 +256,7 @@ fn main() -> ExitCode {
     let result = match command {
         Some(command) => run_command(&store, command),
         None => {
-            if atty_stdin() {
+            if io::stdin().is_terminal() {
                 interactive(&store)
             } else {
                 print_help();
@@ -272,14 +272,6 @@ fn main() -> ExitCode {
             ExitCode::from(1)
         }
     }
-}
-
-fn atty_stdin() -> bool {
-    use std::os::unix::io::AsRawFd;
-    extern "C" {
-        fn isatty(fd: i32) -> i32;
-    }
-    unsafe { isatty(io::stdin().as_raw_fd()) != 0 }
 }
 
 #[cfg(test)]
