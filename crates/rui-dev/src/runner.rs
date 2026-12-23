@@ -244,20 +244,46 @@ pub(crate) fn build(args: &[String], say: Option<&Say>) -> Result<PathBuf, Strin
         return Err("not built; fix the errors and save".into());
     }
     let messages = String::from_utf8_lossy(&out.stdout);
-    let exe = messages.lines().filter_map(executable).next_back();
+    let exe = main_program(&messages, |manifest| std::fs::read_to_string(manifest).ok());
     exe.ok_or_else(|| "there is no program to run here; pick one with -p <app>".into())
 }
 
-/// The program one of cargo's JSON messages says it made.
-fn executable(message: &str) -> Option<PathBuf> {
-    let (_, rest) = message.split_once("\"executable\":\"")?;
-    let mut path = String::new();
+/// The program to run, of all that cargo's JSON messages say it made: they
+/// come in no fixed order, and a package can have several. Like `cargo run`
+/// it takes the one in `default-run`; else `src/main.rs`; else the last.
+fn main_program(messages: &str, read: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    let made = messages.lines().filter_map(|m| {
+        let exe = PathBuf::from(text(m, "executable")?);
+        let manifest = text(m, "manifest_path").and_then(|p| read(&p));
+        let chosen = manifest.as_deref().and_then(default_run);
+        let rank = match chosen {
+            Some(name) if exe.file_stem().is_some_and(|s| s == name) => 2,
+            _ => text(m, "src_path").is_some_and(|p| p.ends_with("main.rs")) as u8,
+        };
+        Some((rank, exe))
+    });
+    // The last of the best.
+    made.max_by_key(|(rank, _)| *rank).map(|(_, exe)| exe)
+}
+
+/// `default-run` in a `Cargo.toml`.
+fn default_run(manifest: &str) -> Option<&str> {
+    manifest.lines().find_map(|line| {
+        let (key, value) = line.split_once('=')?;
+        (key.trim() == "default-run").then(|| value.split('"').nth(1))?
+    })
+}
+
+/// The string `key` has in one of cargo's JSON messages.
+fn text(message: &str, key: &str) -> Option<String> {
+    let (_, rest) = message.split_once(&format!("\"{key}\":\""))?;
+    let mut out = String::new();
     let mut chars = rest.chars();
     loop {
         match chars.next()? {
-            '"' => return Some(path.into()),
-            '\\' => path.push(chars.next()?),
-            c => path.push(c),
+            '"' => return Some(out),
+            '\\' => out.push(chars.next()?),
+            c => out.push(c),
         }
     }
 }
@@ -297,4 +323,32 @@ fn changed(old: &Files, new: &Files) -> PathBuf {
     path.strip_prefix(".")
         .map(Path::to_path_buf)
         .unwrap_or(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn made(src: &str, exe: &str) -> String {
+        format!(
+            r#"{{"manifest_path":"/a/Cargo.toml","target":{{"src_path":"/a/{src}"}},"executable":"/t/{exe}"}}"#
+        )
+    }
+
+    #[test]
+    fn it_runs_what_cargo_run_would() {
+        let (app, cli) = (made("src/main.rs", "notes"), made("src/bin/cli.rs", "cli"));
+        let plain = |_: &str| Some("[package]\nname = \"notes\"".to_string());
+        let names_cli = |_: &str| Some("default-run = \"cli\"".to_string());
+        let lib = r#"{"manifest_path":"/a/Cargo.toml","executable":null}"#;
+        for all in [
+            format!("{app}\n{cli}\n{lib}"),
+            format!("{lib}\n{cli}\n{app}"),
+        ] {
+            assert_eq!(main_program(&all, plain), Some("/t/notes".into()));
+            assert_eq!(main_program(&all, names_cli), Some("/t/cli".into()));
+        }
+        assert_eq!(main_program(&cli, |_| None), Some("/t/cli".into()));
+        assert_eq!(main_program(lib, plain), None);
+    }
 }
