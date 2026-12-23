@@ -93,6 +93,16 @@ pub fn check_str(source: &str, file: &str) -> Result<(), Error> {
     parse::parse_with(source, file, &|p: &Path| std::fs::read_to_string(p), true).map(|_| ())
 }
 
+/// `path` for messages, and for what is kept in the app: with `/` on every
+/// system, as in an import.
+pub(crate) fn shown(path: &Path) -> String {
+    let path = path.display().to_string();
+    match cfg!(windows) {
+        true => path.replace('\\', "/"),
+        false => path,
+    }
+}
+
 /// What a window says about its app, for tools that package it.
 pub struct About {
     pub title: String,
@@ -109,7 +119,7 @@ pub fn about(path: impl AsRef<Path>) -> Result<About, Error> {
         path: path.into(),
         source,
     })?;
-    let ui = parse::parse(&source, &path.display().to_string())?;
+    let ui = parse::parse(&source, &shown(path))?;
     Ok(About {
         title: ui.title,
         app_id: ui.app_id,
@@ -163,7 +173,7 @@ pub fn try_compile(path: impl AsRef<Path>) -> Result<PathBuf, Error> {
         path: path.into(),
         source,
     })?;
-    let mut ui = parse::parse(&source, &path.display().to_string())?;
+    let mut ui = parse::parse(&source, &shown(path))?;
     for f in ui
         .files
         .iter()

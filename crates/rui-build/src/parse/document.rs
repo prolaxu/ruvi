@@ -381,9 +381,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if self.linked.contains(&path) {
             return Ok(());
         }
-        let code =
-            (self.load)(&path).map_err(|e| format!("cannot read '{}': {e}", path.display()))?;
-        codes.push((code, path.display().to_string(), 1));
+        let code = (self.load)(&path)
+            .map_err(|e| format!("cannot read '{}': {e}", crate::shown(&path)))?;
+        codes.push((code, crate::shown(&path), 1));
         self.scripts.push(Script::Linked(path.clone()));
         self.linked.push(path);
         Ok(())

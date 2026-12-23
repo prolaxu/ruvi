@@ -1,6 +1,7 @@
-# rui on the systems that aren't Linux, for real: its tests, a window on
-# Windows and macOS, the iOS simulator, and a package for Android. Minutes on
-# these machines cost more, so not on every push: `ci.yml` compiles for them.
+# rui on the systems that aren't Linux, for real: its tests and a window on
+# Windows, a package for Android and, when started by hand, macOS and the iOS
+# simulator. Minutes on these machines cost more, so not on every push:
+# `ci.yml` compiles for them.
 name: Platforms
 
 on:
@@ -38,8 +39,10 @@ jobs:
           name: windows
           path: windows.png*
 
-  # One machine for both: they share most of what is compiled.
+  # Only by hand: these minutes cost ten times as much. One machine for both,
+  # as they share most of what is compiled.
   apple:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 40
     steps:

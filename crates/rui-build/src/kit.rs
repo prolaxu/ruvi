@@ -146,7 +146,7 @@ mod tests {
                     continue;
                 }
                 let name = path.strip_prefix(&kit).expect("in the kit");
-                let name = name.with_extension("").display().to_string();
+                let name = crate::shown(&name.with_extension(""));
                 let module = match name.as_str() {
                     "kit" | "theme" => format!("rui:{name}"),
                     _ => format!("rui:kit/{name}"),

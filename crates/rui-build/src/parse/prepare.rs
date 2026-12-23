@@ -401,7 +401,7 @@ pub(super) fn load_imports(
             continue; // Rust: see `scripts`
         }
         for (path, component) in files_of(&want, &dir, load).map_err(at)? {
-            let src = path.display().to_string();
+            let src = crate::shown(&path);
             let found = sources.iter().position(|s| full(&s.path) == full(&path));
             let j = match found {
                 Some(j) if stack.contains(&j) => {

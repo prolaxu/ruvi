@@ -7,7 +7,7 @@ The same `.rui` files and Rust make an app for each of these.
 | Linux | Vulkan, or OpenGL | `cargo run` | Every day, and in CI: real windows and a screen reader. |
 | Windows | Direct3D 12 or Vulkan, or OpenGL | `cargo run` | Not run yet. |
 | macOS | Metal | `cargo run` | Not run yet. |
-| Android 8 and newer | Vulkan, or OpenGL | `rui-pack android --run` | By hand on an emulator with Android 16, with OpenGL. Not yet on a real phone, nor with Vulkan. |
+| Android 8 and newer | Vulkan, or OpenGL | `rui-pack android --run` | By hand: a Galaxy A13 (Android 14, 32-bit, Vulkan), and an emulator with Android 16 (OpenGL). |
 | iOS 14 and newer | Metal | `rui-pack ios --run` | Not run yet. |
 
 ## One app for all of them
