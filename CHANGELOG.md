@@ -15,7 +15,7 @@ First version.
 - `:border`, `:radius`, and `:class` entries with `border-…` and `rounded-…` can follow state. Binding a prop that is settled at build time is an error that names the prop.
 - Tailwind-style utility classes with `hover:`, `press:`, `focus:` and `md:` variants.
 - `overflow-hidden`, `*:rounded-none` for a box's children, `text-center`, and `max-h-80` / `max-h-screen` on a `<scroll>`, which can now hold other `<scroll>`s. `$event.start` in `@drag`.
-- Elements: `row`, `col`, `box`, `text`, `icon` (874 names), `img` (PNG, JPEG), `scroll`, `overlay`.
+- Elements: `row`, `col`, `box`, `text`, `icon` (874 names), `img` (PNG, JPEG, WebP, and GIFs, which stay still), `scroll`, `overlay`.
 
 - `@keydown.<key>` with modifiers, `@contextmenu`, `opacity`, `arc`, `animate-spin` and `animate-pulse`; `<overlay timeout>` and `position="pointer"`.
 - `h-screen`, `@drag.parent`, and `hex(color)`; `rui::color` converts to and from HSV and hex.
@@ -31,8 +31,33 @@ First version.
 - For editors: `caret="store.caret"`, `@keydown.<key>.capture` with methods that can let the key through, and `<overlay position="caret">`.
 - `focus:border-…` works; before, only the background could follow the focus.
 
+- Imports in `<rscript>`, as in Vue: `import { btn, checkbox } from "rui:kit";` loads only those components, and `import todo-item from "components/todo-item.rui";` one of yours. `import "stores/todos.rs";` links a store. `@/components/card.rui` is a path from the project's `ui/` folder, the same in every file.
+- `v-model` on the fields of a `v-for` item, for text fields and components: `<checkbox v-for="t in page.todos" v-model="t.done" />`. Each row has its own caret and undo.
+- Bound props are checked at build time: `:size="user.name"` for a number, a `v-model` on the wrong type or on a getter, a list of other items, and a prop type that doesn't exist are errors.
+- A component can change a prop only through `v-model` or `@update:prop`; with `:prop` it is an error. `<range>` therefore takes `v-model:lo` and `v-model:hi` instead of `:lo` and `:hi`.
+- A prop with a default that isn't given is the component's own state when the component changes it.
+- Events with several values, `Moved(i32, i32)`, or a list's item, `Opened(Todo)`. Optional props, `Option<String>`, with `is_some()`. `v-model.trim`, and `trim(text)` in expressions.
+- `padding`, `gap` and `shadow` can follow state: `:padding="small ? '4 8' : '16'"`, `:gap="n"`, `:shadow="on ? '$lift' : 'none'"`, and `p-…`, `gap-…` and `shadow-…` in `:class`.
+- `:key="t.id"` on a `v-for`: a component's own state goes where its item goes when the list changes. Before, `:key` was taken and did nothing; now a wrong one, or one without a `v-for`, is an error.
+- A `<scroll>` can be in the rows of a `v-for`, and each scrolls on its own.
+- `role` and `aria-…` attributes, and `alt` on an `<img>`, for screen readers.
+- `app-id` and `icon` on the window's `<template>`, for its `.desktop` file and its title bar.
+
 ### Runtime
 
+- Screen readers: rui tells the desktop what is on screen, through AccessKit, and does what a reader asks. Buttons, text fields, lists, dialogs and toasts need nothing for it, and the kit's components say what they are. Nothing is worked out while no reader runs.
+- `rui::Files`: the desktop's dialogs to open and save files and to choose a folder. `Screen::choose_files` answers them in a test.
+- `Screen::read_out`, `reader_press`, `reader_set` and `reader_step`: a test sees and uses the app as a screen reader does.
+- Pictures from `:src` are read and decoded on threads of their own, so a big photo no longer holds up the window.
+- `wgpu` 30 and `glyphon` 0.12, without the `lru` version that had two memory-safety warnings.
+- Tests that take screenshots at the same time no longer crash in the Vulkan loader, now and then: they take turns.
+- The library and the apps made with it build for Windows and macOS, where they are not tested. `rui-dev` needs Unix.
+- A `v-for` row hidden by its `v-if` takes no gap, and no share of a row; before, hidden rows left empty space.
+- An app can keep its window open or save first when the user closes it: `App::close`, `Event::Close` and `Control::stay_open`. `rui::exit()` closes it from an action, and `Screen::close` in a test.
+- OpenGL is really used when Vulkan can't draw to the window; before, the app ended with an error or a panic.
+- A GPU that is lost, after a driver reset or a suspend, is opened again; before, the app crashed.
+- Pictures of more than 268 million pixels are not shown, instead of taking all memory.
+- Needs Rust 1.90; the 1.80 it asked for before never was enough.
 - Input methods (IME), for Chinese, Japanese and other languages.
 - Page Up, Page Down, Home and End scroll the area the focus is in, or the main one when the page itself doesn't scroll.
 - Up and down move in open menus, and a menu or dialog that closes gives the focus back.

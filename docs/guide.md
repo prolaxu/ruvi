@@ -87,10 +87,10 @@ A file is a list of sections, like a Vue single-file component:
 
 | Section | What it holds |
 | --- | --- |
-| `<rscript>` ... `</rscript>` | Rust: stores, their items, helpers, `use`s. Or `<rscript src="store.rs"/>` to keep it in its own file. |
-| `<import src="..."/>` | Another `.rui` file: its tokens, classes, components and stores. `rui:kit` and `rui:theme` are built in. |
+| `<rscript>` ... `</rscript>` | [Imports](#imports), then Rust: stores, their items, helpers, `use`s. Or `<rscript src="store.rs"/>` to keep it in its own file. |
+| `<import src="..."/>` | Another `.rui` file: its tokens, classes, components and stores. `rui:kit` and `rui:theme` are built in. The same as `import "...";` in an `<rscript>`. |
 | `<style>` | `<color>`, `<gradient>` and `<shadow>` tokens, and `<class>`es (which may `apply` utilities). |
-| `<template>` | The layout. In the app's main file it is the window, and takes `title`, `width`, `height`, `min-width`, `min-height`, `bg`, `resizable` and `focus-color`. In an imported file it is a component named after the file. |
+| `<template>` | The layout. In the app's main file it is the window, and takes `title`, `app-id`, `icon`, `width`, `height`, `min-width`, `min-height`, `bg`, `resizable` and `focus-color`. In an imported file it is a component named after the file. |
 | `<component name="...">` | A component, for files that hold several. |
 
 ```html
@@ -111,8 +111,8 @@ A file is a list of sections, like a Vue single-file component:
 | `@click="fn"` | `@click="store.action"` | Also `@submit` and `@change` on inputs. Inside `v-for`, `store.action(i)` passes the index. |
 | `v-if` / `v-else-if` / `v-else` | same | A hidden element takes no space and no gap, draws nothing and can't be clicked. |
 | `v-for="(item, i) in list"` | `v-for="(p, i) in store.list"` | The element repeats; siblings' layout applies. `i` is a number in expressions. |
-| `v-model="field"` | `v-model="store.field"` | A text field editing a `String` field, or a component's `model` prop. `v-model:title` binds its `title`. |
-| `$emit('picked', id)`, `$event` | same | A component's event and its value, declared as `Picked(i32)`. |
+| `v-model="field"` | `v-model="store.field"` | A text field editing a `String` field, or a component's `model` prop. `v-model:title` binds its `title`. In a `v-for`, a field of the item: `v-model="todo.done"`. `v-model.trim` drops the spaces around the text. |
+| `$emit('picked', id)`, `$event` | same | A component's event and its value, declared as `Picked(i32)`. With several, `Moved(i32, i32)`, they are `$event.0` and `$event.1`. |
 | props | props | Used by name in expressions: `{{ title }}`, `:bg="tone"`. |
 | `$attrs` fallthrough | same | Attributes that aren't props (`@click`, `id`, `class`, `v-if`, `width`...) go on the component's root. |
 
@@ -230,17 +230,71 @@ There are no setters and nothing to refresh by hand.
 
 Actions run on the UI thread, so a slow one freezes the window. Put slow work in a `rui::Background` field: `self.load.run(|| fetch())` runs it on a thread of its own, and when it is done rui calls the store's `pub fn on_background(&mut self)`, where `self.load.take()` gives the result. `sender()` is for work that reports more than once. For HTTP there is `rui-net`; [an example](devkit.md#network-requests).
 
+### Choosing files
+
+`rui::Files` opens the desktop's own dialogs. The answer comes like that of background work, and is empty if the user cancelled:
+
+```rust
+#[derive(rui::Store)]
+pub struct Photos {
+    pub photo: String,
+    #[rui(skip)]
+    chosen: rui::Background<Vec<std::path::PathBuf>>,
+}
+
+impl Photos {
+    pub fn choose(&mut self) {
+        rui::Files::new()
+            .filter("Pictures", &["png", "jpg", "webp"])
+            .open(&self.chosen);
+    }
+    pub fn on_background(&mut self) {
+        while let Some(files) = self.chosen.take() {
+            if let Some(file) = files.first() {
+                self.photo = file.display().to_string();
+            }
+        }
+    }
+}
+```
+
+`open_many`, `folder` and `save` ask for the other things; `title`, `start_in` and `name` set up the dialog. In a test no dialog opens: `screen.choose_files(["a.png"])` says what the next one answers.
+
 ### Files and components
 
-Each file is read once, however many files import it, so a file can import what it uses. Paths are relative to the importing file.
+#### Imports
+
+As in a Vue file, imports go at the top of the `<rscript>`, and take the components you name:
+
+```html
+<rscript>
+import { btn, checkbox } from "rui:kit";
+import todo-item from "components/todo-item.rui";
+import { todos-page, about-page } from "pages";
+import "theme.rui";
+import "@/stores/todos.rs";
+</rscript>
+```
+
+- From `rui:kit`, only the components you name are loaded, with what they use.
+- From a folder, `{ todos-page }` is the file `todos-page.rui` in it. From a `.rui` file that holds several, it is a `<component>` of it.
+- Without names, everything in the file: its tokens, classes, components and stores.
+- A `.rs` file is a store, shared by every file that imports it, like `<rscript src="...">`.
+- `@/` is the project's root, its `ui/` folder, so the path is the same from every file: `@/components/todo-item.rui`. What isn't in `ui/` is looked for in the project's own folder.
+- A component keeps its own name: `import card from "big-card.rui"` is an error. `TodoItem` is another way to write `todo-item`.
+- `<import src="..." />` outside the `<rscript>` does the same for a whole file.
+
+Each file is read once, however many files import it, so a file can import what it uses. What one file imports can be used in all of them. Other paths are relative to the importing file.
+
+#### Components
 
 A file with a `<template>` is a component named after the file, like a Vue single-file component. Its `<rscript>` declares what it takes and sends, like `defineProps` and `defineEmits`, and can give it state of its own. `components/confirm-button.rui`:
 
 ```html
-<import src="../theme.rui" />
-<import src="action-button.rui" />
-
 <rscript>
+import "../theme.rui";
+import action-button from "action-button.rui";
+
 /// What the parent passes in, like Vue's `defineProps`.
 #[derive(rui::Props)]
 pub struct Props {
@@ -272,26 +326,30 @@ pub struct ConfirmButton {
 ```
 
 ```html
-<import src="components/confirm-button.rui" />
+<rscript>
+import confirm-button from "components/confirm-button.rui";
+</rscript>
 ...
 <confirm-button label="Reset" @confirmed="counter.reset" v-if="counter.count != 0" />
 ```
 
-- **Props.** Each field is a prop: `label` is `label="..."` or `:label="expr"` at the use site, and `{{ label }}` / `:bg="tone"` inside. `#[rui(default = ...)]` gives a default; a `bool` prop defaults to `false` and can be written bare (`<btn flat/>`); any other prop without a default must be given. Values written as text are checked against the field's type at build time: `size="big"` for an `f32` is an error. Text, numbers, colors, and flags like `selected` or `loading` can follow state (`:color="note.hot ? $negative : $primary"`). Props that decide a component's shape (`size`, `dense`, `flat`, `align`) are settled when the app is built, so they cost nothing at run time; binding one to state is a build error that names the prop.
+- **Props.** Each field is a prop: `label` is `label="..."` or `:label="expr"` at the use site, and `{{ label }}` / `:bg="tone"` inside. `#[rui(default = ...)]` gives a default; a `bool` prop defaults to `false` and can be written bare (`<btn flat/>`); any other prop without a default must be given. Values written as text are checked against the field's type at build time: `size="big"` for an `f32` is an error, and so is `:size="user.name"`. Text, numbers, colors, and flags like `selected` or `loading` can follow state (`:color="note.hot ? $negative : $primary"`). Props that decide a component's shape (`size`, `dense`, `flat`, `align`) are settled when the app is built, so they cost nothing at run time; binding one to state is a build error that names the prop.
 - **Events.** Each variant of the `Emits` enum is an event, in kebab case (`ValueChanged` is `@value-changed`). `$emit('confirmed')` sends it; the use site handles it like `@click`. An event the component doesn't declare is an error at the use site.
-- **Events with a value.** Give the variant a type, `Picked(i32)`, and send it with `$emit('picked', id)`. As in Vue, the handler reads it as `$event` (`@picked="page.at = $event"`), and a method written alone gets it: `@picked="page.pick"` calls `fn pick(&mut self, id: i32)`. In `v-for`, the index comes first: `@picked="page.pick(i, $event)"`. The value is a number, `bool`, `String` or `rui::Color`.
-- **v-model.** A prop named `model` is what `v-model="store.field"` binds; setting it in the component (`model = !model`) changes the field. For more than one, name the prop: `v-model:title="store.title"` binds `title`. (There is no `update:title` event: set the prop.)
+- **Events with a value.** Give the variant a type, `Picked(i32)`, and send it with `$emit('picked', id)`. As in Vue, the handler reads it as `$event` (`@picked="page.at = $event"`), and a method written alone gets it: `@picked="page.pick"` calls `fn pick(&mut self, id: i32)`. In `v-for`, the index comes first: `@picked="page.pick(i, $event)"`. The value is a number, `bool`, `String`, `rui::Color` or a list's item: `Opened(Todo)`, sent with `$emit('opened', todo)`, has its fields in `$event.name` and goes to `fn open(&mut self, todo: &Todo)`. `Moved(i32, i32)` carries two: `$emit('moved', from, to)`, read as `$event.0` and `$event.1`.
+- **v-model.** A prop named `model` is what `v-model="store.field"` binds; setting it in the component (`model = !model`) changes the field. For more than one, name the prop: `v-model:title="store.title"` binds `title`. It works on a field of a `v-for` item too: `<checkbox v-for="t in page.todos" v-model="t.done" />`.
+- **Who can change a prop.** Only a use with `v-model` lets the component change the page's data. A prop given as `:open="page.open"` is read-only: if the component sets it, the build fails there. To decide yourself what a change does, take it with `@update`: `:open="page.open" @update:open="page.asked($event)"`. A prop with a default that isn't given is the component's own: `<fold-box label="More" />` opens and closes by itself.
+- **Optional props.** `pub note: Option<String>` need not be given. Inside, `v-if="note.is_some()"` tells whether it was, and `{{ note }}` is its value. Numbers, `bool` and `rui::Color` can be optional too.
 - **State.** A `#[derive(rui::Store)]` in a component is its own state, used by bare name inside (`asking`). Every use gets its own copy, also in `v-for` rows. A store in its own file (`<rscript src="..." />`) is shared by all of them instead.
 - **Fallthrough.** Attributes that aren't props (`@click`, `id`, `v-if`, `class`, ...) go on the component's root element, as in Vue. A handler there runs after the component's own for the same event. When the root is an `<overlay>`, they go on what it shows.
 - `Props` and `Emits` exist only for the compiler: the props are filled in at build time and cost nothing at run time.
-- The short form, `<template props="label tone=$accent" emits="confirmed">`, still works for small components.
+- The older short form, `<template props="label tone=$accent" emits="confirmed">`, still works for small components.
 - To keep several components in one file, use `<component name="...">` blocks, each with its own `<rscript>` or `props`.
 
 ### The built-in kit
 
-`<import src="rui:kit"/>` brings in a dark theme and 75 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component list](components.md) has them all with their props, and `cargo run -p gallery` shows them.
+`import { btn, input } from "rui:kit";` brings in those two and the kit's dark theme, and `import "rui:kit";` all 75 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component list](components.md) has them all with their props, and `cargo run -p gallery` shows them.
 
-Import less if you like: `rui:theme` is just the theme, `rui:kit/buttons` one section, and `rui:kit/buttons/btn` one component. Each component is a file like yours, with its props in `<rscript>`, so [its source](../crates/rui-build/kit) is also an example to copy.
+`rui:theme` is just the theme, and `rui:kit/buttons` one section. Each component is a file like yours, with its props in `<rscript>`, so [its source](../crates/rui-build/kit) is also an example to copy.
 
 The theme's tokens are `bg`, `surface`, `surface-2`, `line`, `track`, `text`, `muted`, `faint`, `accent`, `on-accent`, `ok`, `warn` and `danger`. Its classes include `h1`, `h2`, `body`, `label` and `sub` for text. Declare a token, class or component with the same name and yours replaces the kit's everywhere, inside its components too: `<style><color name="accent" value="#f472b6"/></style>` recolors every button. If something you pass to a kit component is wrong, the error points at your line.
 
@@ -323,6 +381,8 @@ To change how the whole kit answers a press, redeclare its class: `<class name="
 - From an action, `rui::focus("notes.title")` gives a field the keyboard, `rui::focus_all` also selects its text, and `rui::copy(text)` fills the clipboard.
 - `@submit="store.action"` runs on Enter, and `@change` after each edit.
 - `maxlength="80"` limits the length.
+- `v-model.trim` takes the spaces around the text away when the field is left or submitted.
+- In a `v-for`, `v-model="todo.name"` edits that row's field. `rui::focus("page.todos[2].name")` goes to the third.
 - Input methods for Chinese, Japanese and other languages work: what is being composed shows at the caret, and is in the store once it is finished.
 - Inside the box, `focused` is a bool, for the caret and focus styles: `<box v-if="focused" .../>`.
 
@@ -373,7 +433,7 @@ impl Board {
 }
 ```
 
-A component with its own `<rscript>` state can be repeated by `v-for` too: each row slot gets its own copy, so `<expansion-item v-for="g in s.groups" :label="g.name">` opens one row at a time. From Rust the store is a `Vec`, one per slot: `ui.expansion_item_1[2].open`. The state stays with the slot, not the item (as in Vue without `:key`), so it can't be in a `virtual` list.
+A component with its own `<rscript>` state can be repeated by `v-for` too: each row slot gets its own copy, so `<expansion-item v-for="g in s.groups" :label="g.name">` opens one row at a time. From Rust the store is a `Vec`, one per slot: `ui.expansion_item_1[2].open`. Without a key the state stays with the slot, not the item, as in Vue, so it can't be in a `virtual` list. With `:key="g.id"` next to the `v-for` it goes with the item instead, when rows are moved, added or removed. The key is a member of the item that no other item has.
 
 Every outer row has room for the inner list's `max` items, so keep both `max`es small (their product is at most 4,000). Lists go two deep, and a nested list can't be `virtual` itself. In a virtual list it can be the cells of its rows: 64 rows have room, so up to 125 cells each. A click event's `item` for an inner row is `outer * max + inner`.
 
@@ -407,11 +467,24 @@ Only the rows on screen (64 slots) are laid out and drawn, however long the `Vec
 
 What comes later covers what comes before it, labels too. Places in percent follow the size of the parent, so a chart drawn with them stretches with the window: `:x1="p.x + '%'"`. `examples/mission-control` has all three.
 
+### Screen readers
+
+People who can't see the window use it through a screen reader, like Orca. rui tells it what is on screen, and most of a page needs nothing for that: a box with `@click` is a button named by the text in it, a `v-model` box a text field, a `v-for` a list, and the components of `rui:kit` say what they are. Two things need words:
+
+- **A button with only an icon** has no name. Put a `<tooltip>` on it, or an `aria-label`.
+- **A control of your own** looks like something it doesn't say it is. Give it a `role` and its state:
+
+```html
+<box role="switch" aria-label="Dark mode" :aria-checked="page.dark" @click="page.dark = !page.dark">
+```
+
+A picture has an `alt`. [All attributes](reference.md#screen-readers). A test can check what is said: `screen.read_out()` is the page as a reader gets it, one element a line, and `screen.reader_press("Save")` presses a button by the name it is read with. The `no-label` problem that [`check()`](devkit.md#problems-it-finds) hints at is a control without a name.
+
 ### Scroll areas and images
 
-`<scroll class="h-80">` is a column whose content scrolls inside it, with its own scrollbar. It needs a height (`h-80`, `h-[320]`, `h-full`), or a `max-h-80` (or `max-h-screen`) to be as tall as its content until that. The wheel scrolls the area under the pointer until it reaches its end, then the one around it, then the page.
+`<scroll class="h-80">` is a column whose content scrolls inside it, with its own scrollbar. It needs a height (`h-80`, `h-[320]`, `h-full`), or a `max-h-80` (or `max-h-screen`) to be as tall as its content until that. The wheel scrolls the area under the pointer until it reaches its end, then the one around it, then the page. In a `v-for`, each row's `<scroll>` scrolls on its own, like the columns of a board.
 
-`<img src="assets/logo.png" class="w-12 h-12 rounded-full">` shows a PNG or JPEG, embedded in the binary at build time. `:src="store.photo"` shows a `rui::ImageSrc` from a store (a file path or bytes), loaded once it is on screen. `fit="cover"` (default) fills the box and crops; `fit="contain"` shows the whole picture.
+`<img src="assets/logo.png" class="w-12 h-12 rounded-full">` shows a PNG, JPEG or WebP picture, embedded in the binary at build time. Of a GIF it shows the first frame. `:src="store.photo"` shows a `rui::ImageSrc` from a store (a file path or bytes), loaded once it is on screen, on another thread: until then its place is empty. `fit="cover"` (default) fills the box and crops; `fit="contain"` shows the whole picture.
 
 ## Utilities
 
@@ -463,6 +536,21 @@ fn main() -> Result<(), rui::Error> {
 
 `examples/rs-process-manager` is built this way. `rui::run(window, state, |ui, event, control| ...)` is the lowest level: one closure gets every [`Event`](reference.md#events).
 
+### Before the window closes
+
+`close` runs when the user closes the window. Save there what must not be lost, or keep the window open and ask:
+
+```rust
+fn close(&mut self, ui: &mut ui::UiState, ctl: &mut Control) {
+    if ui.notes.unsaved() {
+        ui.notes.asking = true;  // opens a <confirm v-model="notes.asking">
+        ctl.stay_open();
+    }
+}
+```
+
+`rui::exit()` in an action closes it for good: `@ok="notes.discard"` in that dialog would call it. `examples/db-client` does this. A test closes the window with `screen.close()`, and `screen.exited()` tells whether it did.
+
 ## Testing
 
 `rui::testing::Screen` runs a UI without a window and drives it the way a user would, like Vue Test Utils: find what is shown by its text, click it, type, drag, then check the state and the screen.
@@ -495,6 +583,8 @@ mod tests {
 | `ui()`, `ui_mut()` then `update()` | The state, to check it or change it. |
 | `check()` | Fails if something shown is cut off, out of reach, hard to read or overlapping, in windows of several widths. [What it finds](devkit.md#problems-it-finds). |
 | `monkey(seed, steps)` | Clicks, types, drags and scrolls at random, and fails if anything breaks. |
+| `read_out()`, `reader_press(name)`, `reader_set(name, value)`, `reader_step(name, up)` | What a [screen reader](#screen-readers) is told, and what it can do. |
+| `choose_files(paths)` | What the next [file dialog](#choosing-files) answers. |
 | `settle()` | Waits for `rui::Background` work and shows what it brought. |
 | `resize(w, h)` | Another window size (`md:` styles start at 768). |
 
@@ -503,9 +593,9 @@ mod tests {
 Mount a component on a test page of its own, with the props you want to test, as Vue Test Utils' `mount(Component, { props })` does. A store on the page counts the events it sends. `tests/ui/confirm-button.rui`:
 
 ```html
-<import src="../../ui/components/confirm-button.rui" />
-
 <rscript>
+import confirm-button from "../../ui/components/confirm-button.rui";
+
 #[derive(rui::Store)]
 pub struct Events {
     pub confirmed: u32,

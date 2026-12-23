@@ -80,7 +80,9 @@ The engine has no window, GPU, fonts or clipboard of its own: it gets text measu
 | `engine/` | Everything between input and drawing. `hit` (what is at a point), `regions` (what scrolls and clips which boxes; hit testing and drawing both go by it), `pointer`, `keyboard`, `scrolling` (areas and virtual lists), `text` (caret and clipboard), `motion` (hover, press, transitions, ripples) and `scroll` (one scrolling thing). |
 | `engine/audit.rs`, `engine/inspect.rs` | Debug builds: what is wrong with what is shown, and what is where. |
 | `dev/`, `app/link.rs` | Debug builds: the table of where elements were written, saving and loading state, and the line to `rui-dev`. |
+| `aria.rs`, `engine/access.rs` | What a screen reader is told (an AccessKit tree, made from `Meta::aria` and what is interactive) and what it asks for. `app/window.rs` only passes both on. |
 | `background.rs` | `rui::Background`: work off the UI thread. |
+| `files.rs` | `rui::Files`: the desktop's file dialogs. |
 | `render/` | `wgpu`. `frame` is what to draw and in which order, `types` the boxes and labels, `fonts` fonts and shaped text, `image` pictures, `capture` screenshots, `drivers` which Vulkan drivers to load. |
 | `meta.rs` | `Meta`: the tables codegen writes. |
 | `layout.rs` | Helpers the generated layout calls: stacks, rows that wrap, lists, virtual windows, overlay placement. |

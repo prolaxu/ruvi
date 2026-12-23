@@ -10,12 +10,12 @@
 <toggle v-model="prefs.dark" label="Dark mode" />
 ```
 
-Each component is a file like one of yours, `crates/rui-build/kit/<section>/<component>.rui`: its `Props`, `Emits` and state in `<rscript>`, then its `<template>`. `<import src="rui:kit" />` brings them all; a section (`rui:kit/buttons`) or one component (`rui:kit/buttons/btn`) can be imported alone.
+Each component is a file like one of yours, `crates/rui-build/kit/<section>/<component>.rui`: its `Props`, `Emits` and state in `<rscript>`, then its `<template>`. `import { btn, input } from "rui:kit";` at the top of an `<rscript>` brings those, `import "rui:kit";` all of them, and `import "rui:kit/buttons";` a section.
 
 Conventions:
 - Flags are bare: `flat`, `outline`, `dense`, `rounded`.
 - Colors are token names: `color="primary"`, `positive`, `negative`, `warning`, `info`, `secondary`, `dark`, or your own.
-- Values use `v-model`.
+- Values use `v-model`, also on a field of a `v-for` item.
 - Events use `@name`, with `emits` and `$emit` as in Vue.
 - Parts are named slots: `<template #action>`.
 
@@ -33,9 +33,9 @@ Conventions:
 | Utility classes, `:class`, `hover:`/`press:`/`focus:`, `md:` breakpoints | ✅ | styling |
 | A component's own `<rscript>` state, one copy per use (also inside `<component>`) | ✅ | expansion-item |
 | Inline handlers: `@click="on = !on"`, `n += 1`, `a = b; store.save()` | ✅ | small components |
-| `v-model` on components (a `model` prop) | ✅ | checkbox, toggle, radio, tabs… |
+| `v-model` on components (a `model` prop), also in `v-for` rows | ✅ | checkbox, toggle, radio, tabs… |
 | Named slots with fallback content (`<slot name="x">…</slot>`, `<template #x>`) | ✅ | card, layout, banner |
-| Component events (`emits="remove"`, `$emit('remove')`, `@remove` at the use site), with a value (`Picked(i32)`, `$event`) | ✅ | chip, dialog |
+| Component events (`Remove` in `Emits`, `$emit('remove')`, `@remove` at the use site), with values (`Picked(i32)`, `$event`) | ✅ | chip, dialog |
 | Bare flags (`<btn flat/>`) and color names (`color="primary"`) | ✅ | every component |
 | Fixed `:class` entries overriding base utilities (`'h-8': dense`) | ✅ | size and style modifiers |
 | `v-if` on a component's root | ✅ | tab-panel |
@@ -50,7 +50,7 @@ Conventions:
 | Percent widths inside a row (were applied twice) | ✅ fixed | range, any `w-1/2` in a row |
 | `#[rui(default = 20)]` for a float field (no Rust warning) | ✅ | |
 | Icons: `<icon name="search">`, 874 names (Font Awesome 4.7 built in, plus Material names like `close`, `settings`, `more_vert`); `:name="on ? 'check' : 'close'"`; unknown names are a build error with a suggestion | ✅ | icon, icons in btn, chip, avatar, banner, notify, menu-item |
-| Images: `<img src="assets/x.png">` (embedded at build time) or `:src` from a store (`rui::ImageSrc`); PNG and JPEG; `fit="cover"`/`contain`; loaded only once on screen | ✅ | img, avatar with a picture |
+| Images: `<img src="assets/x.png">` (embedded at build time) or `:src` from a store (`rui::ImageSrc`); PNG, JPEG, WebP and still GIFs; `fit="cover"`/`contain`; loaded only once on screen | ✅ | img, avatar with a picture |
 | Text editing: a caret, mouse and Shift selection, double-click words, Ctrl+A/C/X/V, Home/End, Ctrl+arrows by word, undo and redo; `multiline` inputs and wrapping text (`whitespace-normal`) | ✅ | textarea |
 | Keyboard focus: Tab moves through buttons and fields in order, stays inside an open dialog, and scrolls the focused element into view | ✅ | forms, dialogs |
 | Virtual lists: `v-for ... virtual` on fixed-height rows lays out only the rows on screen (10,000 rows cost the same as 30) | ✅ | virtual-scroll, long tables |
@@ -59,6 +59,7 @@ Conventions:
 | Keys: `@keydown.left`, `@keydown.ctrl.s`; up and down in open menus | ✅ | slider, range, number-input, rating, select |
 | Right click: `@contextmenu`, and `<overlay position="pointer">` | ✅ | context-menu |
 | `<overlay timeout="5">` closes by itself | ✅ | notify |
+| Screen readers: `role` and `aria-…`; every component says what it is, its name and its state | ✅ | all |
 | `opacity`, and `:disabled` for clicks, keys, focus and hover | ✅ | `disable` on buttons and inputs |
 
 ## Layout
@@ -103,7 +104,7 @@ Conventions:
 | select, select-option | ✅ | `display` for what the closed field shows |
 | autocomplete | ✅ | your store filters: `@change` fills a list of `<select-option>`s; `:empty` hides it |
 | slider | ✅ | `min`, `max`, `step`, `label`; arrows, Page Up / Down, Home, End |
-| range | ✅ | `:lo` and `:hi` (two fields), `min`, `max`, `step` |
+| range | ✅ | `v-model:lo` and `v-model:hi` (two fields), `min`, `max`, `step` |
 | date | ✅ | a calendar; the value is `"2026-03-09"`; weeks start on Monday. Not inside a `v-for` |
 | time | ✅ | the value is `"14:30"`; `step` for the minutes |
 | color-picker | ✅ | the value is a `rui::Color`: hue, saturation and brightness sliders, hex, swatches |

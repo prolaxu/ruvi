@@ -65,9 +65,11 @@ impl Todos {
 A page uses it by name. `ui/pages/todos-page.rui`, shortened:
 
 ```html
-<import src="../theme.rui" />
-<import src="../components/todo-item.rui" />
-<rscript src="../stores/todos.rs" />
+<rscript>
+import "../theme.rui";
+import "../stores/todos.rs";
+import todo-item from "../components/todo-item.rui";
+</rscript>
 
 <template>
     <card>
@@ -129,6 +131,7 @@ The process manager example uses about 100 MB of memory, mostly the NVIDIA drive
 - [Reference](docs/reference.md): every element, attribute, event and key.
 - [Components](docs/components.md): the kit, and what is done and planned.
 - [Dev kit](docs/devkit.md): `rui-dev`, with hot reload, the inspector and automatic checks.
+- [Shipping](docs/shipping.md): a release build, its icon and `.desktop` file, and what it needs to run.
 - [Architecture](docs/architecture.md): how the compiler and runtime work, for contributors.
 - [Contributing](CONTRIBUTING.md) and the [changelog](CHANGELOG.md).
 
@@ -162,7 +165,7 @@ The process manager example uses about 100 MB of memory, mostly the NVIDIA drive
 
 ```sh
 python3 editors/vscode-rui/pack.py
-cursor --install-extension editors/vscode-rui/rui-lang-0.7.0.vsix   # or: code --install-extension ...
+cursor --install-extension editors/vscode-rui/rui-lang-0.9.0.vsix   # or: code --install-extension ...
 cargo build --release -p rui-build --bin rui-check                  # for live errors
 ```
 
@@ -172,13 +175,13 @@ cargo build --release -p rui-build --bin rui-check                  # for live e
 
 These are deliberate, for now:
 
-- The tree is fixed at build time. Lists vary only in length, up to their `max` (or without limit when `virtual`), and nest two deep. A component's own `<rscript>` state inside `v-for` belongs to the row slot, not the item, and its store can't hold a list (so `<date>` can't be in one).
-- A `<scroll>` can't be inside `v-for`.
-- No screen reader support yet.
-- Padding, gap and shadow can't be bound to state (they can change with window width, through `md:` utilities); `bg`, `border`, `radius`, text `color`, sizes and `v-if` can. Ids are static.
+- The tree is fixed at build time. Lists vary only in length, up to their `max` (or without limit when `virtual`), and nest two deep. A component whose own state holds a list, like `<date>`, can't be in a `v-for`.
+- The rows of a `virtual` list all have the same height.
+- One window per app.
+- `margin`, `align` and `justify` can't follow state (they can change with window width, through `md:` utilities). Ids are static.
 - A `<text>`'s size and color don't change with window width; only its visibility does (`md:hidden`).
 - Store fields must be plain values or `Vec`s of items; a store can't hold another store.
-- Linux only (Vulkan, with an OpenGL fallback).
+- Made for and tested on Linux (Vulkan, with an OpenGL fallback). It builds for Windows and macOS, but nobody has tried it there.
 
 ## Develop
 

@@ -2,7 +2,7 @@
 
 ## Set up
 
-You need Rust 1.80 or newer, a Linux desktop with Vulkan or OpenGL, and Node.js for the editor extension's tests.
+You need Rust 1.90 or newer, a Linux desktop with Vulkan or OpenGL, and Node.js for the editor extension's tests.
 
 ```sh
 cargo run -p gallery          # every component on one page
@@ -16,11 +16,15 @@ The same checks as CI:
 
 ```sh
 cargo fmt --all
-cargo clippy --workspace --all-targets
+cargo clippy --workspace --all-targets -- -D warnings
 RUSTFLAGS="-D warnings" cargo test --workspace
 cargo run -q -p rui-build --bin rui-check -- $(git ls-files '*.rui')
 node editors/vscode-rui/test/run.js
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+cargo build -p counter && ci/window.sh     # needs xvfb, xdotool and Mesa
 ```
+
+`ci/window.sh` covers what the tests can't: a real window, on Vulkan and on the OpenGL fallback, that opens, draws and closes.
 
 Debug builds leave out most debug info, to keep them small: each test program holds all of `wgpu`. Set `debug = true` in `[profile.dev]` to step through one in a debugger.
 

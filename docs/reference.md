@@ -12,22 +12,30 @@ Every element, attribute, event and key. The [guide](guide.md) explains how they
 | `<box>` | A column that draws itself: background, border, corner radius, shadow. A `row` or `col` also draws itself if it has `bg`, `shadow`, `border` or `id`. |
 | `<text>` | Text, with `{{ expr }}` for values. It wraps when it doesn't fit, unless `whitespace-nowrap` or `truncate`; `font-mono` and `highlight="path::to::fn"` are for code; `text-center` centers the lines then. |
 | `<icon name="search">` | An icon from the built-in set (Font Awesome 4.7, plus Material names). |
-| `<img src="...">` | A PNG or JPEG picture. |
+| `<img src="...">` | A PNG, JPEG or WebP picture, or the first frame of a GIF. `alt` says what it shows; `alt=""` that it is only there for its looks. |
 | `<line x1 y1 x2 y2 stroke="2 $accent">` | A line between two points of what it is in, taking no room. `curve` makes it leave and arrive level, for joining boxes. The ends are pixels or percentages, and can follow state: `:x1="p.x + '%'"`; so can the stroke: `:stroke="'2 ' + p.color"`. |
 | `<scroll>` | A column with a `height`, or a `max-height`, whose content scrolls. It can hold other `<scroll>`s. `sideways`: it scrolls left and right instead. |
 | `<overlay>` | Content on top of the page: dialogs, drawers, menus, tooltips. Never wider than the window; `position="anchor"` opens above its parent when there is no room below, and `position="caret"` does the same at the caret of the field being typed in. [More](#overlays). |
 | `<slot/>` | In a component: the children it was given. |
 | `<my-component>` | A component, with its props as attributes and its events as `@event`. |
 
-Every element also takes `v-if`, `v-else-if`, `v-else` and `v-for`.
+Every element also takes `v-if`, `v-else-if`, `v-else` and `v-for`, and with `v-for` a `:key`: a member of the item that no other item has, so that a component's own state follows its item. All but `<line>` take [`role` and `aria-…`](#screen-readers).
 
 ## Components
 
 | In a component's `<rscript>` | Means |
 | --- | --- |
-| `#[derive(rui::Props)] struct Props { ... }` | Its props, one per field. `String` is text, `f32` and other numbers a number, `bool` a flag (default `false`), `rui::Color` a color or token. |
-| `#[rui(default = "...")]` on a prop | Its default; without one (and not a `bool`), the prop must be given. |
-| `#[derive(rui::Emits)] enum Emits { ... }` | Its events, one per variant: `ValueChanged` is `@value-changed`, sent with `$emit('value-changed')`. `Picked(i32)` carries a value: `$emit('picked', id)`, read as `$event` in the handler. |
+| `#[derive(rui::Props)] struct Props { ... }` | Its props, one per field. `String` is text, `f32` and other numbers a number, `bool` a flag (default `false`), `rui::Color` a color or token, `Todo` or `Vec<Todo>` a list's item or a list. `Option<String>` need not be given: test it with `note.is_some()` or `note.is_none()`. |
+| `#[rui(default = "...")]` on a prop | Its default; without one (and not a `bool`), the prop must be given. A prop that the component changes and that isn't given is its own state. |
+| `#[derive(rui::Emits)] enum Emits { ... }` | Its events, one per variant: `ValueChanged` is `@value-changed`, sent with `$emit('value-changed')`. `Picked(i32)` carries a value: `$emit('picked', id)`, read as `$event` in the handler. `Moved(i32, i32)` carries several, `$event.0` and `$event.1`; `Opened(Todo)` an item, `$event.name`. |
+| `import { a, b } from "...";` | At the top: components from `rui:kit`, a folder or a `.rui` file. `import "...";` takes a whole `.rui` file, or a store in a `.rs` file. Paths are relative, or start at the project's `ui/` folder: `@/components/card.rui`. |
+
+| Where it is used | Means |
+| --- | --- |
+| `:open="page.open"` | Gives a prop its value. The component can't change it. |
+| `v-model="page.on"`, `v-model:open="page.open"` | Also lets the component change the field: a store's, or a `v-for` item's. |
+| `@update:open="page.asked($event)"` | Runs when the component changes `open`, with the new value. |
+| `v-model.trim="page.name"` | For text: without the spaces around it once the field is left or submitted. |
 | `#[derive(rui::Store)] struct ...` | Its own state, used by bare name; a copy per use, and per `v-for` row. |
 
 The short forms, `props="label tone=$accent"` and `emits="confirmed"` on the `<template>` or `<component>`, mean the same; a component uses one form or the other.
@@ -46,8 +54,8 @@ These go on `row`, `col` and `box`, or in a `<class>`. Attributes on the element
 | `max-height` | On a `<scroll>`: a number, or `screen`. |
 | `overflow` | `hidden` cuts everything inside off at the rounded edge. |
 | `child-radius` | The corner radius of its children, over their own: `*:rounded-none`. |
-| `padding`, `margin` | 1–4 numbers, as in CSS. |
-| `gap` | Space between children. |
+| `padding`, `margin` | 1–4 numbers, as in CSS. The padding can follow state: `:padding="n"`, or a text to pick, `:padding="small ? '4 8' : '12 16'"`; so can one side, `:padding-left="depth * 16"`. |
+| `gap` | Space between children, or `gap-x` and `gap-y`. Bound: `:gap="small ? 4 : 12"`, but not around the rows of a `v-for`. |
 | `justify` | Main axis: `start`, `center`, `end`, `between`. |
 | `align` | Cross axis: `start`, `center`, `end`. |
 | `wrap` | `true` on a `<row>`. |
@@ -59,7 +67,7 @@ These go on `row`, `col` and `box`, or in a `<class>`. Attributes on the element
 | `bg` | `#hex`, `$color`, `$gradient`, `linear(#a, #b)`, `transparent`, or bound: `:bg="on ? $accent : transparent"`. |
 | `border` | `width color`, like `1 #334155` or `1 $line`, or bound: `:border="on ? '2 ' + color : 'none'"`. |
 | `radius` | Corner radius. |
-| `shadow` | `x y blur color`, `$shadow`, or `none`. |
+| `shadow` | `x y blur color`, `$shadow`, or `none`. Bound, it picks between those: `:shadow="on ? '0 4 12 #00000066' : 'none'"`. |
 | `transition` | Milliseconds. State changes ease instead of jumping. |
 | `opacity` | 0 to 1, or `opacity-50`: fades the box and all in it. Bound: `:opacity="on ? 1 : 0.5"`. |
 | `arc` | 0 to 1: draws only that part of a ring as wide as the `border`, clockwise from the top. Bound: `:arc="job.done"`. |
@@ -113,6 +121,20 @@ They go on an element, a component or the window's `<template>`, and count for e
 
 One that closes gives the focus back to what had it before.
 
+## Screen readers
+
+What an element is and says is worked out from the page: a box with `@click` is a button named by the text in it, or else by its tooltip; a `v-model` box is a text field; a `v-for` is a list; an `<overlay>` is a dialog named by its first text, and a `passive` one is read out when it opens. These attributes say more, or something else:
+
+| Attribute | Values |
+| --- | --- |
+| `role` | What it is: `button`, `link`, `checkbox`, `switch`, `radio`, `radiogroup`, `tab`, `tablist`, `tabpanel`, `menu`, `menuitem`, `combobox`, `listbox`, `option`, `slider`, `progressbar`, `dialog`, `alertdialog`, `alert`, `status`, `tooltip`, `heading`, `img`, `list`, `listitem`, `tree`, `treeitem`, `table` and its parts. |
+| `aria-label` | Its name, over the text in it. |
+| `aria-checked`, `aria-selected`, `aria-expanded` | True or false, usually bound: `:aria-checked="on"`. |
+| `aria-valuenow`, `aria-valuemin`, `aria-valuemax` | The numbers of a slider or a progress bar. |
+| `aria-hidden` | It and what is in it are left out. |
+
+The [guide](guide.md#screen-readers) has an example.
+
 ## Text
 
 `<text>` takes:
@@ -146,8 +168,9 @@ A weight the font doesn't have falls back to the nearest one it does, as in CSS.
 | `Event::Hover { target, item }` | The cursor moved onto a different box with an id. |
 | `Event::Key { key, text, modifiers }` | A key the runtime didn't use for focus or scrolling. |
 | `Event::Resize { width, height }` | The window was resized. |
+| `Event::Close` | The user is closing the window. It closes after this, unless you call `control.stay_open()`. Not sent for `control.exit()` and `rui::exit()`. |
 
-With `rui::launch`, each of these calls the `App` method of the same name. `view` is called after `start`, `tick`, `click` and `key`; `@click` actions run before `click`.
+With `rui::launch`, each of these calls the `App` method of the same name. `view` is called after `start`, `tick`, `click`, `key` and `close`; `@click` actions run before `click`.
 
 ## Keyboard
 
