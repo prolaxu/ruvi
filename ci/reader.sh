@@ -23,6 +23,15 @@ for dir in /usr/libexec /usr/lib/at-spi2-core /usr/lib; do
 done
 "$launcher" --launch-immediately --a11y=1 --screen-reader=1 &
 bus=$!
+# If the app asks first, D-Bus starts another launcher for it, which says that
+# no screen reader is running.
+tries=0
+until dbus-send --session --print-reply --dest=org.freedesktop.DBus / \
+    org.freedesktop.DBus.NameHasOwner string:org.a11y.Bus | grep -q 'boolean true'; do
+    tries=$((tries + 1))
+    [ $tries -lt 100 ] || { echo "the accessibility bus didn't start" >&2; exit 1; }
+    sleep 0.1
+done
 "$app" &
 pid=$!
 trap 'kill $pid $bus 2>/dev/null || true' EXIT
