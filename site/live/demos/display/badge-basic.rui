@@ -1,0 +1,11 @@
+<import src="ruvi:kit" />
+
+<template title="Badges" height="110">
+    <row class="p-6 gap-3 items-center flex-wrap">
+        <badge label="New" />
+        <badge label="Passing" color="positive" />
+        <badge label="Failing" color="negative" />
+        <badge label="Beta" color="warning" outline />
+        <badge label="Plain" color="info" text-color="text" />
+    </row>
+</template>

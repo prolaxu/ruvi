@@ -1,0 +1,20 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = true)]
+    pub loading: bool,
+}
+</rscript>
+
+<template title="Over a card" height="290">
+    <col class="p-6 gap-4">
+        <card class="overflow-hidden">
+            <card-section title="Quarterly numbers" caption="From the server"><text class="text-sm text-muted">What is under the cover can't be clicked.</text></card-section>
+            <card-actions><btn label="Open" flat /></card-actions>
+            <inner-loading :showing="page.loading" label="Loading" />
+        </card>
+        <btn :label="page.loading ? 'Finish loading' : 'Load again'" outline dense @click="page.loading = !page.loading" />
+    </col>
+</template>

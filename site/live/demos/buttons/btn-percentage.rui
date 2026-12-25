@@ -1,0 +1,19 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 40)]
+    pub done: u32,
+}
+</rscript>
+
+<template title="How far it is" height="178">
+    <row class="p-6 gap-3 flex-wrap">
+        <btn label="Uploading" loading :percentage="page.done" />
+        <btn label="In your own words" loading outline>
+            <template #loading><text class="text-sm text-text">{{ page.done }}%</text></template>
+        </btn>
+        <btn label="More" flat @click="page.done = page.done >= 100 ? 0 : page.done + 20" />
+    </row>
+</template>

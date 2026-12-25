@@ -1,0 +1,16 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub query: String,
+    pub asked: u32,
+}
+</rscript>
+
+<template title="Wait until the typing stops" height="170">
+    <col class="p-6 gap-3">
+        <input v-model="page.query" label="Search" debounce="400" @change="page.asked += 1" />
+        <text class="text-sm text-muted">Searched {{ page.asked }} times</text>
+    </col>
+</template>

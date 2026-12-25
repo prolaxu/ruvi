@@ -92,14 +92,12 @@ problems and network requests.
 
 Usage: ruvi dev [--no-window] [cargo build options, like -p my-app]
 
-  --no-window   only run the app, and print to the terminal";
+  --no-window   only run the app, and print to the terminal
 
-#[cfg(not(unix))]
-fn dev(_: Vec<String>) -> ExitCode {
-    fail("`ruvi dev` doesn't work on Windows yet; `cargo run` runs the app")
-}
+Builds leave the computer usable: they run at the lowest priority, on at most
+half of the cores, with 2 GB of free memory for each. -j 12 or CARGO_BUILD_JOBS
+set the number of jobs, and RUVI_DEV_NICE=0 the normal priority.";
 
-#[cfg(unix)]
 fn dev(mut args: Vec<String>) -> ExitCode {
     let all = args.len();
     args.retain(|a| a != "--no-window");
@@ -115,7 +113,6 @@ fn dev(mut args: Vec<String>) -> ExitCode {
 }
 
 /// The app, with messages in the terminal.
-#[cfg(unix)]
 fn terminal(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
     use ruvi_cli::runner::{Message, Runner};
     let (_orders, inbox) = std::sync::mpsc::channel();
@@ -132,7 +129,6 @@ fn terminal(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// The app, and the tools in a window of their own.
-#[cfg(unix)]
 fn window(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
     use ruvi_cli::runner::{Order, Runner};
     use ruvi_cli::ui;
@@ -141,7 +137,7 @@ fn window(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
     let messages = view.tools.connect(orders.clone());
     let runner = Runner::new(args, true, move |m| messages.send(m))?;
     let running = std::thread::spawn(move || runner.run(inbox));
-    let done = ruvi::launch(ui::WINDOW, view, ());
+    let done = ruvi::launch(ui::WINDOW, view, ruvi_cli::pointer::Pointer);
     let _ = orders.send(Order::Stop);
     let _ = running.join();
     Ok(done?)

@@ -1,0 +1,11 @@
+<import src="ruvi:kit" />
+
+
+<template title="Icons and more at the end" height="220">
+    <col class="p-6 gap-0.5">
+        <tree-item label="src" icon="folder" color="warning" open><badge label="2" /></tree-item>
+        <tree-item label="lib.rs" icon="file" level="1" leaf selected />
+        <tree-item label="a-file-with-a-name-that-is-longer-than-the-window-is-wide.rs" icon="file" level="1" leaf />
+        <tree-item label="target" icon="folder" color="warning" disable />
+    </col>
+</template>

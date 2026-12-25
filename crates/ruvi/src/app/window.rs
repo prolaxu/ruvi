@@ -8,12 +8,13 @@ use super::system::{modifier, shortcuts, Room, SystemClipboard, PHONE};
 use super::{Control, Event, View, WindowConfig};
 use crate::asks::Opened;
 use crate::background::Bell;
+use crate::clock::Instant;
 use crate::engine::{Clipboard, Engine, Phase};
 use crate::render::Renderer;
 use crate::Error;
 use std::any::Any;
 use std::sync::{Arc, Weak};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
@@ -31,6 +32,8 @@ const REOPEN_WAIT: Duration = Duration::from_millis(200);
 const TELL: Duration = Duration::from_millis(200);
 /// The longest step an animation takes, after a stall.
 const MAX_STEP: f32 = 1.0 / 20.0;
+/// How long after the last frame the GPU is surely done with it.
+const REST: Duration = Duration::from_millis(300);
 /// No event tells that a phone's keyboard comes or goes. So ruvi looks: often
 /// while it should be on its way, and now and then while one types.
 const KEYBOARD_MOVES: Duration = Duration::from_millis(1200);
@@ -56,8 +59,27 @@ where
         let engine = Engine::new(view, size, reduced);
         return super::bench::run(frames, &config, engine, &mut handler);
     }
+    #[cfg(target_family = "wasm")]
+    return serve(Some(Box::new(Shell::new(
+        config,
+        view,
+        handler,
+        Opened::default(),
+    ))));
+    #[cfg(not(target_family = "wasm"))]
+    run_here(config, view, handler)
+}
+
+/// Runs the event loop until the last window closes.
+#[cfg(not(target_family = "wasm"))]
+fn run_here<V, F>(config: WindowConfig, view: V, mut handler: F) -> Result<(), Error>
+where
+    V: View + 'static,
+    F: FnMut(&mut V, Event<'_>, &mut Control) + 'static,
+{
     if cfg!(debug_assertions) && std::env::var_os("RUVI_DEV_HEADLESS").is_some() {
-        super::link::headless(Engine::new(view, size, true), &mut handler);
+        let size = (config.width as f32, config.height as f32);
+        super::link::headless(&config, Engine::new(view, size, true), &mut handler);
         return Ok(());
     }
     #[cfg_attr(not(target_os = "android"), allow(unused_mut))]
@@ -90,7 +112,50 @@ where
     windows.error.map_or(Ok(()), Err)
 }
 
+#[cfg(target_family = "wasm")]
+thread_local! {
+    /// To the page's event loop, once it runs.
+    static PROXY: std::cell::OnceCell<Proxy> = const { std::cell::OnceCell::new() };
+}
+
+/// Starts the page's one event loop with the window `first`, or tells the one
+/// that runs to open the windows that were asked for. Returns at once: the
+/// browser calls it from now on, and it never ends.
+#[cfg(target_family = "wasm")]
+pub(crate) fn serve(first: Option<Box<dyn Win>>) -> Result<(), Error> {
+    use winit::platform::web::EventLoopExtWebSys;
+    if let Some(proxy) = PROXY.with(|p| p.get().cloned()) {
+        if first.is_some() {
+            return Err(Error::EventLoop(
+                winit::error::EventLoopError::RecreationAttempt,
+            ));
+        }
+        let _ = proxy.send_event(Wake::Look);
+        return Ok(());
+    }
+    std::panic::set_hook(Box::new(|p| crate::web::log(&p.to_string())));
+    let event_loop: EventLoop<Wake> = EventLoop::with_user_event()
+        .build()
+        .map_err(Error::EventLoop)?;
+    let proxy = event_loop.create_proxy();
+    let bell = proxy.clone();
+    Bell::here().on_ring(move || {
+        let _ = bell.send_event(Wake::Look);
+    });
+    PROXY.with(|p| p.set(proxy.clone())).ok();
+    event_loop.set_control_flow(ControlFlow::Wait);
+    event_loop.spawn_app(Windows {
+        all: first.into_iter().collect(),
+        proxy,
+        error: None,
+    });
+    Ok(())
+}
+
 fn reduced_motion() -> bool {
+    #[cfg(target_family = "wasm")]
+    return crate::web::reduced_motion();
+    #[cfg(not(target_family = "wasm"))]
     std::env::var_os("RUVI_REDUCED_MOTION").is_some_and(|v| v != "0")
 }
 
@@ -110,6 +175,9 @@ where
 /// One of the app's windows, whatever its UI.
 pub(crate) trait Win {
     fn id(&self) -> Option<WindowId>;
+    /// Where in the page it goes, before it opens.
+    #[cfg(target_family = "wasm")]
+    fn draw_on(&mut self, canvas: Option<web_sys::HtmlCanvasElement>);
     /// Opens it, if it isn't yet.
     fn open(&mut self, event_loop: &ActiveEventLoop, proxy: &Proxy) -> Result<(), Error>;
     fn event(&mut self, event: WindowEvent);
@@ -153,11 +221,13 @@ impl Windows {
             }
             for n in new {
                 let mut w = (n.shell)(n.config, n.ui, n.handle.clone());
+                #[cfg(target_family = "wasm")]
+                w.draw_on(n.canvas);
                 match w.open(event_loop, &self.proxy) {
                     Ok(()) => self.all.push(w),
                     // The app goes on with those it has.
                     Err(e) => {
-                        eprintln!("ruvi: can't open the window {:?}: {e}", n.config.title);
+                        crate::util::say(&format!("can't open {:?}: {e}", n.config.title));
                         n.handle.gone();
                     }
                 }
@@ -169,12 +239,17 @@ impl Windows {
             Some(end) => {
                 exit |= !matches!(end, End::Closed);
                 if let End::Failed(e) = end {
+                    // Nobody waits for it there.
+                    if cfg!(target_family = "wasm") {
+                        crate::util::say(&e.to_string());
+                    }
                     self.error.get_or_insert(e);
                 }
                 false
             }
         });
-        if exit || self.all.is_empty() {
+        // In a browser the page stays, and may open others.
+        if (exit || self.all.is_empty()) && !cfg!(target_family = "wasm") {
             event_loop.exit();
         }
     }
@@ -289,6 +364,12 @@ struct Shell<V, F> {
     clipboard: SystemClipboard,
     /// When the last frame was, while something moves.
     last_frame: Option<Instant>,
+    /// Nobody can see it: the system says so, or it has no size, as Windows
+    /// does with one that is minimized. No frames are drawn then.
+    covered: bool,
+    empty: bool,
+    /// When to give back what the GPU used for the last frames.
+    rest: Option<Instant>,
     tick: Option<Duration>,
     next_tick: Option<Instant>,
     /// The hand cursor is shown.
@@ -306,6 +387,13 @@ struct Shell<V, F> {
     /// clicks there.
     pressed: (f32, f32),
     pressed_test: String,
+    /// A frame was asked for and hasn't come. In a browser, asking again puts
+    /// it off: next to a window that moves, it would never come.
+    #[cfg(target_family = "wasm")]
+    asked: bool,
+    /// The part of the page it is on; without one it covers the page.
+    #[cfg(target_family = "wasm")]
+    canvas: Option<web_sys::HtmlCanvasElement>,
 }
 
 impl<V, F> Drop for Shell<V, F> {
@@ -333,6 +421,9 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             reopened: 0,
             clipboard: SystemClipboard::default(),
             last_frame: None,
+            covered: false,
+            empty: false,
+            rest: None,
             tick: None,
             next_tick: None,
             pointer: false,
@@ -343,6 +434,10 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             link: None,
             pressed: (0.0, 0.0),
             pressed_test: String::new(),
+            #[cfg(target_family = "wasm")]
+            asked: false,
+            #[cfg(target_family = "wasm")]
+            canvas: None,
         }
     }
 
@@ -382,10 +477,29 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         if let Some(text) = crate::asks::take_copy() {
             self.clipboard.set(text);
         }
+        if let Some(r) = &mut self.renderer {
+            for path in crate::asks::take_preloads() {
+                r.preload_image(crate::ImageSrc::Path(path.into()));
+            }
+        }
+        let hidden = self.hidden();
+        if let Some(r) = self.renderer.as_mut().filter(|_| hidden) {
+            // Only the layout keeps up, which timeouts and scrolling go by.
+            self.engine.layout(r.fonts());
+            r.skip();
+        }
         let Some(w) = self.renderer.as_ref().and_then(Renderer::window) else {
             return;
         };
-        if self.engine.redraw {
+        #[cfg(target_family = "wasm")]
+        let ask = !self.asked && !hidden;
+        #[cfg(target_family = "wasm")]
+        {
+            self.asked |= self.engine.redraw && ask;
+        }
+        #[cfg(not(target_family = "wasm"))]
+        let ask = !hidden;
+        if self.engine.redraw && ask {
             w.request_redraw();
         }
         let caret = self.engine.caret();
@@ -408,14 +522,30 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         }
     }
 
+    fn hidden(&self) -> bool {
+        self.covered || self.empty
+    }
+
+    /// Whether it can be seen changed.
+    fn seen(&mut self, was_hidden: bool) {
+        if was_hidden != self.hidden() {
+            // Animations go on where they were.
+            self.last_frame = None;
+            self.engine.redraw = true;
+        }
+    }
+
     fn draw(&mut self) -> Result<(), Error> {
-        let Some(r) = &mut self.renderer else {
+        let hidden = self.hidden();
+        let Some(r) = self.renderer.as_mut().filter(|_| !hidden) else {
             return Ok(());
         };
         let now = Instant::now();
         let dt = self
             .last_frame
             .map_or(0.0, |t| (now - t).as_secs_f32().min(MAX_STEP));
+        // Slow motion.
+        let dt = dt * self.link.as_ref().map_or(1.0, Link::speed);
         let moving = make_frame(&mut self.engine, r, dt);
         let made = self.link.as_ref().map(|_| Instant::now());
         if r.render(&self.engine.frame)? {
@@ -428,6 +558,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             link.drew(Instant::now(), made - now, made.elapsed());
         }
         self.last_frame = moving.then_some(now);
+        self.rest = (!moving).then(|| now + REST);
         if !moving || self.told.is_none_or(|t| now - t > TELL) {
             self.tell_reader();
         }
@@ -467,7 +598,8 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             if self.reopened >= REOPENS {
                 return Err(Error::Lost(why));
             }
-            if self.reopened > 0 {
+            // A browser can't wait.
+            if self.reopened > 0 && !cfg!(target_family = "wasm") {
                 std::thread::sleep(REOPEN_WAIT);
             }
             self.reopened += 1;
@@ -548,6 +680,8 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             .with_visible(false)
             .with_window_icon(c.icon.and_then(icon));
         let attrs = named(attrs, c.app_id);
+        #[cfg(target_family = "wasm")]
+        let attrs = crate::web::placed(attrs, self.canvas.clone());
         let window = Arc::new(event_loop.create_window(attrs).map_err(Error::Window)?);
         self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(
             event_loop,
@@ -599,6 +733,16 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
                 true
             }
             _ => false,
+        }
+    }
+
+    /// `ruvi dev` asked for a window this big.
+    fn resize_to(&mut self, (w, h): (f32, f32)) {
+        let Some(window) = self.window() else { return };
+        // Narrower than the app allows, to see what breaks.
+        window.set_min_inner_size(None::<LogicalSize<f32>>);
+        if let Some(size) = window.request_inner_size(LogicalSize::new(w, h)) {
+            self.input(WindowEvent::Resized(size)); // no event comes then
         }
     }
 
@@ -717,6 +861,11 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Win for Shell<V, F> {
         self.window().map(Window::id)
     }
 
+    #[cfg(target_family = "wasm")]
+    fn draw_on(&mut self, canvas: Option<web_sys::HtmlCanvasElement>) {
+        self.canvas = canvas;
+    }
+
     fn open(&mut self, event_loop: &ActiveEventLoop, proxy: &Proxy) -> Result<(), Error> {
         if let Some(window) = self.paused.take() {
             // The state is as it was, so the next frame shows that.
@@ -775,8 +924,13 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Win for Shell<V, F> {
         if self.renderer.as_mut().is_some_and(Renderer::collect_images) {
             self.engine.redraw = true;
         }
+        let mut size = None;
         if let (Some(link), Some(r)) = (&mut self.link, &mut self.renderer) {
             link.answer(&mut self.engine, r.fonts());
+            size = link.take_size();
+        }
+        if let Some(size) = size {
+            self.resize_to(size);
         }
         self.update_window();
     }
@@ -807,9 +961,18 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Win for Shell<V, F> {
         if let (Some(link), Some(r)) = (&mut self.link, &mut self.renderer) {
             look = link.look(&mut self.engine, r.fonts(), now);
         }
+        if self.engine.redraw {
+            self.update_window();
+        }
+        if self.rest.is_some_and(|at| at <= now) {
+            self.rest = None;
+            if let Some(r) = &self.renderer {
+                r.rest();
+            }
+        }
         let keyboard = self.look_for_keyboard(now);
         let tick = self.next_tick.filter(|_| !frozen);
-        let all = [tick, self.wake, look, keyboard];
+        let all = [tick, self.wake, look, keyboard, self.rest];
         all.into_iter().flatten().min()
     }
 
@@ -833,7 +996,18 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         let engine = &mut self.engine;
         let event = match event {
             WindowEvent::CloseRequested => Some(Event::Close),
+            WindowEvent::Occluded(covered) => {
+                let was = self.hidden();
+                self.covered = covered;
+                self.seen(was);
+                None
+            }
             WindowEvent::Resized(size) => {
+                let was = self.covered || self.empty;
+                self.empty = size.width == 0 || size.height == 0;
+                if was != (self.covered || self.empty) {
+                    self.last_frame = None;
+                }
                 let room = Room::new((size.width, size.height), [0; 4]);
                 self.room = match PHONE {
                     true => r.window().map_or(room, Room::of),
@@ -850,6 +1024,10 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
                 None
             }
             WindowEvent::RedrawRequested => {
+                #[cfg(target_family = "wasm")]
+                {
+                    self.asked = false;
+                }
                 if let Err(e) = self.draw() {
                     self.end = Some(End::Failed(e));
                     return;
@@ -928,6 +1106,11 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             }
             WindowEvent::Ime(Ime::Preedit(text, _)) => {
                 engine.ime_preedit(&text);
+                None
+            }
+            // It was switched off while composing.
+            WindowEvent::Ime(Ime::Disabled) => {
+                engine.ime_preedit("");
                 None
             }
             WindowEvent::ModifiersChanged(m) => {

@@ -78,3 +78,8 @@ fn from_a_list_inside_the_component() {
     s.click("at Bob");
     assert_eq!(s.ui().page.picked, 0);
 }
+
+#[test]
+fn holds_up_under_stress() {
+    crate::stress::stress(screen, |_, _| {});
+}

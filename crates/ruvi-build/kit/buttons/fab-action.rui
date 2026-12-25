@@ -1,0 +1,38 @@
+<!-- One of the actions a <fab> opens:
+     <fab icon="add"><fab-action icon="mail" label="Mail" @click="ui.mail"/></fab>. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// Its icon.
+    #[ruvi(default = "")]
+    pub icon: String,
+    /// Text next to the icon. Without one, give it an `aria-label`.
+    #[ruvi(default = "")]
+    pub label: String,
+    /// `left` or `right` of the icon.
+    #[ruvi(default = "right")]
+    pub label_position: String,
+    /// Its color: a token's name, or any color.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    /// The color of what is on it.
+    #[ruvi(default = "$on-primary")]
+    pub text_color: ruvi::Color,
+    /// Corners that are only a little round.
+    pub square: bool,
+    /// Grayed out: no clicks, keys or focus.
+    pub disable: bool,
+}
+</rscript>
+
+<template>
+    <row role="menuitem" class="pressable w-fit min-h-10 min-w-10 px-3 py-1.5 gap-2 rounded-full justify-center items-center shadow-card press:scale-95"
+         :class="{ 'rounded-xl': square }" :bg="color" :disabled="disable" :opacity="disable ? 0.5 : 1">
+        <text v-if="label != '' && label_position == 'left'" class="text-sm font-semibold" :color="text_color">{{ label }}</text>
+        <icon v-if="icon != ''" :name="icon" class="text-base" :color="text_color" />
+        <text v-if="label != '' && label_position != 'left'" class="text-sm font-semibold" :color="text_color">{{ label }}</text>
+        <slot />
+    </row>
+</template>

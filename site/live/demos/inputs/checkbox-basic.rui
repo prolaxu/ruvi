@@ -1,0 +1,19 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = true)]
+    pub mail: bool,
+    pub news: bool,
+    pub off: bool,
+}
+</rscript>
+
+<template title="Checkboxes" height="190">
+    <col class="p-6 gap-2">
+        <checkbox v-model="page.mail" label="Mail me when it is done" />
+        <checkbox v-model="page.news" label="Send me news" color="positive" />
+        <checkbox v-model="page.off" label="Not available" disable />
+    </col>
+</template>

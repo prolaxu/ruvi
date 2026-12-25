@@ -5,6 +5,10 @@
         <avatar id="ada" label="Ada Lovelace" />
         <avatar id="more" text="+3" size="lg" square />
         <avatar id="icon" icon="search" label="Nobody" />
+        <avatar id="tiny" label="Tiny Tim" size="xs" />
+        <avatar id="huge" label="Big Ben" size="xl" font-size="30" />
+        <avatar id="nobody" />
+        <avatar id="own" label="Zoe"><box id="picture" class="w-full h-full bg-positive" /></avatar>
         <avatar id="red" label="Red" color="negative" text-color="dark" />
     </col>
 </template>

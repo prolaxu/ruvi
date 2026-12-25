@@ -1,0 +1,58 @@
+<!-- What a page puts in a component: named slots, in rows and in each other. -->
+<rscript>
+import slot-card from "@/parts/slot-card.rui";
+import slot-line from "@/parts/slot-line.rui";
+import slot-rows from "@/parts/slot-rows.rui";
+import tuner from "@/parts/tuner.rui";
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 4)]
+    pub fruits: Vec<Fruit>,
+    pub dense: bool,
+    pub picked: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Fruit {
+    pub name: String,
+    pub count: i32,
+    pub dense: bool,
+}
+
+impl Page {
+    pub fn pick(&mut self, i: usize) {
+        self.picked = self.fruits[i].name.clone();
+    }
+}
+</rscript>
+
+<template title="slots" width="600" height="900">
+    <col class="p-4 gap-2">
+        <text>picked {{ page.picked }}</text>
+        <slot-card title="bare" />
+        <slot-card title="full" dense>
+            <template #header><text>my header</text></template>
+            <slot-line name="in full" />
+            <template #footer><text>my footer</text></template>
+        </slot-card>
+        <slot-card v-for="(f, i) in page.fruits" :title="f.name" :dense="f.dense">
+            <template #header>
+                <box class="min-h-6 px-2" @click="page.pick(i)"><text>pick {{ f.name }}</text></box>
+            </template>
+            <slot-line :name="f.name" />
+            <slot-card :title="'inner ' + f.name">
+                <template #footer><tuner :name="f.name" /></template>
+            </slot-card>
+        </slot-card>
+        <slot-rows :items="page.fruits" />
+        <slot-rows :items="page.fruits" :dense="page.dense">
+            <template #row="{ item, index }">
+                <box class="min-h-6 px-2" @click="item.count += 1">
+                    <text>{{ index }} {{ item.name }} x{{ item.count }}</text>
+                </box>
+                <slot-line :name="'my ' + item.name" />
+            </template>
+        </slot-rows>
+    </col>
+</template>

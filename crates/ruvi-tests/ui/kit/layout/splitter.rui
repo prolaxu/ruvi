@@ -7,6 +7,16 @@ pub struct Page {
     pub at: f32,
     #[ruvi(default = 50)]
     pub off: f32,
+    #[ruvi(default = 25)]
+    pub high: f32,
+    #[ruvi(default = 200)]
+    pub side: f32,
+    #[ruvi(default = 100)]
+    pub panel: f32,
+    #[ruvi(default = 60)]
+    pub top: f32,
+    #[ruvi(default = 30)]
+    pub back: f32,
 }
 </rscript>
 
@@ -19,6 +29,27 @@ pub struct Page {
         <splitter v-model="page.off" disable>
             <template #before><text>One</text></template>
             <template #after><text>Two</text></template>
+        </splitter>
+        <splitter v-model="page.high" horizontal class="h-[200]" separator-aria-label="Height">
+            <template #before><text>Upper</text></template>
+            <template #after><text>Lower</text></template>
+        </splitter>
+        <splitter v-model="page.side" unit="px" min="100" max="250" reverse separator-aria-label="Side">
+            <template #before><text>Main</text></template>
+            <template #separator><text>grip</text></template>
+            <template #after><text>Side</text></template>
+        </splitter>
+        <splitter v-model="page.panel" unit="px" min="50" max="150" reverse horizontal class="h-[200]" separator-aria-label="Panel">
+            <template #before><text>Code</text></template>
+            <template #after><text>Output</text></template>
+        </splitter>
+        <splitter v-model="page.top" unit="px" min="50" max="150" horizontal class="h-[200]" separator-aria-label="Top">
+            <template #before><text>First</text></template>
+            <template #after><text>Second</text></template>
+        </splitter>
+        <splitter v-model="page.back" reverse separator-aria-label="Back">
+            <template #before><text>Wide</text></template>
+            <template #after><text>Narrow</text></template>
         </splitter>
     </col>
 </template>

@@ -6,6 +6,13 @@ pub struct Page {
     pub qty: i32,
     pub price: f32,
     pub off: f32,
+    #[ruvi(default = 4)]
+    pub fixed: f32,
+    #[ruvi(default = 2.5)]
+    pub weight: f32,
+    pub bad: bool,
+    #[ruvi(default = 50)]
+    pub odd: f32,
 }
 </rscript>
 
@@ -14,5 +21,8 @@ pub struct Page {
         <number-input v-model="page.qty" label="Quantity" min="1" max="3" />
         <number-input id="price" v-model="page.price" step="0.1" />
         <number-input v-model="page.off" label="Off" disable />
+        <number-input v-model="page.fixed" label="Fixed" readonly />
+        <number-input v-model="page.weight" label="Weight" min="-10" prefix="~" suffix="kg" dense :error="page.bad" />
+        <number-input v-model="page.odd" label="Odd" min="10" max="5" />
     </col>
 </template>

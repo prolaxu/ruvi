@@ -114,3 +114,8 @@ fn a_reader_uses_the_controls() {
 fn a_disabled_button_stays_off() {
     screen().reader_press("Later");
 }
+
+#[test]
+fn holds_up_under_stress() {
+    crate::stress::stress(screen, |_, _| {});
+}

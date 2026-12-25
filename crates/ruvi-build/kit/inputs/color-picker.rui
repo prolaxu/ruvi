@@ -1,14 +1,54 @@
 <!-- A color: <color-picker v-model="theme.accent" label="Accent"/>, where `accent` is a ruvi::Color. -->
 <import src="ruvi:theme" />
+<import src="ruvi:kit/inputs/field-frame" />
 <import src="ruvi:kit/inputs/input" />
 <import src="ruvi:kit/sliders/slider" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The color.
     pub model: ruvi::Color,
+    /// What it is for, inside the field.
     #[ruvi(default = "")]
     pub label: String,
+    /// `hex`, or `hexa` to pick how opaque it is too.
+    #[ruvi(default = "hex")]
+    pub format_model: String,
+    /// Help, under the field.
+    pub hint: Option<String>,
+    /// Shows the hint only while it is open.
+    pub hide_hint: bool,
+    /// Something is wrong: red, with `error_message` instead of the hint.
+    pub error: bool,
+    /// What is wrong, under the field.
+    pub error_message: Option<String>,
+    /// No icon when something is wrong.
+    pub no_error_icon: bool,
+    /// No room under the field while there is nothing to say there.
+    pub hide_bottom_space: bool,
+    /// The color of the label while it isn't open.
+    #[ruvi(default = "$muted")]
+    pub label_color: ruvi::Color,
+    /// The background.
+    pub bg_color: Option<ruvi::Color>,
+    /// Only a border, not filled.
+    pub outlined: bool,
+    /// Filled, without a border.
+    pub filled: bool,
+    /// Filled, and in its color while it is open.
+    pub standout: bool,
+    /// No border and no background.
+    pub borderless: bool,
+    /// Fully round ends.
+    pub rounded: bool,
+    /// Square corners.
+    pub square: bool,
+    /// Less tall: as tall as without a label.
+    pub dense: bool,
+    /// Only shows it: it can't be opened.
+    pub readonly: bool,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
 }
 
@@ -21,6 +61,8 @@ pub struct RuviColor {
     pub hue: f32,
     pub saturation: f32,
     pub brightness: f32,
+    /// How opaque it is, in percent.
+    pub opacity: f32,
     /// What is typed as `#rrggbb`.
     pub typed: String,
 }
@@ -31,6 +73,7 @@ impl RuviColor {
         self.hue = h.round();
         self.saturation = (s * 100.0).round();
         self.brightness = (v * 100.0).round();
+        self.opacity = (self.from[3] * 100.0).round();
         self.typed.clear();
         self.open = true;
     }
@@ -49,24 +92,37 @@ impl RuviColor {
         // As given, until a slider moves: whole steps would round it.
         let [h, s, v] = ruvi::color::to_hsv(self.from);
         let now = [self.hue, self.saturation, self.brightness];
-        if now == [h.round(), (s * 100.0).round(), (v * 100.0).round()] {
-            return self.from;
+        let mut to = self.from;
+        if now != [h.round(), (s * 100.0).round(), (v * 100.0).round()] {
+            to = ruvi::color::from_hsv(self.hue, self.saturation / 100.0, self.brightness / 100.0);
+            to[3] = self.from[3];
         }
-        ruvi::color::from_hsv(self.hue, self.saturation / 100.0, self.brightness / 100.0)
+        if self.opacity != (self.from[3] * 100.0).round() {
+            to[3] = self.opacity / 100.0;
+        }
+        to
     }
 }
 </rscript>
 
 <template>
-    <box class="w-full">
-        <row role="combobox" :aria-label="label" :aria-expanded="open" class="pressable px-3.5 gap-2.5 rounded-[10] items-center border border-line bg-surface-2 hover:border-[#3a4a75]"
-             :height="label == '' ? 42 : 52" :disabled="disable" :opacity="disable ? 0.5 : 1" @click="from = model; read()">
-            <box class="gap-0.5">
-                <text v-if="label != ''" class="text-[11] font-semibold whitespace-nowrap" :color="open ? $primary : $muted">{{ label }}</text>
-                <text class="text-sm whitespace-nowrap text-text">{{ hex(model) }}</text>
-            </box>
-            <box class="w-6 h-6 rounded-md border border-line" :bg="model" />
-        </row>
+    <box class="w-full min-w-[150]">
+        <box role="combobox" :aria-label="label" :aria-expanded="open" :aria-readonly="readonly" :aria-invalid="error"
+             :aria-description="error && error_message != '' ? error_message : hint" class="pressable"
+             :class="{
+                 'px-3.5 rounded-[10] border border-line bg-surface-2 hover:border-[#3a4a75]': !(hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square),
+                 'border-negative': error && !(hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square)
+             }"
+             :disabled="disable || readonly" :opacity="disable ? 0.5 : 1" @click="from = model; read()">
+            <field-frame :drawn="hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square" :active="open" :dense="dense" :color="$primary"
+                     :label="label" :label-color="label_color" :bg-color="bg_color" :outlined="outlined" :filled="filled"
+                     :standout="standout" :borderless="borderless" :rounded="rounded" :square="square" :hint="hint"
+                     :hide-hint="hide_hint" :error="error" :error-message="error_message" :no-error-icon="no_error_icon"
+                     :hide-bottom-space="hide_bottom_space">
+                <text class="text-sm whitespace-nowrap" :color="standout && open ? $on-primary : $text">{{ hex(model) }}</text>
+                <template #append><box class="w-6 h-6 rounded-md border border-line" :bg="model" /></template>
+            </field-frame>
+        </box>
         <overlay v-if="open" position="anchor" @close="open = false">
             <col class="w-72 p-4 gap-3 rounded-xl bg-surface-2 border border-line shadow-lift">
                 <row class="gap-3 items-center">
@@ -76,6 +132,7 @@ impl RuviColor {
                 <slider v-model="hue" max="360" label="Hue" />
                 <slider v-model="saturation" label="Saturation" />
                 <slider v-model="brightness" label="Brightness" />
+                <slider v-if="format_model == 'hexa'" v-model="opacity" label="Opacity" />
                 <row class="justify-between">
                     <box class="pressable w-7 h-7 rounded-md border border-line" bg="#ef4444" aria-label="Red" @click="from = #ef4444; read()" />
                     <box class="pressable w-7 h-7 rounded-md border border-line" bg="#f97316" aria-label="Orange" @click="from = #f97316; read()" />

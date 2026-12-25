@@ -1,0 +1,9 @@
+<import src="ruvi:kit" />
+
+<template title="Spinners" height="100">
+    <row class="p-6 gap-6 items-center">
+        <spinner />
+        <spinner size="36" thickness="4" color="positive" />
+        <spinner size="48" thickness="6" color="warning" />
+    </row>
+</template>

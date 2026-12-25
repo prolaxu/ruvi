@@ -1,0 +1,28 @@
+[package]
+name = "ruvi-live"
+description = "The live examples of ruvi's website, in one WebAssembly module"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ruvi.workspace = true
+# The whole app at the top of the page.
+counter = { path = "../../examples/counter" }
+
+# The same version as the `wasm-bindgen` program in pages.yml.
+[target.'cfg(target_family = "wasm")'.dependencies]
+wasm-bindgen = "0.2.130"
+web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
+
+[build-dependencies]
+ruvi-build.workspace = true
+
+[lints]
+workspace = true

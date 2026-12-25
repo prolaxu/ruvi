@@ -1,3 +1,4 @@
+<import src="ruvi:kit/buttons/btn" />
 <import src="ruvi:kit/overlays/dialog" />
 
 <rscript>
@@ -6,6 +7,16 @@ pub struct Page {
     pub open: bool,
     pub stuck: bool,
     pub low: bool,
+    pub no_esc: bool,
+    pub no_out: bool,
+    pub maybe: bool,
+    pub busy: bool,
+    pub auto: bool,
+    pub beside: bool,
+    pub full: bool,
+    pub wide: bool,
+    pub tall: bool,
+    pub under: u32,
 }
 </rscript>
 
@@ -14,5 +25,14 @@ pub struct Page {
         <dialog v-model="page.open"><box class="bg-surface p-4"><text>Hello</text></box></dialog>
         <dialog v-model="page.stuck" persistent><box class="bg-surface p-4"><text>Answer me</text></box></dialog>
         <dialog v-model="page.low" position="bottom" width="300"><box class="bg-surface p-4"><text>Low</text></box></dialog>
+        <box id="behind" class="w-20 h-10" @click="page.under += 1" />
+        <dialog v-model="page.no_esc" no-esc-dismiss><box class="bg-surface p-4"><text>No esc</text></box></dialog>
+        <dialog v-model="page.no_out" no-backdrop-dismiss><box class="bg-surface p-4"><text>No outside</text></box></dialog>
+        <dialog v-model="page.maybe" :persistent="page.busy"><box class="bg-surface p-4"><text>Maybe</text></box></dialog>
+        <dialog v-model="page.auto" auto-close><box class="h-8 bg-surface" @click="page.under += 10"><text>Any</text></box></dialog>
+        <dialog v-model="page.beside" seamless position="bottom-right"><box class="bg-surface p-4"><text>Beside</text></box></dialog>
+        <dialog v-model="page.full" maximized><text>Full</text><btn label="Shut" @click="page.full = false" /></dialog>
+        <dialog v-model="page.wide" full-width><box class="bg-surface p-4"><text>Wide</text></box></dialog>
+        <dialog v-model="page.tall"><box class="h-[3000] bg-surface p-4"><text>Tall</text></box></dialog>
     </col>
 </template>

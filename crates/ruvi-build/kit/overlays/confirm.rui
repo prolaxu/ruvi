@@ -1,39 +1,66 @@
 <!-- Ask before doing something: <confirm v-model="ui.ask" title="Delete note?"
-     message="This can't be undone." ok="Delete" color="negative" @ok="notes.delete"/> -->
+     message="This can't be undone." ok="Delete" color="negative" @ok="notes.delete"/>.
+     What is in it goes under the message, like an <input>. -->
 <import src="ruvi:theme" />
 <import src="ruvi:kit/buttons/btn" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// Whether it is open.
     pub model: bool,
+    /// The question.
     pub title: String,
+    /// What happens if one agrees.
     #[ruvi(default = "")]
     pub message: String,
+    /// An icon before the question, in the button's color.
+    #[ruvi(default = "")]
+    pub icon: String,
+    /// The text of the button that agrees.
     #[ruvi(default = "OK")]
     pub ok: String,
+    /// The text of the button that doesn't. Empty: there is none, just a message.
     #[ruvi(default = "Cancel")]
     pub cancel: String,
+    /// The color of the button that agrees.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
+    /// The color of the text on it.
+    #[ruvi(default = "$on-primary")]
+    pub text_color: ruvi::Color,
+    /// The button that agrees can't be pressed yet.
+    pub ok_disable: bool,
+    /// A click outside or Esc doesn't close it.
+    pub persistent: bool,
+    /// Its width, in pixels.
+    #[ruvi(default = "420")]
+    pub width: String,
 }
 
 #[derive(ruvi::Emits)]
 pub enum Emits {
+    /// The user agreed.
     Ok,
+    /// The user didn't: the other button, a click outside or Esc.
+    Cancel,
 }
 </rscript>
 
 <template>
-    <overlay role="alertdialog" :aria-label="title" v-if="model" @close="model = false">
-        <scroll class="max-h-screen w-[420] rounded-2xl bg-surface border border-line shadow-lift">
-            <col class="p-5 gap-2">
-                <text class="h2">{{ title }}</text>
-                <text v-if="message != ''" class="body text-muted">{{ message }}</text>
-            </col>
+    <overlay role="alertdialog" :aria-label="title" v-if="model" :persistent="persistent" @close="model = false; $emit('cancel')">
+        <scroll class="max-h-screen rounded-2xl bg-surface border border-line shadow-lift" :width="width">
+            <row class="p-5 gap-3">
+                <icon v-if="icon != ''" :name="icon" class="text-xl" :color="color" />
+                <col class="gap-2">
+                    <text class="h2">{{ title }}</text>
+                    <text v-if="message != ''" class="body text-muted">{{ message }}</text>
+                    <slot />
+                </col>
+            </row>
             <row class="px-4 pb-4 gap-2 justify-end flex-wrap">
-                <btn flat :label="cancel" color="text" @click="model = false" />
-                <btn :label="ok" :color="color" @click="model = false; $emit('ok')" />
+                <btn v-if="cancel != ''" flat :label="cancel" color="text" @click="model = false; $emit('cancel')" />
+                <btn :label="ok" :color="color" :text-color="text_color" :disable="ok_disable" @click="model = false; $emit('ok')" />
             </row>
         </scroll>
     </overlay>

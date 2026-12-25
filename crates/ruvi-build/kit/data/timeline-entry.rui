@@ -1,28 +1,52 @@
-<!-- One event of a <timeline>. -->
+<!-- One event of a <timeline>. More than text goes inside it, or in
+     <template #title> and <template #subtitle>. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// What happened.
+    #[ruvi(default = "")]
     pub title: String,
+    /// When, or a smaller second line.
     #[ruvi(default = "")]
     pub subtitle: String,
-    #[ruvi(default = "$primary")]
+    /// The text under them.
+    #[ruvi(default = "")]
+    pub body: String,
+    /// An icon in its dot.
+    #[ruvi(default = "")]
+    pub icon: String,
+    /// The color of its dot. The timeline's, if it isn't given.
+    #[ruvi(from = "timeline", default = "$primary")]
     pub color: ruvi::Color,
+    /// A title over the entries after it, without a dot.
+    pub heading: bool,
     /// Nothing comes after it: no line down.
     pub last: bool,
+    /// Where its subtitle is: `dense` or `comfortable`. The timeline's, if it isn't given.
+    #[ruvi(from = "timeline", default = "dense")]
+    pub layout: String,
 }
 </rscript>
 
 <template>
-    <row class="gap-3">
-        <col class="w-fit h-full items-center">
-            <box class="w-3 h-3 mt-1 rounded-full" :bg="color" />
+    <row class="gap-2">
+        <col v-if="layout == 'comfortable'" class="hidden sm:flex w-28 items-end">
+            <text v-if="subtitle != '' && !heading" class="text-xs text-muted text-right leading-[1.7]">{{ subtitle }}</text>
+        </col>
+        <col class="w-6 h-full items-center">
+            <box v-if="!heading" class="w-3 h-3 mt-1 rounded-full" :class="{ 'w-6 h-6 mt-0 items-center justify-center': icon != '' }" :bg="color">
+                <icon v-if="icon != ''" :name="icon" class="text-xs text-on-primary" />
+            </box>
             <box v-if="!last" class="w-0.5 h-full min-h-6 bg-line" />
         </col>
         <col class="pb-4 gap-0.5">
-            <text class="text-sm font-semibold text-text">{{ title }}</text>
-            <text v-if="subtitle != ''" class="text-xs text-muted">{{ subtitle }}</text>
+            <slot name="title"><text v-if="title != ''" class="text-sm font-semibold text-text" :class="{ 'text-lg font-bold': heading }">{{ title }}</text></slot>
+            <slot v-if="$slots.subtitle" name="subtitle" />
+            <text v-else-if="subtitle != '' && layout == 'comfortable' && !heading" class="text-xs text-muted sm:hidden">{{ subtitle }}</text>
+            <text v-else-if="subtitle != ''" class="text-xs text-muted">{{ subtitle }}</text>
+            <text v-if="body != ''" class="text-sm text-muted">{{ body }}</text>
             <slot />
         </col>
     </row>

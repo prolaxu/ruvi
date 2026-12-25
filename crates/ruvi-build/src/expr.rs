@@ -197,6 +197,9 @@ pub const AMP: char = '\u{E001}';
 /// Before the name of a prop that a component sets, when that isn't simply
 /// setting what `v-model` bound; see `parse::component::subst_words`.
 pub const PROP: char = '\u{E002}';
+/// Before the name of a `v-for` item or index that is given to a component,
+/// where the same name can mean another; see `parse::list::row_mark`.
+pub const ROW: char = '\u{E003}';
 
 /// Parses and type-checks `src` (without the braces).
 pub fn parse(src: &str, r: &dyn Resolve) -> Result<(Expr, VarType), String> {
@@ -206,6 +209,8 @@ pub fn parse(src: &str, r: &dyn Resolve) -> Result<(Expr, VarType), String> {
         src,
         i: 0,
         r,
+        depth: 0,
+        parts: 0,
     };
     let e = p.ternary()?;
     p.ws();
@@ -223,7 +228,15 @@ struct Parser<'a> {
     src: &'a str,
     i: usize,
     r: &'a dyn Resolve,
+    /// How deep in brackets, branches and signs this is.
+    depth: usize,
+    /// Values so far.
+    parts: usize,
 }
+
+/// More than these is a mistake, and would use up the stack.
+const MAX_DEPTH: usize = 64;
+const MAX_PARTS: usize = 1000;
 
 type Typed = (Expr, VarType);
 
@@ -258,7 +271,24 @@ impl Parser<'_> {
         Err(format!("{} in '{{{}}}'", msg.into(), self.src))
     }
 
+    /// One level down, for what can hold itself.
+    fn deeper(&mut self, next: fn(&mut Self) -> Result<Typed, String>) -> Result<Typed, String> {
+        if self.depth >= MAX_DEPTH {
+            return Err(format!(
+                "this goes more than {MAX_DEPTH} levels deep; work it out in a getter"
+            ));
+        }
+        self.depth += 1;
+        let r = next(self);
+        self.depth -= 1;
+        r
+    }
+
     fn ternary(&mut self) -> Result<Typed, String> {
+        self.deeper(Self::ternary_in)
+    }
+
+    fn ternary_in(&mut self) -> Result<Typed, String> {
         let c = self.or()?;
         if !self.eat("?") {
             return Ok(c);
@@ -406,6 +436,10 @@ impl Parser<'_> {
     }
 
     fn unary(&mut self) -> Result<Typed, String> {
+        self.deeper(Self::unary_in)
+    }
+
+    fn unary_in(&mut self) -> Result<Typed, String> {
         if self.eat("not") || (self.peek_not_ne() && self.eat("!")) {
             let e = self.unary()?;
             if e.1 != VarType::Bool {
@@ -432,6 +466,12 @@ impl Parser<'_> {
     }
 
     fn primary(&mut self) -> Result<Typed, String> {
+        self.parts += 1;
+        if self.parts > MAX_PARTS {
+            return Err(format!(
+                "this has more than {MAX_PARTS} values; work it out in a getter"
+            ));
+        }
         self.ws();
         let Some(&c) = self.s.get(self.i) else {
             return self.err("expected a value");
@@ -529,10 +569,21 @@ impl Parser<'_> {
                     },
                 }
             }
+            _ if self.src[start..].starts_with(ROW) => {
+                self.i += ROW.len_utf8();
+                let t = take(self, |c| {
+                    c.is_ascii_alphanumeric() || c == b'_' || c == b'.'
+                });
+                let (sym, ty) = self.r.path(t)?;
+                Ok((Expr::Ref(sym), ty))
+            }
             b'@' => self.err(
                 "'@' is for events (@click=\"...\"); inside a component use a prop by its name",
             ),
-            _ => self.err(format!("unexpected '{}'", c as char)),
+            _ => {
+                let c = self.src[start..].chars().next().unwrap_or(' ');
+                self.err(format!("unexpected '{c}'"))
+            }
         }
     }
 

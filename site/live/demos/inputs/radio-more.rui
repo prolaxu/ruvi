@@ -1,0 +1,17 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "sun")]
+    pub sky: String,
+}
+</rscript>
+
+<template title="Icons and sizes" height="210">
+    <col class="p-6 gap-3">
+        <radio v-model="page.sky" val="sun" label="Large" size="lg" />
+        <radio v-model="page.sky" val="rain" label="Gray until it is picked" :keep-color="false" />
+        <radio v-model="page.sky" val="star" label="An icon" checked-icon="star" unchecked-icon="star-half-empty" color="warning" />
+    </col>
+</template>

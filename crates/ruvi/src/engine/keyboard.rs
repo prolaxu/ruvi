@@ -9,12 +9,7 @@ impl<V: View> Engine<V> {
     /// While a dialog or menu is open, only its own elements. A text box
     /// gets the keyboard as soon as it gets the focus.
     fn move_focus(&mut self, back: bool) -> bool {
-        let meta = self.view.meta();
-        let menu = self.open_menu();
-        let focusable: Vec<usize> = (0..meta.interactive.len())
-            .filter(|&k| meta.interactive[k].id.is_some() && self.usable(k))
-            .filter(|&k| menu.is_none_or(|l| l.has_box(meta.interactive[k].index)))
-            .collect();
+        let focusable = self.focusable();
         if focusable.is_empty() {
             return false;
         }
@@ -33,6 +28,62 @@ impl<V: View> Engine<V> {
         };
         self.give_focus(focusable[next]);
         true
+    }
+
+    /// What Tab goes through, or the items of the open menu.
+    fn focusable(&self) -> Vec<usize> {
+        let meta = self.view.meta();
+        let menu = self.open_menu();
+        (0..meta.interactive.len())
+            .filter(|&k| meta.interactive[k].id.is_some() && self.usable(k))
+            .filter(|&k| menu.is_none_or(|l| l.has_box(meta.interactive[k].index)))
+            .collect()
+    }
+
+    /// `typed` in an open menu: goes to the next item that starts with it and
+    /// what was typed just before. False if none does.
+    fn seek(&mut self, typed: &str) -> bool {
+        if self.sought.0.is_empty() && typed == " " {
+            return false; // it presses the item
+        }
+        let items = self.focusable();
+        let at = items.iter().position(|k| Some(*k) == self.motion.focus);
+        // More letters can still mean the item that has the focus.
+        let find = |start: &str, from: usize| {
+            let n = items.len();
+            let mut next = (0..n).map(|d| items[(from + d) % n]);
+            next.find(|&k| self.item_text(k).starts_with(start))
+        };
+        let typed = typed.to_lowercase();
+        let all = self.sought.0.clone() + &typed;
+        let after = at.map_or(0, |p| p + 1);
+        let more = (all != typed)
+            .then(|| find(&all, at.unwrap_or(0)))
+            .flatten();
+        let (text, found) = match more {
+            Some(k) => (all, Some(k)),
+            // The same letter again goes to the next one with it.
+            None => (typed.clone(), find(&typed, after)),
+        };
+        let Some(k) = found else { return false };
+        self.sought = (text, None);
+        self.give_focus(k);
+        true
+    }
+
+    /// What item `k` of a menu says, in lower case.
+    fn item_text(&self, k: usize) -> String {
+        let it = &self.view.meta().interactive[k];
+        if let Some(name) = self.view.aria(it.index).and_then(|a| a.label) {
+            return name.to_lowercase();
+        }
+        let texts = self.view.texts().get(it.texts.0..it.texts.1);
+        // Not its icon.
+        let words = texts.into_iter().flatten();
+        let mut words = words.filter(|t| t.weight != 0 && crate::testing::visible(t));
+        words
+            .next()
+            .map_or_else(String::new, |t| t.text.to_lowercase())
     }
 
     /// Puts the focus on interactive element `k` and scrolls to it.
@@ -63,7 +114,7 @@ impl<V: View> Engine<V> {
         let it = &meta.interactive[k];
         self.motion.tap(meta, k);
         self.redraw = true;
-        let [x, y, w, h] = self.frame.boxes[it.index].rect;
+        let [x, y, w, h] = self.frame.boxes.get(it.index).map_or([0.0; 4], |b| b.rect);
         Some(Event::Click {
             x: x + w / 2.0,
             y: y + h / 2.0,
@@ -88,11 +139,13 @@ impl<V: View> Engine<V> {
             .filter(|(_, l)| l.hover.is_none() && !l.passive && self.is_open(l))
             .map(|(k, _)| k)
             .collect();
+        let mut back = None;
         while let Some(&(k, before)) = self.modals.last() {
             if open.contains(&k) {
                 break;
             }
             self.modals.pop();
+            back = before.or(back);
             if self.motion.focus.is_none_or(|f| !self.usable(f)) {
                 self.motion.focus = before.filter(|&f| self.usable(f));
                 self.type_again();
@@ -100,8 +153,60 @@ impl<V: View> Engine<V> {
         }
         for k in open {
             if !self.modals.iter().any(|m| m.0 == k) {
-                self.modals.push((k, self.motion.focus));
+                // A dialog that a menu's item opened goes back to where the
+                // menu came from.
+                let had = back.take().or_else(|| self.typing_in());
+                self.modals.push((k, had.or(self.motion.focus)));
+                self.enter(k);
             }
+        }
+    }
+
+    /// Overlay `k` opened: the keyboard goes to it, from what is under it.
+    fn enter(&mut self, k: usize) {
+        self.sought.0.clear();
+        let meta = self.view.meta();
+        let l = &meta.layers[k];
+        let areas = || {
+            let all = meta.scrolls.iter().enumerate();
+            all.filter(|(_, a)| l.has_box(a.index)).map(|(n, _)| n)
+        };
+        // Not where it was scrolled to the last time.
+        areas().for_each(|a| self.areas[a].jump_to(0.0));
+        let mut controls = meta.interactive.iter();
+        if let Some(b) = l.focus {
+            let field = controls.position(|it| it.index == b);
+            if let Some(f) = field.filter(|&f| self.usable(f)) {
+                let it = &meta.interactive[f];
+                self.motion.focus = Some(f);
+                self.view
+                    .action(it.id.unwrap_or(""), self.item_of(it.index));
+                self.sync();
+                (self.redraw, self.follow) = (true, true);
+                return;
+            }
+        }
+        let typing = self.typing_in();
+        if l.auto_close {
+            // At the picked one of a list, unless it is one of suggestions.
+            let picked = |it: &crate::Interactive| {
+                it.id.is_some()
+                    && l.has_box(it.index)
+                    && self
+                        .view
+                        .aria(it.index)
+                        .is_some_and(|a| a.selected == Some(true))
+            };
+            let picked = controls.position(picked).filter(|&f| self.usable(f));
+            if let Some(f) = picked.filter(|_| typing.is_none()) {
+                self.motion.focus = Some(f);
+                let i = meta.interactive[f].index;
+                self.reveal_box(i, self.view.boxes()[i].rect);
+                areas().for_each(|a| self.areas[a].arrive());
+            }
+        } else if typing.is_some_and(|f| !l.has_box(meta.interactive[f].index)) {
+            self.view.action("", None);
+            self.sync();
         }
     }
 
@@ -141,10 +246,15 @@ impl<V: View> Engine<V> {
         // With the focus nowhere, the page's outermost element hears keys.
         let at = at.map(|k| meta.interactive[k].index);
         let at = at.or_else(|| self.reachable(0).then_some(0));
+        // Or that of the overlay on top, like the arrows in a calendar, but
+        // nothing around the overlay.
+        let over = self.top_layer().filter(|_| at.is_none());
+        let from = over.map_or(0, |l| l.boxes.0);
+        let at = at.or(over.map(|l| l.boxes.0 + 1));
         let around = meta.interactive.iter().rev().filter_map(|it| {
             let i = at?;
             let id = it.keys?;
-            (it.boxes.0 <= i && i < it.boxes.1).then_some((id, it.index))
+            (it.boxes.0 <= i && i < it.boxes.1 && it.index >= from).then_some((id, it.index))
         });
         for (id, index) in around {
             if self.view.keydown(id, &name, self.item_of(index)) {
@@ -188,12 +298,15 @@ impl<V: View> Engine<V> {
         let before = self
             .view
             .editing()
-            .map(|e| ((e.id, e.item), e.text.clone(), *e.sel));
-        let Some((id, text, sel)) = before else {
+            .map(|e| ((e.id, e.item), e.text.clone(), *e.sel, e.readonly));
+        let Some((id, text, sel, readonly)) = before else {
             return self.key_down(press, fonts, clipboard);
         };
         self.undo.meet(id, &text, sel);
         if let Some(back) = undoes(&press) {
+            if readonly {
+                return None;
+            }
             if let (Some((was, at)), Some(e)) = (self.undo.step(back), self.view.editing()) {
                 (*e.text, *e.sel) = (was, at);
                 self.view.edited();
@@ -248,6 +361,28 @@ impl<V: View> Engine<V> {
                 if plain && self.open_menu().is_some() =>
             {
                 self.move_focus(*k == NamedKey::ArrowUp);
+                return None;
+            }
+            Key::Named(k @ (NamedKey::Home | NamedKey::End))
+                if plain && self.open_menu().is_some() =>
+            {
+                let items = self.focusable();
+                let to = match k {
+                    NamedKey::Home => items.first(),
+                    _ => items.last(),
+                };
+                if let Some(&k) = to {
+                    self.give_focus(k);
+                }
+                return None;
+            }
+            _ if self.open_menu().is_some()
+                && !editing
+                && press.typed().is_some_and(|t| self.seek(t)) =>
+            {
+                return None;
+            }
+            Key::Named(k) if plain && !editing && self.open_menu().is_none() && self.rove(*k) => {
                 return None;
             }
             Key::Named(

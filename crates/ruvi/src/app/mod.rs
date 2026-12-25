@@ -15,6 +15,8 @@ use winit::keyboard::{Key, ModifiersState};
 #[cfg(target_os = "android")]
 pub(crate) mod android;
 mod bench;
+// Nothing in a browser starts it.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 mod link;
 mod snapshot;
 pub(crate) mod system;
@@ -23,6 +25,8 @@ mod view;
 mod window;
 
 pub use view::{Drag, Effects, View};
+#[cfg(target_family = "wasm")]
+pub(crate) use window::serve;
 pub(crate) use window::{shell, Win};
 
 /// Window settings, generated from the `<ui>` element as `WINDOW`.

@@ -4,6 +4,8 @@
 #[derive(ruvi::Store)]
 pub struct Page {
     pub size: String,
+    pub more: bool,
+    pub red: bool,
 }
 </rscript>
 
@@ -12,5 +14,8 @@ pub struct Page {
         <select-option v-model="page.size" value="s" label="Small" />
         <select-option v-model="page.size" value="l" label="Large" />
         <select-option v-model="page.size" value="x" label="Off" disable />
+        <col v-if="page.more" class="gap-4">
+            <select-option label="Red" caption="Warm" icon="add" :selected="page.red" @click="page.red = !page.red" />
+        </col>
     </col>
 </template>

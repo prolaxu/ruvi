@@ -1,0 +1,19 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "Open the button")]
+    pub did: String,
+}
+</rscript>
+
+<template title="With actions" height="260">
+    <col class="p-6 gap-2">
+        <text class="text-sm text-muted">{{ page.did }}</text>
+        <fab icon="add" aria-label="New">
+            <fab-action icon="person" label="Person" color="secondary" @click="page.did = 'A new person'" />
+            <fab-action icon="mail" label="Mail" color="positive" @click="page.did = 'A new mail'" />
+        </fab>
+    </col>
+</template>

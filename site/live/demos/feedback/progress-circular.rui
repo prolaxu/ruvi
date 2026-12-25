@@ -1,0 +1,10 @@
+<import src="ruvi:kit" />
+
+<template title="Rings" height="196">
+    <row class="p-6 gap-5 items-center flex-wrap">
+        <circular-progress value="0.4" size="64" show-value />
+        <circular-progress value="22" min="10" max="30" size="64" color="positive" show-value font-size="16" />
+        <circular-progress value="0.7" size="64" thickness="12" color="warning" track-color="surface-2" />
+        <circular-progress value="0.7" size="64" color="info" center-color="surface-2"><icon name="arrow_downward" class="text-base text-text" /></circular-progress>
+    </row>
+</template>

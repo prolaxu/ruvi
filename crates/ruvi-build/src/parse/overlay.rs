@@ -59,6 +59,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 "hover",
                 "passive",
                 "timeout",
+                "align",
+                "offset",
+                "fit",
+                "persistent",
+                "no-esc-dismiss",
+                "no-backdrop-dismiss",
                 "no-ripple",
                 "no-animation",
                 "key",
@@ -66,7 +72,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             .contains(&base)
                 || ARIA_ATTRS.contains(&base);
             if !ok {
-                return Err(self.err(node, format!("unknown attribute '{}' on <overlay>; it takes v-if, position, backdrop, @close, auto-close, timeout, passive, hover, role and aria-label", a.name)));
+                return Err(self.err(node, format!("unknown attribute '{}' on <overlay>; it takes v-if, position, align, offset, fit, backdrop, @close, persistent, no-esc-dismiss, no-backdrop-dismiss, auto-close, timeout, passive, hover, role and aria-label", a.name)));
             }
         }
         let place = match self.raw(node, "position").as_deref().unwrap_or("center") {
@@ -75,24 +81,57 @@ impl<'a, 'input> Ctx<'a, 'input> {
             "bottom" => Place::Bottom,
             "left" => Place::Left,
             "right" => Place::Right,
+            "top-left" => Place::TopLeft,
             "top-right" => Place::TopRight,
+            "bottom-left" => Place::BottomLeft,
             "bottom-right" => Place::BottomRight,
             "anchor" => Place::Anchor,
             "anchor-top" => Place::AnchorTop,
+            "anchor-left" => Place::AnchorLeft,
+            "anchor-right" => Place::AnchorRight,
             "pointer" => Place::Pointer,
             "caret" => Place::Caret,
             p if binding(p).is_some() => return Err(self.err(node, self.must_be_fixed("position", p))),
-            p => return Err(self.err(node, format!("position '{p}' is not one of center, top, bottom, left, right, top-right, bottom-right, anchor, anchor-top, pointer, caret"))),
+            p => return Err(self.err(node, format!("position '{p}' is not one of center, top, bottom, left, right, top-left, top-right, bottom-left, bottom-right, anchor, anchor-top, anchor-left, anchor-right, pointer, caret"))),
         };
-        let anchored = matches!(place, Place::Anchor | Place::AnchorTop);
-        let hover = self.has(node, "hover");
-        if hover && (!anchored || self.has(node, "@close") || self.has(node, "auto-close")) {
-            return Err(self.err(node, "a hover overlay (a tooltip) is placed at its parent, position=\"anchor\" or \"anchor-top\", and has no @close or auto-close"));
+        let anchored = place.anchored();
+        for key in ["align", "offset", "fit"] {
+            if !anchored && self.has(node, key) {
+                return Err(self.err(
+                    node,
+                    format!("{key} is for an overlay at its parent, like position=\"anchor\""),
+                ));
+            }
+        }
+        let align = match self.raw(node, "align").as_deref() {
+            None | Some("start") => Align::Start,
+            Some("center") => Align::Center,
+            Some("end") => Align::End,
+            Some(a) if binding(a).is_some() => {
+                return Err(self.err(node, self.must_be_fixed("align", a)))
+            }
+            Some(a) => {
+                return Err(self.err(
+                    node,
+                    format!("align '{a}' is not one of start, center, end"),
+                ))
+            }
+        };
+        let gap = match self.attr_number(node, "offset")? {
+            Some(gap) => gap,
+            None if place == Place::Pointer => 0.0,
+            None => 6.0,
+        };
+        let fit = self.fixed_flag(node, "fit")?;
+        let auto = self.fixed_flag(node, "auto-close")?;
+        let hover = self.fixed_flag(node, "hover")?;
+        if hover && (!anchored || self.has(node, "@close") || auto) {
+            return Err(self.err(node, "a hover overlay (a tooltip) is placed at its parent, like position=\"anchor\" or \"anchor-top\", and has no @close or auto-close"));
         }
         // A toast: only what it shows takes clicks.
         // So are suggestions: typing goes on under them.
-        let passive = self.has(node, "passive") || place == Place::Caret;
-        if passive && (hover || self.has(node, "auto-close")) {
+        let passive = self.fixed_flag(node, "passive")? || place == Place::Caret;
+        if passive && (hover || auto) {
             return Err(self.err(
                 node,
                 "a passive overlay leaves the page usable; it can't be hover or auto-close",
@@ -128,7 +167,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
             None if anchored
                 || passive
                 || place == Place::Pointer
-                || matches!(place, Place::TopRight | Place::BottomRight) =>
+                || matches!(
+                    place,
+                    Place::TopLeft | Place::TopRight | Place::BottomLeft | Place::BottomRight
+                ) =>
             {
                 [0.0; 4]
             }
@@ -161,12 +203,16 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 boxes: (b0, b0 + 1),
                 texts: (t0, t0),
             }),
-            action: close.clone().filter(|_| !passive),
+            action: match &close {
+                Some(c) if !passive => {
+                    Some(self.unless(node, c, &["persistent", "no-backdrop-dismiss"])?)
+                }
+                _ => None,
+            },
             aria: self.aria(node)?,
             origin: self.origin,
             ..GenBox::default()
         });
-        let auto = self.has(node, "auto-close");
         if auto {
             let Some(c) = &close else {
                 return Err(self.err(node, "auto-close needs @close, to know how to close it"));
@@ -176,23 +222,36 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let flow = Flow::PLAIN;
         // A menu in a joined group keeps its own corners.
         let joined = self.child_radius.take();
+        // One text box in it can have `autofocus` too: its own.
+        let page_focus = self.autofocus.take();
         let r = self.node(content, None, flow);
+        let field = std::mem::replace(&mut self.autofocus, page_focus);
         self.child_radius = joined;
         if auto {
             self.auto_close.pop();
         }
         let content = r?;
         self.boxes[b0].subtree = ((b0, self.boxes.len()), (t0, self.texts.len()));
+        let mut inside = self.boxes[b0..].iter();
+        let focus =
+            field.and_then(|f| inside.position(|b| b.input.as_ref().is_some_and(|(k, _)| *k == f)));
         self.overlays.push(Overlay {
             node: content,
             backdrop: b0,
             boxes: (b0, self.boxes.len()),
             texts: (t0, self.texts.len()),
             show,
-            close,
+            close: match &close {
+                Some(c) => Some(self.unless(node, c, &["persistent", "no-esc-dismiss"])?),
+                None => None,
+            },
             list: self.alias.as_ref().map(|a| a.list),
             place,
             anchor,
+            align,
+            gap,
+            fit,
+            focus: focus.map(|i| b0 + i),
             hover,
             passive,
             auto_close: auto,
@@ -202,5 +261,43 @@ impl<'a, 'input> Ctx<'a, 'input> {
             self.go_back(around);
         }
         Ok(())
+    }
+
+    /// `close`, doing nothing while one of the attributes `keys` holds.
+    fn unless(&self, node: XNode, close: &Action, keys: &[&str]) -> Result<Action, Error> {
+        let mut a = close.clone();
+        for key in keys {
+            let held = match self.raw(node, key).as_deref() {
+                None | Some("false") => continue,
+                Some("" | "true") => Expr::Bool(true),
+                Some(v) => {
+                    let src = binding(v).unwrap_or(v);
+                    self.expr_src(node, key, src, VarType::Bool)?.simplify()
+                }
+            };
+            match held {
+                Expr::Bool(false) => continue,
+                Expr::Bool(true) => a.steps.clear(),
+                held => a.steps.insert(0, Step::StopIf(held)),
+            }
+            a.row |= self.per_row(&a.steps);
+            a.list = a.list.or(self.alias.as_ref().map(|a| a.list));
+            // Its own handler: the same call elsewhere always runs.
+            a.id = self.handler_id();
+        }
+        Ok(a)
+    }
+
+    /// Whether the overlay has the bare attribute `key`, or a fixed `true`.
+    pub(super) fn fixed_flag(&self, node: XNode, key: &str) -> Result<bool, Error> {
+        match self.raw(node, key).as_deref() {
+            None | Some("false") => Ok(false),
+            Some("" | "true") => Ok(true),
+            Some(v) if binding(v).is_some() => Err(self.err(node, self.must_be_fixed(key, v))),
+            Some(v) => Err(self.err(
+                node,
+                format!("{key} takes no value (or true/false), not '{v}'"),
+            )),
+        }
     }
 }

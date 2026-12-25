@@ -1,0 +1,22 @@
+<import src="ruvi:kit/feedback/inner-loading" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub loading: bool,
+    pub clicked: u32,
+}
+</rscript>
+
+<template title="inner-loading">
+    <col class="gap-4">
+        <box id="covered" class="p-4 h-40 bg-surface">
+            <box class="w-40 h-10" @click="page.clicked += 1"><text>Under</text></box>
+            <inner-loading id="cover" :showing="page.loading" label="Loading files" size="30" color="positive" />
+        </box>
+        <box class="h-40">
+            <inner-loading :showing="page.loading"><text>My own</text></inner-loading>
+        </box>
+        <box class="w-40 h-10" @click="page.clicked += 10"><text>Beside</text></box>
+    </col>
+</template>

@@ -2,33 +2,104 @@
      Enter adds a line, Ctrl+Enter runs @submit. It grows with its text from
      `rows` lines tall. -->
 <import src="ruvi:theme" />
+<import src="ruvi:kit/inputs/field-frame" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The text.
     pub model: String,
+    /// What it is for, inside the field.
     #[ruvi(default = "")]
     pub label: String,
+    /// Shown while it is empty.
     #[ruvi(default = "")]
     pub placeholder: String,
+    /// The fewest lines it is tall.
     #[ruvi(default = 3)]
     pub rows: f32,
+    /// Text in front of what is typed, like `$`.
+    #[ruvi(default = "")]
+    pub prefix: String,
+    /// Text after what is typed, like `kg`.
+    #[ruvi(default = "")]
+    pub suffix: String,
+    /// Help, under the field.
+    pub hint: Option<String>,
+    /// Shows the hint only while it has the keyboard.
+    pub hide_hint: bool,
+    /// Something is wrong: red, with `error_message` instead of the hint.
+    pub error: bool,
+    /// What is wrong, under the field.
+    pub error_message: Option<String>,
+    /// No icon when something is wrong.
+    pub no_error_icon: bool,
+    /// Counts the characters, under the field.
+    pub counter: bool,
+    /// The most characters it takes; 0 for any number.
+    #[ruvi(default = 0)]
+    pub maxlength: f32,
+    /// No room under the field while there is nothing to say there.
+    pub hide_bottom_space: bool,
+    /// Has a button that empties it, while there is something in it.
+    pub clearable: bool,
+    /// Shows a spinner.
+    pub loading: bool,
+    /// The color of the label and the border while it has the keyboard;
+    /// `$primary` if not given.
+    pub color: Option<ruvi::Color>,
+    /// The color of the label while it doesn't.
+    #[ruvi(default = "$muted")]
+    pub label_color: ruvi::Color,
+    /// The background.
+    pub bg_color: Option<ruvi::Color>,
+    /// Only a border, not filled.
+    pub outlined: bool,
+    /// Filled, without a border.
+    pub filled: bool,
+    /// Filled, and in its color while it has the keyboard.
+    pub standout: bool,
+    /// No border and no background.
+    pub borderless: bool,
+    /// Fully round ends.
+    pub rounded: bool,
+    /// Square corners.
+    pub square: bool,
+    /// It can be read, selected and copied, not changed.
+    pub readonly: bool,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It was emptied with its button.
+    Clear,
 }
 </rscript>
 
 <template>
-    <box v-model="model" multiline class="px-3.5 py-2.5 rounded-[10] border border-line bg-surface-2 hover:border-[#3a4a75] transition-160 focus:bg-surface" :disabled="disable" :opacity="disable ? 0.5 : 1">
-        <row>
-            <!-- Holds the box at least `rows` lines tall. -->
-            <col class="w-0" :height="rows * 20 + (label != '' ? 18 : 0)" />
-            <col class="gap-1">
-                <text v-if="label != ''" class="text-[11] font-semibold" :color="focused ? $primary : $muted">{{ label }}</text>
-                <row>
-                    <text class="text-sm text-text">{{ model }}</text>
-                    <text class="text-sm text-faint" v-if="model == ''">{{ placeholder }}</text>
-                </row>
-            </col>
-        </row>
+    <box v-model="model" multiline class="transition-160"
+         :class="{
+             'px-3.5 rounded-[10] border border-line bg-surface-2 hover:border-[#3a4a75] focus:bg-surface focus:border-primary': !(hint.is_some() || error_message.is_some() || counter || color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square),
+             'border-negative': error && !(hint.is_some() || error_message.is_some() || counter || color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square)
+         }"
+         :maxlength="maxlength" :readonly="readonly" :disabled="disable" :opacity="disable ? 0.5 : 1"
+         :aria-invalid="error" :aria-description="error && error_message != '' ? error_message : hint">
+        <field-frame :drawn="hint.is_some() || error_message.is_some() || counter || color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square" :active="focused" :rows="rows"
+                     :label="label" :label-color="label_color" :color="color" :bg-color="bg_color" :outlined="outlined"
+                     :filled="filled" :standout="standout" :borderless="borderless" :rounded="rounded" :square="square"
+                     :prefix="prefix" :suffix="suffix" :hint="hint" :hide-hint="hide_hint" :error="error"
+                     :error-message="error_message" :no-error-icon="no_error_icon" :hide-bottom-space="hide_bottom_space"
+                     :loading="loading"
+                     :counter="counter" :length="maxlength > 0 ? len(model) + ' / ' + maxlength : '' + len(model)"
+                     :clearable="clearable && model != '' && !readonly && !disable" @clear="model = ''; $emit('clear'); $emit('change')">
+            <template #prepend v-if="$slots.prepend"><slot name="prepend" /></template>
+            <template #append v-if="$slots.append"><slot name="append" /></template>
+            <row>
+                <text class="text-sm" :color="standout && focused ? $on-primary : $text">{{ model }}</text>
+                <text class="text-sm text-faint" v-if="model == ''">{{ placeholder }}</text>
+            </row>
+        </field-frame>
     </box>
 </template>

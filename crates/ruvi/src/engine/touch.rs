@@ -9,6 +9,9 @@ use std::time::Duration;
 const SLOP: f32 = 10.0;
 /// How long a finger is held still to be a right click.
 pub(crate) const LONG_PRESS: Duration = Duration::from_millis(500);
+/// The fastest it throws the page, in pixels a second: one that is reported
+/// twice in no time seems to go faster.
+const FASTEST: f32 = 8000.0;
 /// A finger that rested this long before it left doesn't throw the page.
 const REST: Duration = Duration::from_millis(80);
 
@@ -186,6 +189,7 @@ impl<V: View> Engine<V> {
             // Some screens report twice in no time.
             if took > 0.0005 {
                 f.speed += (by / took - f.speed) * 0.6;
+                f.speed = f.speed.clamp(-FASTEST, FASTEST);
                 f.last = now;
             }
             self.scroller(area).pull(by);
@@ -208,6 +212,7 @@ impl<V: View> Engine<V> {
         // Without a menu there it stays a tap, however long it takes.
         f.does = Does::Tap { late, asked: true };
         self.cursor = f.at;
+        self.hover_dirty = true;
         if self.context_pressed() {
             self.unpress();
             if let Some(f) = &mut self.finger {

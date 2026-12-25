@@ -4,6 +4,7 @@
 <import src="ruvi:kit/inputs/input" />
 <import src="ruvi:kit/inputs/textarea" />
 <import src="ruvi:kit/inputs/field" />
+<import src="ruvi:kit/inputs/field-frame" />
 <import src="ruvi:kit/inputs/checkbox" />
 <import src="ruvi:kit/inputs/toggle" />
 <import src="ruvi:kit/inputs/radio" />

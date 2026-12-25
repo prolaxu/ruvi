@@ -6,5 +6,13 @@
         <skeleton id="rect" kind="rect" />
         <skeleton id="circle" kind="circle" />
         <skeleton id="still" still />
+        <skeleton id="tall" height="60" square bordered />
+        <skeleton id="btn" kind="btn" />
+        <skeleton id="chip" kind="chip" />
+        <skeleton id="badge" kind="badge" />
+        <skeleton id="avatar" kind="avatar" />
+        <skeleton id="input" kind="input" />
+        <skeleton id="checkbox" kind="checkbox" />
+        <skeleton id="toggle" kind="toggle" />
     </col>
 </template>

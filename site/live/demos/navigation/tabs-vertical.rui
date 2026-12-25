@@ -1,0 +1,24 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "me")]
+    pub tab: String,
+}
+</rscript>
+
+<template title="Beside the panels" height="210">
+    <row class="p-6 gap-5 items-start">
+        <tabs vertical>
+            <tab v-model="page.tab" name="me" label="Account" />
+            <tab v-model="page.tab" name="look" label="Look" />
+            <tab v-model="page.tab" name="keys" label="Keys" />
+        </tabs>
+        <col>
+            <tab-panel v-model="page.tab" name="me"><text class="body">Your name.</text></tab-panel>
+            <tab-panel v-model="page.tab" name="look"><text class="body">Dark or light.</text></tab-panel>
+            <tab-panel v-model="page.tab" name="keys"><text class="body">Ctrl+S saves.</text></tab-panel>
+        </col>
+    </row>
+</template>

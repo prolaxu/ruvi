@@ -7,5 +7,17 @@
             <item-section><text>Main</text></item-section>
             <item-section side><text>Side</text></item-section>
         </row>
+        <row class="w-80">
+            <item-section avatar><box id="thin" class="w-2 h-8" /></item-section>
+            <item-section><text>After a thin one</text></item-section>
+        </row>
+        <row class="w-80">
+            <item-section avatar><box id="wide" class="w-5 h-8" /></item-section>
+            <item-section><text>After a wide one</text></item-section>
+        </row>
+        <row class="w-80 h-20 items-center">
+            <item-section><text>Middle</text></item-section>
+            <item-section side top><text>Top</text></item-section>
+        </row>
     </col>
 </template>

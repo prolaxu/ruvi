@@ -1,0 +1,17 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 7)]
+    pub at: i32,
+}
+</rscript>
+
+<template title="A button for each page" height="250">
+    <col class="p-6 gap-4">
+        <pagination v-model="page.at" max="20" max-pages="5" />
+        <pagination v-model="page.at" max="20" max-pages="3" round dense boundary-links color="positive" />
+        <pagination v-model="page.at" max="20" input />
+    </col>
+</template>

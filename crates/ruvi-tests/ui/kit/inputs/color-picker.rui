@@ -7,6 +7,9 @@ pub struct Page {
     pub tint: ruvi::Color,
     #[ruvi(default = ruvi::color::hex("#102030"))]
     pub off: ruvi::Color,
+    #[ruvi(default = ruvi::color::hex("#1e90ff80"))]
+    pub glass: ruvi::Color,
+    pub bad: bool,
 }
 </rscript>
 
@@ -14,5 +17,12 @@ pub struct Page {
     <col class="gap-4">
         <color-picker v-model="page.tint" label="Tint" />
         <color-picker v-model="page.off" label="Off" disable />
+        <color-picker v-model="page.glass" label="Glass" format-model="hexa" hint="See-through" hide-hint :error="page.bad"
+                      error-message="Too bright" no-error-icon hide-bottom-space />
+        <color-picker v-model="page.off" label="Fixed" readonly dense />
+        <color-picker v-model="page.off" label="Outlined" outlined square label-color="info" />
+        <color-picker v-model="page.off" label="Filled" filled bg-color="#102030" />
+        <color-picker v-model="page.off" label="Standout" standout rounded />
+        <color-picker v-model="page.off" label="Borderless" borderless />
     </col>
 </template>

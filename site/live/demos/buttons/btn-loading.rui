@@ -1,0 +1,19 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub saving: bool,
+}
+</rscript>
+
+<template title="Loading and disabled" height="120">
+    <col class="p-6 gap-4">
+        <row class="gap-3 flex-wrap">
+            <btn label="Save" :loading="page.saving" @click="page.saving = true" />
+            <btn label="Stop" flat :disable="!page.saving" @click="page.saving = false" />
+            <btn label="Disabled" disable />
+        </row>
+        <text class="text-sm text-muted">{{ page.saving ? 'Saving. A loading button ignores clicks.' : 'Press Save.' }}</text>
+    </col>
+</template>

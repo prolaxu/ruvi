@@ -105,6 +105,8 @@ pub struct Layer {
     pub auto_close: bool,
     /// Closes by itself after this many seconds; 0 stays open.
     pub timeout: f32,
+    /// The text box in it with `autofocus`: gets the keyboard when it opens.
+    pub focus: Option<usize>,
 }
 
 impl Layer {

@@ -1,0 +1,26 @@
+<!-- A small search field: <find-box v-model="tools.find" placeholder="Find a
+     tag" @change="tools.list_elements" />. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: String,
+    pub placeholder: String,
+}
+</rscript>
+
+<template>
+    <box role="search" v-model="model" class="h-7 min-w-24 px-2 rounded-md justify-center border border-line bg-bg hover:border-[#3a4a75]">
+        <row class="gap-1.5 items-center">
+            <icon name="search" class="text-xs text-faint" />
+            <box class="flex-row items-center">
+                <text class="text-xs text-text whitespace-nowrap">{{ model }}</text>
+                <text v-if="model == ''" class="text-xs text-faint whitespace-nowrap">{{ placeholder }}</text>
+            </box>
+            <box v-if="model != ''" class="w-5 h-5 rounded justify-center items-center hover:bg-white/10" aria-label="Clear the search" @click="model = ''">
+                <icon name="close" class="text-[11] text-muted" />
+            </box>
+        </row>
+    </box>
+</template>

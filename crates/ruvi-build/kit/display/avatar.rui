@@ -1,30 +1,49 @@
-<!-- Initials in a circle: <avatar label="Ada Lovelace"/>, or text="+3". -->
+<!-- Initials in a circle: <avatar label="Ada Lovelace"/>, or text="+3".
+     A picture goes inside: <avatar label="Ada"><img src="ada.png" class="w-full h-full"/></avatar>. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// A name: shows its initials.
     #[ruvi(default = "")]
     pub label: String,
+    /// Shown as it is, instead of initials.
     #[ruvi(default = "")]
     pub text: String,
+    /// An icon instead of text.
     #[ruvi(default = "")]
     pub icon: String,
+    /// Its color: a token's name, or any color.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
+    /// The color of what is on it.
     #[ruvi(default = "$on-primary")]
     pub text_color: ruvi::Color,
+    /// `xs`, `sm`, `md`, `lg` or `xl`.
     #[ruvi(default = "md")]
     pub size: String,
+    /// The size of the letters or the icon, in pixels.
+    pub font_size: Option<f32>,
+    /// Square, with round corners.
     pub square: bool,
 }
 </rscript>
 
 <template>
-    <box role="img" :aria-label="label" class="w-10 h-10 rounded-full justify-center items-center"
-         :class="{ 'w-8 h-8': size == 'sm', 'w-14 h-14': size == 'lg', 'rounded-[10]': square }" :bg="color">
-        <text class="text-sm font-semibold" :class="{ 'text-xs': size == 'sm', 'text-lg': size == 'lg' }"
-              v-if="icon == ''" :color="text_color">{{ text != '' ? text : initials(label) }}</text>
-        <icon v-else :name="icon" class="text-base" :class="{ 'text-sm': size == 'sm', 'text-xl': size == 'lg' }" :color="text_color" />
+    <box role="img" :aria-label="label" class="w-10 h-10 rounded-full *:rounded-full justify-center items-center"
+         :class="{
+             'w-6 h-6': size == 'xs',
+             'w-8 h-8': size == 'sm',
+             'w-14 h-14': size == 'lg',
+             'w-20 h-20': size == 'xl',
+             'rounded-[10] *:rounded-[10]': square
+         }" :bg="color">
+        <slot>
+            <text v-if="icon == ''" class="text-sm font-semibold whitespace-nowrap" :class="{ 'text-[10]': size == 'xs', 'text-xs': size == 'sm', 'text-lg': size == 'lg', 'text-[26]': size == 'xl' }"
+                  :size="font_size" :color="text_color">{{ text != '' ? text : initials(label) }}</text>
+            <icon v-else :name="icon" class="text-base" :class="{ 'text-xs': size == 'xs', 'text-sm': size == 'sm', 'text-xl': size == 'lg', 'text-3xl': size == 'xl' }"
+                  :size="font_size" :color="text_color" />
+        </slot>
     </box>
 </template>

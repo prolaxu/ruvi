@@ -10,7 +10,7 @@ use crate::aria::{Aria, AriaMeta, Role};
 use crate::testing::visible;
 use crate::{edit, Interactive, Layer, NamedKey};
 use accesskit::{
-    Action, ActionData, ActionRequest, Affine, Live, Node, NodeId, Rect, Role as Kind,
+    Action, ActionData, ActionRequest, Affine, Invalid, Live, Node, NodeId, Rect, Role as Kind,
     TextDirection, TextPosition, TextSelection, Toggled, TreeId, TreeInfo, TreeUpdate,
 };
 use winit::keyboard::Key;
@@ -496,6 +496,17 @@ impl<V: View> Engine<V> {
         if let Some(v) = aria.max {
             node.set_max_numeric_value(f64::from(v));
         }
+        let more = aria.description.as_deref().map(str::trim);
+        if let Some(d) = more.filter(|d| !d.is_empty()) {
+            node.set_description(d);
+        }
+        if aria.invalid == Some(true) {
+            node.set_invalid(Invalid::True);
+        }
+        let fixed = aria.readonly == Some(true);
+        if fixed {
+            node.set_read_only();
+        }
         match aria.role {
             Some(Role::Alert) => node.set_live(Live::Assertive),
             Some(Role::Status) => node.set_live(Live::Polite),
@@ -517,16 +528,18 @@ impl<V: View> Engine<V> {
         if !edit && !it.drag {
             node.add_action(Action::Click);
         }
-        if it.drag && aria.value.is_some() {
+        if it.drag && aria.value.is_some() && !fixed {
             node.add_action(Action::SetValue);
         }
-        if aria.value.is_some() {
+        if aria.value.is_some() && !fixed {
             node.add_action(Action::Increment);
             node.add_action(Action::Decrement);
         }
         if edit {
-            node.add_action(Action::SetValue);
-            node.add_action(Action::ReplaceSelectedText);
+            if !fixed {
+                node.add_action(Action::SetValue);
+                node.add_action(Action::ReplaceSelectedText);
+            }
             node.add_action(Action::SetTextSelection);
             self.add_lines(&mut node, index, it, nodes, fonts);
         }
@@ -689,8 +702,13 @@ impl<V: View> Engine<V> {
                 let aria = self.view.aria(index).unwrap_or_default();
                 let (min, max) = (aria.min.unwrap_or(0.0), aria.max.unwrap_or(1.0));
                 let share = ((*v as f32 - min) / (max - min)).clamp(0.0, 1.0);
+                let share = if share.is_finite() { share } else { 0.0 };
+                // As if pressed there: it may go by either way, and one that
+                // adds up its moves starts from here.
                 let ev = crate::Drag {
-                    x: if share.is_finite() { share } else { 0.0 },
+                    x: share,
+                    y: share,
+                    start: true,
                     ..Default::default()
                 };
                 if let Some(id) = it.id {
@@ -717,7 +735,8 @@ impl<V: View> Engine<V> {
                 let g = label.map(|t| fonts.geometry(t)).unwrap_or_default();
                 let at = |p: TextPosition| {
                     let line = g.lines.get(parts(p.node).2);
-                    line.map_or(0, |l| l.start) + p.character_index
+                    line.map_or(0, |l| l.start)
+                        .saturating_add(p.character_index)
                 };
                 let (from, to) = (at(sel.anchor), at(sel.focus));
                 if let Some(e) = self.view.editing() {

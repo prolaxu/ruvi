@@ -1,0 +1,20 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub deleted: bool,
+}
+</rscript>
+
+<template title="Notices" height="240">
+    <col class="p-6 gap-3">
+        <banner text="Everything is saved" icon="check" color="positive" />
+        <banner text="You are offline" icon="warning" color="warning" dense />
+        <banner :text="page.deleted ? 'Note deleted' : 'Note restored'">
+            <template #action>
+                <btn :label="page.deleted ? 'Undo' : 'Delete'" flat dense @click="page.deleted = !page.deleted" />
+            </template>
+        </banner>
+    </col>
+</template>

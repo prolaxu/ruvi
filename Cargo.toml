@@ -14,6 +14,18 @@ members = [
     "examples/gallery",
     "examples/mission-control",
     "examples/db-client",
+    "site/live",
+]
+# Without `-p` or `--workspace`: not the examples, whose databases and
+# network code are most of what there is to compile.
+default-members = [
+    "crates/ruvi",
+    "crates/ruvi-build",
+    "crates/ruvi-cli",
+    "crates/ruvi-macros",
+    "crates/ruvi-net",
+    "crates/ruvi-tests",
+    "examples/counter",
 ]
 
 [workspace.package]
@@ -38,7 +50,8 @@ ruvi = { path = "crates/ruvi", version = "0.2.0" }
 ruvi-build = { path = "crates/ruvi-build", version = "0.2.0" }
 ruvi-macros = { path = "crates/ruvi-macros", version = "0.2.0" }
 winit = "0.30"
-wgpu = "30"
+# Without WebGPU: in a browser ruvi draws with WebGL.
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "gles", "dx12", "metal"] }
 bytemuck = { version = "1.21", features = ["derive"] }
 pollster = "0.4"
 glyphon = "0.12"
@@ -60,3 +73,44 @@ debug = false
 lto = true
 codegen-units = 1
 strip = true
+
+# Small, where it costs no time: what a frame goes through is built for speed,
+# and the rest (compiling shaders, talking to the desktop, reading files) for
+# size. It saves 2 MB of 14.
+[profile.release.package."*"]
+opt-level = "z"
+[profile.release.package.ash]
+opt-level = 3
+[profile.release.package.cosmic-text]
+opt-level = 3
+[profile.release.package.glyphon]
+opt-level = 3
+[profile.release.package.harfrust]
+opt-level = 3
+[profile.release.package.hashbrown]
+opt-level = 3
+[profile.release.package.skrifa]
+opt-level = 3
+[profile.release.package.swash]
+opt-level = 3
+[profile.release.package.wgpu]
+opt-level = 3
+[profile.release.package.wgpu-core]
+opt-level = 3
+[profile.release.package.wgpu-hal]
+opt-level = 3
+
+# For the website's examples, which everyone who looks at them downloads.
+# Not from "release", whose fast parts would make it bigger.
+[profile.web]
+inherits = "dev"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+debug-assertions = false
+overflow-checks = false
+incremental = false
+# wasm-bindgen reads the names, and wasm-opt drops them.
+strip = "none"

@@ -1,0 +1,32 @@
+<!-- Covers what it is in, a <box> or a <card>, while that loads:
+     <box><list>...</list><inner-loading :showing="files.loading" label="Loading files"/></box>.
+     Clicks don't get through it. What is inside it stands in for the spinner. -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/feedback/spinner" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// Whether it is there.
+    pub showing: bool,
+    /// The text under the spinner.
+    #[ruvi(default = "")]
+    pub label: String,
+    /// The width and height of the spinner, in pixels.
+    #[ruvi(default = 42)]
+    pub size: f32,
+    /// The color of the spinner: a token's name, or any color.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+}
+</rscript>
+
+<template>
+    <!-- `disabled` takes the clicks and does nothing with them. -->
+    <col v-if="showing" role="status" disabled class="absolute inset-0 p-2 gap-3 justify-center items-center overflow-hidden hover:scale-100" :bg="alpha($bg, 0.8)">
+        <slot>
+            <spinner :size="size" :color="color" />
+            <text v-if="label != ''" class="text-sm text-text text-center">{{ label }}</text>
+        </slot>
+    </col>
+</template>

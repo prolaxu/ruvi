@@ -1,7 +1,9 @@
+use super::by_id;
 use ruvi::{NamedKey, View};
 
 page!(slider, "slider");
 page!(range, "range");
+page!(more, "more-sliders");
 
 #[test]
 fn slider() {
@@ -163,4 +165,190 @@ fn disabled_sliders() {
     let (x, y) = below(s.place_of("Off").expect("shown"));
     s.click_at(x, y);
     assert_eq!((s.ui().page.off, s.ui().page.hi), (0.0, 50.0));
+}
+
+#[test]
+fn sliders_stay_within_their_inner_limits() {
+    let mut s = more::screen();
+    assert!(s.shows("20 dB"), "label-value");
+    for (at, want) in [(0.02, 10.0), (0.95, 80.0), (0.4, 40.0)] {
+        s.drag("Volume", at);
+        assert_eq!(s.ui().page.volume, want, "{at}");
+    }
+    assert_eq!(s.ui().page.settled, 3, "@change when it is let go");
+    s.press(NamedKey::End);
+    s.press(NamedKey::ArrowRight);
+    assert_eq!((s.ui().page.volume, s.ui().page.settled), (80.0, 5));
+    s.press(NamedKey::Home);
+    assert_eq!(s.ui().page.volume, 10.0);
+}
+
+#[test]
+fn sliders_go_the_other_way_and_up() {
+    let mut s = more::screen();
+    s.drag("Back", 0.2);
+    assert_eq!(s.ui().page.back, 80.0, "from the right");
+    s.press(NamedKey::ArrowRight);
+    assert_eq!(s.ui().page.back, 79.0, "the way the key points");
+    s.press(NamedKey::ArrowUp);
+    assert_eq!(s.ui().page.back, 80.0);
+    let place = |s: &ruvi::testing::Screen<more::UiState>, id| {
+        let all = by_id(s, id).iter();
+        let track = *all
+            .clone()
+            .find(|b| b.rect[2..] == [6.0, 100.0])
+            .expect("a track");
+        let knob = *all
+            .clone()
+            .find(|b| b.rect[2..] == [16.0, 16.0])
+            .expect("a knob");
+        (track.rect, knob.rect[1] + 8.0)
+    };
+    for (id, at, want) in [("tall", 0.25, 75.0), ("drop", 0.25, 25.0)] {
+        let ([x, y, ..], knob) = place(&s, id);
+        assert!(
+            (knob - y - if id == "tall" { 75.0 } else { 25.0 }).abs() <= 8.0,
+            "{id}: {knob} {y}"
+        );
+        s.click_at(x + 3.0, y + 100.0 * at);
+        let page = &s.ui().page;
+        assert_eq!(
+            if id == "tall" { page.tall } else { page.drop },
+            want,
+            "{id}"
+        );
+    }
+    s.press(NamedKey::ArrowDown);
+    assert_eq!(s.ui().page.drop, 26.0, "down goes on");
+}
+
+#[test]
+fn sliders_take_odd_limits() {
+    let mut s = more::screen();
+    let at = s.place_of("Fixed").expect("shown");
+    s.click_at(900.0, at.y + at.h + 18.0);
+    assert_eq!(s.ui().page.fixed, 40.0, "read-only");
+    assert!(
+        s.read_out()
+            .contains("slider \"Fixed\" = 40, disabled, read-only"),
+        "{}",
+        s.read_out()
+    );
+    // min over max.
+    s.drag("Odd", 0.5);
+    s.press(NamedKey::ArrowRight);
+    assert_eq!(s.ui().page.odd, 3.0);
+    s.drag("Free", 0.123);
+    assert!(
+        (s.ui().page.free - 0.123).abs() < 0.002,
+        "any value: {}",
+        s.ui().page.free
+    );
+    s.ui_mut().page.rows = vec![
+        more::Line {
+            at: 5.0,
+            lo: 1.0,
+            hi: 9.0,
+        },
+        more::Line {
+            at: 5.0,
+            lo: 1.0,
+            hi: 9.0,
+        },
+    ];
+    s.resize(320.0, 1200.0);
+    s.drag("Row", 0.5);
+    s.drag("Row range", 0.5);
+    let row = &s.ui().page.rows[0];
+    assert_eq!((row.at, row.lo, row.hi), (50.0, 1.0, 50.0));
+    assert_eq!(s.ui().page.rows[1].hi, 9.0);
+    s.check();
+}
+
+#[test]
+fn a_range_moves_as_a_whole() {
+    let mut s = more::screen();
+    let ends = |s: &ruvi::testing::Screen<more::UiState>| (s.ui().page.lo, s.ui().page.hi);
+    s.drag_from("Whole", 0.4, 0.6);
+    assert_eq!(ends(&s), (40.0, 80.0));
+    s.drag_from("Whole", 0.6, 1.5);
+    assert_eq!(ends(&s), (60.0, 100.0), "as far as it goes");
+    s.drag_from("Whole", 0.6, 0.5);
+    assert_eq!(ends(&s), (50.0, 100.0), "a knob");
+    assert_eq!(s.ui().page.ranged, 3);
+    assert!(s.shows("50 to 100"));
+    s.press(NamedKey::ArrowLeft);
+    assert_eq!(ends(&s), (45.0, 100.0), "keys move one knob");
+    s.press(NamedKey::Space);
+    s.press(NamedKey::ArrowDown);
+    assert_eq!(ends(&s), (45.0, 95.0), "Space goes to the other");
+    for (key, hi) in [
+        (NamedKey::PageDown, 85.0),
+        (NamedKey::Home, 45.0),
+        (NamedKey::End, 100.0),
+        (NamedKey::PageUp, 100.0),
+    ] {
+        s.press(key);
+        assert_eq!(ends(&s), (45.0, hi), "{key:?}");
+    }
+    // Both at the end: the lower one can still go back.
+    (s.ui_mut().page.lo, s.ui_mut().page.hi) = (100.0, 100.0);
+    s.update();
+    s.drag_from("Whole", 1.0, 0.5);
+    assert_eq!(ends(&s), (50.0, 100.0));
+}
+
+#[test]
+fn a_range_keeps_its_distance() {
+    let mut s = more::screen();
+    let ends = |s: &ruvi::testing::Screen<more::UiState>| (s.ui().page.from, s.ui().page.to);
+    s.drag_from("Apart", 0.4, 0.58);
+    assert_eq!(ends(&s), (50.0, 60.0), "min-range");
+    s.drag_from("Apart", 0.6, 0.95);
+    assert_eq!(ends(&s), (50.0, 80.0), "max-range");
+    let at = s.place_of("Locked").expect("shown");
+    s.click_at(100.0, at.y + at.h + 18.0);
+    assert_eq!(ends(&s), (50.0, 80.0), "read-only");
+}
+
+#[test]
+fn knobs_of_any_size_are_centered_on_their_track() {
+    let (track, knob) = (ruvi::color::hex("#010101"), ruvi::color::hex("#010102"));
+    let mut s = more::screen();
+    for (width, value) in [(1000.0, 25.0), (320.0, 0.0), (320.0, 100.0)] {
+        s.ui_mut().page.tall = value;
+        s.resize(width, 1600.0);
+        let ids = [
+            "up_1", "up_2", "up_3", "up_4", "on_1", "on_2", "on_3", "on_4", "on_5", "on_6",
+        ];
+        for (n, id) in ids.into_iter().enumerate() {
+            // Upright, across is from left to right.
+            let across = usize::from(n >= 4);
+            let mid = |b: &ruvi::BoxInstance| b.rect[across] + b.rect[across + 2] / 2.0;
+            let own = || by_id(&s, id).iter();
+            let line = own()
+                .find(|b| b.bg_color_start == track)
+                .map(mid)
+                .expect("a track");
+            let knobs = own().filter(|b| b.bg_color_start == knob).map(mid);
+            for at in knobs.take(if n >= 7 { 2 } else { 1 }) {
+                assert!((at - line).abs() < 0.01, "{id} at {width}: {at}, on {line}");
+            }
+        }
+    }
+    // Along an upright track, a knob is where the filled part ends.
+    s.ui_mut().page.tall = 50.0;
+    s.update();
+    let place = |id: &str, color| {
+        let b = by_id(&s, id).iter().find(|b| b.bg_color_start == color);
+        b.expect("shown").rect
+    };
+    let (line, up) = (place("up_2", track), place("up_2", knob));
+    assert_eq!(up[1], line[1] + 45.0, "its top, half way up");
+    let (line, down) = (place("up_3", track), place("up_3", knob));
+    assert_eq!(
+        down[1] + down[3],
+        line[1] + 45.0,
+        "its bottom, half way down"
+    );
 }

@@ -1,26 +1,39 @@
-<!-- A row of a <menu>, with an optional icon and a smaller second line. -->
+<!-- A row of a <menu>, with an optional icon and a smaller second line. What
+     is in it goes to its right end: <menu-item label="Save"><kbd label="Ctrl+S"/></menu-item>. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The text on it.
     pub label: String,
+    /// A smaller second line.
     #[ruvi(default = "")]
     pub caption: String,
+    /// An icon in front of the text.
     #[ruvi(default = "")]
     pub icon: String,
+    /// The color of its text and icon.
     #[ruvi(default = "$text")]
     pub color: ruvi::Color,
+    /// Highlighted: the one that is on.
+    pub active: bool,
+    /// Less space around it.
+    pub dense: bool,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
 }
 </rscript>
 
 <template>
-    <row role="menuitem" class="pressable px-3 py-2 gap-3 rounded-lg items-center hover:bg-white/6 press:scale-98" :disabled="disable" :opacity="disable ? 0.5 : 1">
-        <icon v-if="icon != ''" :name="icon" class="text-sm text-muted" />
+    <row role="menuitem" class="pressable px-3 py-2 gap-3 rounded-lg items-center hover:bg-white/6 press:scale-98" :class="{ 'py-1': dense }"
+         :disabled="disable" :opacity="disable ? 0.5 : 1" :bg="active ? alpha($primary, 0.14) : #00000000">
+        <!-- Icons are not equally wide; what is after them lines up. -->
+        <box v-if="icon != ''" class="w-fit min-w-4 items-center"><icon :name="icon" class="text-sm" :color="active ? $primary : $muted" /></box>
         <col class="gap-0.5">
-            <text class="text-sm" :color="color">{{ label }}</text>
+            <text class="text-sm" :color="active ? $primary : color">{{ label }}</text>
             <text v-if="caption != ''" class="text-xs text-muted">{{ caption }}</text>
         </col>
+        <slot />
     </row>
 </template>

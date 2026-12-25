@@ -1,0 +1,15 @@
+<import src="ruvi:kit" />
+
+<template title="Kinds" height="348">
+    <col class="p-6 gap-4">
+        <row class="gap-3 items-center"><box class="w-10"><skeleton kind="avatar" /></box><col class="gap-2"><skeleton width="70%" /><skeleton width="40%" /></col></row>
+        <skeleton kind="rect" />
+        <skeleton kind="input" />
+        <row class="gap-3 items-center flex-wrap">
+            <box class="w-24"><skeleton kind="btn" /></box>
+            <box class="w-20"><skeleton kind="chip" /></box>
+            <box class="w-12"><skeleton kind="badge" bordered /></box>
+            <box class="w-10"><skeleton kind="toggle" still /></box>
+        </row>
+    </col>
+</template>

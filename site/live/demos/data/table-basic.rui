@@ -1,0 +1,12 @@
+<import src="ruvi:kit" />
+
+<template title="A table" height="230">
+    <col class="p-6">
+        <markup-table>
+            <tr header><td label="Name" header /><td label="Language" header /><td label="Stars" header align="right" /></tr>
+            <tr><td label="ruvi" /><td label="Rust" /><td label="120" align="right" /></tr>
+            <tr><td label="quasar" /><td label="JavaScript" /><td label="26,000" align="right" /></tr>
+            <tr><td label="wgpu" /><td label="Rust" /><td label="13,000" align="right" /></tr>
+        </markup-table>
+    </col>
+</template>

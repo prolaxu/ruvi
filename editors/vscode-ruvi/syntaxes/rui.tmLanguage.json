@@ -207,6 +207,36 @@
           "contentName": "meta.embedded.expression.rui"
         },
         {
+          "begin": "(?<![\\w-])(#[A-Za-z][\\w-]*|v-slot(?::[\\w-]+)?)\\s*(=)\\s*(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "entity.other.attribute-name.slot.rui"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.rui"
+            },
+            "3": {
+              "name": "punctuation.definition.string.begin.rui"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.rui"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expr-body"
+            }
+          ],
+          "contentName": "meta.embedded.expression.rui"
+        },
+        {
+          "match": "(?<![\\w-])(#[A-Za-z][\\w-]*|v-slot(?::[\\w-]+)?)(?!\\s*=)(?![\\w-])",
+          "name": "entity.other.attribute-name.slot.rui"
+        },
+        {
           "begin": "(?<![\\w-])(v-model(?::[\\w-]+)?)\\s*(=)\\s*(\")",
           "beginCaptures": {
             "1": {
@@ -453,6 +483,10 @@
     },
     "expr-body": {
       "patterns": [
+        {
+          "match": "\\$slots\\b",
+          "name": "variable.language.slots.rui"
+        },
         {
           "match": "\\b(match)\\b",
           "name": "keyword.control.match.rui"

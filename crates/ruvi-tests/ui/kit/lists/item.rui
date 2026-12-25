@@ -1,9 +1,12 @@
+<import src="ruvi:kit/lists/list" />
 <import src="ruvi:kit/lists/item" />
+<import src="ruvi:kit/lists/item-section" />
 
 <rscript>
 #[derive(ruvi::Store)]
 pub struct Page {
     pub opened: u32,
+    pub off: bool,
 }
 </rscript>
 
@@ -12,5 +15,12 @@ pub struct Page {
         <item clickable @click="page.opened += 1"><text>Inbox</text></item>
         <item active><text>Active</text></item>
         <item active color="negative" dense><text>Hot</text></item>
+        <item clickable :disable="page.off" @click="page.opened += 10"><text>Sent</text></item>
+        <list>
+            <item><item-section avatar><text>x</text></item-section><item-section><text>With one</text></item-section></item>
+            <item inset-level="1"><item-section><text>Without</text></item-section></item>
+            <item dense><item-section avatar><text>x</text></item-section><item-section><text>Small one</text></item-section></item>
+            <item inset-level="1" dense><item-section><text>Small without</text></item-section></item>
+        </list>
     </col>
 </template>

@@ -1,0 +1,16 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 3)]
+    pub mails: u32,
+}
+</rscript>
+
+<template title="Over a corner" height="90">
+    <row class="p-6 gap-6 items-center">
+        <btn label="Inbox" outline @click="page.mails += 1"><badge :label="page.mails" floating color="negative" /></btn>
+        <box class="w-fit"><avatar label="Ada Lovelace" /><badge label="2" floating color="positive" /></box>
+    </row>
+</template>

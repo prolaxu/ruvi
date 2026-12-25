@@ -1,0 +1,22 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub open: bool,
+    #[ruvi(default = "Right click in here")]
+    pub said: String,
+}
+</rscript>
+
+<template title="Right click" height="260">
+    <col class="p-6">
+        <box class="h-48 rounded-xl border border-line bg-surface justify-center items-center" @contextmenu="page.open = true">
+            <text class="text-sm text-muted text-center">{{ page.said }}</text>
+            <context-menu v-model="page.open">
+                <menu-item label="Copy" @click="page.said = 'Copied'" />
+                <menu-item label="Paste" @click="page.said = 'Pasted'" />
+            </context-menu>
+        </box>
+    </col>
+</template>

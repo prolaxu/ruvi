@@ -1,6 +1,12 @@
 <!-- The tools window: how the app is going, and a tab for each tool. All state
      is in stores/tools.rs, which gets it from the runner. -->
-<import src="ruvi:kit" />
+<import src="theme.rui" />
+<import src="components/tool-btn.rui" />
+<import src="components/tool-tab.rui" />
+<import src="components/find-box.rui" />
+<import src="components/fact.rui" />
+<import src="components/box-model.rui" />
+<import src="components/keys-dialog.rui" />
 <import src="pages/elements-page.rui" />
 <import src="pages/state-page.rui" />
 <import src="pages/events-page.rui" />
@@ -10,27 +16,54 @@
 <import src="pages/output-page.rui" />
 <rscript src="stores/tools.rs" />
 
-<template title="ruvi dev" width="1040" height="760" min-width="860" min-height="480" bg="$bg">
-    <col class="h-screen">
-        <row class="px-4 py-2.5 gap-3 items-center bg-surface border border-line">
+<template title="ruvi dev" width="1040" height="760" min-width="480" min-height="360" bg="$bg">
+    <col class="h-screen"
+         @keydown.ctrl.1="tools.open_nth(1)" @keydown.ctrl.2="tools.open_nth(2)" @keydown.ctrl.3="tools.open_nth(3)"
+         @keydown.ctrl.4="tools.open_nth(4)" @keydown.ctrl.5="tools.open_nth(5)" @keydown.ctrl.6="tools.open_nth(6)"
+         @keydown.ctrl.7="tools.open_nth(7)"
+         @keydown.ctrl.f="tools.search" @keydown.ctrl.l="tools.clear"
+         @keydown.ctrl.p="tools.start_picking" @keydown.ctrl.shift.c="tools.start_picking"
+         @keydown.ctrl.e="tools.open_editor" @keydown.ctrl.r="tools.build_again" @keydown.ctrl.shift.r="tools.start_fresh"
+         @keydown.up="tools.step(-1)" @keydown.down="tools.step(1)"
+         @keydown.left="tools.unfold(false)" @keydown.right="tools.unfold(true)" @keydown.esc="tools.stop">
+        <row class="px-3 h-10 gap-2 items-center bg-surface">
             <box class="w-2.5 h-2.5 rounded-full" :bg="tools.light" />
-            <box class="w-fit"><text class="text-sm font-semibold text-text">{{ tools.app }}</text></box>
-            <col><text class="text-xs text-muted">{{ tools.status }}</text></col>
-            <box class="w-fit"><text class="text-xs text-faint whitespace-nowrap">{{ tools.frames }}</text></box>
-            <btn dense flat label="Build again" @click="tools.build_again" />
-            <btn dense outline label="Start fresh" @click="tools.start_fresh" />
+            <box class="w-fit max-w-[180]"><text class="text-[13] font-semibold text-text truncate">{{ tools.app }}</text></box>
+            <col><text class="text-xs text-muted truncate">{{ tools.status }}</text></col>
+            <box class="hidden md:block w-fit"><text class="text-xs text-faint whitespace-nowrap">{{ tools.frames }}</text></box>
+            <box class="w-fit">
+                <tool-btn icon="tune" label="How the app is shown" :on="tools.outlines || tools.redraws || tools.slowly || tools.view" @click="tools.view = true" />
+                <menu v-model="tools.view">
+                    <menu-item :icon="tools.outlines ? 'check' : 'crosshairs'" label="Outline every element" @click="tools.turn_outlines" />
+                    <menu-item :icon="tools.redraws ? 'check' : 'flash'" label="Mark what changes" @click="tools.turn_redraws" />
+                    <menu-item :icon="tools.slowly ? 'check' : 'hourglass'" label="Slow motion" @click="tools.turn_slowly" />
+                    <box class="px-3 pt-2 pb-1"><text class="heading">Width of the app's window{{ tools.window == '' ? '' : ', now ' + tools.window }}</text></box>
+                    <menu-item icon="mobile" label="320, a small phone" @click="tools.set_width(320)" />
+                    <menu-item icon="mobile" label="375, a phone" @click="tools.set_width(375)" />
+                    <menu-item icon="tablet" label="768, a tablet" @click="tools.set_width(768)" />
+                    <menu-item icon="desktop" label="1280, a desktop" @click="tools.set_width(1280)" />
+                </menu>
+            </box>
+            <tool-btn icon="refresh" label="Build again (Ctrl+R)" @click="tools.build_again" />
+            <tool-btn icon="eraser" label="Start fresh, without the state (Ctrl+Shift+R)" @click="tools.start_fresh" />
+            <tool-btn icon="help" label="Keys (?)" :on="tools.help" @click="tools.help = true" />
         </row>
-        <box class="px-3 pt-1">
-            <tabs>
-                <tab v-model="tools.tab" name="elements" label="Elements" />
-                <tab v-model="tools.tab" name="state" label="State" />
-                <tab v-model="tools.tab" name="events" label="Events" />
-                <tab v-model="tools.tab" name="problems" :label="tools.problems > 0 ? 'Problems (' + tools.problems + ')' : 'Problems'" />
-                <tab v-model="tools.tab" name="performance" label="Performance" />
-                <tab v-model="tools.tab" name="network" label="Network" />
-                <tab v-model="tools.tab" name="output" label="Output" />
-            </tabs>
-        </box>
+        <row role="tablist" class="px-1 bg-surface">
+            <tool-tab v-model="tools.tab" name="elements" icon="code" label="Elements" />
+            <tool-tab v-model="tools.tab" name="state" icon="database" label="State" />
+            <tool-tab v-model="tools.tab" name="events" icon="history" label="Events" />
+            <tool-tab v-model="tools.tab" name="problems" icon="warning" :alert="tools.problems > 0" :label="tools.problems > 0 ? 'Problems (' + tools.problems + ')' : 'Problems'" />
+            <tool-tab v-model="tools.tab" name="performance" icon="tachometer" label="Performance" />
+            <tool-tab v-model="tools.tab" name="network" icon="globe" label="Network" />
+            <tool-tab v-model="tools.tab" name="output" icon="terminal" label="Output" />
+            <space />
+        </row>
+        <box class="h-px bg-line" />
+        <row v-if="tools.broken != '' && tools.tab != 'problems'" class="px-3 py-1.5 gap-2 items-center bg-negative/15 hover:bg-negative/25" @click="tools.open('problems')">
+            <icon name="error" class="text-sm text-negative" />
+            <col><text class="text-xs text-text truncate">{{ tools.broken }}</text></col>
+            <box class="w-fit"><text class="text-xs font-semibold text-negative whitespace-nowrap">Show</text></box>
+        </row>
         <elements-page v-if="tools.tab == 'elements'" />
         <state-page v-if="tools.tab == 'state'" />
         <events-page v-if="tools.tab == 'events'" />
@@ -38,5 +71,7 @@
         <performance-page v-if="tools.tab == 'performance'" />
         <network-page v-if="tools.tab == 'network'" />
         <output-page v-if="tools.tab == 'output'" />
+        <keys-dialog />
+        <notify v-model="tools.told" :message="tools.tell_text" timeout="3" />
     </col>
 </template>

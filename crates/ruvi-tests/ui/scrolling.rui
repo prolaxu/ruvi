@@ -17,12 +17,23 @@ impl Log {
     pub fn choose(&mut self, i: usize) {
         self.chosen = self.rows[i].name.clone();
     }
+
+    /// Adds a row and shows it.
+    pub fn add(&mut self) {
+        self.rows.push(Row { name: "New".into() });
+        ruvi::reveal("rows", f32::MAX, f32::MAX);
+    }
+
+    pub fn show(&mut self, i: usize) {
+        let top = i as f32 * 32.0;
+        ruvi::reveal("rows", top, top + 32.0);
+    }
 }
 </rscript>
 
 <template title="scrolling">
     <col class="gap-4">
-        <scroll class="h-[300] w-full">
+        <scroll id="rows" class="h-[300] w-full">
             <col>
                 <row v-for="(row, i) in log.rows" virtual class="h-8 w-full" @click="log.choose(i)">
                     <text>{{ row.name }}</text>

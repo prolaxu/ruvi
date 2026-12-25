@@ -409,3 +409,47 @@ fn imports_in_a_script() {
     let e = page("import { btn } from \"ruvi:kit\";\nlet a = 5;", "");
     assert!(message(e).starts_with("app/main.rui:2:"));
 }
+
+#[test]
+fn a_statement_behind_a_condition() {
+    let c = code(&app(
+        r#"<box @click="sys.busy && sys.count > 1 && sys.reset; sys.count = 2"><text>a</text></box>"#,
+    ));
+    assert!(c.contains("{ self.sys.reset();"), "{c}");
+    assert!(c.contains("self.sys.count = "), "{c}");
+    // A key goes on when the condition doesn't hold.
+    let c = code(&app(
+        r#"<box id="a" @keydown.right="sys.busy && sys.reset"><text>a</text></box>"#,
+    ));
+    assert!(c.contains("{ return false; }"), "{c}");
+    let c = code(&app(
+        r#"<box id="a" @keydown.right="sys.busy && sys.reset; sys.count = 1"><text>a</text></box>"#,
+    ));
+    assert!(!c.contains("{ return false; }"), "one is always run: {c}");
+    // Known now: no condition is left, or no statement.
+    let ui = ui(&app(
+        r#"<box @click="1 == 1 && sys.reset; false && sys.reset; sys.busy == true && false && sys.save"><text>a</text></box>"#,
+    ));
+    let steps = &ui.boxes[0].action.as_ref().expect("a click").steps;
+    assert!(matches!(steps[0], Step::Call(_)), "{steps:?}");
+    // It isn't taken for one in a value.
+    let c = code(&app(
+        r#"<box id="b" @click="sys.status = sys.busy && sys.count > 1 ? 'a' : 'b'"><text>a</text></box>"#,
+    ));
+    assert!(c.contains("self.sys.status"), "{c}");
+    let (m, _) = fail(&app(
+        r#"<box @click="sys.count && sys.reset"><text>a</text></box>"#,
+    ));
+    assert!(m.contains("needs a bool"), "{m}");
+}
+
+#[test]
+fn text_for_a_text_prop_is_text() {
+    let part = r#"<rscript>
+#[derive(ruvi::Props)]
+pub struct Props { pub model: String, pub value: String }
+</rscript><template><box @click="model = value"><text v-if="model == value">{{ value + 1 }}</text></box></template>"#;
+    let main = format!("{SYS}<import src=\"opt.rui\" /><template><opt v-model=\"sys.status\" value=\"1\" /></template>");
+    let ui = with_files(&main, &[("app/opt.rui", part)]).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(ui.texts[0].literal(), "11");
+}

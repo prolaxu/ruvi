@@ -1,0 +1,44 @@
+<import src="ruvi:kit" />
+
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 8)]
+    pub files: Vec<File>,
+    pub all: bool,
+}
+
+#[derive(ruvi::Item)]
+pub struct File {
+    pub name: String,
+    pub size: u32,
+    pub on: bool,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let all = [("app.rui", 4_310), ("icon.png", 18_204), ("main.rs", 212)];
+        self.files = all.map(|(n, size)| File { name: n.into(), size, on: size == 212 }).into();
+    }
+
+    pub fn pick_all(&mut self, on: bool) {
+        self.all = on;
+        for f in &mut self.files {
+            f.on = on;
+        }
+    }
+}
+</rscript>
+
+<template title="Pick rows" height="260">
+    <col class="p-6">
+        <markup-table>
+            <tr header><td width="24"><checkbox :model="page.all" aria-label="All" @update:model="page.pick_all($event)" /></td><td label="Name" header /><td label="Size" header align="right" /></tr>
+            <tr v-for="f in page.files" :active="f.on">
+                <td width="24"><checkbox v-model="f.on" :aria-label="f.name" /></td>
+                <td :label="f.name" /><td :label="bytes(f.size)" align="right" />
+            </tr>
+        </markup-table>
+    </col>
+</template>

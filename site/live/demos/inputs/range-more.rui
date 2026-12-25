@@ -1,0 +1,23 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 9)]
+    pub from: f32,
+    #[ruvi(default = 17)]
+    pub to: f32,
+    #[ruvi(default = 40)]
+    pub least: f32,
+    #[ruvi(default = 60)]
+    pub most: f32,
+}
+</rscript>
+
+<template title="Moved as a whole" height="230">
+    <col class="p-6 gap-4">
+        <range v-model:lo="page.from" v-model:hi="page.to" label="Open" max="24" drag-range
+               :label-value="page.from + ':00 to ' + page.to + ':00'" />
+        <range v-model:lo="page.least" v-model:hi="page.most" label="10 to 30 apart" min-range="10" max-range="30" color="positive" />
+    </col>
+</template>

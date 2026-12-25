@@ -6,6 +6,10 @@ pub struct Page {
     pub stars: i32,
     pub hearts: i32,
     pub off: f32,
+    #[ruvi(default = 3.5)]
+    pub average: f32,
+    #[ruvi(default = 2)]
+    pub kept: i32,
 }
 </rscript>
 
@@ -14,5 +18,7 @@ pub struct Page {
         <rating v-model="page.stars" />
         <rating v-model="page.hearts" color="negative" />
         <rating id="off" v-model="page.off" disable />
+        <rating v-model="page.average" icon="favorite_border" icon-selected="favorite" icon-half="star-half-empty" color="info" readonly size="lg" aria-label="Average" />
+        <rating v-model="page.kept" max="10" icon="circle" color="info" no-reset no-dimming size="sm" aria-label="Ten" />
     </col>
 </template>

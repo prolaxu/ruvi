@@ -2,6 +2,7 @@
 //! the parser adds to, and errors at the right line.
 
 use super::*;
+use std::rc::Rc;
 
 pub(super) enum Fill {
     Solid([f32; 4]),
@@ -20,6 +21,11 @@ pub(super) struct ComponentDef<'a, 'input> {
     /// The props it changes itself, with `@click="open = !open"` or by
     /// giving them to another component's `v-model`.
     pub(super) sets: HashSet<String>,
+    /// The names of its `<slot>`s.
+    pub(super) slots: Vec<String>,
+    /// `#[ruvi(from = "table")]`: the components around whose prop of the
+    /// same name each of these takes when it isn't given.
+    pub(super) from: HashMap<String, Vec<String>>,
 }
 
 /// A component's `#[derive(ruvi::Props)]` fields and `#[derive(ruvi::Emits)]`
@@ -93,6 +99,11 @@ pub(super) struct Frame<'a, 'input> {
     /// Its events, and the handlers the use site gave (parsed there).
     pub(super) emits: Vec<rust::Event>,
     pub(super) events: HashMap<String, Handler>,
+    /// What the use site gives for each slot: the element whose children
+    /// they are. A slot that isn't here shows its fallback.
+    pub(super) slots: HashMap<String, XNode<'a, 'input>>,
+    /// Unlike every other component's, also one used before.
+    pub(super) id: usize,
 }
 
 /// A use site's handler of a component's event.
@@ -118,8 +129,11 @@ pub(super) struct Alias {
     pub(super) list: usize,
     /// `:key="t.id"`, as code: `.id`.
     pub(super) key: Option<String>,
-    /// How many components it is in: names of others can be the same.
+    /// The component it is written in (`Frame::id`), or 0 for the page:
+    /// names in others can be the same.
     pub(super) frame: usize,
+    /// Unlike every other `v-for`'s; see `row_mark`.
+    pub(super) id: usize,
 }
 
 /// How the parent lays out its children, which a `v-for` list follows.
@@ -286,6 +300,28 @@ impl Default for Effects {
     }
 }
 
+/// The document and the node, and the window width laid out for.
+pub(super) type KnownKey = (usize, usize, u32);
+
+/// What was worked out about elements from their attributes.
+#[derive(Default)]
+pub(super) struct Known {
+    pub(super) scope: KnownScope,
+    pub(super) attrs: HashMap<KnownKey, Rc<Vec<Attr>>>,
+    pub(super) names: HashMap<KnownKey, Rc<Vec<String>>>,
+    pub(super) classes: HashMap<KnownKey, Rc<Result<ClassAttrs, String>>>,
+}
+
+/// Where it holds: as long as names mean the same.
+#[derive(Default, PartialEq)]
+pub(super) struct KnownScope {
+    pub(super) frame: usize,
+    pub(super) row: usize,
+    pub(super) props: usize,
+    pub(super) stores: usize,
+    pub(super) input: Option<usize>,
+}
+
 pub(super) struct Ctx<'a, 'input> {
     pub(super) docs: &'a [Document<'input>],
     pub(super) names: &'a [String],
@@ -299,6 +335,17 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) classes: HashMap<String, HashMap<String, String>>,
     pub(super) components: HashMap<String, ComponentDef<'a, 'input>>,
     pub(super) frames: Vec<Frame<'a, 'input>>,
+    /// The components around what is parsed now, outermost first, with their
+    /// props: also those in whose slots it is, whose frames are away.
+    pub(super) around: Vec<(String, HashMap<String, Prop>)>,
+    /// What the slot being filled gives to the page, `#row="{ item }"`.
+    pub(super) slot_props: HashMap<String, Prop>,
+    /// How often the names that `sub` fills in were replaced.
+    pub(super) props_set: usize,
+    /// See `Ctx::known`.
+    pub(super) known: std::cell::RefCell<Known>,
+    /// Components and `v-for`s so far, for their ids.
+    pub(super) used: usize,
     pub(super) stores: Vec<Store>,
     /// Each store's methods, for checking actions.
     pub(super) methods: Vec<Vec<rust::Method>>,
@@ -376,6 +423,8 @@ pub(super) struct Ctx<'a, 'input> {
     /// Where each element was written, and which one is being parsed.
     pub(super) origins: Vec<Origin>,
     pub(super) origin: Option<usize>,
+    /// How many elements what is parsed now is in.
+    pub(super) nesting: usize,
 }
 
 impl<'a, 'input> Ctx<'a, 'input> {
@@ -399,6 +448,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
             classes: HashMap::new(),
             components: HashMap::new(),
             frames: Vec::new(),
+            around: Vec::new(),
+            slot_props: HashMap::new(),
+            used: 0,
+            props_set: 0,
+            known: Default::default(),
             stores: Vec::new(),
             methods: Vec::new(),
             vars: Vec::new(),
@@ -441,6 +495,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             texts: Vec::new(),
             origins: Vec::new(),
             origin: None,
+            nesting: 0,
         }
     }
 
@@ -505,12 +560,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
             line,
             col,
             parent: self.origin,
+            layout: Vec::new(),
         });
         self.origin.replace(self.origins.len() - 1)
     }
 
     pub(super) fn err(&self, node: XNode, message: impl Into<String>) -> Error {
-        let message = message.into();
+        let message = as_written(&message.into());
         let i = self.doc_of(node);
         // Inside a built-in component: point at where the app used it.
         if self.names[i].starts_with("ruvi:") {
@@ -553,4 +609,23 @@ impl<'a, 'input> Ctx<'a, 'input> {
             message: message.into(),
         }
     }
+}
+
+/// Source with the parser's own marks in it, as it was written, for messages.
+pub(super) fn as_written(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(c) = rest.chars().next() {
+        rest = &rest[c.len_utf8()..];
+        match c {
+            expr::LT => out.push('<'),
+            expr::AMP => out.push('&'),
+            expr::PROP | expr::ROW => {
+                let name = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+                rest = name.strip_prefix('_').unwrap_or(name);
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }

@@ -1,17 +1,73 @@
 <!-- A day, "2026-03-09": <date v-model="trip.leaves" label="Leaving"/>.
-     A click opens a calendar at its month. -->
-
+     A click opens a calendar at its month. The arrow keys go from day to day,
+     Page Up / Down from month to month and with Shift from year to year; Enter
+     picks. -->
 <import src="ruvi:theme" />
+<import src="ruvi:kit/inputs/field-frame" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The day, like `2026-03-09`; empty for none.
     pub model: String,
+    /// What it is for, inside the field.
     #[ruvi(default = "")]
     pub label: String,
+    /// The first day that can be picked, like `2026-01-01`; any if empty.
+    #[ruvi(default = "")]
+    pub min: String,
+    /// The last day that can be picked; any if empty.
+    #[ruvi(default = "")]
+    pub max: String,
+    /// The day a week starts with: 0 is Sunday, 1 Monday.
+    #[ruvi(default = 1)]
+    pub first_day_of_week: f32,
+    /// Help, under the field.
+    pub hint: Option<String>,
+    /// Shows the hint only while it is open.
+    pub hide_hint: bool,
+    /// Something is wrong: red, with `error_message` instead of the hint.
+    pub error: bool,
+    /// What is wrong, under the field.
+    pub error_message: Option<String>,
+    /// No icon when something is wrong.
+    pub no_error_icon: bool,
+    /// No room under the field while there is nothing to say there.
+    pub hide_bottom_space: bool,
+    /// Has a button that empties it, while there is something in it.
+    pub clearable: bool,
+    /// Its color: a token's name, or any color.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
+    /// The color of the label while it isn't open.
+    #[ruvi(default = "$muted")]
+    pub label_color: ruvi::Color,
+    /// The background.
+    pub bg_color: Option<ruvi::Color>,
+    /// Only a border, not filled.
+    pub outlined: bool,
+    /// Filled, without a border.
+    pub filled: bool,
+    /// Filled, and in its color while it is open.
+    pub standout: bool,
+    /// No border and no background.
+    pub borderless: bool,
+    /// Fully round ends.
+    pub rounded: bool,
+    /// Square corners.
+    pub square: bool,
+    /// Less tall: as tall as without a label.
+    pub dense: bool,
+    /// Only shows it: it can't be opened.
+    pub readonly: bool,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It was emptied with its button.
+    Clear,
 }
 
 /// Its own state: the month the calendar shows.
@@ -24,6 +80,18 @@ pub struct RuviDate {
     pub month: i32,
     #[ruvi(max = 6)]
     pub weeks: Vec<RuviWeek>,
+    /// `Mo`, `Tu` and so on.
+    #[ruvi(max = 7)]
+    pub names: Vec<RuviDay>,
+    /// The day the arrow keys are on, once they were used.
+    pub at: String,
+    pub can_go_back: bool,
+    pub can_go_on: bool,
+    /// Days after Monday that a week starts, and the first and last day that
+    /// can be picked, counted from 1970-01-01.
+    pub late: i32,
+    pub low: Option<i32>,
+    pub high: Option<i32>,
 }
 
 #[derive(ruvi::Item)]
@@ -38,41 +106,109 @@ pub struct RuviDay {
     pub text: String,
     /// It is of the month shown, not of the one before or after.
     pub inside: bool,
+    /// It can't be picked.
+    pub off: bool,
 }
 
 impl RuviDate {
+    /// Takes over the props, before `show`.
+    pub fn limits(&mut self, first_day: f32, min: String, max: String) {
+        self.late = (first_day as i32 - 1).rem_euclid(7);
+        (self.low, self.high) = (day_of(&min), day_of(&max));
+    }
+
     /// Opens at the month of the date in the field, or at this one.
     pub fn show(&mut self) {
+        let today = ruvi::__today();
         let mut parts = self.from.split('-').map(|p| p.trim().parse::<i32>().ok());
         let mut next = || parts.next().flatten();
-        let at = match (next(), next()) {
+        (self.year, self.month) = match (next(), next()) {
             (Some(y), Some(m)) if (1..=9999).contains(&y) && (1..=12).contains(&m) => (y, m),
             _ => {
-                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-                let days = now.map_or(0, |t| t.as_secs() / 86_400);
-                let (y, m, _) = date_of(days as i32);
+                // The nearest month with a day to pick.
+                let day = self.high.map_or(today, |h| today.min(h));
+                let (y, m, _) = date_of(self.low.map_or(day, |l| day.max(l)));
                 (y, m)
             }
         };
-        (self.year, self.month) = at;
+        self.at.clear();
         self.open = true;
         self.fill();
     }
 
     pub fn back(&mut self) {
-        (self.year, self.month) = match self.month {
-            1 => (self.year - 1, 12),
-            m => (self.year, m - 1),
-        };
-        self.fill();
+        self.turn(-1);
     }
 
     pub fn forward(&mut self) {
-        (self.year, self.month) = match self.month {
-            12 => (self.year + 1, 1),
-            m => (self.year, m + 1),
+        self.turn(1);
+    }
+
+    pub fn year_back(&mut self) {
+        self.turn(-12);
+    }
+
+    pub fn year_forward(&mut self) {
+        self.turn(12);
+    }
+
+    /// Goes `by` months on, but not past those with a day to pick.
+    fn turn(&mut self, by: i32) {
+        let month = |day: i32| {
+            let (y, m, _) = date_of(day);
+            y * 12 + m - 1
         };
+        let mut to = self.year * 12 + self.month - 1 + by;
+        if let Some(high) = self.high.filter(|_| by > 0) {
+            to = to.min(month(high).max(to - by));
+        }
+        if let Some(low) = self.low.filter(|_| by < 0) {
+            to = to.max(month(low).min(to - by));
+        }
+        // From year 1 to 9999.
+        let to = to.clamp(12, 9999 * 12 + 11);
+        (self.year, self.month) = (to.div_euclid(12), to.rem_euclid(12) + 1);
+        if let Some(at) = day_of(&self.at) {
+            // The same day, or the last of a shorter month.
+            let (_, _, day) = date_of(at);
+            let first = days_to(self.year, self.month);
+            self.at = text_of((first + day - 1).min(self.last()));
+        }
         self.fill();
+    }
+
+    /// The last day of the month shown.
+    fn last(&self) -> i32 {
+        let next = days_to(self.year + self.month / 12, self.month % 12 + 1);
+        next - 1
+    }
+
+    /// Moves the day the keys are on, and the month with it.
+    pub fn step(&mut self, by: f32) {
+        let from = day_of(&self.at).or_else(|| day_of(&self.from));
+        let first = days_to(self.year, self.month);
+        let from = match from.filter(|d| (first..=self.last()).contains(d)) {
+            Some(d) => d + by as i32,
+            // Nothing to start at in this month: its first day.
+            None => first,
+        };
+        let to = self.high.map_or(from, |h| from.min(h));
+        let to = self.low.map_or(to, |l| to.max(l));
+        let to = to.clamp(days_to(1, 1), days_to(10_000, 1) - 1);
+        (self.year, self.month, _) = date_of(to);
+        self.at = text_of(to);
+        self.fill();
+    }
+
+    /// Whether the keys are on a day that can be picked.
+    pub fn ready(&self) -> bool {
+        day_of(&self.at).is_some_and(|d| !self.is_off(d))
+    }
+
+    /// The keys go on to the buttons.
+    pub fn leave(&mut self) -> bool {
+        self.at.clear();
+        false
     }
 
     pub fn title(&self) -> String {
@@ -84,18 +220,24 @@ impl RuviDate {
         format!("{name} {}", self.year)
     }
 
-    /// The weeks the month is in, each from Monday.
+    fn is_off(&self, day: i32) -> bool {
+        self.low.is_some_and(|l| day < l) || self.high.is_some_and(|h| day > h)
+    }
+
+    /// The weeks the month is in.
     fn fill(&mut self) {
         let first = days_to(self.year, self.month);
         // Day 0, 1970-01-01, was a Thursday.
-        let monday = first - (first + 3).rem_euclid(7);
+        let start = first - (first + 3 - self.late).rem_euclid(7);
         let week = |w: i32| {
             let days = (0..7).map(|d| {
-                let (y, m, day) = date_of(monday + w * 7 + d);
+                let at = start + w * 7 + d;
+                let (_, m, day) = date_of(at);
                 RuviDay {
                     day,
-                    text: format!("{y:04}-{m:02}-{day:02}"),
+                    text: text_of(at),
                     inside: m == self.month,
+                    off: self.is_off(at),
                 }
             });
             RuviWeek {
@@ -103,8 +245,31 @@ impl RuviDate {
             }
         };
         let weeks = (0..6).map(week).filter(|w| w.days.iter().any(|d| d.inside));
-        self.weeks = weeks.collect();
+        let weeks = weeks.collect();
+        let names = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].iter().cycle();
+        let names = names.skip(self.late as usize).take(7).map(|n| RuviDay {
+            text: n.to_string(),
+            ..Default::default()
+        });
+        self.names = names.collect();
+        self.weeks = weeks;
+        self.can_go_back = self.low.is_none_or(|l| l < first);
+        self.can_go_on = self.high.is_none_or(|h| h > self.last());
     }
+}
+
+/// The day of `2026-03-09`, if there is one.
+fn day_of(text: &str) -> Option<i32> {
+    let mut parts = text.split('-').map(|p| p.trim().parse::<i32>().ok());
+    let (y, m, d) = (parts.next()??, parts.next()??, parts.next()??);
+    let fits = (1..=9999).contains(&y) && (1..=12).contains(&m) && (1..=31).contains(&d);
+    let day = days_to(y, if fits { m } else { 1 }) + d - 1;
+    (fits && parts.next().is_none() && date_of(day) == (y, m, d)).then_some(day)
+}
+
+fn text_of(day: i32) -> String {
+    let (y, m, d) = date_of(day);
+    format!("{y:04}-{m:02}-{d:02}")
 }
 
 /// Days from 1970-01-01 to the first of a month. Years count from March, so
@@ -132,40 +297,52 @@ fn date_of(days: i32) -> (i32, i32, i32) {
 
 <template>
     <box class="w-full min-w-[150]">
-        <row role="combobox" :aria-label="label" :aria-expanded="open" class="pressable px-3.5 gap-2 rounded-[10] items-center border border-line bg-surface-2 hover:border-[#3a4a75]"
-             :height="label == '' ? 42 : 52" :disabled="disable" :opacity="disable ? 0.5 : 1" @click="from = model; show()">
-            <box class="gap-0.5">
-                <text v-if="label != ''" class="text-[11] font-semibold whitespace-nowrap" :color="open ? $primary : $muted">{{ label }}</text>
-                <text class="text-sm whitespace-nowrap" :color="model == '' ? $faint : $text">{{ model == '' ? 'YYYY-MM-DD' : model }}</text>
-            </box>
-            <icon name="calendar" class="text-sm text-muted" />
-        </row>
+        <box role="combobox" :aria-label="label" :aria-expanded="open" :aria-readonly="readonly" :aria-invalid="error"
+             :aria-description="error && error_message != '' ? error_message : hint" class="pressable"
+             :class="{
+                 'px-3.5 rounded-[10] border border-line bg-surface-2 hover:border-[#3a4a75]': !(hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square),
+                 'border-negative': error && !(hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square)
+             }"
+             :disabled="disable || readonly" :opacity="disable ? 0.5 : 1" @click="from = model; limits(first_day_of_week, min, max); show()">
+            <field-frame :drawn="hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square" :active="open" :dense="dense" :color="color"
+                     :label="label" :label-color="label_color" :bg-color="bg_color" :outlined="outlined" :filled="filled"
+                     :standout="standout" :borderless="borderless" :rounded="rounded" :square="square" :hint="hint"
+                     :hide-hint="hide_hint" :error="error" :error-message="error_message" :no-error-icon="no_error_icon"
+                     :hide-bottom-space="hide_bottom_space"
+                     :clearable="clearable && model != '' && !readonly && !disable" @clear="model = ''; $emit('clear')">
+                <text class="text-sm whitespace-nowrap" :color="standout && open ? $on-primary : model == '' ? $faint : $text">{{ model == '' ? 'YYYY-MM-DD' : model }}</text>
+                <template #append><icon name="calendar" class="text-sm" :color="standout && open ? $on-primary : $muted" /></template>
+            </field-frame>
+        </box>
         <overlay v-if="open" position="anchor" @close="open = false">
             <col class="w-[284] p-4 gap-2 rounded-xl bg-surface-2 border border-line shadow-lift"
-                 @keydown.page-up="back()" @keydown.page-down="forward()">
+                 @keydown.page-up="back()" @keydown.page-down="forward()" @keydown.shift.page-up="year_back()" @keydown.shift.page-down="year_forward()"
+                 @keydown.left="step(-1)" @keydown.right="step(1)" @keydown.up="step(-7)" @keydown.down="step(7)"
+                 @keydown.enter="ready && model = at; ready && open = false" @keydown.tab.capture="leave()">
                 <row class="items-center justify-between">
-                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-white/8" aria-label="Previous month" @click="back()">
-                        <icon name="chevron_left" class="text-xs text-text" />
+                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-white/8" aria-label="Previous year" @click="year_back()">
+                        <icon name="angle-double-left" class="text-xs" :color="can_go_back ? $text : $faint" />
                     </box>
-                    <box class="w-fit"><text class="text-sm font-semibold text-text">{{ title }}</text></box>
+                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-white/8" aria-label="Previous month" @click="back()">
+                        <icon name="chevron_left" class="text-xs" :color="can_go_back ? $text : $faint" />
+                    </box>
+                    <box class="items-center"><text class="text-sm font-semibold text-text whitespace-nowrap">{{ title }}</text></box>
                     <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-white/8" aria-label="Next month" @click="forward()">
-                        <icon name="chevron_right" class="text-xs text-text" />
+                        <icon name="chevron_right" class="text-xs" :color="can_go_on ? $text : $faint" />
+                    </box>
+                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-white/8" aria-label="Next year" @click="year_forward()">
+                        <icon name="angle-double-right" class="text-xs" :color="can_go_on ? $text : $faint" />
                     </box>
                 </row>
-                <row>
-                    <box class="w-9 items-center"><text class="text-xs text-faint">Mo</text></box>
-                    <box class="w-9 items-center"><text class="text-xs text-faint">Tu</text></box>
-                    <box class="w-9 items-center"><text class="text-xs text-faint">We</text></box>
-                    <box class="w-9 items-center"><text class="text-xs text-faint">Th</text></box>
-                    <box class="w-9 items-center"><text class="text-xs text-faint">Fr</text></box>
-                    <box class="w-9 items-center"><text class="text-xs text-faint">Sa</text></box>
-                    <box class="w-9 items-center"><text class="text-xs text-faint">Su</text></box>
+                <row aria-hidden="true">
+                    <box v-for="n in names" class="w-9 items-center"><text class="text-xs text-faint">{{ n.text }}</text></box>
                 </row>
                 <col>
                     <row v-for="w in weeks">
-                        <box v-for="d in w.days" class="pressable w-9 h-9 rounded-full justify-center items-center hover:border-[#3a4a75]"
-                             :bg="model == d.text ? color : #00000000" :aria-label="d.text" :aria-selected="model == d.text" @click="model = d.text; open = false">
-                            <text class="text-sm" :color="model == d.text ? $on-primary : d.inside ? $text : $faint">{{ d.day }}</text>
+                        <box v-for="d in w.days" class="pressable w-9 h-9 rounded-full justify-center items-center hover:border-[#3a4a75]" :disabled="d.off"
+                             :bg="model == d.text ? color : #00000000" :border="at == d.text ? '2 ' + color : 'none'"
+                             :aria-label="d.text" :aria-selected="model == d.text" @click="model = d.text; open = false">
+                            <text class="text-sm" :color="d.off ? alpha($faint, 0.5) : model == d.text ? $on-primary : d.inside ? $text : $faint">{{ d.day }}</text>
                         </box>
                     </row>
                 </col>

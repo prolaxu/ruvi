@@ -1,10 +1,59 @@
 <import src="ruvi:kit/data/markup-table" />
 <import src="ruvi:kit/data/tr" />
 <import src="ruvi:kit/data/td" />
+<import src="ruvi:kit/data/th" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Line {
+    pub name: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub loading: bool,
+    pub picked: String,
+    pub lines: Vec<Line>,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.lines = (0..5000).map(|n| Line { name: format!("Line {n}") }).collect();
+    }
+
+    pub fn pick(&mut self, i: usize) {
+        self.picked = self.lines[i].name.clone();
+    }
+}
+</rscript>
 
 <template title="markup-table">
     <col class="gap-4">
-        <markup-table id="table"><tr><td label="Cell" /></tr></markup-table>
-        <markup-table id="bare" :bordered="false"><tr><td label="Other" /></tr></markup-table>
+        <markup-table id="table"><tr id="usual"><td label="Cell" /></tr></markup-table>
+        <markup-table id="bare" :bordered="false" flat square><tr><td label="Other" /></tr></markup-table>
+        <markup-table id="lined" separator="horizontal" dense>
+            <tr id="first" header><td label="Head" header /></tr>
+            <tr id="second"><td label="Body" /></tr>
+        </markup-table>
+        <markup-table id="cells" separator="cell">
+            <tr id="top"><th id="aa" label="A1" /><td id="ab" label="B1" /></tr>
+            <tr id="low"><td id="ba" label="A2" /><td id="bb" label="B2 goes on for so long that it needs more than one line of its cell in a window that is narrow" /></tr>
+        </markup-table>
+        <markup-table separator="vertical" :wrap-cells="false">
+            <tr id="cut"><td label="A3" /><td label="B3 goes on for so long that it is cut short in a window that is narrow, as cells don't wrap" /></tr>
+        </markup-table>
+        <markup-table id="wide" min-width="600">
+            <tr header><td label="One" header /><td label="Two" header /><td label="Three" header /></tr>
+            <tr clickable @click="page.picked = 'wide'"><td label="uno" /><td label="due" /><td label="tre" /></tr>
+        </markup-table>
+        <markup-table id="busy" :loading="page.loading">
+            <tr clickable @click="page.picked = 'busy'"><td label="Reload" /></tr>
+        </markup-table>
+        <markup-table>
+            <tr header><td label="Thousands" header /></tr>
+            <scroll class="h-[200]">
+                <tr v-for="(l, i) in page.lines" virtual clickable class="h-10" @click="page.pick(i)"><td :label="l.name" /></tr>
+            </scroll>
+        </markup-table>
     </col>
 </template>

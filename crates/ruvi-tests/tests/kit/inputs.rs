@@ -5,6 +5,7 @@ page!(color_picker, "color-picker");
 page!(input, "input");
 page!(textarea, "textarea");
 page!(field, "field");
+page!(field_frame, "field-frame");
 page!(checkbox, "checkbox");
 page!(toggle, "toggle");
 page!(radio, "radio");
@@ -40,6 +41,181 @@ fn input() {
 }
 
 #[test]
+fn an_input_says_what_is_wrong() {
+    let mut s = input::screen();
+    let bottom = |s: &Screen<input::UiState>, id: &str| by_id(s, id)[0].rect[3];
+    assert!(s.shows("Before tax") && s.shows("0 / 6") && s.shows("$") && s.shows("each"));
+    let tall = bottom(&s, "price");
+    s.click("Price");
+    s.type_text("12.5x");
+    assert_eq!(s.ui().page.price, "12.5", "only a number");
+    assert!(s.shows("4 / 6"));
+
+    s.ui_mut().page.bad = true;
+    s.update();
+    assert!(s.shows("Before tax"), "no message: the hint");
+    s.ui_mut().page.why = "Too low".into();
+    s.update();
+    assert!(s.shows("Too low") && !s.shows("Before tax"));
+    assert_eq!(bottom(&s, "price"), tall, "nothing moves");
+    assert!(near(label(&s, "Too low").y, label(&s, "4 / 6").y));
+    let out = s.read_out();
+    let said = "textinput \"Price\" = \"12.5\", invalid, focused (Too low)";
+    assert!(out.contains(said), "{out}");
+    let red = input::colors::NEGATIVE;
+    assert_eq!(label(&s, "Price").color, red);
+
+    // Emptied with its button, it keeps the keyboard.
+    let before = s.ui().page.changed;
+    s.reader_press("Clear");
+    let page = &s.ui().page;
+    assert_eq!(
+        (&*page.price, page.cleared, page.changed),
+        ("", 1, before + 1)
+    );
+    s.click("Price");
+    s.type_text("7");
+    assert!(s.read_out().contains("button \"Clear\""));
+    let clear = s.read_out().matches("\"Clear\"").count();
+    s.ui_mut().page.price.clear();
+    s.update();
+    assert_eq!(
+        s.read_out().matches("\"Clear\"").count(),
+        clear - 1,
+        "nothing to empty"
+    );
+}
+
+#[test]
+fn an_input_can_hide_its_hint_and_its_text() {
+    let mut s = input::screen();
+    let height = |s: &Screen<input::UiState>| by_id(s, "mail")[0].rect[3];
+    assert!(!s.shows("Work"));
+    let low = height(&s);
+    s.click("Mail");
+    s.type_text("ab");
+    assert!(s.shows("Work"), "while it has the keyboard");
+    assert!(height(&s) > low);
+    assert!(s.shows("••"));
+    s.click("Show");
+    assert!(s.shows("ab"), "a button in a slot");
+    assert_eq!(s.ui().focused_input(), Some("page.mail"));
+    s.type_text("c");
+    assert_eq!(s.ui().page.mail, "abc", "it goes on where it was");
+    s.click("Name");
+    assert!(!s.shows("Work"));
+}
+
+#[test]
+fn a_read_only_input_only_selects() {
+    let mut s = input::screen();
+    assert_eq!(
+        s.read_out().matches("\"Clear\"").count(),
+        1,
+        "it can be emptied"
+    );
+    s.ui_mut().page.locked = true;
+    s.update();
+    assert_eq!(s.read_out().matches("\"Clear\"").count(), 0);
+    s.click("Fixed");
+    s.type_text("x");
+    s.press(NamedKey::Backspace);
+    assert_eq!(s.ui().page.fixed, "fixed");
+    assert!(
+        s.read_out()
+            .contains("\"Fixed\" = \"fixed\", read-only, focused"),
+        "{}",
+        s.read_out()
+    );
+}
+
+#[test]
+fn inputs_look_as_asked() {
+    use input::colors::{INFO, LINE, SURFACE_2};
+    let mut s = input::screen();
+    // The frame: the biggest box in the field that draws something.
+    let frame = |s: &Screen<input::UiState>, id: &str| {
+        let own = by_id(s, id)[0].bounds();
+        let all = by_id(s, id).iter().take(4);
+        *all.filter(|b| own.contains(b.rect[0] + 1.0, b.rect[1] + 1.0) && b.rect[2] > 300.0)
+            .find(|b| b.bg_color_start[3] > 0.0 || b.extra[0] > 0.0)
+            .unwrap_or(&by_id(s, id)[0])
+    };
+    let outlined = frame(&s, "outlined");
+    assert_eq!((outlined.bg_color_start[3], outlined.extra[0]), (0.0, 1.0));
+    assert_eq!(outlined.border_color, LINE);
+    assert_eq!(label(&s, "Outlined").color, INFO);
+    assert_eq!(frame(&s, "filled").extra[0], 0.0);
+    assert_ne!(
+        frame(&s, "filled").bg_color_start,
+        SURFACE_2,
+        "its own background"
+    );
+    s.click("Standout");
+    s.settle();
+    assert_eq!(frame(&s, "standout").bg_color_start, INFO);
+    s.click("Outlined");
+    s.settle();
+    assert_eq!(frame(&s, "outlined").border_color, input::colors::PRIMARY);
+    assert_eq!(frame(&s, "borderless").extra[0], 0.0);
+}
+
+#[test]
+fn inputs_work_in_rows_and_on_a_phone() {
+    let mut s = input::screen();
+    let line = |t: &str| input::Line { text: t.into() };
+    s.ui_mut().page.rows = vec![line("one"), line("two")];
+    s.resize(320.0, 1400.0);
+    s.click("two");
+    s.press(NamedKey::End);
+    s.type_text("s");
+    assert_eq!(s.ui().page.rows[1].text, "twos");
+    let clears = s.read_out().matches("\"Clear\"").count();
+    assert_eq!(clears, 3, "a button per row");
+    s.reader_press("Clear");
+    // A long text stays in its field, before what follows it.
+    s.click("Price");
+    s.ui_mut().page.price = "1234567890".repeat(12);
+    s.ui_mut().page.busy = true;
+    s.update();
+    let end = label(&s, "each").x;
+    let text = s
+        .ui()
+        .texts()
+        .iter()
+        .find(|t| t.text.starts_with("1234"))
+        .expect("it");
+    assert!(
+        text.clip.map_or(f32::MAX, |c| c.x + c.w) <= end,
+        "{:?} {end}",
+        text.clip
+    );
+    s.check();
+}
+
+#[test]
+fn field_frame() {
+    let mut s = field_frame::screen();
+    s.click("Tag");
+    s.type_text("new");
+    assert_eq!(s.ui().page.tag, "new");
+    let texts = ["Pick", "is", "red", "now", "1 / 2"];
+    assert!(texts.iter().all(|t| s.shows(t)), "{:?}", s.texts());
+    assert!(!s.shows("Any"));
+    s.click("red");
+    assert!(
+        s.ui().page.open && s.shows("Any"),
+        "the hint while it is in use"
+    );
+    s.ui_mut().page.bad = true;
+    s.update();
+    assert!(s.shows("Not that") && !s.shows("Any"));
+    s.reader_press("Clear");
+    assert_eq!(s.ui().page.cleared, 1);
+    assert!(s.ui().page.open, "not a click on the field");
+}
+
+#[test]
 fn textarea() {
     let mut s = textarea::screen();
     let empty = by_id(&s, "area")[0].rect[3];
@@ -57,6 +233,23 @@ fn textarea() {
         by_id(&s, "area")[0].rect[3] > empty,
         "it grows with its text"
     );
+
+    s.click("Note");
+    s.type_text("a");
+    s.press(NamedKey::Enter);
+    s.type_text("b");
+    s.press_with(ruvi::ModifiersState::CONTROL, NamedKey::Enter.into());
+    let page = &s.ui().page;
+    assert_eq!((&*page.note, page.changed, page.sent), ("a\nb", 3, 1));
+    assert!(s.shows("3 / 20") && s.shows("Two lines"));
+    s.ui_mut().page.bad = true;
+    s.update();
+    assert!(s.shows("Too rude") && !s.shows("Two lines"));
+    s.reader_press("Clear");
+    assert_eq!((&*s.ui().page.note, s.ui().page.cleared), ("", 1));
+    s.ui_mut().page.locked = true;
+    s.type_text("c");
+    assert_eq!(s.ui().page.note, "", "read-only");
 }
 
 #[test]
@@ -97,6 +290,40 @@ fn checkbox() {
     s.click("Red");
     let mut boxes = s.ui().boxes().iter();
     assert!(boxes.any(|b| b.bg_color_start == checkbox::colors::NEGATIVE));
+
+    // Some of the list: a dash, and a click takes all of it.
+    s.ui_mut().page.some = true;
+    s.update();
+    assert!(
+        s.read_out()
+            .contains("checkbox \"All\", not checked (partly checked)"),
+        "{}",
+        s.read_out()
+    );
+    s.click("All");
+    assert!(s.ui().page.all, "a click checks it");
+    s.ui_mut().page.some = false;
+    s.update();
+    s.click("All");
+    assert!(!s.ui().page.all);
+    s.click("Heart");
+    let (text, heart) = (label(&s, "Heart"), label(&s, "\u{f004}"));
+    assert!(text.x < heart.x, "left-label");
+    s.click("In a slot");
+    assert!(s.ui().page.kept);
+
+    let line = |name: &str| checkbox::Line {
+        name: name.into(),
+        on: false,
+    };
+    s.ui_mut().page.rows = vec![line("one"), line(&"long ".repeat(30))];
+    s.resize(320.0, 900.0);
+    s.click("one");
+    s.press(NamedKey::Tab);
+    s.press(NamedKey::Space);
+    let on: Vec<bool> = s.ui().page.rows.iter().map(|r| r.on).collect();
+    assert_eq!(on, [true, true], "a click and Space, in rows");
+    s.check();
 }
 
 #[test]
@@ -114,6 +341,21 @@ fn toggle() {
     s.click("Alarm");
     let mut boxes = s.ui().boxes().iter();
     assert!(boxes.any(|b| b.bg_color_start == toggle::colors::NEGATIVE));
+    let icons: Vec<String> = s.texts().iter().map(|t| t.to_string()).collect();
+    s.click("Night");
+    assert!(s.ui().page.night);
+    assert_ne!(icons, s.texts(), "its icon follows it");
+    let track = |s: &Screen<toggle::UiState>, id| by_id(s, id)[1];
+    assert_eq!(track(&s, "night").rect[2..], [58.0, 32.0]);
+    s.settle();
+    let knob = by_id(&s, "night")
+        .iter()
+        .find(|b| b.rect[2..] == [24.0, 24.0]);
+    let end = |b: &ruvi::BoxInstance| b.rect[0] + b.rect[2];
+    assert_eq!(end(knob.expect("a knob")) + 4.0, end(&track(&s, "night")));
+    assert!(track(&s, "fast").bg_color_start[3] > 0.2, "keep-color");
+    s.click("In a slot");
+    assert!(s.ui().page.fast);
 }
 
 #[test]
@@ -131,6 +373,19 @@ fn radio() {
     assert_eq!(dot(&s).0, 0.0, "empty");
     s.click("Red");
     assert_eq!(dot(&s), (8.0, radio::colors::NEGATIVE));
+    s.click("Huge");
+    assert_eq!(s.ui().page.size, "xl");
+    let ring = by_id(&s, "big")[1];
+    assert_eq!((ring.rect[2], ring.rect[3]), (28.0, 28.0));
+    assert!(label(&s, "Huge").x < ring.rect[0], "left-label");
+    assert_eq!(ring.border_color, radio::colors::PRIMARY);
+    s.click("Star");
+    assert!(s.shows("\u{f005}"));
+    assert_eq!(by_id(&s, "big")[1].border_color, radio::colors::FAINT);
+    s.click("In a slot");
+    assert_eq!(s.ui().page.size, "slot");
+    let out = s.read_out();
+    assert_eq!(out.matches(", checked").count(), 1, "one of the set: {out}");
 }
 
 #[test]
@@ -150,6 +405,51 @@ fn number_input() {
         let want = format!("{}", tenths as f32 / 10.0);
         assert!(s.shows(&want), "{want} in {:?}", s.texts());
     }
+
+    // Typed: it counts when the field is left, within the limits.
+    let mut s = number_input::screen();
+    s.click("2.5");
+    s.press_with(
+        ruvi::ModifiersState::CONTROL,
+        ruvi::Key::Character("a".into()),
+    );
+    s.type_text("7,25x");
+    assert!(s.shows("7,25"), "{:?}", s.texts());
+    assert_eq!(s.ui().page.weight, 2.5, "not yet");
+    s.press(NamedKey::Enter);
+    assert_eq!(s.ui().page.weight, 7.25);
+    s.press(NamedKey::ArrowUp);
+    assert_eq!(s.ui().page.weight, 8.25, "Up steps while typing");
+    assert!(s.shows("8.25"));
+    s.press_with(
+        ruvi::ModifiersState::CONTROL,
+        ruvi::Key::Character("a".into()),
+    );
+    s.type_text("999");
+    s.press(NamedKey::Tab);
+    assert_eq!(s.ui().page.weight, 100.0, "no more than max");
+    for (typed, want) in [("-", 100.0), ("", 100.0), ("1.2.3", 100.0), ("-99", -10.0)] {
+        s.reader_set("Weight", typed);
+        s.press(NamedKey::Tab);
+        assert_eq!(s.ui().page.weight, want, "{typed:?}");
+    }
+    assert!(s.shows("~") && s.shows("kg"));
+
+    s.click("4");
+    s.type_text("5");
+    s.press(NamedKey::ArrowUp);
+    s.press(NamedKey::Enter);
+    assert_eq!(s.ui().page.fixed, 4.0, "read-only");
+
+    // min over max: it stays usable, at max.
+    s.click("50");
+    s.press(NamedKey::ArrowUp);
+    assert_eq!(s.ui().page.odd, 5.0);
+    s.ui_mut().page.bad = true;
+    s.update();
+    assert_eq!(s.read_out().matches("invalid").count(), 1);
+    let out = s.read_out();
+    assert!(out.contains("textinput \"Weight\" = \"-10\""), "{out}");
 }
 
 #[test]
@@ -163,6 +463,17 @@ fn search() {
     s.click_at(x + w + 20.0, y + h / 2.0);
     assert_eq!(s.ui().page.query, "");
     assert!(s.shows("Find"), "{:?}", s.texts());
+    assert_eq!(s.ui().page.found, 5, "clearing it is a change too");
+    assert_eq!(s.ui().page.cleared, 1);
+    s.type_text("ham");
+    assert_eq!(s.ui().page.query, "ham", "it kept the keyboard");
+
+    // Read-only: the text stays, and there is no button to empty it.
+    s.click("old");
+    s.type_text("x");
+    assert_eq!(s.ui().page.fixed, "old");
+    assert_eq!(s.read_out().matches("Clear").count(), 1);
+    assert!(s.shows("In:") && s.shows("here"), "the slots");
 }
 
 #[test]
@@ -184,6 +495,34 @@ fn rating() {
     let red = s.ui().texts().iter();
     let red = red.filter(|t| t.color == rating::colors::NEGATIVE).count();
     assert_eq!(red, 2, "color");
+
+    let mut s = rating::screen();
+    let out = s.read_out();
+    assert!(out.contains("radiogroup \"Average\", read-only"), "{out}");
+    assert_eq!(s.count("\u{f004}"), 3, "three and a half");
+    assert_eq!(s.count("\u{f123}"), 1);
+    s.click_nth("\u{f08a}", 0);
+    assert_eq!(s.ui().page.average, 3.5, "read-only");
+
+    // Ten: the second is lit, and stays when it is clicked.
+    let ten = |s: &mut Screen<rating::UiState>, k: usize| {
+        let dots = s.texts().iter().filter(|t| **t == "\u{f111}").count();
+        assert_eq!(dots, 10);
+        s.click_nth("\u{f111}", k);
+        s.ui().page.kept
+    };
+    assert_eq!(ten(&mut s, 1), 2, "no-reset");
+    for (key, want) in [
+        (NamedKey::ArrowRight, 3),
+        (NamedKey::ArrowUp, 4),
+        (NamedKey::ArrowLeft, 3),
+        (NamedKey::End, 10),
+        (NamedKey::ArrowRight, 10),
+        (NamedKey::Home, 1),
+    ] {
+        s.press(key);
+        assert_eq!(s.ui().page.kept, want, "{key:?}");
+    }
 }
 
 #[test]
@@ -232,6 +571,64 @@ fn date() {
 /// Every day for 400 years is the one after the day before, in the right
 /// weekday column.
 #[test]
+fn a_date_stays_within_its_limits() {
+    let mut s = date::screen();
+    let back = |s: &Screen<date::UiState>| s.ui().page.back.clone();
+    s.click("2024-01-31");
+    assert!(label(&s, "Su").x < label(&s, "Mo").x, "Sunday first");
+    // The arrows work as soon as it is open.
+    // Month ends: a day that the next month hasn't becomes its last.
+    s.press(NamedKey::ArrowUp);
+    s.press(NamedKey::ArrowDown);
+    s.press(NamedKey::PageDown);
+    s.press(NamedKey::Enter);
+    assert_eq!(back(&s), "2024-02-29", "a leap year");
+    s.click("Back"); // the other one shows this day too
+    s.press(NamedKey::Tab);
+    s.press(NamedKey::ArrowRight);
+    assert!(s.shows("March 2024"), "{:?}", s.texts());
+    s.press(NamedKey::ArrowDown);
+    s.press(NamedKey::ArrowDown);
+    s.press(NamedKey::Enter);
+    assert_eq!(back(&s), "2024-03-10", "not past max");
+    s.click("2024-03-10");
+    s.click("20");
+    assert!(s.shows("March 2024"), "that day can't be picked");
+    s.press(NamedKey::PageDown);
+    assert!(s.shows("March 2024"), "nor any later month be seen");
+    for _ in 0..4 {
+        s.press(NamedKey::PageUp);
+    }
+    assert!(s.shows("December 2023"));
+    // The first of each is of November.
+    s.click_nth("29", 1);
+    assert_eq!(back(&s), "2024-03-10");
+    s.click_nth("30", 1);
+    assert_eq!(back(&s), "2023-12-30");
+
+    // Out of the limits, it opens where it is, and can go back to them.
+    s.ui_mut().page.back = "2030-05-05".into();
+    s.update();
+    s.click("2030-05-05");
+    assert!(s.shows("May 2030"));
+    s.press(NamedKey::Escape);
+    s.reader_press("Clear");
+    assert_eq!((&*back(&s), s.ui().page.cleared), ("", 1));
+    s.click("Back");
+    assert!(s.shows("March 2024"), "the nearest month: {:?}", s.texts());
+    s.press(NamedKey::Escape);
+    s.click("Fixed");
+    assert!(!s.shows("Mo"), "read-only");
+    assert!(!s.shows("Too late"));
+    s.ui_mut().page.bad = true;
+    s.update();
+    assert!(s.shows("Too late"));
+    s.resize(320.0, 900.0);
+    s.click("Back");
+    s.check();
+}
+
+#[test]
 fn dates_are_right() {
     let mut cal = date::RuviDate {
         from: "1899-12-01".into(),
@@ -259,6 +656,37 @@ fn dates_are_right() {
     cal.show();
     let tuesday = &cal.weeks[3].days[1];
     assert_eq!(tuesday.text, "2026-12-22");
+
+    // Year 1 and 9999 are the ends, whatever is typed or asked for.
+    for (from, by) in [("0001-01-31", -7.0), ("9999-12-01", 31.0)] {
+        cal.from = from.into();
+        cal.show();
+        cal.step(by);
+        cal.back();
+        cal.year_back();
+        cal.forward();
+        cal.year_forward();
+        assert!((1..=9999).contains(&cal.year), "{from}: {}", cal.year);
+    }
+    // Limits that make no sense are none.
+    for limit in [
+        "",
+        "soon",
+        "2024-13-40",
+        "2023-02-29",
+        "2024-1-1-1",
+        "-5-1-1",
+    ] {
+        cal.limits(1.0, limit.into(), limit.into());
+        cal.from = "2026-12-22".into();
+        cal.show();
+        assert!(cal.can_go_back && cal.can_go_on, "{limit}");
+    }
+    // A first day after the last: nothing can be picked, and it still opens.
+    cal.limits(9.0, "2026-06-01".into(), "2026-01-01".into());
+    cal.show();
+    cal.step(1.0);
+    assert!(!cal.ready());
 }
 
 #[test]
@@ -277,6 +705,37 @@ fn time() {
     assert_eq!(s.ui().page.at, "09:00", "what it can't read is 0");
     s.click("Off");
     assert!(!s.shows("Set"));
+
+    // Seconds, and limits that what is set is held to.
+    let mut s = time::screen();
+    s.click("07:20:40");
+    s.click("Set");
+    assert_eq!(s.ui().page.early, "07:20:40");
+    for (from, want) in [
+        ("23:59:59", "12:00:00"),
+        ("00:00", "06:30:00"),
+        ("nan:inf:-3", "06:30:00"),
+        ("7.5:8:9", "06:30:00"),
+        ("99:99:99", "12:00:00"),
+        ("11:59:60", "11:59:59"),
+    ] {
+        s.ui_mut().page.early = from.into();
+        s.update();
+        s.click(from);
+        s.click("Set");
+        assert_eq!(s.ui().page.early, want, "{from}");
+    }
+    s.reader_press("Clear");
+    assert_eq!((&*s.ui().page.early, s.ui().page.cleared), ("", 1));
+    assert!(s.shows("--:--:--") && !s.shows("Set"), "it didn't open");
+    s.click("Fixed");
+    assert!(!s.shows("Set"), "read-only");
+    s.ui_mut().page.bad = true;
+    s.update();
+    assert!(s.shows("Too late"));
+    s.resize(320.0, 900.0);
+    s.click("Early");
+    s.check();
 }
 
 /// `disable`: dimmed, and neither clicks, keys nor typing do anything.
@@ -333,4 +792,27 @@ fn color_picker() {
     assert_eq!(hex(&s), "#000000", "the sliders");
     s.click("Off");
     assert!(!s.shows("Set"));
+
+    // How opaque it is stays, and can be changed.
+    s.click("Glass");
+    assert!(s.shows("Opacity"));
+    s.click("Set");
+    assert_eq!(ruvi::color::to_hex(s.ui().page.glass), "#1e90ff80");
+    s.click("Glass");
+    s.drag("Opacity", 0.0);
+    s.click("Set");
+    assert_eq!(ruvi::color::to_hex(s.ui().page.glass), "#1e90ff00");
+    s.click("Glass");
+    s.drag("Brightness", 0.0);
+    s.drag("Opacity", 1.0);
+    s.click("Set");
+    assert_eq!(ruvi::color::to_hex(s.ui().page.glass), "#000000");
+    s.click("Fixed");
+    assert!(!s.shows("Set"), "read-only");
+    s.ui_mut().page.bad = true;
+    s.update();
+    assert!(s.shows("Too bright"));
+    s.resize(320.0, 900.0);
+    s.click("Glass");
+    s.check();
 }

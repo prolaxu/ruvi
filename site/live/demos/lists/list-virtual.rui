@@ -1,0 +1,30 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 10000)]
+    pub lines: Vec<Line>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Line {
+    pub n: u32,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.lines = (1..=10_000).map(|n| Line { n }).collect();
+    }
+}
+</rscript>
+
+<template title="Ten thousand rows" height="300">
+    <col class="p-6">
+        <scroll class="h-60 rounded-xl border border-line">
+            <row v-for="l in page.lines" virtual class="h-9 px-4 items-center">
+                <text class="text-sm text-text">Row {{ thousands(l.n) }}</text>
+            </row>
+        </scroll>
+    </col>
+</template>

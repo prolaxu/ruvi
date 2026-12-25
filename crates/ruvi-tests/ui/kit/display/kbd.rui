@@ -3,5 +3,6 @@
 <template title="kbd">
     <col class="gap-4">
         <kbd label="Ctrl" />
+        <row class="gap-1"><kbd label="A" /><kbd label="B" /></row>
     </col>
 </template>

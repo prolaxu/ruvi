@@ -1,19 +1,40 @@
 <!-- Tabs, each with the same v-model:
      <tabs><tab v-model="ui.tab" name="mail" label="Mail"/>...</tabs>
-     and below, <tab-panel v-model="ui.tab" name="mail">...</tab-panel>. -->
+     and below, <tab-panel v-model="ui.tab" name="mail">...</tab-panel>.
+     Without room for all they go on another line, or with `scroll` stay on
+     one that scrolls. The arrow keys move between them. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// `left`, `center`, `right`, or `justify`: all as wide, over the whole width.
     #[ruvi(default = "left")]
     pub align: String,
+    /// Above each other, for beside the panels.
+    pub vertical: bool,
+    /// Less space around each.
+    pub dense: bool,
+    /// Icons before the labels, not above them.
+    pub inline_label: bool,
+    /// The line is as wide as the label, not as the tab.
+    pub narrow_indicator: bool,
+    /// One line that scrolls sideways when there is no room, instead of wrapping.
+    pub scroll: bool,
+    /// The color of the open tab, instead of each tab's own.
+    pub active_color: Option<ruvi::Color>,
+    /// The color of the line at the open tab.
+    pub indicator_color: Option<ruvi::Color>,
 }
 </rscript>
 
 <template>
-    <col class="gap-0">
-        <row role="tablist" class="gap-1 flex-wrap" :class="{ 'justify-center': align == 'center', 'justify-end': align == 'right' }"><slot /></row>
-        <box class="h-px bg-line" />
+    <col class="gap-0" :class="{ 'w-fit min-w-32 border-r border-line': vertical }">
+        <col v-if="vertical" role="tablist" class="gap-1"><slot /></col>
+        <scroll v-else-if="scroll" sideways class="max-h-screen">
+            <row role="tablist" class="w-fit gap-1"><slot /></row>
+        </scroll>
+        <row v-else role="tablist" class="gap-1 flex-wrap" :class="{ 'justify-center': align == 'center', 'justify-end': align == 'right' }"><slot /></row>
+        <box v-if="!vertical" class="h-px bg-line" />
     </col>
 </template>

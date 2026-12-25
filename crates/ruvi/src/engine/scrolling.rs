@@ -174,6 +174,19 @@ impl<V: View> Engine<V> {
         );
     }
 
+    /// What [`crate::reveal`] asked for, now that how long things are is
+    /// known.
+    pub(super) fn reveal_asked(&mut self) {
+        let Some((id, top, bottom)) = self.reveal_next.take() else {
+            return;
+        };
+        let meta = self.view.meta();
+        let named = |a: &crate::ScrollArea| meta.box_ids[a.index] == Some(id.as_str());
+        if let Some(k) = meta.scrolls.iter().position(named) {
+            self.areas[k].reveal(top, bottom);
+        }
+    }
+
     /// Scrolls just enough to show label `i`.
     pub fn reveal_text(&mut self, i: usize) {
         let Some(t) = self.view.texts().get(i) else {

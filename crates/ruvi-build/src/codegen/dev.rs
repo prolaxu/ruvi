@@ -4,6 +4,132 @@
 
 use super::*;
 
+/// What the box model in the dev tools shows of an element; nothing if
+/// there is nothing to say.
+fn layout(all: &[(f32, Node)]) -> String {
+    let all: Vec<String> = all.iter().map(|(from, n)| describe(*from, n)).collect();
+    let plain = describe(0.0, &PLAIN);
+    if all.iter().all(|l| *l == plain) {
+        return "&[]".into();
+    }
+    format!("&[{}]", all.join(", "))
+}
+
+/// A `<col>` with no classes: not worth a line in the table.
+const PLAIN: Node = Node {
+    kind: NodeKind::Container(Container {
+        row: false,
+        wrap: false,
+        gap: 0.0,
+        line_gap: 0.0,
+        cols: 0,
+        justify: Justify::Start,
+        align: Align::Start,
+        padding: NONE,
+        bind_gap: None,
+        bind_padding: None,
+        box_index: None,
+        children: Vec::new(),
+    }),
+    margin: NONE,
+    width: Width::Auto,
+    height: Height::Auto,
+    min_width: 0.0,
+    max_width: None,
+    min_height: 0.0,
+    max_height: None,
+    show: None,
+    hidden: false,
+    alts: Vec::new(),
+    free: None,
+    grow: false,
+    wide: false,
+    align_self: None,
+    span: 1,
+    boxes: (0, 0),
+    texts: (0, 0),
+};
+const NONE: Edges = Edges {
+    top: 0.0,
+    right: 0.0,
+    bottom: 0.0,
+    left: 0.0,
+};
+const BOUND: &str = "follows state";
+
+fn describe(from: f32, n: &Node) -> String {
+    let edges = |e: &Edges| format!("[{:?}, {:?}, {:?}, {:?}]", e.top, e.right, e.bottom, e.left);
+    let mut limits = Vec::new();
+    let mut flow = "text";
+    let (mut padding, mut gap) = (NONE, [0.0, 0.0]);
+    let (mut justify, mut align) = ("start", "start");
+    if let NodeKind::Container(c) = &n.kind {
+        flow = match (c.cols, c.row, c.wrap) {
+            (1.., ..) => "grid",
+            (_, true, true) => "wrap",
+            (_, true, _) => "row",
+            _ => "column",
+        };
+        (padding, gap) = (c.padding, [c.gap, c.line_gap]);
+        justify = match c.justify {
+            Justify::Start => "start",
+            Justify::Center => "center",
+            Justify::End => "end",
+            Justify::Between => "between",
+            Justify::Around => "around",
+            Justify::Evenly => "evenly",
+        };
+        align = match c.align {
+            Align::Start => "start",
+            Align::Center => "center",
+            Align::End => "end",
+        };
+        for (what, bound) in [
+            ("padding", c.bind_padding.is_some()),
+            ("gap", c.bind_gap.is_some()),
+        ] {
+            if bound {
+                limits.push(format!("{what} {BOUND}"));
+            }
+        }
+    }
+    let width = match &n.width {
+        Width::Auto => "fill".into(),
+        Width::Fit => "fit".into(),
+        Width::Px(w) => w.to_string(),
+        Width::Percent(p) => format!("{p}%"),
+        Width::Expr(_) | Width::ExprPercent(_) => BOUND.into(),
+    };
+    let height = match &n.height {
+        Height::Auto => "fit".into(),
+        Height::Px(h) => h.to_string(),
+        Height::Expr(_) => BOUND.into(),
+        Height::Fill => "fill".into(),
+        Height::Screen => "screen".into(),
+        Height::Aspect(a) => format!("width / {a}"),
+    };
+    if n.min_width > 0.0 {
+        limits.push(format!("min-width {}", n.min_width));
+    }
+    if let Some(w) = n.max_width {
+        limits.push(format!("max-width {w}"));
+    }
+    if n.min_height > 0.0 {
+        limits.push(format!("min-height {}", n.min_height));
+    }
+    match n.max_height {
+        Some(MaxHeight::Px(h)) => limits.push(format!("max-height {h}")),
+        Some(MaxHeight::Screen) => limits.push("max-height screen".into()),
+        None => {}
+    }
+    format!(
+        "::ruvi::dev::Layout {{ from: {from:?}, flow: {flow:?}, margin: {}, padding: {}, gap: {gap:?}, justify: {justify:?}, align: {align:?}, width: {width:?}, height: {height:?}, limits: {:?} }}",
+        edges(&n.margin),
+        edges(&padding),
+        limits.join(", ")
+    )
+}
+
 /// An element's place in the table, from 1: `0` is none.
 fn one(o: Option<usize>) -> usize {
     o.map_or(0, |o| o + 1)
@@ -31,12 +157,13 @@ impl Gen {
         self.line("    origins: &[");
         for o in &ui.origins {
             self.line(format!(
-                "        ::ruvi::dev::Origin {{ tag: {:?}, file: {:?}, line: {}, col: {}, parent: {} }},",
+                "        ::ruvi::dev::Origin {{ tag: {:?}, file: {:?}, line: {}, col: {}, parent: {}, layout: {} }},",
                 o.tag,
                 o.file,
                 o.line,
                 o.col,
-                one(o.parent)
+                one(o.parent),
+                layout(&o.layout)
             ));
         }
         self.line("    ],");

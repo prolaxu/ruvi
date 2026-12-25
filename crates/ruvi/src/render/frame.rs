@@ -90,6 +90,7 @@ mod tests {
             passive: false,
             auto_close: false,
             timeout: 0.0,
+            focus: None,
         }
     }
 

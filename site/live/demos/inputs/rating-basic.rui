@@ -1,0 +1,16 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 4)]
+    pub stars: i32,
+}
+</rscript>
+
+<template title="Stars" height="120">
+    <row class="p-6 gap-4 items-center">
+        <rating v-model="page.stars" />
+        <text class="text-sm text-muted">{{ page.stars }} of 5</text>
+    </row>
+</template>

@@ -4,13 +4,17 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// As narrow as what is in it.
     pub side: bool,
+    /// For a picture or an icon in front. Icons all get the same room, so the text after them lines up.
     pub avatar: bool,
+    /// At the top of the item, not in the middle, for one with several lines.
+    pub top: bool,
 }
 </rscript>
 
 <template>
-    <col class="gap-0.5" :class="{ 'w-fit items-end': side, 'w-fit': avatar }">
+    <col class="gap-0.5" :class="{ 'w-fit items-end': side, 'w-fit min-w-7 items-center': avatar, 'self-start': top }">
         <slot />
     </col>
 </template>

@@ -1,0 +1,75 @@
+/* The docs in the look of the front page. mdBook's rem is 10px. */
+@font-face { font-family: Bricolage; src: url(../assets/bricolage.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+
+html { font-family: Bricolage, system-ui, sans-serif; }
+:root { --content-max-width: 780px; --sidebar-target-width: 270px; --code-font-size: 1.35rem; }
+
+.light, html:not(.js) {
+  --bg: #fff; --fg: #1c2440;
+  --sidebar-bg: #f3f5ff; --sidebar-fg: #434c70; --sidebar-non-existant: #8a92b3; --sidebar-active: #0b1020; --sidebar-spacer: #d9def5;
+  --scrollbar: #b9c1e4; --icons: #5a648a; --icons-hover: #0b1020;
+  --links: #3b49c9; --inline-code-color: #2b3576;
+  --theme-popup-bg: #fff; --theme-popup-border: #d9def5; --theme-hover: #eceffd;
+  --quote-bg: #f3f5ff; --quote-border: #7c8cff;
+  --table-border-color: #dfe4f7; --table-header-bg: transparent; --table-alternate-bg: transparent;
+  --searchbar-border-color: #c5ccec; --searchbar-bg: #fff; --searchbar-fg: #0b1020; --searchbar-shadow-color: #c5ccec; --searchresults-header-fg: #434c70; --searchresults-li-bg: #eceffd; --search-mark-bg: #ffe08a;
+  --code-bg: #f3f5ff; --soft: #434c70; --card: #f7f8ff;
+}
+.navy {
+  --bg: #0b1020; --fg: #cfd6ec;
+  --sidebar-bg: #0f1528; --sidebar-fg: #a3aecb; --sidebar-non-existant: #5d6786; --sidebar-active: #fff; --sidebar-spacer: #232c45;
+  --scrollbar: #38456b; --icons: #8792ad; --icons-hover: #fff;
+  --links: #a5b1ff; --inline-code-color: #ffd976;
+  --theme-popup-bg: #141b2d; --theme-popup-border: #232c45; --theme-hover: #1d2640;
+  --quote-bg: #141b2d; --quote-border: #7c8cff;
+  --table-border-color: #232c45; --table-header-bg: transparent; --table-alternate-bg: transparent;
+  --searchbar-border-color: #38456b; --searchbar-bg: #141b2d; --searchbar-fg: #e8ecf6; --searchbar-shadow-color: #38456b; --searchresults-header-fg: #8792ad; --searchresults-li-bg: #1d2640; --search-mark-bg: #ffcf4a;
+  --code-bg: #141b2d; --soft: #9ca7c1; --card: #141b2d;
+}
+/* Two themes, both drawn for this site. */
+#mdbook-theme-rust, #mdbook-theme-coal, #mdbook-theme-ayu { display: none; }
+
+.content { font-size: 1.7rem; line-height: 1.6; }
+.content h1, .content h2, .content h3, .content h4 { color: var(--sidebar-active); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; text-wrap: balance; }
+.content h1 { font-size: 4.2rem; letter-spacing: -.035em; margin: 2.4rem 0 1.6rem; }
+.content h2 { font-size: 2.6rem; margin-top: 4.8rem; }
+.content h3 { font-size: 2rem; margin-top: 3.2rem; }
+.content h1 a, .content h2 a, .content h3 a, .content h4 a { color: inherit; }
+.content a { text-underline-offset: .2em; }
+.content p, .content li { text-wrap: pretty; }
+.content :not(pre) > code { background: var(--code-bg); border-radius: 5px; padding: .12em .38em; }
+.content pre > code.hljs { border-radius: 12px; padding: 1.6rem 1.8rem; line-height: 1.6; background: var(--code-bg); }
+.content table { width: 100%; margin: 1.6rem 0 2.4rem; font-size: 1.5rem; }
+.content table thead th { border: 0; border-bottom: 2px solid var(--table-border-color); text-align: left; color: var(--soft); font-weight: 500; padding: .7rem 1.4rem .7rem 0; }
+.content table td { border: 0; border-bottom: 1px solid var(--table-border-color); vertical-align: top; padding: .9rem 1.4rem .9rem 0; }
+.content table td:first-child code { white-space: nowrap; }
+
+/* The bar */
+.menu-title { font-weight: 700; font-size: 2.2rem; letter-spacing: -.02em; }
+.menu-title a { color: inherit; text-decoration: none; }
+#mdbook-menu-bar { border-block-end: 1px solid var(--sidebar-spacer); }
+
+/* The list of pages */
+.sidebar { font-size: 1.5rem; border-inline-end: 1px solid var(--sidebar-spacer); }
+.sidebar .sidebar-scrollbox { padding: 1.6rem 1.2rem 4rem; }
+.chapter { line-height: 1.3; }
+.chapter li.part-title { color: var(--sidebar-active); font-weight: 600; font-size: 1.35rem; margin: 2.2rem 0 .4rem; padding-inline: 1rem; }
+.chapter li.chapter-item { margin-block: 1px; }
+.chapter li.chapter-item a { border-radius: 8px; padding: .65rem 1rem; }
+.chapter li.chapter-item a:hover { background: var(--theme-hover); color: var(--sidebar-active); text-decoration: none; }
+.chapter li.chapter-item a.active { background: #7c8cff33; color: var(--sidebar-active); font-weight: 600; }
+
+/* All components at a glance */
+.catalog > ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1rem; }
+.catalog > ul > li { position: relative; margin: 0; padding: 1.3rem 1.5rem; border-radius: 12px; background: var(--card); color: var(--soft); font-size: 1.45rem; line-height: 1.4; }
+.catalog > ul > li:hover { box-shadow: inset 0 0 0 2px #7c8cff; }
+.catalog > ul > li > a { display: block; color: var(--sidebar-active); font-weight: 600; font-size: 1.7rem; text-decoration: none; }
+/* All of the card is the link. */
+.catalog > ul > li > a::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.catalog > ul > li > a:focus-visible { outline: none; }
+.catalog > ul > li > a:focus-visible::after { outline: 3px solid #ffcf4a; }
+
+.demo { margin: 2rem 0 3.2rem; }
+/* mdBook's copy button; an example has its own. */
+.demo pre > .buttons { display: none; }
+@media (max-width: 700px) { .content h1 { font-size: 3.4rem; } }

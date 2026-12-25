@@ -3,6 +3,7 @@
 <template title="card">
     <col class="gap-4">
         <card><text>Raised</text></card>
+        <card square><text>Sharp</text></card>
         <card flat :bordered="false"><text>Plain</text></card>
     </col>
 </template>

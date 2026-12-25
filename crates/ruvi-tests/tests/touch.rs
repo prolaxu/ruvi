@@ -89,3 +89,24 @@ fn a_field_takes_the_keyboard_on_a_tap_only() {
     s.type_text("hi");
     assert_eq!(s.ui().page.typed, "hi");
 }
+
+#[test]
+fn holds_up_under_stress() {
+    let row = |n: usize| ui::Row {
+        name: format!("Row {n}"),
+    };
+    crate::stress::stress(screen, |ui, n| {
+        crate::stress::shuffle(&mut ui.page.rows, n, row)
+    });
+}
+
+#[test]
+fn a_drag_out_of_the_window_ends_where_it_left() {
+    let mut s = screen();
+    let at = s.place_of("Level").expect("shown");
+    let y = at.y + 5.0;
+    s.hold((at.x + 5.0, y), (at.x + 150.0, y));
+    s.leave();
+    s.let_go();
+    assert_eq!(s.ui().page.level, 0.75);
+}

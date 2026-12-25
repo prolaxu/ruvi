@@ -1,0 +1,18 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 20)]
+    pub from: f32,
+    #[ruvi(default = 70)]
+    pub to: f32,
+}
+</rscript>
+
+<template title="From and to" height="150">
+    <col class="p-6 gap-3">
+        <range v-model:lo="page.from" v-model:hi="page.to" step="5" />
+        <text class="text-sm text-muted">From {{ page.from }} to {{ page.to }}</text>
+    </col>
+</template>

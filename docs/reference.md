@@ -12,11 +12,12 @@ Every element, attribute, event and key. The [guide](guide.md) explains how they
 | `<box>` | A column that draws itself: background, border, corner radius, shadow. A `row` or `col` also draws itself if it has `bg`, `shadow`, `border` or `id`. |
 | `<text>` | Text, with `{{ expr }}` for values. It wraps when it doesn't fit, unless `whitespace-nowrap` or `truncate`; `font-mono` and `highlight="path::to::fn"` are for code; `text-center` centers the lines then. |
 | `<icon name="search">` | An icon from the built-in set (Font Awesome 4.7, plus Material names). |
-| `<img src="...">` | A PNG, JPEG or WebP picture, or the first frame of a GIF. `alt` says what it shows; `alt=""` that it is only there for its looks. |
+| `<img src="...">` | A PNG, JPEG or WebP picture, or the first frame of a GIF. `alt` says what it shows; `alt=""` that it is only there for its looks. `preload` reads it before it is shown. |
 | `<line x1 y1 x2 y2 stroke="2 $accent">` | A line between two points of what it is in, taking no room. `curve` makes it leave and arrive level, for joining boxes. The ends are pixels or percentages, and can follow state: `:x1="p.x + '%'"`; so can the stroke: `:stroke="'2 ' + p.color"`. |
 | `<scroll>` | A column with a `height`, or a `max-height`, whose content scrolls. It can hold other `<scroll>`s. `sideways`: it scrolls left and right instead. |
 | `<overlay>` | Content on top of the page: dialogs, drawers, menus, tooltips. Never wider than the window; `position="anchor"` opens above its parent when there is no room below, and `position="caret"` does the same at the caret of the field being typed in. [More](#overlays). |
-| `<slot/>` | In a component: the children it was given. |
+| `<slot/>`, `<slot name="footer"/>` | In a component: the children it was given, or those given in `<template #footer>`. What is inside the `<slot>` shows when nothing was given. |
+| `<template #footer>` | Directly in a component: what goes in its slot `footer`. The same as `<template v-slot:footer>`. |
 | `<my-component>` | A component, with its props as attributes and its events as `@event`. |
 
 Every element also takes `v-if`, `v-else-if`, `v-else` and `v-for`, and with `v-for` a `:key`: a member of the item that no other item has, so that a component's own state follows its item. All but `<line>` take [`role` and `aria-…`](#screen-readers).
@@ -27,7 +28,12 @@ Every element also takes `v-if`, `v-else-if`, `v-else` and `v-for`, and with `v-
 | --- | --- |
 | `#[derive(ruvi::Props)] struct Props { ... }` | Its props, one per field. `String` is text, `f32` and other numbers a number, `bool` a flag (default `false`), `ruvi::Color` a color or token, `Todo` or `Vec<Todo>` a list's item or a list. `Option<String>` need not be given: test it with `note.is_some()` or `note.is_none()`. |
 | `#[ruvi(default = "...")]` on a prop | Its default; without one (and not a `bool`), the prop must be given. A prop that the component changes and that isn't given is its own state. |
+| `#[ruvi(from = "btn-group")]` on a prop | When it isn't given, it takes the value of the same prop of the nearest `<btn-group>` around it. Several names, `from = "list table"`: the nearest of any of them. |
+| `$slots.footer`, `$slots['top-bar']` | Whether that slot was given; `$slots.default` for the children. Known when the app is built: what a `v-if="$slots.footer"` leaves out costs nothing. |
+| `<slot name="row" :item="it" :index="i">` | A slot with values, for the use to take: `<template #row="{ item, index }">`. |
+| `$emit('change')` | In a component whose root is a `v-model` box: runs the use's `@change`, for text that a button changed. |
 | `#[derive(ruvi::Emits)] enum Emits { ... }` | Its events, one per variant: `ValueChanged` is `@value-changed`, sent with `$emit('value-changed')`. `Picked(i32)` carries a value: `$emit('picked', id)`, read as `$event` in the handler. `Moved(i32, i32)` carries several, `$event.0` and `$event.1`; `Opened(Todo)` an item, `$event.name`. |
+| `Change`, `Submit` in `Emits` | Events of its own with these names, when its root isn't a `v-model` box. |
 | `import { a, b } from "...";` | At the top: components from `ruvi:kit`, a folder or a `.rui` file. `import "...";` takes a whole `.rui` file, or a store in a `.rs` file. Paths are relative, or start at the project's `ui/` folder: `@/components/card.rui`. |
 
 | Where it is used | Means |
@@ -35,6 +41,9 @@ Every element also takes `v-if`, `v-else-if`, `v-else` and `v-for`, and with `v-
 | `:open="page.open"` | Gives a prop its value. The component can't change it. |
 | `v-model="page.on"`, `v-model:open="page.open"` | Also lets the component change the field: a store's, or a `v-for` item's. |
 | `@update:open="page.asked($event)"` | Runs when the component changes `open`, with the new value. |
+| `color="primary"` | For a `ruvi::Color` prop: a token by its name, or `#hex`, `$token`. |
+| `class`, `:class` | Go on its root and win over the root's own: `<btn class="w-40"/>`. `:class` adds to the root's `:class`. |
+| `:note="note"` | With a `note` that is an optional prop of the component around, and not given: not given here either. |
 | `v-model.trim="page.name"` | For text: without the spaces around it once the field is left or submitted. |
 | `#[derive(ruvi::Store)] struct ...` | Its own state, used by bare name; a copy per use, and per `v-for` row. |
 
@@ -93,6 +102,21 @@ Any of these makes a box interactive:
 | `@contextmenu` | Runs on a right click, like `@click`. |
 | `:disabled` | A condition: while it is true, the element takes no clicks, drags, keys or focus, and doesn't react to the pointer. |
 
+These go on a box with `v-model`, a text field:
+
+| Attribute | Values |
+| --- | --- |
+| `@submit`, `@change` | On Enter, and after each edit that changes the text. |
+| `@focus`, `@blur` | When the keyboard comes to it, and when it leaves. `@blur` runs before what the click elsewhere does. |
+| `readonly` | Its text can be selected and copied, not changed. Can follow state: `:readonly="page.locked"`. |
+| `accept="number"` | Takes only digits, a sign and a decimal mark (`.` or `,`), also when pasting. |
+| `maxlength` | The most characters it takes; `0` is no limit. |
+| `debounce="300"` | `@change` waits that many milliseconds after the last edit. Enter, and leaving the field, end the wait. The text itself is always up to date. |
+
+A button inside such a box leaves it the keyboard if it had it.
+
+In an action, `condition && statement` runs the statement only while the condition holds: `@click="!page.busy && page.save"`. In a `@keydown`, a key that none of its conditions holds for goes on to what is around the element.
+
 An interactive box with an `id` or `@click` is clickable. It shows a pointer cursor and is reachable with Tab. It has no effects but those you give it, and they change at once unless it has a `transition`.
 
 ### Turning effects off
@@ -111,15 +135,19 @@ They go on an element, a component or the window's `<template>`, and count for e
 | Attribute | Values |
 | --- | --- |
 | `v-if` | While it is open. It is also closed while an element around it is hidden. |
-| `position` | `center`, `top`, `bottom`, `left`, `right`, `top-right`, `bottom-right`; `anchor` or `anchor-top` for under or above its parent; `pointer` for where the right click was. |
+| `position` | `center`, `top`, `bottom`, `left`, `right`, `top-left`, `top-right`, `bottom-left`, `bottom-right`; `anchor` or `anchor-top` for under or above its parent, `anchor-left` or `anchor-right` for beside it, each on the other side when there is no room; `pointer` for where the right click was. |
+| `align` | At an `anchor`: `start` (default), `center` or `end`, the side that is in line with its parent's. |
+| `offset` | At an `anchor`: pixels between it and its parent. Default 6. |
+| `fit` | At an `anchor`: at least as wide as its parent. |
 | `@close` | Runs on Esc or a click outside it. |
+| `persistent`, `no-esc-dismiss`, `no-backdrop-dismiss` | Esc and a click outside, only Esc, or only a click outside don't run `@close`. They can follow state: `:persistent="page.busy"`. |
 | `auto-close` | A menu: a click inside closes it too, and the up and down keys move in it. |
 | `passive` | A toast: the page under it stays usable. |
 | `timeout` | Runs `@close` after this many seconds, not counting while the pointer is on it. |
 | `hover` | A tooltip: shown while the pointer is over its parent. |
 | `backdrop` | A color. |
 
-One that closes gives the focus back to what had it before.
+One that closes gives the focus back to what had it before; a dialog opened from a menu item, to where the menu was opened. `autofocus` on a field in one takes the keyboard each time it opens. `passive` ones with `@close` at the same place go beside each other, and a drawer at the left or right leaves at least 48 pixels of the window free.
 
 In the rows of a `v-for`, one row's is open at a time: the first whose `v-if` holds. A tooltip there doesn't name its control for screen readers, so give that an `aria-label`. An anchored one can't be in a `<scroll>` that is itself in the row, and a list in one can't be `virtual`.
 
@@ -133,6 +161,9 @@ What an element is and says is worked out from the page: a box with `@click` is 
 | `aria-label` | Its name, over the text in it. |
 | `aria-checked`, `aria-selected`, `aria-expanded` | True or false, usually bound: `:aria-checked="on"`. |
 | `aria-valuenow`, `aria-valuemin`, `aria-valuemax` | The numbers of a slider or a progress bar. |
+| `aria-description` | More about it, read after its name: a hint, or what is wrong. |
+| `aria-invalid` | What is entered in it is wrong. |
+| `aria-readonly` | It can't be changed; a `readonly` text field says so by itself. |
 | `aria-hidden` | It and what is in it are left out. |
 
 The [guide](guide.md#screen-readers) has an example.
@@ -183,5 +214,5 @@ With `ruvi::launch`, each of these calls the `App` method of the same name. `vie
 | Enter / Space | Activate the focused element. |
 | Esc | Hide the focus ring. Once it is hidden, Esc goes to your app. |
 | Arrows, Home / End, Ctrl+A/C/X/V | Move the caret and edit, in a text field. |
-| Up / Down | Move in an open menu or list of choices. In the kit, arrows also change a focused slider, range, number or rating. |
+| Up / Down | Move in an open menu or list of choices; there, Home and End go to the first and last item, and typing goes to the item that starts with the letters. In the kit, arrows also change a focused slider, range, number or rating. |
 | Page Up / Page Down / Home / End | Scroll the area the focus is in, else the page. |

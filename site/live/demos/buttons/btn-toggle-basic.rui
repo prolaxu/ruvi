@@ -1,0 +1,20 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "list")]
+    pub view: String,
+}
+</rscript>
+
+<template title="One of several" height="120">
+    <col class="p-6 gap-4">
+        <btn-toggle>
+            <btn-option v-model="page.view" value="list" label="List" />
+            <btn-option v-model="page.view" value="grid" label="Grid" />
+            <btn-option v-model="page.view" value="map" label="Map" />
+        </btn-toggle>
+        <text class="text-sm text-muted">Shown as: {{ page.view }}</text>
+    </col>
+</template>

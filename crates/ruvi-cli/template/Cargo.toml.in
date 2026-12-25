@@ -24,3 +24,31 @@ debug = false
 lto = true
 codegen-units = 1
 strip = true
+
+# Small, where it costs no time: what a frame goes through is built for speed,
+# and the other packages for size. One of yours that has a lot to work out can
+# be added to the fast ones.
+[profile.release.package."*"]
+opt-level = "z"
+[profile.release.package.ash]
+opt-level = 3
+[profile.release.package.cosmic-text]
+opt-level = 3
+[profile.release.package.glyphon]
+opt-level = 3
+[profile.release.package.harfrust]
+opt-level = 3
+[profile.release.package.hashbrown]
+opt-level = 3
+[profile.release.package.ruvi]
+opt-level = 3
+[profile.release.package.skrifa]
+opt-level = 3
+[profile.release.package.swash]
+opt-level = 3
+[profile.release.package.wgpu]
+opt-level = 3
+[profile.release.package.wgpu-core]
+opt-level = 3
+[profile.release.package.wgpu-hal]
+opt-level = 3

@@ -1,0 +1,12 @@
+<import src="ruvi:kit" />
+
+<template title="Open for more" height="280">
+    <col class="p-6 gap-2">
+        <expansion-item label="Network" caption="Wi-Fi and Ethernet">
+            <text class="text-sm text-muted">Connected to home.</text>
+        </expansion-item>
+        <expansion-item label="Sound">
+            <text class="text-sm text-muted">Two speakers and a microphone.</text>
+        </expansion-item>
+    </col>
+</template>

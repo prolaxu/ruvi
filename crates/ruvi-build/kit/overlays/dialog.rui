@@ -1,23 +1,40 @@
 <!-- A dialog over the page, shown while `model` is true:
      <dialog v-model="ui.confirm"><card>...</card></dialog>.
-     A click outside or Esc closes it, unless `persistent`. position="top",
-     "bottom" or "center". -->
+     A click outside or Esc closes it, unless `persistent`. A text field in it
+     with `autofocus` can be typed in at once. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// Whether it is open.
     pub model: bool,
+    /// A click outside or Esc doesn't close it.
     pub persistent: bool,
+    /// Esc doesn't close it.
+    pub no_esc_dismiss: bool,
+    /// A click outside doesn't close it.
+    pub no_backdrop_dismiss: bool,
+    /// A click on anything in it closes it.
+    pub auto_close: bool,
+    /// The page beside it stays usable: no backdrop, and only you or Esc close it.
+    pub seamless: bool,
+    /// `center`, `top` or `bottom`; a `seamless` one also in a corner, like `bottom-right`.
     #[ruvi(default = "center")]
     pub position: String,
+    /// Its width, in pixels.
     #[ruvi(default = "480")]
     pub width: String,
+    /// As wide as the window, but for a margin.
+    pub full_width: bool,
+    /// Covers the window. Put a way to close it in it.
+    pub maximized: bool,
 }
 </rscript>
 
 <template>
-    <overlay v-if="model" :position="position" @close="model = persistent && model">
-        <scroll class="max-h-screen" :width="width"><slot /></scroll>
+    <overlay v-if="model" :position="maximized ? 'left' : position" :passive="seamless" :auto-close="auto_close"
+             :persistent="persistent" :no-esc-dismiss="no_esc_dismiss" :no-backdrop-dismiss="no_backdrop_dismiss" @close="model = false">
+        <scroll :class="{ 'max-h-screen': !maximized, 'h-full bg-surface': maximized }" :width="maximized || full_width ? '100%' : width"><slot /></scroll>
     </overlay>
 </template>

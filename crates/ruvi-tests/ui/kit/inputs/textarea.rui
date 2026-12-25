@@ -5,6 +5,16 @@
 pub struct Page {
     pub body: String,
     pub off: String,
+    pub note: String,
+    pub bad: bool,
+    pub locked: bool,
+    pub sent: u32,
+    pub changed: u32,
+    pub cleared: u32,
+    pub a: String,
+    pub b: String,
+    pub c: String,
+    pub d: String,
 }
 </rscript>
 
@@ -12,5 +22,12 @@ pub struct Page {
     <col class="gap-4">
         <textarea id="area" v-model="page.body" label="Message" placeholder="Say hi" rows="4" />
         <textarea v-model="page.off" placeholder="Off" disable />
+        <textarea id="note" v-model="page.note" label="Note" prefix=">" suffix="!" hint="Two lines" hide-hint :error="page.bad"
+                  error-message="Too rude" no-error-icon hide-bottom-space counter maxlength="20" clearable loading :readonly="page.locked"
+                  @submit="page.sent += 1" @change="page.changed += 1" @clear="page.cleared += 1" />
+        <textarea v-model="page.a" label="Outlined" outlined square label-color="info" />
+        <textarea v-model="page.b" label="Filled" filled bg-color="#102030" />
+        <textarea v-model="page.c" label="Standout" standout rounded color="info" />
+        <textarea v-model="page.d" label="Borderless" borderless />
     </col>
 </template>

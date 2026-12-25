@@ -1,171 +1,159 @@
 # Components
 
-`ruvi:kit` follows Quasar's component names and props, without the `q-` prefix.
-`examples/gallery` shows every component that is done.
+`ruvi:kit` has a component for most of what an app needs. If you know [Quasar](https://quasar.dev), you know their names and props, without the `q-` in front.
+
+Each has a page with examples. On [the website](https://prolaxu.github.io/ruvi/docs/components.html) they run while you read: the same Rust as in a native app, compiled to WebAssembly.
 
 ```html
-<btn label="Save" color="positive" @click="form.save" />
-<btn flat dense label="Cancel" />
-<input v-model="form.name" label="Name" />
-<toggle v-model="prefs.dark" label="Dark mode" />
+<import src="ruvi:kit" />
+
+<template>
+    <btn label="Save" color="positive" @click="form.save" />
+    <btn flat dense label="Cancel" />
+    <input v-model="form.name" label="Name" />
+    <toggle v-model="prefs.dark" label="Dark mode" />
+</template>
 ```
-
-Each component is a file like one of yours, `crates/ruvi-build/kit/<section>/<component>.rui`: its `Props`, `Emits` and state in `<rscript>`, then its `<template>`. `import { btn, input } from "ruvi:kit";` at the top of an `<rscript>` brings those, `import "ruvi:kit";` all of them, and `import "ruvi:kit/buttons";` a section.
-
-Conventions:
-- Flags are bare: `flat`, `outline`, `dense`, `rounded`.
-- Colors are token names: `color="primary"`, `positive`, `negative`, `warning`, `info`, `secondary`, `dark`, or your own.
-- Values use `v-model`, also on a field of a `v-for` item.
-- Events use `@name`, with `emits` and `$emit` as in Vue.
-- Parts are named slots: `<template #action>`.
-
-| Status | Meaning |
-| --- | --- |
-| ✅ | done, in `crates/ruvi-build/kit/` (one file per component) |
-| 🟡 | needs a compiler feature first |
-| 🔴 | needs a runtime feature first |
-
-## Features the components rely on
-
-| Feature | Status | Unblocks |
-| --- | --- | --- |
-| Stores in Rust, Pinia style (`#[derive(ruvi::Store)]`) | ✅ | everything |
-| Utility classes, `:class`, `hover:`/`press:`/`focus:`, `md:` breakpoints | ✅ | styling |
-| A component's own `<rscript>` state, one copy per use (also inside `<component>`) | ✅ | expansion-item |
-| Inline handlers: `@click="on = !on"`, `n += 1`, `a = b; store.save()` | ✅ | small components |
-| `v-model` on components (a `model` prop), also in `v-for` rows | ✅ | checkbox, toggle, radio, tabs… |
-| Named slots with fallback content (`<slot name="x">…</slot>`, `<template #x>`) | ✅ | card, layout, banner |
-| Component events (`Remove` in `Emits`, `$emit('remove')`, `@remove` at the use site), with values (`Picked(i32)`, `$event`) | ✅ | chip, dialog |
-| Bare flags (`<btn flat/>`) and color names (`color="primary"`) | ✅ | every component |
-| Fixed `:class` entries overriding base utilities (`'h-8': dense`) | ✅ | size and style modifiers |
-| `v-if` on a component's root | ✅ | tab-panel |
-| Functions `mask`, `initials`, `len`, `upper`, `lower`, `hex` | ✅ | password, avatar, color-picker |
-| Snapshots scrolled down (`RUVI_SNAPSHOT_SCROLL`) | ✅ | testing long pages |
-| A component with its own state inside `v-for` (also nested): one copy of its store per row, `ui.expansion_item_1[row]` from Rust | ✅ | a list of expansion items |
-| `v-for` inside `v-for`, 8 deep at most: `v-for="t in g.tasks"` in `v-for="(g, gi) in s.groups"`; both items and indexes readable; `s.move(gi, ti)` actions; `g.tasks.len` | ✅ | tree, grid of a list, calendar, kanban |
-| Overlay layer: `<overlay v-if position @close auto-close hover passive>`, drawn on top, modal (unless `passive`), Esc closes; also in the rows of a `v-for` | ✅ | dialog, drawer, menu, select, notify, confirm, tooltip |
-| Handlers and props resolved where they're written (fallthrough `@click`, `$emit` through a child) | ✅ | btn-dropdown, confirm |
-| Hover snapshots (`RUVI_SNAPSHOT_CURSOR=x,y`) | ✅ | testing tooltips |
-| Drag input: `@drag="..."` with `$event.x` / `$event.y` (0 to 1 across the box), `$event.dx` / `$event.dy`, `$event.start` and `$event.end` | ✅ | slider, range |
-| Percent widths inside a row (were applied twice) | ✅ fixed | range, any `w-1/2` in a row |
-| `#[ruvi(default = 20)]` for a float field (no Rust warning) | ✅ | |
-| Icons: `<icon name="search">`, 874 names (Font Awesome 4.7 built in, plus Material names like `close`, `settings`, `more_vert`); `:name="on ? 'check' : 'close'"`; unknown names are a build error with a suggestion | ✅ | icon, icons in btn, chip, avatar, banner, notify, menu-item |
-| Images: `<img src="assets/x.png">` (embedded at build time) or `:src` from a store (`ruvi::ImageSrc`); PNG, JPEG, WebP and still GIFs; `fit="cover"`/`contain`; loaded only once on screen | ✅ | img, avatar with a picture |
-| Text editing: a caret, mouse and Shift selection, double-click words, Ctrl+A/C/X/V, Home/End, Ctrl+arrows by word, undo and redo; `multiline` inputs and wrapping text (`whitespace-normal`) | ✅ | textarea |
-| Keyboard focus: Tab moves through buttons and fields in order, stays inside an open dialog, and scrolls the focused element into view | ✅ | forms, dialogs |
-| Virtual lists: `v-for ... virtual` on fixed-height rows lays out only the rows on screen (10,000 rows cost the same as 30) | ✅ | virtual-scroll, long tables |
-| Scroll areas: `<scroll class="h-80">` clips and scrolls its content, with its own wheel, scrollbar and hit testing | ✅ | scroll-area, virtual-scroll |
-| Animation: `animate-spin` (turns an `arc`) and `animate-pulse`; still with `RUVI_REDUCED_MOTION=1` | ✅ | spinner, circular-progress, skeleton, btn `loading` |
-| Keys: `@keydown.left`, `@keydown.ctrl.s`; up and down in open menus | ✅ | slider, range, number-input, rating, select |
-| Right click: `@contextmenu`, and `<overlay position="pointer">` | ✅ | context-menu |
-| `<overlay timeout="5">` closes by itself | ✅ | notify |
-| Screen readers: `role` and `aria-…`; every component says what it is, its name and its state | ✅ | all |
-| `opacity`, and `:disabled` for clicks, keys, focus and hover | ✅ | `disable` on buttons and inputs |
-
-## Layout
-
-| Component | Status | Notes |
-| --- | --- | --- |
-| page | ✅ | centered column, `max` width |
-| layout | ✅ | as tall as the window: `#header`, `#drawer` (shown from md up) and `#footer` stay in place, the page scrolls |
-| toolbar, toolbar-title | ✅ | |
-| space | ✅ | pushes what follows to the end of a row |
-| separator | ✅ | `vertical`, `spaced` |
-| heading, section | ✅ | |
-| card, card-section, card-actions | ✅ | `flat`, `bordered`, `align` |
-| splitter | ✅ | `#before`, `#after`; `v-model` in percent, `min`, `max`; drag or arrow keys. Side by side only |
-| scroll-area | ✅ | `<scroll>` with a height or `max-h-…`; one can hold another |
-| drawer | ✅ | `v-model`, `side` left or right, over the page |
 
 ## Buttons
 
-| Component | Status | Notes |
-| --- | --- | --- |
-| btn | ✅ | `color`, `text-color`, `flat`, `outline`, `unelevated`, `rounded`, `dense`, `size`, `disable`, `loading` (a spinner; ignores clicks) |
-| btn-group | ✅ | |
-| btn-toggle, btn-option | ✅ | one choice of several |
-| btn with an icon | ✅ | `icon`, `icon-right`, `round` for icon-only |
-| btn-dropdown | ✅ | a menu of its own |
-| fab | ✅ | floats over a corner of the window: `icon`, `label`, `color`, `position` |
+<div class="catalog">
+
+- [Button](components/button.md) Runs an action.
+- [Button group](components/button-group.md) Buttons joined, or one of several.
+- [Button dropdown](components/button-dropdown.md) A button with a menu.
+- [Floating button](components/fab.md) Floats over a corner.
+
+</div>
 
 ## Inputs
 
-| Component | Status | Notes |
-| --- | --- | --- |
-| input | ✅ | label inside, `placeholder`, `password`, `dense`; `@submit`, `@change`, `maxlength`, `autofocus` |
-| field | ✅ | label, `hint`, `error` with `error-message` |
-| checkbox | ✅ | every input takes `disable` |
-| toggle | ✅ | |
-| radio | ✅ | |
-| number-input | ✅ | `step`, `min`, `max`; up and down keys |
-| search | ✅ | clear button |
-| rating | ✅ | 5 stars |
-| textarea | ✅ | `v-model`, `rows`; Enter adds a line, Ctrl+Enter submits |
-| select, select-option | ✅ | `display` for what the closed field shows |
-| autocomplete | ✅ | your store filters: `@change` fills a list of `<select-option>`s; `:empty` hides it |
-| slider | ✅ | `min`, `max`, `step`, `label`; arrows, Page Up / Down, Home, End |
-| range | ✅ | `v-model:lo` and `v-model:hi` (two fields), `min`, `max`, `step` |
-| date | ✅ | a calendar; the value is `"2026-03-09"`; weeks start on Monday |
-| time | ✅ | the value is `"14:30"`; `step` for the minutes |
-| color-picker | ✅ | the value is a `ruvi::Color`: hue, saturation and brightness sliders, hex, swatches |
-| file picker | 🔴 | system dialog |
+<div class="catalog">
 
-## List and data
+- [Input](components/input.md) A line of text.
+- [Textarea](components/textarea.md) Several lines of text.
+- [Number input](components/number-input.md) A number, with − and +.
+- [Search](components/search.md) With a button to clear it.
+- [Autocomplete](components/autocomplete.md) Suggests while typing.
+- [Select](components/select.md) One from a list that opens.
+- [Checkbox](components/checkbox.md) On or off, in a form.
+- [Radio](components/radio.md) One of a few, all in sight.
+- [Toggle](components/toggle.md) A switch that works at once.
+- [Rating](components/rating.md) Up to five stars.
+- [Slider](components/slider.md) A number, by dragging.
+- [Range](components/range.md) From and to.
+- [Date](components/date.md) A day, from a calendar.
+- [Time](components/time.md) A time of day.
+- [Color picker](components/color-picker.md) By hue, or typed.
 
-| Component | Status | Notes |
-| --- | --- | --- |
-| list, item, item-section, item-label | ✅ | `bordered`, `separator`, `clickable`, `active`, `dense`, `side`, `avatar`, `caption`, `header` |
-| expansion-item | ✅ | keeps its own open state |
-| markup-table, tr, td | ✅ | `header`, `clickable`, `active`, `align`, `width` |
-| timeline, timeline-entry | ✅ | `color`, `last` |
-| linear-progress | ✅ | `value` 0 to 1 |
-| stat | ✅ | |
-| table from data | ✅ | `<tr v-for>`; `<th>` is a header that sorts: `sorted`, `descending`, `@click` |
-| tree-item | ✅ | a row per open node, from one list: `level`, `open`, `leaf`, `selected`; sends `toggled` |
-| virtual-scroll | ✅ | `virtual` on a `v-for` of fixed-height rows inside a `<scroll>` |
-| circular-progress | ✅ | `value` 0 to 1, `size`, `thickness`, `indeterminate`; holds a label |
+</div>
 
 ## Display
 
-| Component | Status | Notes |
-| --- | --- | --- |
-| avatar | ✅ | initials from `label`, or `text`; `size`, `square` |
-| badge | ✅ | `outline` |
-| chip | ✅ | `selected`, `outline`, `dense`, `removable` (sends `remove`) |
-| kbd | ✅ | |
-| empty-state | ✅ | |
-| skeleton | ✅ | `kind` text, rect or circle; fades in and out unless `still` |
-| icon | ✅ | `name`, `class="text-lg text-primary"` for size and color |
-| img | ✅ | `src`/`:src`, `fit`, `alt` |
-| spinner | ✅ | `size`, `thickness`, `color` |
+<div class="catalog">
 
-## Navigation
+- [Avatar](components/avatar.md) Initials or an icon.
+- [Badge](components/badge.md) A word or a number.
+- [Chip](components/chip.md) Tags and filters.
+- [Icon](components/icon.md) 874 of them.
+- [Keyboard key](components/kbd.md) A key to press.
+- [Stat](components/stat.md) A number and its name.
+- [Empty state](components/empty-state.md) Nothing there yet.
 
-| Component | Status | Notes |
-| --- | --- | --- |
-| tabs, tab, tab-panel | ✅ | each takes the same `v-model` |
-| breadcrumbs, breadcrumb | ✅ | `last` |
-| pagination | ✅ | ‹ Page 3 of 10 › |
-| steps, step | ✅ | `last` |
-| menu, menu-item | ✅ | under a `<box>` parent, `above`; a click on an item closes it |
-| context-menu | ✅ | opens at the pointer, from `@contextmenu` |
+</div>
+
+## Lists and data
+
+<div class="catalog">
+
+- [List](components/list.md) Rows, ten thousand if need be.
+- [Expansion item](components/expansion-item.md) Opens to show more.
+- [Tree](components/tree.md) Folders and files.
+- [Table](components/table.md) Lines, picking rows, thousands of them.
+- [Timeline](components/timeline.md) What happened, in order.
+
+</div>
 
 ## Feedback
 
-| Component | Status | Notes |
-| --- | --- | --- |
-| banner | ✅ | `color`, `dense`, `#action` |
-| dialog | ✅ | `v-model`, `persistent`, `position`, `width` |
-| confirm | ✅ | `title`, `message`, `ok`, `cancel`, `color`; sends `ok` |
-| notify (toast) | ✅ | the page stays usable; `v-model`, `message`, `caption`, `color`, `position`; closes after `timeout` seconds (5; 0 for never) |
-| tooltip | ✅ | `text`, `above`; inside a `<box>` |
-| popover | ✅ | under a `<box>` parent, `above`, `width`; clicks inside leave it open |
-| inner-loading | 🟡 | one element drawn over another in the page |
+<div class="catalog">
 
-## Next
+- [Banner](components/banner.md) A notice in the page.
+- [Progress](components/progress.md) A bar or a ring.
+- [Spinner](components/spinner.md) Something is going on.
+- [Skeleton](components/skeleton.md) Stands in while it loads.
+- [Inner loading](components/inner-loading.md) Covers a part of the page while it loads.
+- [Notification](components/notify.md) Closes by itself.
+- [Tooltip](components/tooltip.md) A few words on hover.
 
-- Gradients that run sideways, for a palette to drag in.
-- **splitter:** panes above each other.
-- **inner-loading:** an element drawn over its sibling.
-- **file picker:** the system's dialog, which needs a new dependency.
-- A `<scroll>` inside `v-for`.
+</div>
+
+## Overlays
+
+<div class="catalog">
+
+- [Dialog](components/dialog.md) Something to do first.
+- [Confirm](components/confirm.md) Are you sure?
+- [Drawer](components/drawer.md) Slides in from the side.
+- [Menu](components/menu.md) Opens under its parent.
+- [Context menu](components/context-menu.md) On a right click.
+- [Popover](components/popover.md) Stays open on a click.
+
+</div>
+
+## Navigation
+
+<div class="catalog">
+
+- [Tabs](components/tabs.md) One of several panels.
+- [Breadcrumbs](components/breadcrumbs.md) Where you are.
+- [Pagination](components/pagination.md) Page by page.
+- [Steps](components/steps.md) The steps of a task.
+
+</div>
+
+## Layout
+
+<div class="catalog">
+
+- [Card](components/card.md) Things that belong together.
+- [Toolbar](components/toolbar.md) A title and buttons.
+- [Layout and page](components/layout.md) The frame of an app.
+- [Separator](components/separator.md) A line, or space.
+- [Splitter](components/splitter.md) Two panes, beside or above each other.
+
+</div>
+
+## What they have in common
+
+- **Flags** are written bare: `flat`, `outline`, `dense`, `rounded`.
+- **Colors** are the names of tokens: `color="primary"`, `secondary`, `positive`, `negative`, `warning`, `info`, `dark`, or one of your own. Declare a token again in a `<style>` to change it everywhere: `<color name="primary" value="#f472b6" />`.
+- **Values** use `v-model`, also on a field of an item in a `v-for`.
+- **Events** are `@name`, as in Vue. Attributes that aren't props, like `@click`, `class`, `v-if` and `id`, go to the component's outermost element.
+- **Parts** are named slots: `<template #action>`.
+- **Props that change the shape**, like `size`, `dense` and `flat`, are settled when the app is built and can't be bound to state. The error says so.
+- **Screen readers** hear what each one is, its name and its state. A button with only an icon needs an `aria-label`.
+
+## Import only some
+
+`<import src="ruvi:kit" />` brings all of them. What a page doesn't use isn't in the binary, so there is no need to pick; to do it anyway:
+
+```rust
+import { btn, input } from "ruvi:kit";
+import "ruvi:kit/buttons";
+```
+
+## Change one, or make your own
+
+Each is a file like one of yours, in [`crates/ruvi-build/kit`](../crates/ruvi-build/kit/kit.rui). Copy it to `ui/components/`, change it and import it: a component of yours with the same name takes the kit's place. [Components](guide.md#files-and-components) in the guide says how to write one.
+
+## Not there yet
+
+What you may miss if you come from Quasar:
+
+- **Lists of options as a prop**, like `:options="..."`: write the options inside instead, with a `v-for`.
+- **Date and time**: a range of dates, AM and PM, and buttons for today and now.
+- **Input**: masks, and `rules`; use `:error` with a method of your store.
+- **Slider**: marks along the track, and a vertical range.
+- **Larger parts**: an editor, a carousel, file upload and a table with paging built in.
+- A `<scroll>` inside a `v-for`.

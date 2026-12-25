@@ -1,11 +1,32 @@
-<!-- Where you are: <breadcrumbs><breadcrumb label="Home" @click="..."/>...<breadcrumb label="Here" last/></breadcrumbs> -->
+<!-- Where you are: <breadcrumbs><breadcrumb label="Home" @click="..."/>...<breadcrumb label="Here" last/></breadcrumbs>.
+     Without room for all they go on another line. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
-pub struct Props {}
+pub struct Props {
+    /// What is between two of them.
+    #[ruvi(default = "/")]
+    pub separator: String,
+    /// Its color.
+    #[ruvi(default = "$faint")]
+    pub separator_color: ruvi::Color,
+    /// The color of the last one: where you are.
+    #[ruvi(default = "$text")]
+    pub active_color: ruvi::Color,
+    /// The space between them: `none`, `xs`, `sm`, `md`, `lg` or `xl`.
+    #[ruvi(default = "sm")]
+    pub gutter: String,
+    /// `left`, `center` or `right`.
+    #[ruvi(default = "left")]
+    pub align: String,
+}
 </rscript>
 
 <template>
-    <row role="navigation" aria-label="Breadcrumbs" class="w-fit gap-2 items-center flex-wrap"><slot /></row>
+    <row role="navigation" aria-label="Breadcrumbs" class="w-fit gap-2 items-center flex-wrap"
+         :class="{
+             'gap-0': gutter == 'none', 'gap-1': gutter == 'xs', 'gap-4': gutter == 'md', 'gap-6': gutter == 'lg', 'gap-12': gutter == 'xl',
+             'w-full justify-center': align == 'center', 'w-full justify-end': align == 'right'
+         }"><slot /></row>
 </template>

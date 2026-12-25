@@ -5,6 +5,7 @@
 pub struct Page {
     pub tab: String,
     pub off: String,
+    pub more: bool,
 }
 </rscript>
 
@@ -14,5 +15,12 @@ pub struct Page {
         <tab v-model="page.tab" name="files" label="Files" />
         <tab v-model="page.tab" name="spam" label="Spam" color="negative" />
         <tab v-model="page.off" name="x" label="Off" disable />
+        <col v-if="page.more" class="gap-4">
+            <tab v-model="page.tab" name="a" label="Above" icon="add" alert alert-color="positive" active-color="negative" indicator-color="positive"><text>99</text></tab>
+            <tab v-model="page.tab" name="b" label="Beside" icon="add" inline-label dense narrow-indicator />
+            <tab v-model="page.tab" name="c" label="Wide" align="justify" />
+            <tab v-model="page.tab" name="d" label="Side" vertical />
+            <tab v-model="page.tab" name="e" icon="add" aria-label="Icon" />
+        </col>
     </col>
 </template>

@@ -1,0 +1,23 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 2)]
+    pub at: i32,
+}
+</rscript>
+
+<template title="Steps of a task" height="190">
+    <col class="p-6 gap-5">
+        <steps>
+            <step v-model="page.at" index="1" title="Cart" />
+            <step v-model="page.at" index="2" title="Address" />
+            <step v-model="page.at" index="3" title="Pay" last />
+        </steps>
+        <row class="gap-3">
+            <btn label="Back" flat :disable="page.at == 1" @click="page.at -= 1" />
+            <btn label="Next" :disable="page.at == 3" @click="page.at += 1" />
+        </row>
+    </col>
+</template>

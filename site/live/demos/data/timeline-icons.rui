@@ -1,0 +1,13 @@
+<import src="ruvi:kit" />
+
+
+<template title="Icons and headings" height="370">
+    <col class="p-6">
+        <timeline color="secondary">
+            <timeline-entry heading title="March" />
+            <timeline-entry title="Released" subtitle="Friday" icon="rocket" color="positive" body="Version 0.2.0 is out." />
+            <timeline-entry title="Found a bug" subtitle="Tuesday" icon="bug_report" color="negative" body="And fixed it the same day." />
+            <timeline-entry title="Started" subtitle="Monday" icon="flag" last />
+        </timeline>
+    </col>
+</template>

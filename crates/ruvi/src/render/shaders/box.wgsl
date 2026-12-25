@@ -93,6 +93,17 @@ fn sd_line(p: vec2<f32>, half: vec2<f32>, kind: f32) -> f32 {
     return best;
 }
 
+// Two numbers from 0 to 1 in one, and back. WGSL has functions for it, but
+// OpenGL only since 4.2, and older computers have 3.3.
+fn in_one(v: vec2<f32>) -> u32 {
+    let n = vec2<u32>(floor(clamp(v, vec2<f32>(0.0), vec2<f32>(1.0)) * 65535.0 + 0.5));
+    return n.x | (n.y << 16u);
+}
+
+fn two_of(n: u32) -> vec2<f32> {
+    return vec2<f32>(f32(n & 0xffffu), f32(n >> 16u)) / 65535.0;
+}
+
 fn premul(c: vec4<f32>) -> vec4<f32> {
     return vec4<f32>(c.rgb * c.a, c.a);
 }
@@ -159,10 +170,10 @@ fn vs_main(@builtin(vertex_index) v_idx: u32, inst: BoxInstance) -> VertexOut {
     out.extra = inst.extra.xy;
     // A line has no arc and no corners: its kind goes in the radius.
     let line = inst.extra.w > 1.5 && inst.extra.w < 5.5;
-    out.arc = select(pack2x16unorm(inst.extra.zw), 0u, line || inst.extra.w == 0.0);
+    out.arc = select(in_one(inst.extra.zw), 0u, line || inst.extra.w == 0.0);
     // Nor has a gradient: its way goes in the start, with no length.
     if (inst.extra.w > 5.5) {
-        out.arc = pack2x16unorm(vec2<f32>((9.0 - inst.extra.w) / 4.0, 0.0));
+        out.arc = in_one(vec2<f32>((9.0 - inst.extra.w) / 4.0, 0.0));
     }
     out.style.x = select(inst.style.x, -inst.extra.w, line);
     return out;
@@ -176,7 +187,7 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let d_box = sd_rounded_box(in.local_pos, in.half_size, radius);
     let box_alpha = 1.0 - smoothstep(-0.5, 0.5, d_box);
 
-    let arc = unpack2x16unorm(in.arc);
+    let arc = two_of(in.arc);
     let at = clamp((in.local_pos + in.half_size) / (in.half_size * 2.0), vec2<f32>(0.0), vec2<f32>(1.0));
     var t = at.y;
     if (FANCY && arc.y == 0.0 && arc.x > 0.1) {

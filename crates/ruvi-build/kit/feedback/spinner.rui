@@ -5,10 +5,13 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// Its width and height, in pixels.
     #[ruvi(default = 24)]
     pub size: f32,
+    /// The width of its line.
     #[ruvi(default = 3)]
     pub thickness: f32,
+    /// Its color: a token's name, or any color.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
 }

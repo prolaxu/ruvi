@@ -1,25 +1,50 @@
-<!-- One of a set: <radio v-model="ui.size" val="m" label="Medium"/> -->
+<!-- One of a set: <radio v-model="ui.size" val="m" label="Medium"/>. What is put
+     in it comes after the label. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The value picked.
     pub model: String,
+    /// What it sets `model` to.
     pub val: String,
+    /// The text next to it.
     #[ruvi(default = "")]
     pub label: String,
+    /// Puts the text in front of it.
+    pub left_label: bool,
+    /// Its color: a token's name, or any color.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
+    /// Keeps the color while it isn't picked; else it is gray then.
+    #[ruvi(default = true)]
+    pub keep_color: bool,
+    /// Shown while it is picked, instead of the circle.
+    #[ruvi(default = "")]
+    pub checked_icon: String,
+    /// Shown while it isn't picked, instead of the circle.
+    #[ruvi(default = "")]
+    pub unchecked_icon: String,
+    /// `xs`, `sm`, `md`, `lg` or `xl`.
+    #[ruvi(default = "md")]
+    pub size: String,
+    /// Less space around it.
+    pub dense: bool,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
 }
 </rscript>
 
 <template>
-    <row role="radio" :aria-checked="model == val" class="pressable w-fit gap-2.5 py-1 items-center press:scale-97" @click="model = val" :disabled="disable" :opacity="disable ? 0.5 : 1">
-        <box class="w-[18] h-[18] rounded-full justify-center items-center"
-             :border="'2 ' + color">
-            <box v-if="model == val" class="w-2 h-2 rounded-full" :bg="color" />
+    <row role="radio" :aria-checked="model == val" class="pressable w-fit gap-2.5 py-1 items-center press:scale-97" :class="{ 'py-0 gap-2': dense }" @click="model = val" :disabled="disable" :opacity="disable ? 0.5 : 1">
+        <text v-if="label != '' && left_label" class="text-sm text-text" :class="{ 'text-xs': size == 'xs', 'text-base': size == 'lg', 'text-lg': size == 'xl' }">{{ label }}</text>
+        <icon v-if="checked_icon != '' && unchecked_icon != ''" :name="model == val ? checked_icon : unchecked_icon" class="text-[17]" :class="{ 'text-[13]': size == 'xs', 'text-[15]': size == 'sm', 'text-[21]': size == 'lg', 'text-[26]': size == 'xl' }" :color="model == val || keep_color ? color : $muted" />
+        <box v-else class="w-[18] h-[18] rounded-full justify-center items-center" :class="{ 'w-[14] h-[14]': size == 'xs', 'w-4 h-4': size == 'sm', 'w-[22] h-[22]': size == 'lg', 'w-7 h-7': size == 'xl' }"
+             :border="'2 ' + (model == val || keep_color ? color : $faint)">
+            <box v-if="model == val" class="w-2 h-2 rounded-full" :class="{ 'w-1.5 h-1.5': size == 'xs', 'w-2.5 h-2.5': size == 'lg', 'w-3.5 h-3.5': size == 'xl' }" :bg="color" />
         </box>
-        <text v-if="label != ''" class="text-sm text-text">{{ label }}</text>
+        <text v-if="label != '' && !left_label" class="text-sm text-text" :class="{ 'text-xs': size == 'xs', 'text-base': size == 'lg', 'text-lg': size == 'xl' }">{{ label }}</text>
+        <slot />
     </row>
 </template>

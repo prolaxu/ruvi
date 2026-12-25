@@ -108,3 +108,8 @@ fn what_is_on_top_covers_labels_too() {
     s.update();
     assert_eq!(colors(&mut s), Some(1), "only the note's own color");
 }
+
+#[test]
+fn holds_up_under_stress() {
+    crate::stress::stress(page, |_, _| {});
+}

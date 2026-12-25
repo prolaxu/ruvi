@@ -7,6 +7,7 @@ pub struct Page {
     pub menu: bool,
     pub copied: u32,
     pub cut: u32,
+    pub long: bool,
 }
 </rscript>
 
@@ -17,6 +18,9 @@ pub struct Page {
                 <menu-item label="Copy" @click="page.copied += 1" />
                 <menu-item label="Cut" @click="page.cut += 1" />
             </context-menu>
+        </box>
+        <box class="h-10" @contextmenu="page.long = true"><text>Long</text>
+            <context-menu v-model="page.long" :auto-close="false" max-height="120"><box class="h-[400]" @click="page.cut += 10"><text>Stay</text></box></context-menu>
         </box>
     </col>
 </template>

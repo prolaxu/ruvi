@@ -15,6 +15,7 @@ pub struct Files {
     pub shown: Vec<File>,
     #[ruvi(default = -1)]
     pub picked: i32,
+    pub gone: u32,
 }
 
 impl Files {
@@ -39,5 +40,8 @@ impl Files {
     <col>
         <tree-item v-for="(f, i) in files.shown" :label="f.name" :level="f.level" :open="f.open" :leaf="f.leaf"
                    :selected="i == files.picked" @toggled="files.toggle(i)" @click="files.pick(i)" />
+        <tree-item id="small" label="Small" dense icon="folder" color="warning" selected selected-color="negative" />
+        <tree-item label="Off" disable @click="files.gone += 1" @toggled="files.gone += 1" />
+        <tree-item id="deep" label="A name that is quite long for where it is, so deep down in the tree of files" level="6" leaf />
     </col>
 </template>

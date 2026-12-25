@@ -1,0 +1,33 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = true)]
+    pub red: bool,
+    pub blue: bool,
+    pub green: bool,
+}
+
+impl Page {
+    pub fn names(&self) -> String {
+        let all = [("Red", self.red), ("Blue", self.blue), ("Green", self.green)];
+        let on: Vec<_> = all.iter().filter(|c| c.1).map(|c| c.0).collect();
+        on.join(", ")
+    }
+
+    pub fn clear(&mut self) {
+        (self.red, self.blue, self.green) = (false, false, false);
+    }
+}
+</rscript>
+
+<template title="More than one" height="290">
+    <col class="p-6">
+        <select :model="page.names" @update:model="page.clear" label="Colors" multiple clearable placeholder="None" hint="Click as many as you like">
+            <select-option label="Red" :selected="page.red" @click="page.red = !page.red" />
+            <select-option label="Blue" :selected="page.blue" @click="page.blue = !page.blue" />
+            <select-option label="Green" :selected="page.green" @click="page.green = !page.green" />
+        </select>
+    </col>
+</template>

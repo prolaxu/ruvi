@@ -36,7 +36,7 @@ ruvi dev
 | Command | What it does |
 | --- | --- |
 | `ruvi new my-app` | Makes an app. |
-| `ruvi dev` | Runs it with hot reload, beside a window with an inspector, live state and problems. Not on Windows yet: use `cargo run` there. |
+| `ruvi dev` | Runs it with hot reload, beside a window with an inspector, live state and problems. New on Windows, and not tried on a real one yet. |
 | `ruvi check` | Looks for mistakes, without opening a window. Give it `.rui` files to check only those. |
 | `ruvi android --run` | Makes an `.apk` and starts it on the phone that is connected. |
 | `ruvi ios --run` | Makes an app for the iOS simulator and starts it, on a Mac. |
@@ -152,7 +152,9 @@ With an NVIDIA GPU, the process manager example uses about 100 MB of memory, mos
 
 - [Guide](docs/guide.md): writing an app, from the `.rui` file to stores, components, lists and the kit.
 - [Reference](docs/reference.md): every element, attribute, event and key.
-- [Components](docs/components.md): the kit, and what is done and planned.
+- [Getting started](docs/start.md): a first app, explained.
+- [Components](docs/components.md): the kit, a page with examples for each.
+- [In a browser](docs/web.md): an app on a web page.
 - [Dev kit](docs/devkit.md): `ruvi dev`, with hot reload, the inspector and automatic checks.
 - [Shipping](docs/shipping.md): a release build, its icon and `.desktop` file, and what it needs to run.
 - [Architecture](docs/architecture.md): how the compiler and runtime work, for contributors.
@@ -176,7 +178,7 @@ With an NVIDIA GPU, the process manager example uses about 100 MB of memory, mos
 | `examples/notes` | A SQLite notes app: two components sharing a store, over a database module that a command line tool also uses. |
 | `examples/rs-process-manager` | A Linux process manager: live charts and a sortable, filterable process table, with event code of its own (`ruvi::App`). |
 | `editors/vscode-ruvi` | The VS Code / Cursor extension. |
-| `docs/` | The [guide](docs/guide.md), the [reference](docs/reference.md), the [component list](docs/components.md) and the [architecture](docs/architecture.md). |
+| `docs/` | The [guide](docs/guide.md), the [reference](docs/reference.md), the [components](docs/components.md) and the [architecture](docs/architecture.md). |
 
 ## Editor support
 

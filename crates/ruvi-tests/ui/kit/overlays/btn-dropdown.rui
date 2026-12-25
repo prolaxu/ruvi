@@ -5,6 +5,8 @@
 #[derive(ruvi::Store)]
 pub struct Page {
     pub exported: String,
+    pub more: bool,
+    pub sent: u32,
 }
 </rscript>
 
@@ -18,5 +20,14 @@ pub struct Page {
         <btn-dropdown label="Flat" flat><text>F</text></btn-dropdown>
         <btn-dropdown label="Line" outline><text>L</text></btn-dropdown>
         <btn-dropdown label="Off" disable><text>Opened</text></btn-dropdown>
+        <col v-if="page.more" class="gap-4">
+            <btn-dropdown label="Send" icon="add" dropdown-icon="add" split rounded dense size="lg" fit align="right" persistent :auto-close="false" @main="page.sent += 1">
+                <menu-item label="Later" @click="page.sent += 10" />
+            </btn-dropdown>
+            <btn-dropdown label="Busy" loading><text>Opened</text></btn-dropdown>
+            <btn-dropdown label="Over" above><text>Over it</text></btn-dropdown>
+            <btn-dropdown label="No main" split disable-main-btn @main="page.sent += 100"><text>N</text></btn-dropdown>
+            <btn-dropdown label="No arrow" split disable-dropdown><text>N</text></btn-dropdown>
+        </col>
     </col>
 </template>

@@ -14,17 +14,19 @@
 //! - `pointer`: hover, presses, dragging and the wheel
 //! - `keyboard`: focus and keys
 //! - `regions`: what scrolls and clips which boxes
+//! - `roving`: arrow keys in a tab list, radio group or toolbar
 //! - `scrolling`: `<scroll>` areas and virtual lists
+//! - `sound`: what has to hold after any input, for the stress test
 //! - `text`: text fields, the caret and the clipboard
 //! - `motion`: transitions, hover and press states, ripples
 //! - `effects`: opacity, animations and timeouts
 //! - `scroll`: one scrolling thing: the page or an area
 
+use crate::clock::Instant;
 use crate::render::Frame;
 use crate::{Control, Event, Meta, TextLabel, View};
 use motion::Motion;
 use scroll::Scroll;
-use std::time::Instant;
 use winit::keyboard::ModifiersState;
 
 mod access;
@@ -36,8 +38,10 @@ mod keyboard;
 mod motion;
 mod pointer;
 mod regions;
+mod roving;
 mod scroll;
 mod scrolling;
+mod sound;
 mod text;
 mod touch;
 mod undo;
@@ -57,6 +61,10 @@ pub(crate) trait Clipboard {
     fn get(&mut self) -> Option<String>;
     fn set(&mut self, text: String);
 }
+
+/// Where the pointer is when it isn't over the window: also not on what
+/// sticks out of it.
+const NOWHERE: (f32, f32) = (-1.0e9, -1.0e9);
 
 /// What is under the cursor: a box `id`, and its list item if it is in a `<list>` row.
 type Target = Option<(&'static str, Option<usize>)>;
@@ -89,6 +97,8 @@ pub(crate) struct Engine<V> {
     hover: Target,
     press_target: Target,
     pressing: bool,
+    /// The pointer left the window with the button down.
+    outside: bool,
     /// The interactive box being dragged (`@drag`), while the button is down.
     dragging: Option<usize>,
     /// Where the pointer was at the last step of the drag.
@@ -101,7 +111,7 @@ pub(crate) struct Engine<V> {
     last_press: Option<(Instant, (f32, f32))>,
     /// How far the focused one-line text is scrolled left, and its label.
     hscroll: (Option<usize>, f32),
-    /// Which tooltips the pointer is over, a bit each.
+    /// Which tooltips the pointer is over, as a hash.
     tips: u64,
     /// Content moved: check again what is under the cursor.
     hover_dirty: bool,
@@ -109,10 +119,17 @@ pub(crate) struct Engine<V> {
     clock: f64,
     /// When each overlay with a `timeout` opened.
     opened: Vec<Option<Instant>>,
+    /// When the text whose `@change` waits was last edited.
+    edited: Option<Instant>,
     /// The open dialogs and menus, and what had the focus before each.
     modals: Vec<(usize, Option<usize>)>,
-    /// The elements the dev tools outline, by their origin.
-    outlined: Vec<usize>,
+    /// Letters typed to find an item of the open menu, and since when they
+    /// wait for the next one.
+    sought: (String, Option<Instant>),
+    /// What the dev tools show over the UI.
+    dev: inspect::Dev,
+    /// What `ruvi::reveal` asked for, until the next layout.
+    reveal_next: Option<crate::asks::Reveal>,
     /// What the text box that has the keyboard had before.
     undo: undo::Undo,
     /// The caret moved: scroll it into view.
@@ -135,6 +152,7 @@ impl<V: View> Engine<V> {
                 .collect(),
             regions: regions::Region::all(view.meta()),
             opened: vec![None; view.meta().layers.len()],
+            edited: None,
             view,
             frame: Frame::default(),
             redraw: true,
@@ -143,10 +161,11 @@ impl<V: View> Engine<V> {
             size,
             resized: true,
             replace: false,
-            cursor: (-1.0, -1.0),
+            cursor: NOWHERE,
             hover: None,
             press_target: None,
             pressing: false,
+            outside: false,
             dragging: None,
             drag_from: (0.0, 0.0),
             finger: None,
@@ -157,7 +176,9 @@ impl<V: View> Engine<V> {
             hover_dirty: false,
             clock: 0.0,
             modals: Vec::new(),
-            outlined: Vec::new(),
+            sought: Default::default(),
+            dev: inspect::Dev::default(),
+            reveal_next: None,
             undo: undo::Undo::default(),
             follow: false,
             preedit: String::new(),
@@ -209,9 +230,13 @@ impl<V: View> Engine<V> {
         if let Some((path, all)) = crate::asks::take_focus() {
             self.view.focus_on(&path);
             if let Some(e) = self.view.editing().filter(|_| all) {
-                (e.sel.anchor, e.sel.caret) = (0, e.text.len());
+                (e.sel.anchor, e.sel.caret) = (0, e.text.chars().count());
             }
             (self.redraw, self.follow) = (true, true);
+        }
+        if let Some(ask) = crate::asks::take_reveal() {
+            self.reveal_next = Some(ask);
+            self.redraw = true;
         }
         // A change of colors only is drawn without laying out again.
         self.redraw |= self.view.sync();
@@ -260,6 +285,8 @@ impl<V: View> Engine<V> {
         self.set_area_extents();
         self.keep_seen(seen);
         self.track_modals();
+        // Something else may be under a still pointer now.
+        self.hover_dirty = true;
     }
 
     /// Lays out if needed, moves animations on by `dt` seconds and fills
@@ -267,6 +294,7 @@ impl<V: View> Engine<V> {
     pub fn frame(&mut self, dt: f32, fonts: &mut dyn Fonts) -> bool {
         self.redraw = false;
         self.layout(fonts);
+        self.reveal_asked();
         self.leave_hidden();
         let (mut moving, caret_moved) = self.fill_frame(dt, fonts);
         if caret_moved {
@@ -285,11 +313,10 @@ impl<V: View> Engine<V> {
         let reduced = self.motion.reduced();
         let mut moving = self.motion.step(dt, self.view.boxes(), meta);
         for s in std::iter::once(&mut self.scroll).chain(&mut self.areas) {
-            let before = s.offset;
             s.reduced = reduced;
             moving |= s.step(dt);
             // Content moved under a still cursor.
-            self.hover_dirty |= s.offset != before;
+            self.hover_dirty |= s.offset != std::mem::replace(&mut s.drawn, s.offset);
         }
         self.motion.compose(
             self.view.texts(),
@@ -353,6 +380,18 @@ impl<V: View> Engine<V> {
                 }
                 if let Some(src) = self.view.image(i) {
                     show(i, src, im.fit);
+                }
+            }
+        }
+    }
+
+    /// The sources of the `<img preload>`, whether they show or not.
+    pub fn preloads(&self, mut load: impl FnMut(crate::ImageSrc<'_>)) {
+        let meta = self.view.meta();
+        for im in meta.images.iter().filter(|im| im.preload) {
+            for i in meta.copies(im.index, im.list) {
+                if let Some(src) = self.view.image(i) {
+                    load(src);
                 }
             }
         }

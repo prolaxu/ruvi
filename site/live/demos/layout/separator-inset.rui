@@ -1,0 +1,13 @@
+<import src="ruvi:kit" />
+
+
+<template title="Inset and colored" height="250">
+    <col class="p-6 gap-4">
+        <text class="body">From edge to edge</text>
+        <separator />
+        <text class="body">With space at both ends</text>
+        <separator inset />
+        <text class="body">Thicker, in a color</text>
+        <separator size="3" color="primary" />
+    </col>
+</template>

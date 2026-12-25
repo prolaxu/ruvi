@@ -1,0 +1,19 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 2.5)]
+    pub weight: f32,
+    #[ruvi(default = 20)]
+    pub price: f32,
+}
+</rscript>
+
+<template title="Units" height="210">
+    <col class="p-6 gap-4">
+        <number-input v-model="page.weight" label="Weight" step="0.5" suffix="kg" />
+        <number-input v-model="page.price" label="Price" max="500" step="10" prefix="$" dense :error="page.price > 100" />
+        <text class="text-sm text-muted">{{ page.price > 100 ? 'That is a lot.' : 'Click a number to type it.' }}</text>
+    </col>
+</template>

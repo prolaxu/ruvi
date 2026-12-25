@@ -1,51 +1,59 @@
 <!-- Requests made with ruvi-net, and what to do with the next ones. -->
-<import src="ruvi:kit" />
+<import src="../theme.rui" />
+<import src="../components/tool-btn.rui" />
+<import src="../components/find-box.rui" />
 <rscript src="../stores/tools.rs" />
 
 <template>
-    <row height="fill">
-        <col class="h-full p-3 gap-2">
-            <row class="gap-3 items-center">
-                <col><text class="text-xs text-muted">Requests the app makes with ruvi-net, newest first.</text></col>
-                <btn dense flat label="Clear" @click="tools.clear_requests" />
+    <row height="fill" class="flex-col md:flex-row">
+        <col height="fill" class="md:h-full">
+            <row class="bar">
+                <find-box v-model="tools.find_request" placeholder="Find an address or a method" @change="tools.list_requests" />
+                <tool-btn icon="delete" label="Clear (Ctrl+L)" @click="tools.clear_requests" />
             </row>
-            <scroll height="fill">
-                <row v-for="(r, i) in tools.requests" virtual class="h-8 px-2 gap-3 items-center rounded-md hover:bg-white/5"
+            <empty-state v-if="tools.requests.len == 0" icon="globe" :title="tools.find_request == '' ? 'No requests yet' : 'Nothing found'"
+                         note="Requests the app makes with ruvi-net are listed here, newest first." />
+            <scroll id="network" height="fill" class="px-1 pb-1">
+                <row v-for="(r, i) in tools.requests" virtual class="line"
                      :bg="r.picked ? #38bdf82e : #00000000" @click="tools.pick_request(i)">
-                    <box class="w-14"><text class="text-xs font-semibold text-text whitespace-nowrap">{{ r.name }}</text></box>
-                    <col><text class="text-xs text-muted whitespace-nowrap">{{ r.text }}</text></col>
+                    <box class="w-14"><text class="text-xs font-semibold text-text truncate">{{ r.name }}</text></box>
+                    <col><text class="text-xs font-mono text-muted truncate">{{ r.text }}</text></col>
                     <box class="w-fit"><text class="text-xs whitespace-nowrap" :color="r.color">{{ r.note }}</text></box>
+                    <row class="hidden md:flex w-16 justify-end"><box class="w-fit"><text class="text-xs text-faint whitespace-nowrap">{{ r.path }}</text></box></row>
                 </row>
             </scroll>
-            <col v-if="tools.rules.len > 0" class="gap-1">
-                <text class="text-xs font-semibold text-text">Changed answers</text>
+            <col v-if="tools.rules.len > 0" class="p-3 gap-1 bg-surface">
+                <text class="heading">CHANGED ANSWERS</text>
                 <row v-for="(r, i) in tools.rules" class="gap-3 items-center">
                     <box class="w-fit"><text class="text-xs text-warning whitespace-nowrap">{{ r.name }}</text></box>
-                    <col><text class="text-xs text-muted">{{ r.text }}</text></col>
-                    <btn dense flat label="Remove" @click="tools.drop_rule(i)" />
+                    <col><text class="text-xs font-mono text-muted truncate">{{ r.text }}</text></col>
+                    <btn size="xs" flat label="Remove" @click="tools.drop_rule(i)" />
                 </row>
             </col>
         </col>
-        <col class="w-[420] h-full p-4 gap-3 bg-surface">
-            <text v-if="tools.request == 0" class="text-xs text-muted">Choose a request to see what was sent and answered, and to answer the next ones with something else, slow them down or make them fail.</text>
-            <col v-else class="gap-3" height="fill">
-                <text class="text-[13] font-semibold text-text">{{ tools.request_title }}</text>
-                <scroll height="fill">
-                    <box v-for="l in tools.request_text" virtual class="h-5">
-                        <text class="text-xs whitespace-nowrap" :color="l.color">{{ l.text }}</text>
+        <scroll v-if="tools.requests.len > 0" class="detail w-full h-full md:w-[400]">
+            <empty-state v-if="tools.request == 0" icon="globe" title="No request picked"
+                         note="Choose one to see what was sent and answered, and to answer the next ones with something else, slow them down or make them fail." />
+            <col v-else class="gap-3">
+                <text class="text-[13] font-semibold font-mono text-text">{{ tools.request_title }}</text>
+                <row class="gap-1.5 flex-wrap">
+                    <btn size="xs" outline icon="terminal" label="Copy as curl" @click="tools.copy_curl" />
+                    <btn size="xs" outline icon="copy" label="Copy the answer" @click="tools.copy_answer" />
+                </row>
+                <scroll class="h-[240] p-2 rounded-md bg-bg">
+                    <box v-for="l in tools.request_text" virtual class="h-4.5 justify-center">
+                        <text class="text-xs font-mono truncate" :color="l.color">{{ l.text }}</text>
                     </box>
                 </scroll>
-                <text class="text-xs text-muted">From now on, for this address:</text>
-                <row class="gap-3">
-                    <box class="w-24"><input v-model="tools.answer_status" label="Status" /></box>
-                    <col><textarea v-model="tools.answer_body" label="Answer" rows="3" /></col>
-                </row>
-                <row class="gap-2 items-center">
-                    <btn dense label="Answer with this" @click="tools.answer_with" />
-                    <btn dense outline label="Slow down" @click="tools.slow_down" />
-                    <btn dense outline label="Fail" @click="tools.make_fail" />
+                <text class="heading">FROM NOW ON, FOR THIS ADDRESS</text>
+                <input v-model="tools.answer_status" label="Status" dense />
+                <textarea v-model="tools.answer_body" label="Answer" rows="4" />
+                <row class="gap-1.5 flex-wrap items-center">
+                    <btn size="xs" label="Answer with this" @click="tools.answer_with" />
+                    <btn size="xs" outline label="Slow down" @click="tools.slow_down" />
+                    <btn size="xs" outline color="negative" label="Fail" @click="tools.make_fail" />
                 </row>
             </col>
-        </col>
+        </scroll>
     </row>
 </template>

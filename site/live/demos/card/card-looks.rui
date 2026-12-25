@@ -1,0 +1,9 @@
+<import src="ruvi:kit" />
+
+<template title="Looks" height="276">
+    <row class="p-6 gap-4 flex-wrap">
+        <card class="min-w-48"><card-section title="Standard" /></card>
+        <card class="min-w-48" flat><card-section title="Flat" /></card>
+        <card class="min-w-48" square><card-section title="Square" /></card>
+    </row>
+</template>

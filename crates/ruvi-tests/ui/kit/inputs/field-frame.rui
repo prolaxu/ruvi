@@ -1,0 +1,34 @@
+<import src="ruvi:kit/inputs/field-frame" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub tag: String,
+    pub open: bool,
+    pub bad: bool,
+    pub cleared: u32,
+    #[ruvi(default = "red")]
+    pub picked: String,
+}
+</rscript>
+
+<template title="field-frame">
+    <col class="gap-4">
+        <box v-model="page.tag" class="px-3.5 rounded-lg border border-line">
+            <field-frame label="Tag" :active="focused" label-color="muted" rows="2"><text>{{ page.tag }}</text></field-frame>
+        </box>
+        <box id="pick" @click="page.open = !page.open">
+            <field-frame drawn label="Pick" :active="page.open" color="info" bg-color="surface" prefix="is" suffix="now"
+                         hint="Any" hide-hint :error="page.bad" error-message="Not that" no-error-icon hide-bottom-space
+                         counter length="1 / 2" clearable loading @clear="page.cleared += 1">
+                <template #prepend><icon name="star" /></template>
+                <text>{{ page.picked }}</text>
+                <template #append><icon name="expand" /></template>
+            </field-frame>
+        </box>
+        <field-frame drawn outlined square dense label="A"><text>a</text></field-frame>
+        <field-frame drawn filled rounded label="B"><text>b</text></field-frame>
+        <field-frame drawn standout active label="C"><text>c</text></field-frame>
+        <field-frame drawn borderless label="D"><text>d</text></field-frame>
+    </col>
+</template>

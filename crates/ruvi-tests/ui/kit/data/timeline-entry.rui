@@ -4,5 +4,9 @@
     <col class="gap-4">
         <timeline-entry title="Shipped" subtitle="Today"><text>By train</text></timeline-entry>
         <timeline-entry title="Ordered" color="negative" last />
+        <timeline-entry title="Paid" body="By card" icon="add" color="info" last />
+        <timeline-entry title="January" heading last />
+        <timeline-entry layout="comfortable" title="Beside" subtitle="Aside" color="positive" last />
+        <timeline-entry color="positive" last><template #title><text>Own title</text></template><template #subtitle><text>Own subtitle</text></template></timeline-entry>
     </col>
 </template>

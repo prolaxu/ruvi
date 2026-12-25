@@ -63,7 +63,9 @@ pub struct OverlaysPage {
                 <menu-item label="Paste" icon="paste" />
             </context-menu>
         </box>
-        <fab v-if="fab" icon="add" @click="fab = false" />
+        <fab v-if="fab" icon="add" aria-label="Actions">
+            <fab-action icon="close" label="Close" @click="fab = false" />
+        </fab>
         <dialog v-model="dialog">
             <card>
                 <card-section title="A dialog" caption="Click outside or press Esc to close">

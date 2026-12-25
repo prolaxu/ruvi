@@ -1,0 +1,26 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "12")]
+    pub price: String,
+    #[ruvi(default = "Ada")]
+    pub nick: String,
+}
+
+impl Page {
+    pub fn short(&self) -> bool {
+        self.nick.trim().chars().count() < 4
+    }
+}
+</rscript>
+
+<template title="Hints and errors" height="330">
+    <col class="p-6 gap-3">
+        <input v-model="page.price" label="Price" type="number" prefix="$" suffix="each" hint="Before tax" clearable />
+        <input v-model="page.nick" label="Nickname" counter maxlength="12"
+               :error="page.short" error-message="At least four letters" hint="Others see this" />
+        <text class="text-sm text-muted">{{ page.short ? 'Not yet.' : 'That will do.' }}</text>
+    </col>
+</template>

@@ -1,0 +1,23 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub gone: bool,
+    pub busy: bool,
+    #[ruvi(default = 3)]
+    pub notes: i32,
+}
+</rscript>
+
+<template title="Undo, and something going on" height="250">
+    <col class="p-6 gap-3">
+        <text class="text-sm text-muted">{{ page.notes }} notes</text>
+        <row class="gap-3 flex-wrap">
+            <btn label="Delete one" :disable="page.notes == 0" @click="page.notes -= 1; page.gone = true" />
+            <btn :label="page.busy ? 'Stop' : 'Sync'" outline @click="page.busy = !page.busy" />
+        </row>
+        <notify v-model="page.gone" message="Note deleted" icon="delete" action="Undo" :close-btn="false" position="bottom" @action="page.notes += 1" />
+        <notify v-model="page.busy" message="Syncing" spinner timeout="0" position="bottom" />
+    </col>
+</template>

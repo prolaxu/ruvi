@@ -8,6 +8,7 @@ pub struct DisplayPage {
     #[ruvi(default = concat!(env!("CARGO_MANIFEST_DIR"), "/ui/assets/photo.jpg"))]
     pub photo: String,
     pub removed: i32,
+    pub loading: bool,
     #[ruvi(default = 0.7)]
     pub done: f32,
 }
@@ -49,5 +50,10 @@ pub struct DisplayPage {
             <skeleton />
         </col>
         <card flat><empty-state title="No notes yet" note="Write one and it shows up here" /></card>
+        <toggle v-model="loading" label="Cover the card below" />
+        <card flat>
+            <card-section title="Quarterly numbers" caption="From the server" />
+            <inner-loading :showing="loading" label="Loading" size="28" />
+        </card>
     </section>
 </template>

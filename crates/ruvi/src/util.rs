@@ -9,7 +9,7 @@ use std::sync::Mutex;
 /// `pub fn on_error(&mut self, error: String)`: print it, and keep going.
 #[doc(hidden)]
 pub fn report(action: &str, e: &dyn Display) {
-    eprintln!("ruvi: {action} failed: {e}");
+    say(&format!("{action} failed: {e}"));
 }
 
 /// What generated code calls when a list has more items than the UI has room
@@ -20,8 +20,16 @@ pub fn report(action: &str, e: &dyn Display) {
 pub fn cut(list: &'static str, len: usize, max: usize) {
     static SAID: Mutex<BTreeSet<&str>> = Mutex::new(BTreeSet::new());
     if SAID.lock().unwrap_or_else(|e| e.into_inner()).insert(list) {
-        eprintln!("ruvi: {}", rows_missing(list, len, max));
+        say(&rows_missing(list, len, max));
     }
+}
+
+/// Says what went wrong, where a developer looks for it.
+pub(crate) fn say(what: &str) {
+    #[cfg(not(target_family = "wasm"))]
+    eprintln!("ruvi: {what}");
+    #[cfg(target_family = "wasm")]
+    crate::web::log(&format!("ruvi: {what}"));
 }
 
 pub(crate) fn rows_missing(list: &str, len: usize, max: usize) -> String {

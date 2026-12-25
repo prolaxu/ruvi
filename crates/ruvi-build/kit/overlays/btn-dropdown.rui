@@ -1,5 +1,6 @@
 <!-- A button that opens a menu of its own: <btn-dropdown label="Export">
-     <menu-item label="PDF" @click="doc.pdf"/>...</btn-dropdown> -->
+     <menu-item label="PDF" @click="doc.pdf"/>...</btn-dropdown>.
+     With `split`, only the arrow opens it, and the button sends `main`. -->
 <import src="ruvi:theme" />
 <import src="ruvi:kit/buttons/btn" />
 <import src="ruvi:kit/overlays/menu" />
@@ -7,14 +8,60 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The text on it.
+    #[ruvi(default = "")]
     pub label: String,
+    /// An icon in front of the text.
+    #[ruvi(default = "")]
+    pub icon: String,
+    /// The icon that says there is a menu.
+    #[ruvi(default = "expand_more")]
+    pub dropdown_icon: String,
+    /// Its color: a token's name, or any color.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
+    /// The color of what is on it.
     #[ruvi(default = "$on-primary")]
     pub text_color: ruvi::Color,
+    /// No fill and no border.
     pub flat: bool,
+    /// Only a border, not filled.
     pub outline: bool,
+    /// Fully round ends.
+    pub rounded: bool,
+    /// Less space around it.
+    pub dense: bool,
+    /// `xs`, `sm`, `md`, `lg` or `xl`.
+    #[ruvi(default = "md")]
+    pub size: String,
+    /// Two buttons: one that sends `main`, and an arrow that opens the menu.
+    pub split: bool,
+    /// Shows a spinner and ignores clicks.
+    pub loading: bool,
+    /// The menu is above it.
+    pub above: bool,
+    /// Which side of the menu is in line with it: `left`, `center` or `right`.
+    #[ruvi(default = "left")]
+    pub align: String,
+    /// The menu is at least as wide as it.
+    pub fit: bool,
+    /// A click in the menu closes it.
+    #[ruvi(default = true)]
+    pub auto_close: bool,
+    /// A click outside or Esc doesn't close the menu.
+    pub persistent: bool,
+    /// With `split`: the main button can't be used.
+    pub disable_main_btn: bool,
+    /// With `split`: the arrow can't be used.
+    pub disable_dropdown: bool,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// With `split`: the button beside the arrow was clicked.
+    Main,
 }
 
 /// Its own state: one copy per use.
@@ -26,7 +73,14 @@ pub struct RuviDropdown {
 
 <template>
     <box class="w-fit">
-        <btn :label="label" icon-right="expand_more" :color="color" :text-color="text_color" :flat="flat" :outline="outline" :disable="disable" @click="open = !open" />
-        <menu v-model="open"><slot /></menu>
+        <btn v-if="!split" :label="label" :icon="icon" :icon-right="dropdown_icon" :color="color" :text-color="text_color" :flat="flat" :outline="outline" :rounded="rounded"
+             :dense="dense" :size="size" :loading="loading" :disable="disable" :aria-expanded="open" @click="open = !open" />
+        <row v-if="split" class="w-fit gap-0.5 items-center">
+            <btn :label="label" :icon="icon" :color="color" :text-color="text_color" :flat="flat" :outline="outline" :rounded="rounded"
+                 :dense="dense" :size="size" :loading="loading" :disable="disable || disable_main_btn" @click="$emit('main')" />
+            <btn aria-label="More" :icon="dropdown_icon" :color="color" :text-color="text_color" :flat="flat" :outline="outline" :rounded="rounded"
+                 :dense="dense" :size="size" :disable="disable || disable_dropdown" :aria-expanded="open" @click="open = !open" />
+        </row>
+        <menu v-model="open" :above="above" :align="align" :fit="fit" :auto-close="auto_close" :persistent="persistent"><slot /></menu>
     </box>
 </template>

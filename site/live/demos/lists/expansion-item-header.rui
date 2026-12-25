@@ -1,0 +1,14 @@
+<import src="ruvi:kit" />
+
+
+<template title="A header of your own" height="220">
+    <col class="p-6 gap-2">
+        <expansion-item default-opened expand-icon="add" expanded-icon="minus">
+            <template #header>
+                <avatar label="AL" size="sm" />
+                <item-section><item-label label="Ada Lovelace" /><item-label caption label="Two messages" /></item-section>
+            </template>
+            <text class="text-sm text-muted">Shall we meet on Thursday?</text>
+        </expansion-item>
+    </col>
+</template>

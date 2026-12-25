@@ -1,4 +1,4 @@
-<!-- Takes up the free space in a row, pushing what follows to the end. -->
+<!-- Takes up the free space, pushing what follows to the end: in a row, or in a column that has a height. -->
 <import src="ruvi:theme" />
 
 <rscript>
@@ -7,5 +7,5 @@ pub struct Props {}
 </rscript>
 
 <template>
-    <box class="h-0" />
+    <box class="h-full" />
 </template>

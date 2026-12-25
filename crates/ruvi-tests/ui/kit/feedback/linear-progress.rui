@@ -11,5 +11,8 @@ pub struct Page {
     <col class="gap-4">
         <box class="w-[200]"><linear-progress id="bar" :value="page.done" size="8" /></box>
         <box class="w-[200]"><linear-progress id="red" value="0.5" color="negative" track="positive" rounded="false" /></box>
+        <box class="w-[200]"><linear-progress id="film" value="0.25" :buffer="page.done" track-color="$surface" instant-feedback /></box>
+        <box class="w-[200]"><linear-progress id="back" value="0.25" reverse /></box>
+        <box class="w-[200]"><linear-progress id="busy" indeterminate aria-label="Copying" /></box>
     </col>
 </template>

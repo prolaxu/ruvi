@@ -1,0 +1,13 @@
+<import src="ruvi:kit" />
+
+
+<template title="Wider than the window" height="220">
+    <col class="p-6">
+        <markup-table min-width="560" separator="horizontal">
+            <tr header><td label="Order" header width="70" /><td label="Customer" header /><td label="City" header /><td label="Total" header align="right" /></tr>
+            <tr><td label="1041" width="70" /><td label="Ada Lovelace" /><td label="London" /><td label="240.00" align="right" /></tr>
+            <tr><td label="1042" width="70" /><td label="Grace Hopper" /><td label="New York" /><td label="99.50" align="right" /></tr>
+            <tr><td label="1043" width="70" /><td label="Alan Turing" /><td label="Manchester" /><td label="12.00" align="right" /></tr>
+        </markup-table>
+    </col>
+</template>

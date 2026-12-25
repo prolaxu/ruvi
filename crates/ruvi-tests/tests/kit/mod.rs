@@ -118,6 +118,7 @@ fn declared(source: &str, start: &str) -> Vec<String> {
         .filter(|l| !l.is_empty() && !l.starts_with(['#', '/']))
         .map(|l| {
             let l = l.strip_prefix("pub ").unwrap_or(l);
+            let l = l.strip_prefix("r#").unwrap_or(l);
             let end = l.find([':', ',', '(']).unwrap_or(l.len());
             l[..end].to_lowercase().replace('_', "-")
         })

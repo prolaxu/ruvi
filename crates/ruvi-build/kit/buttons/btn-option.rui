@@ -4,20 +4,70 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The value picked in the group.
     pub model: String,
+    /// What it sets `model` to.
     pub value: String,
+    /// The text on it.
+    #[ruvi(default = "")]
     pub label: String,
-    #[ruvi(default = "$primary")]
+    /// An icon in front of the text.
+    #[ruvi(default = "")]
+    pub icon: String,
+    /// An icon after the text.
+    #[ruvi(default = "")]
+    pub icon_right: String,
+    /// Its color while it is picked: a token's name, or any color.
+    #[ruvi(from = "btn-toggle", default = "$primary")]
     pub color: ruvi::Color,
-    #[ruvi(default = "$on-primary")]
+    /// The color of what is on it while it is picked.
+    #[ruvi(from = "btn-toggle", default = "$on-primary")]
     pub text_color: ruvi::Color,
+    /// `xs`, `sm`, `md`, `lg` or `xl`.
+    #[ruvi(from = "btn-toggle", default = "md")]
+    pub size: String,
+    /// Less space around it.
+    #[ruvi(from = "btn-toggle")]
+    pub dense: bool,
+    /// The icon over the text.
+    #[ruvi(from = "btn-toggle")]
+    pub stack: bool,
+    /// Fully round ends.
+    #[ruvi(from = "btn-toggle")]
+    pub rounded: bool,
+    /// As wide as there is room for.
+    #[ruvi(from = "btn-toggle")]
+    pub spread: bool,
+    /// A `<btn-toggle vertical>` sets it: as wide as the others in it.
+    #[ruvi(from = "btn-toggle")]
+    pub vertical: bool,
+    /// Picked again, it is given up: `model` is empty then.
+    #[ruvi(from = "btn-toggle")]
+    pub clearable: bool,
+    /// Can't be changed, but isn't grayed out.
+    #[ruvi(from = "btn-toggle")]
+    pub readonly: bool,
+    /// Grayed out: no clicks, keys or focus.
+    #[ruvi(from = "btn-toggle")]
     pub disable: bool,
 }
 </rscript>
 
 <template>
-    <box role="radio" :aria-checked="model == value" class="pressable w-fit min-h-8 px-3.5 py-1 rounded-lg justify-center items-center hover:bg-white/5 press:scale-96"
-         :bg="model == value ? color : #00000000" @click="model = value" :disabled="disable" :opacity="disable ? 0.5 : 1">
-        <text class="text-[13] font-semibold text-center" :color="model == value ? text_color : $muted">{{ label }}</text>
-    </box>
+    <row role="radio" :aria-checked="model == value" class="pressable w-fit min-h-8 px-3.5 py-1 gap-1.5 rounded-lg justify-center items-center hover:bg-white/5 press:scale-96"
+         :class="{
+             'min-h-7 px-2.5 py-0.5': size == 'sm' || dense,
+             'min-h-6 px-2 py-0.5 gap-1': size == 'xs',
+             'min-h-10 px-5': size == 'lg',
+             'min-h-12 px-6 gap-2': size == 'xl',
+             'flex-col gap-0.5 py-1.5': stack,
+             'rounded-full': rounded,
+             'w-full': spread || vertical
+         }"
+         :bg="model == value ? color : #00000000" @click="model = clearable && model == value ? '' : value" :disabled="disable || readonly" :opacity="disable ? 0.5 : 1">
+        <icon v-if="icon != ''" :name="icon" class="text-sm" :class="{ 'text-xs': size == 'xs' || size == 'sm', 'text-base': size == 'lg', 'text-xl': size == 'xl' }" :color="model == value ? text_color : $muted" />
+        <text v-if="label != ''" class="text-[13] font-semibold text-center" :class="{ 'text-[11]': size == 'xs', 'text-xs': size == 'sm', 'text-[15]': size == 'lg', 'text-lg': size == 'xl' }" :color="model == value ? text_color : $muted">{{ label }}</text>
+        <slot />
+        <icon v-if="icon_right != ''" :name="icon_right" class="text-sm" :class="{ 'text-xs': size == 'xs' || size == 'sm', 'text-base': size == 'lg', 'text-xl': size == 'xl' }" :color="model == value ? text_color : $muted" />
+    </row>
 </template>

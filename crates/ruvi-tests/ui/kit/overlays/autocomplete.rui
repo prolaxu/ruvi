@@ -8,6 +8,12 @@ pub struct Page {
     pub off: String,
     #[ruvi(max = 5)]
     pub matches: Vec<City>,
+    pub more: bool,
+    pub other: String,
+    pub fixed: String,
+    pub bare: String,
+    pub bad: bool,
+    pub cleared: u32,
 }
 
 #[derive(ruvi::Item)]
@@ -31,5 +37,14 @@ impl Page {
             <select-option v-for="c in page.matches" v-model="page.city" :value="c.name" :label="c.name" />
         </autocomplete>
         <autocomplete v-model="page.off" placeholder="Off" disable />
+        <col v-if="page.more" class="gap-4">
+            <autocomplete v-model="page.other" label="Other" hint="A place" :error="page.bad" error-message="No such place" clearable color="negative" max-height="100" loading outlined dense
+                          :empty="page.other != 'a'" @clear="page.cleared += 1">
+                <template #no-option><text>Nothing found</text></template>
+                <select-option v-model="page.other" value="Aa" label="Aa" />
+            </autocomplete>
+            <autocomplete v-model="page.fixed" placeholder="Fixed" readonly filled rounded />
+            <autocomplete v-model="page.bare" placeholder="Bare" borderless square prefix="a" suffix="b" label-color="negative" bg-color="dark" />
+        </col>
     </col>
 </template>

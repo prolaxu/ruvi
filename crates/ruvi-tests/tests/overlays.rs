@@ -157,3 +157,19 @@ fn a_test_can_take_a_screenshot() {
     s.click("Count");
     assert_eq!(s.ui().page.saved, 1, "and the test goes on");
 }
+
+#[test]
+fn holds_up_under_stress() {
+    crate::stress::stress(screen, |ui, n| {
+        let page = &mut ui.page;
+        let open = [
+            &mut page.dialog,
+            &mut page.menu,
+            &mut page.ask,
+            &mut page.inner,
+        ];
+        for (k, open) in open.into_iter().enumerate() {
+            *open ^= n >> k & 1 == 1;
+        }
+    });
+}

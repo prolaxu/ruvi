@@ -1,36 +1,63 @@
 <!-- A message in a corner, over a page that stays usable, shown while `model` is true.
      It closes after `timeout` seconds (0: only when the user or you close it),
      but not while the pointer is on it:
-     <notify v-model="ui.saved" message="Saved" color="positive"/> -->
+     <notify v-model="ui.saved" message="Saved" color="positive"/>.
+     Several at one position go beside each other. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// Whether it shows.
     pub model: bool,
+    /// What it says.
     pub message: String,
+    /// A smaller second line.
     #[ruvi(default = "")]
     pub caption: String,
+    /// An icon in front; empty for none.
     #[ruvi(default = "check_circle")]
     pub icon: String,
+    /// The color of its icon.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
+    /// Shows a spinner instead of the icon: something is going on.
+    pub spinner: bool,
+    /// The text of a button on it, like `Undo`. It closes the message too.
+    #[ruvi(default = "")]
+    pub action: String,
+    /// A cross to close it.
+    #[ruvi(default = true)]
+    pub close_btn: bool,
+    /// Where in the window: `top-left`, `top`, `top-right`, `center`,
+    /// `bottom-left`, `bottom` or `bottom-right`.
     #[ruvi(default = "top-right")]
     pub position: String,
+    /// The seconds until it goes away; 0 for never.
     #[ruvi(default = 5)]
     pub timeout: f32,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// Its `action` button was pressed.
+    Action,
 }
 </rscript>
 
 <template>
     <overlay role="status" v-if="model" :position="position" passive :timeout="timeout" @close="model = false">
         <row class="w-[340] px-4 py-3 gap-3 rounded-xl items-center bg-surface-2 border border-line shadow-lift">
-            <icon :name="icon" class="text-lg" :color="color" />
+            <box v-if="spinner" class="w-4 h-4 animate-spin" arc="0.7" :border="'2 ' + color" />
+            <icon v-if="icon != '' && !spinner" :name="icon" class="text-lg" :color="color" />
             <col class="gap-0.5">
                 <text class="text-sm font-medium text-text">{{ message }}</text>
                 <text v-if="caption != ''" class="text-xs text-muted">{{ caption }}</text>
             </col>
-            <box class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-white/8" aria-label="Close" @click="model = false">
+            <box v-if="action != ''" class="pressable w-fit h-8 px-2.5 rounded-lg justify-center hover:bg-white/8" @click="model = false; $emit('action')">
+                <text class="text-sm font-semibold text-primary whitespace-nowrap">{{ action }}</text>
+            </box>
+            <box v-if="close_btn" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-white/8" aria-label="Close" @click="model = false">
                 <icon name="close" class="text-xs text-muted" />
             </box>
         </row>

@@ -1,4 +1,5 @@
 <import src="ruvi:kit/buttons/fab" />
+<import src="ruvi:kit/buttons/fab-action" />
 
 <rscript>
 #[derive(ruvi::Store)]
@@ -6,6 +7,11 @@ pub struct Page {
     pub added: u32,
     pub asked: u32,
     pub under: u32,
+    pub off: u32,
+    pub open: bool,
+    pub stays: bool,
+    pub more: bool,
+    pub sent: String,
 }
 </rscript>
 
@@ -14,5 +20,13 @@ pub struct Page {
         <box class="h-10" @click="page.under += 1"><text>Page</text></box>
         <fab icon="add" @click="page.added += 1" />
         <fab icon="question" label="Help" color="negative" text-color="text" position="top-right" @click="page.asked += 1" />
+        <fab icon="mail" label="Send" v-model="page.open" position="bottom-left" active-icon="check" mini square unelevated label-position="top">
+            <fab-action icon="person" label="To Ann" @click="page.sent = 'ann'" />
+            <fab-action icon="home" label="To Bob" @click="page.sent = 'bob'" />
+        </fab>
+        <fab v-if="page.more" icon="add" label="Beside" position="top-left" direction="right" persistent v-model="page.stays">
+            <fab-action icon="mail" aria-label="One" /><fab-action label="Two" @click="page.sent = 'two'" />
+        </fab>
+        <fab v-else icon="star" label="Off" position="top-left" outline disable label-position="left" @click="page.off += 1" />
     </col>
 </template>

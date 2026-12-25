@@ -1,0 +1,122 @@
+<!-- What the fields of the kit have in common: the label, what is in front of
+     and after the content, and the line under it. <input>, <textarea> and
+     <select> are made with it; use it for a field of your own, in the box that
+     is clicked or typed in:
+     <box v-model="form.tag"><field-frame drawn label="Tag" :active="focused"><text>{{ form.tag }}</text></field-frame></box> -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// What it is for, above the content.
+    #[ruvi(default = "")]
+    pub label: String,
+    /// It is in use: it has the keyboard, or its list is open.
+    pub active: bool,
+    /// It draws the border and the background. Without it the box around it
+    /// does, and has the space at the sides.
+    pub drawn: bool,
+    /// The color of the label and the border while it is in use.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    /// The color of the label while it isn't.
+    #[ruvi(default = "$muted")]
+    pub label_color: ruvi::Color,
+    /// The background.
+    pub bg_color: Option<ruvi::Color>,
+    /// Only a border, not filled.
+    pub outlined: bool,
+    /// Filled, without a border.
+    pub filled: bool,
+    /// Filled, and in its color while it is in use.
+    pub standout: bool,
+    /// No border and no background.
+    pub borderless: bool,
+    /// Fully round ends.
+    pub rounded: bool,
+    /// Square corners.
+    pub square: bool,
+    /// Less tall: as tall as without a label.
+    pub dense: bool,
+    /// The fewest lines it is tall, if it grows with its content; 0 for one
+    /// line.
+    #[ruvi(default = 0)]
+    pub rows: f32,
+    /// Text in front of the content, like `$`.
+    #[ruvi(default = "")]
+    pub prefix: String,
+    /// Text after the content, like `kg`.
+    #[ruvi(default = "")]
+    pub suffix: String,
+    /// Help, under the field.
+    pub hint: Option<String>,
+    /// Shows the hint only while it is in use.
+    pub hide_hint: bool,
+    /// Something is wrong: red, with `error_message` instead of the hint.
+    pub error: bool,
+    /// What is wrong, under the field.
+    pub error_message: Option<String>,
+    /// No icon when something is wrong.
+    pub no_error_icon: bool,
+    /// Shows `length` under the field.
+    pub counter: bool,
+    /// How much is in it, like `3 / 20`.
+    #[ruvi(default = "")]
+    pub length: String,
+    /// No room under the field while there is nothing to say there.
+    pub hide_bottom_space: bool,
+    /// Has a button that empties it, which sends `clear`.
+    pub clearable: bool,
+    /// Shows a spinner.
+    pub loading: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// The button that empties it was clicked.
+    Clear,
+}
+</rscript>
+
+<template>
+    <col>
+        <row class="gap-2 items-center"
+             :class="{
+                 'px-3.5 transition-160': drawn,
+                 'rounded-[10]': drawn && !rounded && !square,
+                 'rounded-full': drawn && rounded,
+                 'items-start py-2.5': rows > 0
+             }"
+             :bg="!drawn || borderless ? transparent : standout && active ? color : outlined ? transparent : bg_color.is_some() ? bg_color : active && !filled ? $surface : $surface-2"
+             :border="!drawn || borderless ? 'none' : error ? '1 ' + $negative : active && !standout ? '1 ' + color : filled || standout ? 'none' : '1 ' + $line">
+            <!-- Holds it at least this tall. -->
+            <col class="w-0" :height="rows > 0 ? rows * 20 + (label != '' ? 18 : 0) : dense || label == '' ? 42 : 52" />
+            <slot name="prepend" />
+            <col v-if="prefix != ''" class="w-fit gap-0.5" aria-hidden="true">
+                <col v-if="label != ''" class="w-0 h-[14]" />
+                <text class="text-sm whitespace-nowrap" :color="standout && active ? $on-primary : $muted">{{ prefix }}</text>
+            </col>
+            <box class="gap-0.5" :class="{ 'gap-1': rows > 0 }">
+                <text v-if="label != ''" class="text-[11] font-semibold whitespace-nowrap" :color="standout && active ? $on-primary : error ? $negative : active ? color : label_color">{{ label }}</text>
+                <slot />
+            </box>
+            <col v-if="suffix != ''" class="w-fit gap-0.5" aria-hidden="true">
+                <col v-if="label != ''" class="w-0 h-[14]" />
+                <text class="text-sm whitespace-nowrap" :color="standout && active ? $on-primary : $muted">{{ suffix }}</text>
+            </col>
+            <box v-if="clearable" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-white/8" aria-label="Clear" @click="$emit('clear')">
+                <icon name="close" class="text-xs" :color="standout && active ? $on-primary : $muted" />
+            </box>
+            <box v-if="loading" class="w-4 h-4 animate-spin" arc="0.7" :border="'2 ' + (standout && active ? $on-primary : color)" />
+            <icon v-if="error && !no_error_icon" name="error" class="text-base text-negative" />
+            <slot name="append" />
+        </row>
+        <row v-if="hint.is_some() || error_message.is_some() || counter" class="pt-1 gap-3" :class="{ 'px-3.5': drawn, 'min-h-5': !hide_bottom_space }" aria-hidden="true">
+            <col>
+                <text v-if="error && error_message != ''" class="text-xs text-negative">{{ error_message }}</text>
+                <text v-else-if="hint != '' && (!hide_hint || active)" class="text-xs text-faint">{{ hint }}</text>
+            </col>
+            <text v-if="counter" class="text-xs text-faint whitespace-nowrap">{{ length }}</text>
+        </row>
+    </col>
+</template>

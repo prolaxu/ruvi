@@ -4,14 +4,39 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The name of the place.
+    #[ruvi(default = "")]
     pub label: String,
+    /// An icon in front of it.
+    #[ruvi(default = "")]
+    pub icon: String,
+    /// Where you are: nothing after it.
     pub last: bool,
+    /// Grayed out: no clicks, keys or focus.
+    pub disable: bool,
+    /// What comes after it. Usually given to the `<breadcrumbs>`, for all.
+    #[ruvi(from = "breadcrumbs", default = "/")]
+    pub separator: String,
+    /// The color of that. Usually given to the `<breadcrumbs>`.
+    #[ruvi(from = "breadcrumbs", default = "$faint")]
+    pub separator_color: ruvi::Color,
+    /// Its color if it is the `last`. Usually given to the `<breadcrumbs>`.
+    #[ruvi(from = "breadcrumbs", default = "$text")]
+    pub active_color: ruvi::Color,
+    /// The space before the separator. Comes from the `<breadcrumbs>`.
+    #[ruvi(from = "breadcrumbs", default = "sm")]
+    pub gutter: String,
 }
 </rscript>
 
 <template>
-    <row class="w-fit min-h-6 gap-2 items-center">
-        <text class="text-sm" :color="last ? $text : $muted">{{ label }}</text>
-        <text v-if="!last" class="text-sm text-faint">/</text>
+    <row class="w-fit min-h-6 gap-2 items-center" :disabled="disable" :opacity="disable ? 0.5 : 1"
+         :class="{ 'gap-0': gutter == 'none', 'gap-1': gutter == 'xs', 'gap-4': gutter == 'md', 'gap-6': gutter == 'lg', 'gap-12': gutter == 'xl' }">
+        <row v-if="icon != ''" class="w-fit gap-1.5 items-center">
+            <icon :name="icon" class="text-sm" :color="last ? active_color : $muted" />
+            <text v-if="label != ''" class="text-sm" :color="last ? active_color : $muted">{{ label }}</text>
+        </row>
+        <text v-else class="text-sm" :color="last ? active_color : $muted">{{ label }}</text>
+        <text v-if="!last" class="text-sm" :color="separator_color">{{ separator }}</text>
     </row>
 </template>

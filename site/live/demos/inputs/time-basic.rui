@@ -1,0 +1,16 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "14:30")]
+    pub at: String,
+}
+</rscript>
+
+<template title="A time" height="320">
+    <col class="p-6 gap-3">
+        <time v-model="page.at" label="Alarm" step="5" />
+        <text class="text-sm text-muted">The store has "{{ page.at }}"</text>
+    </col>
+</template>

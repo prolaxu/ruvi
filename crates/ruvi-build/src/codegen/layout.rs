@@ -11,7 +11,7 @@ impl Gen {
             .iter()
             .map(|o| {
                 let mut n = o.node.clone();
-                if let Width::Px(_) = n.width {
+                if matches!(n.width, Width::Px(_)) || o.fit && n.width == Width::Fit {
                     // Given below, no wider than the window.
                     n.width = Width::Auto;
                 }
@@ -44,24 +44,42 @@ impl Gen {
         self.line(
             "    let size = ::ruvi::layout::stack(v, &mut cx, &root, ROOT_KIDS, width, Some(height));",
         );
+        // Messages at the same place go beside each other, not over.
+        let toast = |o: &Overlay| {
+            let edge = !o.place.anchored() && !matches!(o.place, Place::Pointer | Place::Caret);
+            edge && o.passive && o.close.is_some()
+        };
+        let mut piles: Vec<Place> = Vec::new();
+        for o in ui.overlays.iter().filter(|o| toast(o)) {
+            let same = ui
+                .overlays
+                .iter()
+                .filter(|x| toast(x) && x.place == o.place);
+            if same.count() > 1 && !piles.contains(&o.place) {
+                self.line(format!("    let mut pile{} = 0.0_f32;", piles.len()));
+                piles.push(o.place);
+            }
+        }
         // Overlays, against the window, after the page and the overlay they are in.
         for (at, (o, k)) in ui.overlays.iter().zip(overlay_fns).enumerate() {
             let show = self.overlay_open(ui, o, At::Layout);
             let room = match o.place {
                 Place::Left | Place::Right => "width",
-                Place::Anchor | Place::AnchorTop | Place::Pointer | Place::Caret => {
-                    "(width - 16.0)"
-                }
+                Place::Pointer | Place::Caret => "(width - 16.0)",
+                p if p.anchored() => "(width - 16.0)",
                 _ => "(width - 32.0)",
             };
-            let anchored = matches!(o.place, Place::Anchor | Place::AnchorTop);
+            let anchored = o.place.anchored();
             let side = matches!(o.place, Place::Left | Place::Right);
             // Its own width, but never wider than the window.
             let default_w = match (o.place, &o.node.width) {
                 (_, Width::Px(w)) => *w,
                 (Place::Left | Place::Right, _) => 300.0,
-                (Place::Anchor | Place::AnchorTop | Place::Pointer | Place::Caret, _) => 220.0,
-                (Place::TopRight | Place::BottomRight, _) => 360.0,
+                (Place::Pointer | Place::Caret, _) => 220.0,
+                (p, _) if p.anchored() => 220.0,
+                (Place::TopLeft | Place::TopRight | Place::BottomLeft | Place::BottomRight, _) => {
+                    360.0
+                }
                 _ => 560.0,
             };
             self.line(format!("    if {show} {{"));
@@ -93,22 +111,48 @@ impl Gen {
                     None => "[0.0_f32; 4]".into(),
                 }
             ));
-            self.line(format!(
-                "        let ow = w{k}(v, &mut cx, {room}).unwrap_or({default_w:?}_f32.min({room}));"
-            ));
+            // Some of the page stays in sight beside a drawer, to close it.
+            let most = if side { "(width - 48.0)" } else { room };
+            match (&o.node.width, o.fit) {
+                (Width::Fit | Width::Auto, true) => {
+                    self.line("        cx.natural = true;");
+                    self.line(format!(
+                        "        let ow = w{k}(v, &mut cx, {room}).unwrap_or(0.0).max(anchor[2]).min({room});"
+                    ));
+                    self.line("        cx.natural = false;");
+                }
+                (_, fit) => self.line(format!(
+                    "        let ow = w{k}(v, &mut cx, {room}).unwrap_or({default_w:?}_f32{}.min({most}));",
+                    if fit { ".max(anchor[2])" } else { "" }
+                )),
+            }
             self.line(format!(
                 "        let osz = n{k}(v, &mut cx, ow, {});",
                 if side { "Some(height)" } else { "None" }
             ));
             self.line(format!(
-                "        let (ox, oy) = ::ruvi::layout::place(::ruvi::layout::Place::{:?}, osz, [width, height], anchor, {});",
+                "        let (ox, oy) = ::ruvi::layout::place(::ruvi::layout::Place::{:?}, (::ruvi::layout::Align::{:?}, {:?}), osz, [width, height], anchor, {});",
                 o.place,
+                o.align,
+                o.gap,
                 if anchored {
                     format!("v.ruvi_scrolled[{at}]")
                 } else {
                     "0.0".into()
                 }
             ));
+            if let Some(p) = piles.iter().position(|p| toast(o) && *p == o.place) {
+                // As long as there is room.
+                let sign = match o.place {
+                    Place::Bottom | Place::BottomLeft | Place::BottomRight => "-",
+                    _ => "+",
+                };
+                self.line(format!("        let oy = if pile{p} + osz[1] + 32.0 > height {{ oy }} else {{ oy {sign} pile{p} }};"));
+                let mut later = ui.overlays[at + 1..].iter();
+                if later.any(|x| toast(x) && x.place == o.place) {
+                    self.line(format!("        pile{p} += osz[1] + 8.0;"));
+                }
+            }
             self.line(format!(
                 "        cx.shift({:?}, {:?}, ox, oy);",
                 o.node.boxes, o.node.texts

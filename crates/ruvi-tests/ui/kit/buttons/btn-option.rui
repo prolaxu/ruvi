@@ -5,6 +5,8 @@
 pub struct Page {
     pub view: String,
     pub off: String,
+    #[ruvi(default = "one")]
+    pub kept: String,
 }
 </rscript>
 
@@ -14,5 +16,15 @@ pub struct Page {
         <btn-option v-model="page.view" value="grid" label="Grid" />
         <btn-option v-model="page.view" value="map" label="Map" color="negative" text-color="warning" />
         <btn-option v-model="page.off" value="x" label="Off" disable />
+        <btn-option v-model="page.kept" value="one" label="Kept" readonly />
+        <btn-option v-model="page.kept" value="two" label="Locked" readonly />
+        <btn-option v-model="page.view" value="day" label="Day" clearable />
+        <btn-option id="icons" v-model="page.view" value="week" icon="star" icon-right="add" aria-label="Week" />
+        <btn-option v-model="page.view" value="xl" label="Extra" size="xl" />
+        <btn-option v-model="page.view" value="xs" label="Small" size="xs" />
+        <btn-option v-model="page.view" value="tight" label="Tight" dense />
+        <btn-option v-model="page.view" value="up" label="Up" icon="add" stack />
+        <btn-option v-model="page.view" value="wide" label="Wide" spread rounded />
+        <btn-option v-model="page.view" value="wide too" label="Wide too" vertical />
     </col>
 </template>

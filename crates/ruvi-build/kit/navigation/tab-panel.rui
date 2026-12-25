@@ -4,7 +4,9 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The name of the open tab.
     pub model: String,
+    /// The tab it belongs to.
     pub name: String,
 }
 </rscript>

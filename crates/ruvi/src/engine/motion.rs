@@ -67,6 +67,11 @@ impl Motion {
         }
     }
 
+    /// Animations on, whatever it was made with.
+    pub fn animate(&mut self) {
+        self.forced = false;
+    }
+
     /// What the window allows from now on.
     pub fn allow(&mut self, e: Effects) {
         self.reduced = self.forced || !e.animation;
@@ -79,7 +84,7 @@ impl Motion {
     /// Takes new target boxes from layout. `snap` skips transitions (first frame, resize).
     pub fn retarget(&mut self, target: &[BoxInstance], snap: bool) {
         if snap || self.shown.len() != target.len() {
-            self.shown = target.to_vec();
+            target.clone_into(&mut self.shown);
         }
     }
 
@@ -119,7 +124,7 @@ impl Motion {
     pub fn step(&mut self, dt: f32, target: &[BoxInstance], meta: &Meta) -> bool {
         let mut moving = false;
         if self.shown.len() != target.len() {
-            self.shown = target.to_vec();
+            target.clone_into(&mut self.shown);
         }
 
         // Transitions toward the layout's targets.

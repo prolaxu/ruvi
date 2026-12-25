@@ -1,0 +1,98 @@
+<!-- Where overlays go, and what has the keyboard while one is open. -->
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub top_left: bool,
+    pub bottom_left: bool,
+    pub first: bool,
+    pub second: bool,
+    pub start: bool,
+    pub center: bool,
+    pub end: bool,
+    pub far: bool,
+    pub fit: bool,
+    pub left: bool,
+    pub right: bool,
+    pub edge: bool,
+    pub plain: bool,
+    pub menu: bool,
+    pub ask: bool,
+    pub form: bool,
+    pub again: bool,
+    pub note: String,
+    pub name: String,
+    pub hits: u32,
+    pub picked: String,
+    #[ruvi(max = 120)]
+    pub rows: Vec<Row>,
+    #[ruvi(default = "n70")]
+    pub row: String,
+    pub list: bool,
+}
+
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub name: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.rows = (0..120).map(|n| Row { name: format!("n{n}") }).collect();
+    }
+}
+</rscript>
+
+<template title="overlays2">
+    <col class="gap-4 p-4">
+        <row class="gap-4">
+            <box id="spot" class="w-60 h-10"><text>Spot</text>
+                <overlay v-if="page.start" position="anchor" @close="page.start = false"><box id="at_start" class="w-20 h-10" /></overlay>
+                <overlay v-if="page.center" position="anchor" align="center" @close="page.center = false"><box id="at_center" class="w-20 h-10" /></overlay>
+                <overlay v-if="page.end" position="anchor" align="end" @close="page.end = false"><box id="at_end" class="w-20 h-10" /></overlay>
+                <overlay v-if="page.far" position="anchor" offset="20" @close="page.far = false"><box id="at_far" class="w-20 h-10" /></overlay>
+                <overlay v-if="page.fit" position="anchor" fit @close="page.fit = false"><box id="at_fit" class="w-fit"><text>ab</text></box></overlay>
+                <overlay v-if="page.right" position="anchor-right" @close="page.right = false"><box id="at_right" class="w-20 h-10" /></overlay>
+                <overlay v-if="page.left" position="anchor-left" @close="page.left = false"><box id="at_left" class="w-20 h-10" /></overlay>
+            </box>
+            <box />
+            <box id="corner" class="w-10 h-10"><text>C</text>
+                <overlay v-if="page.edge" position="anchor-right" align="center" @close="page.edge = false"><box id="at_edge" class="w-20 h-20" /></overlay>
+            </box>
+        </row>
+        <input v-model="page.note" label="Note" @submit="page.ask = true" />
+        <box class="w-fit">
+            <btn label="More" @click="page.menu = true" />
+            <menu v-model="page.menu">
+                <menu-item label="Rename" @click="page.form = true" />
+                <menu-item label="Remove" @click="page.hits += 1" />
+                <menu-item label="Off" disable @click="page.hits += 100" />
+                <menu-item icon="add" label="Share" @click="page.hits += 10" />
+                <menu-item label="Send" @click="page.hits += 1000" />
+            </menu>
+        </box>
+        <box class="w-fit">
+            <btn label="Rows" @click="page.list = true" />
+            <menu v-model="page.list">
+                <select-option v-for="r in page.rows" v-model="page.row" :value="r.name" :label="r.name" />
+            </menu>
+        </box>
+        <btn label="Plain" @click="page.plain = true" />
+        <confirm v-model="page.ask" title="Sure?" />
+        <dialog v-model="page.form">
+            <card>
+                <input v-model="page.picked" label="Other" />
+                <input v-model="page.name" label="Name" autofocus />
+                <btn label="Deeper" @click="page.again = true" />
+            </card>
+        </dialog>
+        <dialog v-model="page.again"><card><btn label="Done" @click="page.again = false" /></card></dialog>
+        <overlay v-if="page.plain" position="center" passive="false" auto-close="false" @close="page.plain = false"><box id="plain" class="w-20 h-20" @keydown.left="page.hits += 5" @click="page.hits += 1"><text>Pl</text></box></overlay>
+
+        <overlay v-if="page.top_left" position="top-left" passive @close="page.top_left = false"><box id="tl" class="w-20 h-10" /></overlay>
+        <overlay v-if="page.bottom_left" position="bottom-left" passive @close="page.bottom_left = false"><box id="bl" class="w-20 h-10" /></overlay>
+        <overlay v-if="page.first" position="top-right" passive @close="page.first = false"><box id="one" class="w-20 h-10" /></overlay>
+        <overlay v-if="page.second" position="top-right" passive @close="page.second = false"><box id="two" class="w-20 h-30" /></overlay>
+    </col>
+</template>

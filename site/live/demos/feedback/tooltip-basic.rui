@@ -1,0 +1,8 @@
+<import src="ruvi:kit" />
+
+<template title="Point at a button" height="150">
+    <row class="p-6 pt-14 gap-3">
+        <box class="w-fit"><btn label="Save" /><tooltip text="Ctrl+S" /></box>
+        <box class="w-fit"><btn label="Open" outline /><tooltip text="Ctrl+O" :above="false" /></box>
+    </row>
+</template>

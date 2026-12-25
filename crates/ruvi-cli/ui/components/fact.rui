@@ -1,0 +1,26 @@
+<!-- A name and what it is: <fact name="width" text="fill" />. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub name: String,
+    pub text: String,
+    /// More about it, fainter.
+    #[ruvi(default = "")]
+    pub note: String,
+    #[ruvi(default = "$text")]
+    pub color: ruvi::Color,
+}
+</rscript>
+
+<template>
+    <row class="py-0.5 gap-3">
+        <box class="w-24"><text class="text-xs text-muted">{{ name }}</text></box>
+        <slot />
+        <col>
+            <text class="text-xs font-mono" :color="color">{{ text }}</text>
+            <text v-if="note != ''" class="text-xs font-mono text-faint">{{ note }}</text>
+        </col>
+    </row>
+</template>

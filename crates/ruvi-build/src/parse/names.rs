@@ -96,6 +96,9 @@ pub(super) const ARIA_ATTRS: &[&str] = &[
     "aria-valuenow",
     "aria-valuemin",
     "aria-valuemax",
+    "aria-description",
+    "aria-invalid",
+    "aria-readonly",
 ];
 /// `role="..."`, and its `ruvi::Role`.
 pub(super) const ROLES: &[(&str, &str)] = &[
@@ -140,10 +143,15 @@ pub(super) const INPUT_ATTRS: &[&str] = &[
     "v-model",
     "@submit",
     "@change",
+    "@focus",
+    "@blur",
     "maxlength",
     "autofocus",
     "multiline",
     "caret",
+    "readonly",
+    "accept",
+    "debounce",
 ];
 pub(super) const UI_ATTRS: &[&str] = &[
     "title",
@@ -193,6 +201,10 @@ pub(super) const MAX_NESTED: usize = 4000;
 pub(super) const MAX_CELLS: usize = 8000;
 /// Rows a virtual list keeps: enough to fill a tall window with short rows.
 pub(super) const VIRTUAL_SLOTS: usize = 64;
+/// Elements in one another, those of components included.
+pub(super) const MAX_NESTING: usize = 200;
+/// Elements in all: more means components that use each other over and over.
+pub(super) const MAX_ELEMENTS: usize = 100_000;
 /// Components nested deeper than this are taken to be recursive.
 pub(super) const MAX_DEPTH: usize = 32;
 pub(super) const INTERACTION_ATTRS: &[&str] = &[
@@ -326,6 +338,9 @@ pub(super) const EVENT: char = '\u{C0}';
 pub(super) const BIND: char = '\u{C1}';
 /// `#name` on a `<template>` filling a named slot.
 pub(super) const SLOT: char = '\u{C2}';
+
+/// `v-slot:name`, the long way to write `#name`.
+pub(super) const V_SLOT: &str = "v-slot";
 
 /// Attributes that can't follow state, so `:key="1 color"` just fills in props.
 pub(super) const TEXT_BOUND: &[&str] = &[

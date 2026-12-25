@@ -1,0 +1,33 @@
+<import src="ruvi:kit" />
+
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub menu: bool,
+    #[ruvi(default = "All notes")]
+    pub at: String,
+}
+</rscript>
+
+<template title="On a phone, the column is a drawer" height="320">
+    <layout bordered drawer-width="180">
+        <template #header>
+            <toolbar>
+                <btn icon="menu" flat round aria-label="Menu" class="md:hidden" @click="page.menu = true" />
+                <toolbar-title :title="page.at" />
+            </toolbar>
+        </template>
+        <template #drawer>
+            <item clickable :active="page.at == 'All notes'" @click="page.at = 'All notes'"><item-label label="All notes" /></item>
+            <item clickable :active="page.at == 'Starred'" @click="page.at = 'Starred'"><item-label label="Starred" /></item>
+        </template>
+        <page>
+            <text class="body">Make the window wider or narrower: from 768 pixels on, the column shows beside the page.</text>
+            <drawer v-model="page.menu">
+                <item clickable :active="page.at == 'All notes'" @click="page.at = 'All notes'; page.menu = false"><item-label label="All notes" /></item>
+                <item clickable :active="page.at == 'Starred'" @click="page.at = 'Starred'; page.menu = false"><item-label label="Starred" /></item>
+            </drawer>
+        </page>
+    </layout>
+</template>

@@ -1,0 +1,22 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub a: String,
+    pub b: String,
+    pub c: String,
+    pub d: String,
+    pub e: String,
+}
+</rscript>
+
+<template title="Looks" height="480">
+    <col class="p-6 gap-3">
+        <input v-model="page.a" label="Outlined" outlined />
+        <input v-model="page.b" label="Filled" filled />
+        <input v-model="page.c" label="Standout" standout color="info" />
+        <input v-model="page.d" label="Borderless" borderless />
+        <input v-model="page.e" label="Rounded, in a color" outlined rounded color="positive" label-color="positive" />
+    </col>
+</template>

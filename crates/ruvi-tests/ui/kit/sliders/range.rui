@@ -10,6 +10,9 @@ pub struct Page {
     #[ruvi(default = 2010.0)]
     pub to: f32,
     pub off: f32,
+    /// Shows one with all the rest; ui/more-sliders.rui tests them.
+    pub more: bool,
+    pub changed: u32,
 }
 </rscript>
 
@@ -18,5 +21,7 @@ pub struct Page {
         <range v-model:lo="page.lo" v-model:hi="page.hi" label="Price" />
         <range v-model:lo="page.from" v-model:hi="page.to" label="Year" min="2000" max="2020" step="5" color="negative" />
         <range v-model:lo="page.off" v-model:hi="page.hi" label="Off" disable />
+        <range v-if="page.more" v-model:lo="page.lo" v-model:hi="page.hi" label="All" label-value="some" min-range="5" max-range="50" drag-range
+               track-color="line" track-size="8" thumb-color="info" thumb-size="20" dense readonly @change="page.changed += 1" />
     </col>
 </template>

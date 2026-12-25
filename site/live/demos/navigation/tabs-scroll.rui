@@ -1,0 +1,25 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "mail")]
+    pub tab: String,
+}
+</rscript>
+
+<template title="Icons, a dot, and more than fit" height="230">
+    <col class="p-6 gap-6">
+        <tabs align="justify">
+            <tab v-model="page.tab" name="mail" label="Mail" icon="mail" alert />
+            <tab v-model="page.tab" name="files" label="Files" icon="folder" />
+        </tabs>
+        <tabs scroll inline-label active-color="positive">
+            <tab v-model="page.tab" name="mail" label="Mail" icon="mail" />
+            <tab v-model="page.tab" name="files" label="Files" icon="folder" />
+            <tab v-model="page.tab" name="photos" label="Photos" icon="image" />
+            <tab v-model="page.tab" name="music" label="Music" icon="music" />
+            <tab v-model="page.tab" name="off" label="Not yet" disable />
+        </tabs>
+    </col>
+</template>

@@ -1,0 +1,24 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub ask: bool,
+    #[ruvi(default = 3)]
+    pub notes: u32,
+}
+
+impl Page {
+    pub fn delete(&mut self) {
+        self.notes = self.notes.saturating_sub(1);
+    }
+}
+</rscript>
+
+<template title="Ask first" height="320">
+    <col class="p-6 gap-3">
+        <btn label="Delete a note" color="negative" :disable="page.notes == 0" @click="page.ask = true" />
+        <text class="text-sm text-muted">{{ page.notes }} notes</text>
+        <confirm v-model="page.ask" title="Delete this note?" message="This can't be undone." ok="Delete" color="negative" @ok="page.delete" />
+    </col>
+</template>

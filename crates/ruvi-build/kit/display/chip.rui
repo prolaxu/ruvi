@@ -1,40 +1,90 @@
 <!-- A compact element: <chip label="Rust" removable @remove="tags.drop(i)"/>.
-     `selected` fills it; `clickable` gives it hover and press. -->
+     `selected` fills it; `clickable` gives it hover and press. More to show,
+     like an <avatar size="xs">, goes inside. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// Whether it is there: with `v-model`, its × takes it away.
+    pub model: Option<bool>,
+    /// The text on it. Where it doesn't fit, it ends in `…`.
+    #[ruvi(default = "")]
     pub label: String,
+    /// An icon in front of the text.
     #[ruvi(default = "")]
     pub icon: String,
-    #[ruvi(default = "$primary")]
-    pub color: ruvi::Color,
+    /// An icon after the text.
+    #[ruvi(default = "")]
+    pub icon_right: String,
+    /// The icon in front of the text while it is `selected`.
+    #[ruvi(default = "")]
+    pub icon_selected: String,
+    /// The icon of the button that removes it.
+    #[ruvi(default = "close")]
+    pub icon_remove: String,
+    /// Its color while it is `selected`, `primary` unless given, and of the
+    /// border and the text of an `outline` one: a token's name, or any color.
+    pub color: Option<ruvi::Color>,
+    /// The color of what is on it.
+    pub text_color: Option<ruvi::Color>,
+    /// Filled with `color`.
     pub selected: bool,
+    /// Only a border, not filled.
     pub outline: bool,
+    /// Corners that are only a little round.
+    pub square: bool,
+    /// Less space around it.
     pub dense: bool,
+    /// `xs`, `sm`, `md`, `lg` or `xl`.
+    #[ruvi(default = "md")]
+    pub size: String,
+    /// Answers to the pointer: hover and press.
     #[ruvi(default = true)]
     pub clickable: bool,
+    /// Has a button that sends `remove`.
     pub removable: bool,
+    /// What a screen reader calls that button: `Remove` and the label, unless
+    /// given.
+    pub remove_aria_label: Option<String>,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
 }
 
 #[derive(ruvi::Emits)]
 pub enum Emits {
+    /// Its × was clicked.
     Remove,
 }
 </rscript>
 
 <template>
-    <row class="w-fit min-h-8 px-3.5 py-1 gap-1.5 rounded-full items-center border border-line"
-         :class="{ 'min-h-6 px-2.5 py-0.5': dense, 'pr-1': removable, 'hover:border-[#3a4a75] press:scale-95 ripple transition-160': clickable }"
+    <row v-if="model.is_none() || model" :aria-selected="selected" class="w-fit min-h-8 px-3.5 py-1 gap-1.5 rounded-full items-center"
+         :class="{
+             'min-h-6 px-2.5 py-0.5': dense || size == 'sm',
+             'min-h-5 px-2 py-0.5 gap-1': size == 'xs',
+             'min-h-10 px-4 gap-2': size == 'lg',
+             'min-h-12 px-5 gap-2': size == 'xl',
+             'rounded-md': square,
+             'pr-1': removable,
+             'py-0 pr-0': removable && (dense || size == 'xs' || size == 'sm'),
+             'hover:border-[#3a4a75] press:scale-95 ripple transition-160': clickable
+         }"
+         :border="'1 ' + (outline && color.is_some() ? color : $line)"
          :disabled="disable" :opacity="disable ? 0.5 : 1"
-         :bg="selected ? color : outline ? #00000000 : $surface-2">
-        <icon v-if="icon != ''" :name="icon" class="text-xs" :color="selected ? $on-primary : $muted" />
-        <text class="text-[13] font-medium" :class="{ 'text-xs': dense }"
-              :color="selected ? $on-primary : $text">{{ label }}</text>
-        <box v-if="removable" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-white/10" :disabled="disable" :aria-label="'Remove ' + label" @click="$emit('remove')">
-            <icon name="close" class="text-[10]" :color="selected ? $on-primary : $muted" />
+         :bg="selected ? (color.is_some() ? color : $primary) : outline ? #00000000 : $surface-2">
+        <icon v-if="icon_selected != '' && selected" :name="icon_selected" class="text-xs" :class="{ 'text-[10]': size == 'xs', 'text-sm': size == 'lg', 'text-base': size == 'xl' }"
+              :color="text_color.is_some() ? text_color : selected ? $on-primary : outline && color.is_some() ? color : $muted" />
+        <icon v-if="icon != '' && !(icon_selected != '' && selected)" :name="icon" class="text-xs" :class="{ 'text-[10]': size == 'xs', 'text-sm': size == 'lg', 'text-base': size == 'xl' }"
+              :color="text_color.is_some() ? text_color : selected ? $on-primary : outline && color.is_some() ? color : $muted" />
+        <text v-if="label != ''" class="text-[13] font-medium truncate" :class="{ 'text-xs': dense || size == 'sm', 'text-[11]': size == 'xs', 'text-[15]': size == 'lg', 'text-lg': size == 'xl' }"
+              :color="text_color.is_some() ? text_color : selected ? $on-primary : outline && color.is_some() ? color : $text">{{ label }}</text>
+        <slot />
+        <icon v-if="icon_right != ''" :name="icon_right" class="text-xs" :class="{ 'text-[10]': size == 'xs', 'text-sm': size == 'lg', 'text-base': size == 'xl' }"
+              :color="text_color.is_some() ? text_color : selected ? $on-primary : outline && color.is_some() ? color : $muted" />
+        <box v-if="removable" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-white/10" :disabled="disable"
+             :aria-label="remove_aria_label.is_some() ? remove_aria_label : 'Remove ' + label" @click="model = false; $emit('remove')">
+            <icon :name="icon_remove" class="text-[10]" :color="text_color.is_some() ? text_color : selected ? $on-primary : outline && color.is_some() ? color : $muted" />
         </box>
     </row>
 </template>

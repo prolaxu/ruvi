@@ -1,17 +1,26 @@
-<!-- <list bordered><item clickable @click="..."><item-section><item-label label="Inbox"/></item-section></item></list> -->
+<!-- <list bordered><item clickable @click="..."><item-section><item-label label="Inbox"/></item-section></item></list>
+     For thousands of rows, put `virtual` on the <item>'s v-for and the list in a <scroll>. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// A line around it.
     pub bordered: bool,
+    /// A line between the items.
     pub separator: bool,
+    /// Space above and below the items.
     pub padding: bool,
+    /// Less space in its items.
+    pub dense: bool,
 }
 </rscript>
 
 <template>
-    <col role="list" :class="{ 'rounded-xl': bordered || separator, 'border border-line': bordered, 'gap-px bg-line overflow-hidden *:rounded-none': separator, 'py-2': padding }">
+    <!-- The border is drawn inside its edge: the items leave a pixel for it. The lines are what shows between the items. -->
+    <col role="list" :class="{ 'rounded-xl': bordered || separator, 'border border-line p-px': bordered, 'bg-surface': bordered && !separator, 'gap-px bg-line overflow-hidden *:rounded-none': separator, 'py-2': padding && !separator }">
+        <box v-if="separator && padding" class="h-2 -mb-px bg-surface" />
         <slot />
+        <box v-if="separator && padding" class="h-2 -mt-px bg-surface" />
     </col>
 </template>

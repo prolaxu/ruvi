@@ -1,0 +1,77 @@
+<!-- What a text box can be told: readonly, accept, maxlength 0, @focus and @blur, and buttons in it. -->
+<component name="find-box" props="model">
+    <box v-model="model" class="w-80 h-10">
+        <row>
+            <box><text>{{ model }}</text></box>
+            <box class="w-10 h-6" aria-label="Clear it" @click="model = ''; $emit('change')"><text>x</text></box>
+        </row>
+    </box>
+</component>
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "one two")]
+    pub fixed: String,
+    pub locked: bool,
+    #[ruvi(default = "abc")]
+    pub free: String,
+    pub number: String,
+    #[ruvi(default = "milk")]
+    pub query: String,
+    pub found: u32,
+    pub quiet: String,
+    #[ruvi(default = "xy")]
+    pub first: String,
+    pub second: String,
+    pub said: String,
+    pub edits: u32,
+    pub slow: String,
+    pub asked: u32,
+    #[ruvi(max = 4)]
+    pub rows: Vec<Line>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Line {
+    pub name: String,
+    pub locked: bool,
+}
+
+impl Page {
+    pub fn say(&mut self, what: String) {
+        self.said += &what;
+        self.said += ";";
+    }
+
+    pub fn row_out(&mut self, i: usize) {
+        self.said += &format!("out {i};");
+    }
+
+    /// Clears the first field, from a button in it and from one outside.
+    pub fn clear(&mut self) {
+        self.first.clear();
+    }
+}
+</rscript>
+
+<template title="text-box">
+    <col class="gap-4 p-4">
+        <box class="w-80 h-10" v-model="page.fixed" readonly @change="page.edits += 1"><text>{{ page.fixed }}</text></box>
+        <box class="w-80 h-10" v-model="page.free" :readonly="page.locked" maxlength="0" @change="page.edits += 1"><text>{{ page.free }}</text></box>
+        <box class="w-80 h-10" v-model="page.number" accept="number" aria-label="Amount" :aria-invalid="page.number == ''" :aria-description="page.number == '' ? 'Say how many' : ''"><text>{{ page.number }}</text></box>
+        <find-box v-model="page.query" @change="page.found += 1" />
+        <find-box v-model="page.quiet" />
+        <box class="w-80 h-10" v-model="page.first" @focus="page.say('in 1')" @blur="page.say('out 1')">
+            <row>
+                <box><text>{{ page.first }}</text></box>
+                <box class="w-10 h-6" @click="page.clear"><text>wipe</text></box>
+            </row>
+        </box>
+        <box class="w-80 h-10" v-model="page.second" @focus="page.say('in 2')"><text>{{ page.second }}|</text></box>
+        <box class="w-40 h-10" @click="page.say('saved')"><text>Save</text></box>
+        <box class="w-40 h-10" @click="page.clear"><text>Wipe too</text></box>
+        <box class="w-80 h-10" v-model="page.slow" debounce="300" @change="page.asked += 1" @submit="page.say('sent ' + page.asked)"><text>{{ page.slow }}?</text></box>
+        <box v-for="(l, i) in page.rows" class="w-80 h-10" v-model="l.name" :readonly="l.locked" @blur="page.row_out(i)"><text>{{ l.name }}</text></box>
+    </col>
+</template>

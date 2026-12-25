@@ -7,6 +7,9 @@ pub struct Page {
     pub lost: bool,
     pub clicks: u32,
     pub under: u32,
+    pub gone: bool,
+    pub busy: bool,
+    pub undone: u32,
 }
 </rscript>
 
@@ -16,5 +19,7 @@ pub struct Page {
         <box class="h-20 w-full" @click="page.under += 1" />
         <notify v-model="page.saved" message="Saved" caption="Just now" />
         <notify v-model="page.lost" message="Offline" icon="warning" color="negative" position="bottom" timeout="0" />
+        <notify v-model="page.gone" message="Deleted" action="Undo" :close-btn="false" position="bottom-left" @action="page.undone += 1" />
+        <notify v-model="page.busy" message="Working" spinner timeout="0" />
     </col>
 </template>

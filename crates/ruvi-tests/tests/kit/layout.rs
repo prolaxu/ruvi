@@ -20,6 +20,9 @@ fn page() {
         label(&s, "Content").x
     );
     assert!(near(label(&s, "Edge").x, 200.0), "padding=false");
+    let mut s = s;
+    s.resize(320.0, 800.0);
+    assert_eq!(label(&s, "Content").x, 16.0, "less of it on a phone");
 }
 
 #[test]
@@ -34,6 +37,35 @@ fn layout() {
         !s.shows("Drawer") && s.shows("Page"),
         "no drawer on a narrow window"
     );
+}
+
+#[test]
+fn layout_with_the_drawer_on_the_right() {
+    let mut s = layout::screen();
+    s.ui_mut().page.other = true;
+    s.update();
+    assert_eq!(label(&s, "Main").x, 0.0);
+    assert!(near(label(&s, "Right").x, 712.0));
+    let lines = |s: &Screen<layout::UiState>| {
+        let all = s.ui().boxes().iter();
+        let all = all.filter(|b| b.bg_color_start == layout::colors::LINE && b.rect[2] > 0.0);
+        all.map(|b| (b.rect[2], b.rect[3])).collect::<Vec<_>>()
+    };
+    let shown = lines(&s);
+    assert_eq!(shown.len(), 2, "none over a footer that isn't there");
+    assert_eq!(shown[0], (1000.0, 1.0));
+    assert!(shown[1].0 == 1.0 && shown[1].1 > 700.0, "{shown:?}");
+    s.resize(320.0, 800.0);
+    assert!(!s.shows("Right") && s.shows("Main"));
+    assert_eq!(lines(&s), [(320.0, 1.0)]);
+}
+
+#[test]
+fn layout_with_only_a_page() {
+    let mut s = layout::screen();
+    s.ui_mut().page.bare = true;
+    s.update();
+    assert_eq!(label(&s, "Only a page").x, 0.0, "no room kept for a drawer");
 }
 
 #[test]
@@ -65,6 +97,24 @@ fn toolbar() {
     assert_eq!((bar.rect[3], dense.rect[3]), (56.0, 44.0));
     assert_eq!(bar.bg_color_start, toolbar::colors::SURFACE);
     assert_eq!(dense.bg_color_start, toolbar::colors::PRIMARY);
+    assert_eq!(label(&s, "Inbox").x, 16.0);
+    assert_eq!(label(&s, "Under it").x, 60.0, "inset");
+}
+
+#[test]
+fn toolbar_on_a_phone() {
+    let mut s = toolbar::screen();
+    let many = |s: &Screen<toolbar::UiState>| by_id(s, "many")[0].rect[3];
+    assert_eq!(many(&s), 56.0, "one line, if they fit");
+    s.resize(320.0, 800.0);
+    s.check();
+    let long = by_id(&s, "long")[0].rect;
+    assert_eq!(long[3], 56.0);
+    let share = around(&s, "Share").rect;
+    assert!(share[0] + share[2] <= 304.5, "in the window: {share:?}");
+    assert!(share[2] > 40.0, "a button keeps its size: {share:?}");
+    assert!(many(&s) > 90.0, "a second line: {}", many(&s));
+    assert!(label(&s, "Five").y > label(&s, "One").y + 30.0);
 }
 
 #[test]
@@ -76,6 +126,9 @@ fn toolbar_title() {
 fn space() {
     let s = space::screen();
     assert!(near(label(&s, "B").x, 260.0), "pushed to the end");
+    let (tall, bottom) = (by_id(&s, "tall")[0].rect, label(&s, "Bottom"));
+    let end = bottom.y + bottom.size * 1.3;
+    assert!(near(end, tall[1] + 200.0), "in a column too: {end}");
 }
 
 #[test]
@@ -88,6 +141,16 @@ fn separator() {
     let over = label(&s, "Over");
     assert!(near(line - over.y - over.size * 1.3, 8.0), "spaced");
     assert!(near(label(&s, "Under").y - line, 9.0), "on both sides");
+    let inset = by_id(&s, "inset")[0];
+    assert_eq!((inset.rect[0], inset.rect[2]), (16.0, 968.0));
+    assert_eq!(inset.rect[3], 3.0, "size");
+    assert_eq!(inset.bg_color_start, separator::colors::NEGATIVE);
+    let item = by_id(&s, "item")[0].rect;
+    assert_eq!((item[0], item[2]), (60.0, 940.0), "from an item's text on");
+    let [x, y, w, h] = by_id(&s, "between")[0].rect;
+    assert_eq!((w, h), (2.0, 24.0), "vertical, inset");
+    let b = label(&s, "B");
+    assert!(near(b.x, x + 10.0) && y > b.y, "spaced");
 }
 
 #[test]
@@ -120,4 +183,108 @@ fn splitter() {
     let (x, y) = (two.x - 6.0, two.y + 5.0);
     s.drag_at((x, y), (700.0, y));
     assert_eq!(s.ui().page.off, 50.0, "disabled");
+}
+
+/// Where the splitter named `name` is, by what a screen reader is told.
+fn reads(s: &mut Screen<splitter::UiState>, name: &str) -> String {
+    let all = s.read_out();
+    let line = all
+        .lines()
+        .find(|l| l.contains(&format!("slider \"{name}\"")));
+    line.unwrap_or_else(|| panic!("no {name}: {all}"))
+        .trim()
+        .to_string()
+}
+
+#[test]
+fn splitter_keys_and_readers() {
+    use ruvi::NamedKey;
+    let mut s = splitter::screen();
+    s.press(NamedKey::Tab);
+    s.press(NamedKey::ArrowRight);
+    assert_eq!(s.ui().page.at, 55.0);
+    s.press(NamedKey::Home);
+    assert_eq!(s.ui().page.at, 20.0, "min");
+    s.press(NamedKey::ArrowLeft);
+    assert_eq!(s.ui().page.at, 20.0);
+    s.press(NamedKey::End);
+    assert_eq!(s.ui().page.at, 80.0, "max");
+    s.press(NamedKey::Tab);
+    s.press(NamedKey::ArrowDown);
+    assert_eq!(s.ui().page.high, 30.0, "the disabled one is passed over");
+    s.reader_set("Height", "65");
+    assert_eq!(s.ui().page.high, 65.0);
+    s.reader_step("Height", false);
+    assert_eq!(s.ui().page.high, 60.0);
+    // With `reverse`, it hears where the bar is.
+    assert_eq!(reads(&mut s, "Side"), "slider \"Side\" = 50");
+    s.reader_step("Side", true);
+    assert_eq!(s.ui().page.side, 184.0);
+    assert_eq!(reads(&mut s, "Side"), "slider \"Side\" = 66, focused");
+    s.reader_set("Side", "10");
+    assert_eq!(s.ui().page.side, 184.0, "doesn't jump");
+    s.reader_set("Back", "40");
+    assert_eq!(s.ui().page.back, 60.0);
+    // One the page sets out of its limits.
+    s.ui_mut().page.at = 500.0;
+    s.update();
+    assert_eq!(reads(&mut s, "Resize"), "slider \"Resize\" = 80");
+    assert!(
+        near(label(&s, "Right").x, 812.0),
+        "{}",
+        label(&s, "Right").x
+    );
+}
+
+#[test]
+fn splitter_above_each_other() {
+    let mut s = splitter::screen();
+    let top = label(&s, "Upper").y;
+    assert!(
+        near(label(&s, "Lower").y, top + 56.0),
+        "25% of 200, and half the bar"
+    );
+    s.drag_at((500.0, top + 50.0), (500.0, top + 120.0));
+    assert!(near(s.ui().page.high, 60.0), "{}", s.ui().page.high);
+    s.drag_at((500.0, top + 120.0), (500.0, top + 400.0));
+    assert_eq!(s.ui().page.high, 90.0, "max");
+}
+
+#[test]
+fn splitter_in_pixels_from_the_end() {
+    let mut s = splitter::screen();
+    assert!(near(label(&s, "Side").x, 800.0), "{}", label(&s, "Side").x);
+    s.resize(600.0, 800.0);
+    assert!(
+        near(label(&s, "Side").x, 400.0),
+        "as wide in another window"
+    );
+    let y = label(&s, "Side").y + 5.0;
+    s.drag_at((394.0, y), (374.0, y));
+    assert!(near(s.ui().page.side, 220.0), "{}", s.ui().page.side);
+    // Past the limit and back: the bar waits for the pointer.
+    s.hold((374.0, y), (274.0, y));
+    assert_eq!(s.ui().page.side, 250.0);
+    s.point_at(354.0, y);
+    s.let_go();
+    assert!(near(s.ui().page.side, 240.0), "{}", s.ui().page.side);
+    s.press(ruvi::NamedKey::ArrowLeft);
+    assert_eq!(s.ui().page.side, 250.0, "the bar goes left, the pane grows");
+}
+
+#[test]
+fn splitter_panel_and_reverse() {
+    let mut s = splitter::screen();
+    let code = label(&s, "Code").y;
+    assert!(near(label(&s, "Output").y, code + 106.0));
+    s.drag_at((500.0, code + 100.0), (500.0, code + 80.0));
+    assert!(near(s.ui().page.panel, 120.0), "{}", s.ui().page.panel);
+    let first = label(&s, "First").y;
+    assert!(near(label(&s, "Second").y, first + 66.0));
+    s.drag_at((500.0, first + 60.0), (500.0, first + 100.0));
+    assert!(near(s.ui().page.top, 100.0), "{}", s.ui().page.top);
+    let (x, y) = (label(&s, "Narrow").x, label(&s, "Narrow").y + 5.0);
+    assert!(near(x, 700.0), "{x}");
+    s.drag_at((694.0, y), (400.0, y));
+    assert!(near(s.ui().page.back, 60.0), "{}", s.ui().page.back);
 }

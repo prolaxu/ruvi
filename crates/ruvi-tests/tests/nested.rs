@@ -105,3 +105,12 @@ fn it_holds_together() {
     s.check();
     s.monkey(5, 300);
 }
+
+#[test]
+fn holds_up_under_stress() {
+    crate::stress::stress(page, |ui, n| match n % 3 {
+        0 => crate::stress::shuffle(&mut ui.app.people, n / 3, |n| person("new", &n.to_string())),
+        1 => drop(ui.app.player.queue.pop()),
+        _ => ui.app.people.iter_mut().for_each(|p| p.home.rooms.clear()),
+    });
+}

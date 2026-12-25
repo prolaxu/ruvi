@@ -9,6 +9,7 @@ The same `.rui` files and Rust make an app for each of these.
 | macOS | Metal | `cargo run` | Not at all: it compiles, and nobody has run it. |
 | Android 8 and newer | Vulkan, or OpenGL | `ruvi android --run` | By hand: a Galaxy A13 (Android 14, 32-bit, Vulkan), and an emulator with Android 16 (OpenGL). |
 | iOS 14 and newer | Metal | `ruvi ios --run` | Not at all: it compiles, and nobody has run it. |
+| Browsers | WebGL 2 | [on a canvas](web.md) | In Chrome: the examples of this documentation. To show an app, not to ship one. |
 
 ## One app for all of them
 
@@ -62,4 +63,4 @@ It needs a Mac with Xcode. `--target aarch64-apple-ios` makes an app for a real 
   - One window: `ruvi::open_window` is for desktops.
   - Screen readers can't read an app on Android.
 - **iOS**: the keyboard covers the lower part of the page, and what is copied stays in the app.
-- **`ruvi dev`**, the dev tools with hot reload, needs Linux or another Unix, and is only tried on Linux.
+- **`ruvi dev`**, the dev tools with hot reload, is only tried on Linux. On Windows it is new: CI checks that it compiles, and nobody has used it there yet.

@@ -5,11 +5,15 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// What is asked for, above the control.
     #[ruvi(default = "")]
     pub label: String,
+    /// Help, below the control.
     #[ruvi(default = "")]
     pub hint: String,
+    /// Shows `error_message` instead of the hint.
     pub error: bool,
+    /// What is wrong.
     #[ruvi(default = "")]
     pub error_message: String,
 }

@@ -5,8 +5,11 @@ use crate::model::*;
 use crate::{compile_str, parse, Error};
 
 mod components;
+mod fields;
 mod lists;
 mod models;
+mod mutations;
+mod slots;
 mod stores;
 mod styles;
 mod syntax;

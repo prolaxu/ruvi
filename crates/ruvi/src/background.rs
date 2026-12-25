@@ -1,10 +1,11 @@
 //! Work off the UI thread, and what it finds back in a store.
 
+use crate::clock::Instant;
 use std::cell::OnceCell;
 use std::fmt;
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// Work in the background for a store: a request, a big file, a slow query.
 /// The window stays usable while it runs. When it is done ruvi calls the
@@ -34,7 +35,8 @@ use std::time::{Duration, Instant};
 /// ```
 ///
 /// Each `run` is a thread of its own. If the work panics there is no result;
-/// return a `Result` for what can go wrong.
+/// return a `Result` for what can go wrong. A browser has no threads for it:
+/// there the work runs a moment later, and the page waits until it is done.
 pub struct Background<T> {
     channel: OnceCell<(mpsc::Sender<T>, mpsc::Receiver<T>)>,
 }
@@ -64,10 +66,14 @@ impl<T: Send + 'static> Background<T> {
         let sender = self.sender();
         // Counted before the thread starts, and until it ends, even in a panic.
         let running = Running::new(sender.bell.clone());
-        std::thread::spawn(move || {
+        let work = move || {
             let _running = running;
             sender.send(work());
-        });
+        };
+        #[cfg(not(target_family = "wasm"))]
+        std::thread::spawn(work);
+        #[cfg(target_family = "wasm")]
+        crate::web::later(work);
     }
 
     /// Something that sends results from any thread, as many as it likes:

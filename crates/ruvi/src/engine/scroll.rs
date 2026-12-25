@@ -18,6 +18,8 @@ const REVEAL_MARGIN: f32 = 24.0;
 pub(crate) struct Scroll {
     /// What is shown now.
     pub offset: f32,
+    /// What the last frame showed.
+    pub drawn: f32,
     target: f32,
     max: f32,
     /// Before the last layout, it was at the end or on the way there.
@@ -83,7 +85,7 @@ impl Scroll {
     }
 
     pub fn scroll_to(&mut self, y: f32) {
-        if !self.can_scroll() {
+        if !self.can_scroll() || y.is_nan() {
             return;
         }
         self.target = y.clamp(0.0, self.max);
@@ -113,7 +115,15 @@ impl Scroll {
 
     /// Goes to `y` at once: no easing, no scrollbar.
     pub fn jump_to(&mut self, y: f32) {
+        if y.is_nan() {
+            return;
+        }
         self.target = y.clamp(0.0, self.max);
+        self.offset = self.target;
+    }
+
+    /// Is at once where it is on its way to.
+    pub fn arrive(&mut self) {
         self.offset = self.target;
     }
 
@@ -286,6 +296,15 @@ mod tests {
         assert_eq!(s.target, 950.0 + REVEAL_MARGIN - 500.0);
         s.reveal(20.0, 60.0);
         assert_eq!(s.target, 0.0);
+    }
+
+    #[test]
+    fn a_place_that_is_no_number_is_ignored() {
+        let mut s = scroll();
+        s.scroll_to(f32::NAN);
+        s.jump_to(f32::NAN);
+        s.scroll_by(100.0);
+        assert_eq!(s.target, 100.0);
     }
 
     #[test]

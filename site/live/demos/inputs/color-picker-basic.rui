@@ -1,0 +1,19 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = ruvi::color::hex("#8b9bff"))]
+    pub accent: ruvi::Color,
+}
+</rscript>
+
+<template title="A color" height="460">
+    <col class="p-6 gap-4">
+        <color-picker v-model="page.accent" label="Accent" />
+        <row class="gap-3">
+            <btn label="In that color" :color="page.accent" />
+            <btn label="Outline" outline :color="page.accent" />
+        </row>
+    </col>
+</template>

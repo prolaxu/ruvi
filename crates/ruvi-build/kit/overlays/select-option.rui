@@ -1,20 +1,40 @@
-<!-- One choice of a <select>: picking it puts `value` in `model`. -->
+<!-- One choice of a <select>: picking it puts `value` in `model`. In a
+     `multiple` one: <select-option label="Red" :selected="ui.red" @click="ui.red = !ui.red"/>. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The value picked.
+    #[ruvi(default = "")]
     pub model: String,
+    /// What it sets `model` to.
+    #[ruvi(default = "")]
     pub value: String,
+    /// Its text.
     pub label: String,
+    /// A smaller second line.
+    #[ruvi(default = "")]
+    pub caption: String,
+    /// An icon in front of the text.
+    #[ruvi(default = "")]
+    pub icon: String,
+    /// Whether it is picked, if `model` doesn't say so.
+    pub selected: Option<bool>,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
 }
 </rscript>
 
 <template>
-    <row role="option" :aria-selected="model == value" class="pressable px-3 py-2 gap-3 rounded-lg items-center hover:bg-white/6 press:scale-98" @click="model = value" :disabled="disable" :opacity="disable ? 0.5 : 1"
-         :bg="model == value ? alpha($primary, 0.14) : #00000000">
-        <text class="text-sm" :color="model == value ? $primary : $text">{{ label }}</text>
-        <icon v-if="model == value" name="check" class="text-xs text-primary" />
+    <row role="option" :aria-selected="selected.is_some() ? selected : model == value" class="pressable px-3 py-2 gap-3 rounded-lg items-center hover:bg-white/6 press:scale-98" @click="model = value" :disabled="disable" :opacity="disable ? 0.5 : 1"
+         :bg="(selected.is_some() ? selected : model == value) ? alpha($primary, 0.14) : #00000000">
+        <!-- Icons are not equally wide; what is after them lines up. -->
+        <box v-if="icon != ''" class="w-fit min-w-4 items-center"><icon :name="icon" class="text-sm" :color="(selected.is_some() ? selected : model == value) ? $primary : $muted" /></box>
+        <col class="gap-0.5">
+            <text class="text-sm" :color="(selected.is_some() ? selected : model == value) ? $primary : $text">{{ label }}</text>
+            <text v-if="caption != ''" class="text-xs text-muted">{{ caption }}</text>
+        </col>
+        <icon v-if="selected.is_some() ? selected : model == value" name="check" class="text-xs text-primary" />
     </row>
 </template>

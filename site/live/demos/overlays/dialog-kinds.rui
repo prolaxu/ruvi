@@ -1,0 +1,37 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub full: bool,
+    pub stuck: bool,
+    pub beside: bool,
+}
+</rscript>
+
+<template title="Sizes, and one that has to be answered" height="400">
+    <row class="p-6 gap-3 flex-wrap">
+        <btn label="Maximized" @click="page.full = true" />
+        <btn label="Persistent" outline @click="page.stuck = true" />
+        <btn label="Seamless" outline @click="page.beside = true" />
+        <dialog v-model="page.full" maximized>
+            <row class="p-4 items-center">
+                <text class="h2">All of the window</text>
+                <space />
+                <btn icon="close" round flat aria-label="Close" @click="page.full = false" />
+            </row>
+        </dialog>
+        <dialog v-model="page.stuck" persistent width="300">
+            <card>
+                <card-section title="Do you agree?" />
+                <card-actions><btn label="Yes" flat @click="page.stuck = false" /></card-actions>
+            </card>
+        </dialog>
+        <dialog v-model="page.beside" seamless position="bottom" width="280">
+            <card>
+                <card-section title="The page still works" />
+                <card-actions><btn label="Close" flat @click="page.beside = false" /></card-actions>
+            </card>
+        </dialog>
+    </row>
+</template>

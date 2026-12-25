@@ -18,6 +18,7 @@
 //! - `document`: the top-level sections
 //! - `stores`: stores from `<rscript>` structs
 //! - `component`: components and their use sites
+//! - `slots`: what a use site puts in a component
 //! - `element`: the layout tree
 //! - `list`: `v-for`
 //! - `overlay`: `<overlay>`
@@ -48,6 +49,7 @@ mod names;
 mod overlay;
 mod prepare;
 mod resolve;
+mod slots;
 mod stores;
 
 pub use attrs::{const_name, parse_hex};
@@ -56,9 +58,11 @@ use apart::*;
 use attrs::*;
 use component::*;
 use context::*;
+use list::*;
 use names::*;
 use prepare::*;
 use resolve::*;
+use slots::*;
 
 /// Reads an imported file.
 pub type Loader<'l> = &'l dyn Fn(&Path) -> std::io::Result<String>;
@@ -91,7 +95,7 @@ pub fn parse_with(source: &str, file: &str, load: Loader, module_ok: bool) -> Re
     load_imports(0, &mut sources, &mut order, &mut Vec::new(), load)?;
     let docs = sources
         .iter()
-        .map(|s| Document::parse(&s.text).map_err(|e| xml_error(&e, &s.name)))
+        .map(|s| xml(&s.text, &s.name))
         .collect::<Result<Vec<_>, _>>()?;
     let names: Vec<String> = sources.iter().map(|s| s.name.clone()).collect();
     let paths: Vec<PathBuf> = sources.iter().map(|s| s.path.clone()).collect();
@@ -103,6 +107,74 @@ pub fn parse_with(source: &str, file: &str, load: Loader, module_ok: bool) -> Re
     ui.files = paths;
     ui.files.extend(linked);
     Ok(ui)
+}
+
+/// Reads the prepared text of a file. The XML parser calls itself for each
+/// element in another, so too many of them have to be found before it.
+fn xml<'a>(text: &'a str, file: &str) -> Result<Document<'a>, Error> {
+    if let Some(at) = too_deep(text) {
+        let before = &text[..at];
+        let start = before.rfind('\n').map_or(0, |i| i + 1);
+        let row = before.matches('\n').count() as u32 + 1;
+        let (line, col) = place(row, before[start..].chars().count() as u32 + 1);
+        return Err(Error::Schema {
+            file: file.to_string(),
+            line,
+            col,
+            message: nested_too_deep(),
+        });
+    }
+    Document::parse(text).map_err(|e| xml_error(&e, file))
+}
+
+fn nested_too_deep() -> String {
+    format!("elements are nested more than {MAX_NESTING} deep here")
+}
+
+/// Where the first tag is that is in too many others.
+fn too_deep(text: &str) -> Option<usize> {
+    let (mut depth, mut i) = (0usize, 0);
+    while let Some(at) = text[i..].find('<').map(|k| i + k) {
+        let rest = &text[at..];
+        let skip = |open: &str, close: &str| {
+            let body = rest.strip_prefix(open)?;
+            Some(
+                body.find(close)
+                    .map_or(rest.len(), |k| open.len() + k + close.len()),
+            )
+        };
+        if let Some(len) = skip("<!--", "-->").or_else(|| skip("<![CDATA[", "]]>")) {
+            i = at + len;
+            continue;
+        }
+        let mut quote = None;
+        let end = rest.char_indices().find(|(_, c)| match quote {
+            Some(q) => {
+                if *c == q {
+                    quote = None;
+                }
+                false
+            }
+            None => {
+                if matches!(c, '"' | '\'') {
+                    quote = Some(*c);
+                }
+                *c == '>'
+            }
+        });
+        let end = end.map_or(rest.len(), |(k, _)| k);
+        if rest.starts_with("</") {
+            depth = depth.saturating_sub(1);
+        } else if !rest[..end].ends_with('/') {
+            depth += 1;
+            // The file's own tags, like <template>, are around them.
+            if depth > MAX_NESTING + 8 {
+                return Some(at);
+            }
+        }
+        i = at + end.max(1);
+    }
+    None
 }
 
 fn xml_error(e: &roxmltree::Error, file: &str) -> Error {

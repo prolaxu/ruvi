@@ -9,3 +9,9 @@ default-theme = "light"
 preferred-dark-theme = "navy"
 git-repository-url = "https://github.com/prolaxu/ruvi"
 site-url = "/ruvi/docs/"
+no-section-label = true
+additional-css = ["docs.css"]
+
+[output.html.print]
+# One page with every example at once would run none of them.
+enable = false

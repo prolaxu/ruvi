@@ -3,8 +3,9 @@
 use super::*;
 
 impl<'a, 'input> Ctx<'a, 'input> {
-    /// `v-model="store.field"` (with `@submit`, `@change`, `maxlength` and
-    /// `autofocus`): makes the box a text field editing that `String` field.
+    /// `v-model="store.field"` (with `@submit`, `@change`, `@focus`, `@blur`,
+    /// `maxlength`, `autofocus`, `readonly`, `accept` and `debounce`): makes the box a
+    /// text field editing that `String` field.
     /// Returns its index in `inputs`. In `v-for`, each row's box is its own.
     pub(super) fn input(
         &mut self,
@@ -16,10 +17,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
             for a in [
                 "@submit",
                 "@change",
+                "@focus",
+                "@blur",
                 "maxlength",
                 "autofocus",
                 "multiline",
                 "caret",
+                "readonly",
+                "accept",
+                "debounce",
             ] {
                 if self.has(node, a) {
                     return Err(self.err(
@@ -80,19 +86,39 @@ impl<'a, 'input> Ctx<'a, 'input> {
             path = format!("{path}#{}", self.inputs.len());
         }
         let id = id.map_or_else(|| format!("input.{path}"), str::to_string);
-        let submit = match self.raw(node, "@submit") {
-            Some(a) => Some(self.event(node, "@submit", &a)?),
-            None => None,
+        let event = |key: &str| {
+            let given = self.raw(node, key);
+            given.map(|a| self.event(node, key, &a)).transpose()
         };
-        let change = match self.raw(node, "@change") {
-            Some(a) => Some(self.event(node, "@change", &a)?),
-            None => None,
-        };
+        let (submit, change) = (event("@submit")?, event("@change")?);
+        let (focus, blur) = (event("@focus")?, event("@blur")?);
         let max = match self.attr_number(node, "maxlength")? {
-            Some(n) if n >= 1.0 && n.fract() == 0.0 => n as usize,
-            Some(_) => return Err(self.err(node, "maxlength must be a whole number of at least 1")),
+            Some(n) if n >= 0.0 && n.fract() == 0.0 => n as usize,
+            Some(_) => {
+                return Err(self.err(node, "maxlength must be a whole number, or 0 for no limit"))
+            }
             None => 0,
         };
+        let readonly = match self.has(node, "readonly") {
+            false => Expr::Bool(false),
+            true => self.condition(node, "readonly")?,
+        };
+        let accept = match self.raw(node, "accept") {
+            // Settled by a component's prop.
+            Some(v) if binding(&v).is_some() => {
+                match self.expr_of(node, "accept", &v, VarType::String)? {
+                    Expr::Str(s) => Some(s),
+                    _ => return Err(self.err(node, self.must_be_fixed("accept", &v))),
+                }
+            }
+            v => v,
+        };
+        let digits = match accept.as_deref().map(str::trim) {
+            None | Some("text" | "") => false,
+            Some("number") => true,
+            Some(v) => return Err(self.err(node, format!("accept is text or number, not '{v}'"))),
+        };
+        let debounce = self.attr_number(node, "debounce")?.unwrap_or_default();
         let multiline = match self.raw(node, "multiline").as_deref() {
             None | Some("false") => false,
             Some("" | "true") => true,
@@ -155,6 +181,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
             max,
             submit,
             change,
+            focus,
+            blur,
+            readonly,
+            digits,
+            debounce,
             multiline,
             caret,
             label: None,

@@ -1,0 +1,17 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 41)]
+    pub free: i32,
+}
+</rscript>
+
+<template title="On every side" height="190">
+    <row class="px-20 py-16 gap-3 flex-wrap">
+        <box class="w-fit"><btn label="Left" outline dense /><tooltip side="left" text="Left" /></box>
+        <box class="w-fit"><btn label="Above" outline dense /><tooltip align="center" text="Above it" /></box>
+        <box class="w-fit"><btn label="Right" outline dense /><tooltip side="right" color="primary" text-color="on-primary"><text class="text-xs font-semibold">{{ page.free }} GB free</text></tooltip></box>
+    </row>
+</template>

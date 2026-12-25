@@ -542,11 +542,16 @@ pub enum Place {
     /// A drawer: full height, at the left edge.
     Left,
     Right,
+    TopLeft,
     TopRight,
+    BottomLeft,
     BottomRight,
     /// Under the anchor (a menu); above it when there is no room below.
     Anchor,
     AnchorTop,
+    /// Beside it; on the other side when there is no room.
+    AnchorLeft,
+    AnchorRight,
     /// At the pointer, where it was right-clicked.
     Pointer,
     /// Under the caret of the text box being typed in.
@@ -554,36 +559,56 @@ pub enum Place {
 }
 
 /// The top-left corner of an overlay of `size` in a `win` window. Anchored
-/// ones go against `anchor` (`[x, y, w, h]`), on the other side of it when
-/// only that one has room, and inside the window; `scrolled` is how far
-/// what `anchor` is in has been scrolled.
+/// ones go `gap` pixels from `anchor` (`[x, y, w, h]`), with their `align`
+/// side in line with its, on the other side of it when only that one has
+/// room, and inside the window; `scrolled` is how far what `anchor` is in
+/// has been scrolled.
 pub fn place(
     p: Place,
+    (align, gap): (Align, f32),
     size: [f32; 2],
     win: [f32; 2],
     anchor: [f32; 4],
     scrolled: f32,
 ) -> (f32, f32) {
     const M: f32 = 16.0;
+    const EDGE: f32 = 8.0;
     let ([w, h], [ww, wh]) = (size, win);
     let mid_x = ((ww - w) / 2.0).max(0.0);
     let mid_y = ((wh - h) / 2.0).max(0.0);
+    let left = M.min((ww - w).max(0.0));
     let right = (ww - w - M).max(0.0);
     let bottom = (wh - h - M).max(0.0);
-    let ax = anchor[0].min(ww - w - 8.0).max(8.0);
-    let anchored = |above: bool| {
-        let gap = if p == Place::Pointer { 0.0 } else { 6.0 };
-        const EDGE: f32 = 8.0;
-        let (top, bottom) = (scrolled + EDGE, scrolled + wh - EDGE);
+    let (first, last) = (scrolled + EDGE, scrolled + wh - EDGE);
+    let in_x = |x: f32| x.min(ww - w - EDGE).max(EDGE);
+    let in_y = |y: f32| y.min(last - h).max(first);
+    // Where something `size` long starts, beside one `of` long at `at`.
+    let along = |at: f32, of: f32, size: f32| match align {
+        Align::Start => at,
+        Align::Center => at + (of - size) / 2.0,
+        Align::End => at + of - size,
+    };
+    // Whether it goes before the anchor: where it is meant to, unless only
+    // the other side has room.
+    let before = |meant: bool, room: f32, other: f32, size: f32| match meant {
+        true => room >= size || room >= other,
+        false => other < size && room > other,
+    };
+    let above = |meant: bool| {
         let (over, under) = (anchor[1] - gap, anchor[1] + anchor[3] + gap);
-        let (room_over, room_under) = (over - top, bottom - under);
-        let above = if above {
-            room_over >= h || room_over >= room_under
-        } else {
-            room_under < h && room_over > room_under
+        let y = match before(meant, over - first, last - under, h) {
+            true => over - h,
+            false => under,
         };
-        let y = if above { over - h } else { under };
-        (ax, y.min(bottom - h).max(top))
+        (in_x(along(anchor[0], anchor[2], w)), in_y(y))
+    };
+    let beside = |meant: bool| {
+        let (near, far) = (anchor[0] - gap, anchor[0] + anchor[2] + gap);
+        let x = match before(meant, near - EDGE, ww - EDGE - far, w) {
+            true => near - w,
+            false => far,
+        };
+        (in_x(x), in_y(along(anchor[1], anchor[3], h)))
     };
     match p {
         Place::Center => (mid_x, mid_y),
@@ -591,10 +616,14 @@ pub fn place(
         Place::Bottom => (mid_x, bottom),
         Place::Left => (0.0, 0.0),
         Place::Right => ((ww - w).max(0.0), 0.0),
+        Place::TopLeft => (left, M),
         Place::TopRight => (right, M),
+        Place::BottomLeft => (left, bottom),
         Place::BottomRight => (right, bottom),
-        Place::Anchor | Place::Pointer | Place::Caret => anchored(false),
-        Place::AnchorTop => anchored(true),
+        Place::Anchor | Place::Pointer | Place::Caret => above(false),
+        Place::AnchorTop => above(true),
+        Place::AnchorLeft => beside(true),
+        Place::AnchorRight => beside(false),
     }
 }
 
@@ -956,6 +985,14 @@ fn row<V>(
             let size = (kids[i].layout)(v, cx, w, Some(line_h));
             cx.kids[base + i].size = size;
             line_h = line_h.max(size[1]);
+        }
+        // One of them made the line taller: those before it follow.
+        for i in (start..end).filter(|&i| kids[i].fill && !kids[i].free) {
+            let Kid { pref, size, .. } = cx.kids[base + i];
+            if pref != Some(0.0) && size[1] < line_h {
+                let w = room(cx, i);
+                cx.kids[base + i].size = (kids[i].layout)(v, cx, w, Some(line_h));
+            }
         }
 
         let line = &cx.kids[base + start..base + end];

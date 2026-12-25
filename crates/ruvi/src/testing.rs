@@ -23,11 +23,14 @@
 
 use crate::asks::{NewWindow, Opened};
 use crate::background::Bell;
+use crate::clock::Instant;
 use crate::dev::{Issue, Level};
 use crate::edit::{Geometry, Line};
 use crate::engine::{Clipboard, Engine, Fonts, Phase, LONG_PRESS};
 use crate::{App, Event, Key, ModifiersState, NamedKey, TextLabel, View};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+mod stress;
 
 /// A UI in a pretend window, with the [`App`] that handles its events, if it
 /// has one.
@@ -537,6 +540,12 @@ impl<V: View, A: App<V>> Screen<V, A> {
         self.deliver(event);
     }
 
+    /// The pointer leaves the window.
+    pub fn leave(&mut self) {
+        let event = self.engine.pointer_left();
+        self.deliver(event);
+    }
+
     /// Turns the wheel where the pointer is by `dy` pixels (down when
     /// positive).
     pub fn wheel(&mut self, dy: f32) {
@@ -810,6 +819,8 @@ fn read(tree: &accesskit::TreeUpdate) -> String {
                 (n.is_expanded() == Some(true), "open"),
                 (n.is_expanded() == Some(false), "closed"),
                 (n.is_disabled(), "disabled"),
+                (n.is_read_only(), "read-only"),
+                (n.invalid().is_some(), "invalid"),
                 (tree.focus == id, "focused"),
             ];
             for (_, name) in states.iter().filter(|s| s.0) {

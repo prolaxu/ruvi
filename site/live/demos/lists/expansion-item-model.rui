@@ -1,0 +1,22 @@
+<import src="ruvi:kit" />
+
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "ship")]
+    pub at: String,
+}
+</rscript>
+
+<template title="One at a time" height="330">
+    <col class="p-6 gap-2">
+        <expansion-item label="Shipping" icon="truck" :model="page.at == 'ship'" @update:model="page.at = $event ? 'ship' : ''">
+            <text class="text-sm text-muted">Two days, by train.</text>
+        </expansion-item>
+        <expansion-item label="Payment" icon="credit-card" :model="page.at == 'pay'" @update:model="page.at = $event ? 'pay' : ''">
+            <text class="text-sm text-muted">By card or on delivery.</text>
+        </expansion-item>
+        <expansion-item label="Gift wrap" icon="gift" disable />
+    </col>
+</template>

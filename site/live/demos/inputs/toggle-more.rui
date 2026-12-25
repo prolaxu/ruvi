@@ -1,0 +1,19 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = true)]
+    pub night: bool,
+    pub small: bool,
+    pub kept: bool,
+}
+</rscript>
+
+<template title="Icons and sizes" height="210">
+    <col class="p-6 gap-3">
+        <toggle v-model="page.night" label="Night" size="lg" checked-icon="dark_mode" unchecked-icon="light_mode" />
+        <toggle v-model="page.small" label="Small, with the text in front" size="sm" left-label />
+        <toggle v-model="page.kept" label="Always in its color" color="positive" keep-color />
+    </col>
+</template>

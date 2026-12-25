@@ -1,0 +1,25 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 0.4)]
+    pub done: f32,
+}
+</rscript>
+
+<template title="How far it is" height="190">
+    <col class="p-6 gap-5">
+        <linear-progress :value="page.done" />
+        <row class="gap-6 items-center">
+            <circular-progress :value="page.done" size="64" color="positive">
+                <text class="text-xs font-semibold text-text">{{ round(page.done * 100) }}%</text>
+            </circular-progress>
+            <circular-progress indeterminate />
+        </row>
+        <row class="gap-3">
+            <btn label="Less" outline dense @click="page.done = clamp(page.done - 0.1, 0, 1)" />
+            <btn label="More" dense @click="page.done = clamp(page.done + 0.1, 0, 1)" />
+        </row>
+    </col>
+</template>

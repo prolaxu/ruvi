@@ -5,6 +5,8 @@
 #[derive(ruvi::Store)]
 pub struct Page {
     pub view: String,
+    #[ruvi(default = "s")]
+    pub size: String,
 }
 </rscript>
 
@@ -13,6 +15,26 @@ pub struct Page {
         <btn-toggle>
             <btn-option v-model="page.view" value="list" label="List" />
             <btn-option v-model="page.view" value="grid" label="Grid" />
+        </btn-toggle>
+        <btn-toggle id="sizes" size="lg" color="positive" text-color="dark" rounded clearable dense>
+            <btn-option v-model="page.size" value="s" label="S" />
+            <btn-option v-model="page.size" value="m" label="M" />
+        </btn-toggle>
+        <btn-toggle id="wide" spread flat>
+            <btn-option v-model="page.size" value="l" label="L" />
+            <btn-option v-model="page.size" value="xl" label="Extra large" />
+        </btn-toggle>
+        <btn-toggle id="high" vertical stack>
+            <btn-option v-model="page.size" value="1" label="One" icon="add" />
+            <btn-option v-model="page.size" value="2" label="One and a half" icon="add" />
+        </btn-toggle>
+        <btn-toggle readonly><btn-option v-model="page.view" value="no" label="Fixed" /></btn-toggle>
+        <btn-toggle disable><btn-option v-model="page.view" value="off" label="Off" /></btn-toggle>
+        <btn-toggle id="many">
+            <btn-option v-model="page.view" value="a" label="Every day" />
+            <btn-option v-model="page.view" value="b" label="Every week" />
+            <btn-option v-model="page.view" value="c" label="Every month" />
+            <btn-option v-model="page.view" value="d" label="Every year" />
         </btn-toggle>
     </col>
 </template>

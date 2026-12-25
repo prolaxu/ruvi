@@ -1,8 +1,36 @@
 <import src="ruvi:kit/navigation/breadcrumbs" />
 <import src="ruvi:kit/navigation/breadcrumb" />
 
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub more: bool,
+    #[ruvi(max = 12)]
+    pub many: Vec<Many>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Many {
+    pub name: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.many = (0..12).map(|n| Many { name: format!("Folder {n}") }).collect();
+    }
+}
+</rscript>
+
 <template title="breadcrumbs">
     <col class="gap-4">
         <breadcrumbs><breadcrumb label="Home" /><breadcrumb label="Here" last /></breadcrumbs>
+        <col v-if="page.more" class="gap-4">
+            <breadcrumbs separator=">" separator-color="negative" active-color="positive" gutter="lg" align="right">
+                <breadcrumb label="A" /><breadcrumb label="B" last />
+            </breadcrumbs>
+            <breadcrumbs>
+                <breadcrumb v-for="n in page.many" :label="n.name" />
+            </breadcrumbs>
+        </col>
     </col>
 </template>

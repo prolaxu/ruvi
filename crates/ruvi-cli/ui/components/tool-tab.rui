@@ -1,0 +1,25 @@
+<!-- A tab. In a narrow window only the open one says its name. -->
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: String,
+    pub name: String,
+    pub label: String,
+    pub icon: String,
+    /// Something in it is wrong.
+    pub alert: bool,
+}
+</rscript>
+
+<template>
+    <box role="tab" class="w-fit h-9 justify-end hover:bg-white/5" :aria-label="label" :aria-selected="model == name" @click="model = name">
+        <row class="w-fit h-[34] px-2.5 gap-1.5 items-center">
+            <icon :name="icon" class="text-xs" :color="alert ? $negative : model == name ? $info : $faint" />
+            <text v-if="model == name" class="text-xs font-semibold text-text whitespace-nowrap">{{ label }}</text>
+            <text v-if="model != name" class="hidden md:block text-xs font-medium text-muted whitespace-nowrap">{{ label }}</text>
+        </row>
+        <box class="h-0.5" :bg="model == name ? $info : #00000000" />
+    </box>
+</template>

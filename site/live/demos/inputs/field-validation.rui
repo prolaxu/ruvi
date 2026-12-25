@@ -1,0 +1,22 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub email: String,
+}
+
+impl Page {
+    pub fn bad(&self) -> bool {
+        !self.email.is_empty() && !self.email.contains('@')
+    }
+}
+</rscript>
+
+<template title="Checking what is typed" height="190">
+    <col class="p-6">
+        <field label="Email" hint="Only used to sign in" :error="page.bad" error-message="An address has an @ in it">
+            <input v-model="page.email" placeholder="ada@example.org" />
+        </field>
+    </col>
+</template>

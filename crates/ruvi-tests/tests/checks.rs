@@ -46,6 +46,16 @@ fn text_that_does_not_fit() {
 }
 
 #[test]
+fn text_that_can_be_scrolled_to_is_not_cut_off() {
+    assert_eq!(
+        show("scrolled").issues(),
+        [],
+        "the box is around the <scroll>"
+    );
+    assert_eq!(only("inner").kind, "cut-off", "this one is in it");
+}
+
+#[test]
 fn text_that_can_not_be_read() {
     let dark = only("dark");
     assert_eq!((dark.kind, dark.level), ("contrast", Level::Warning));

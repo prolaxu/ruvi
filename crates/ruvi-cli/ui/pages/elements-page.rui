@@ -1,49 +1,89 @@
 <!-- The app's elements as a tree, and the one picked: where it was written,
-     how it looks, and its classes to edit. -->
-<import src="ruvi:kit" />
+     what it is given, how it is laid out and looks, and its classes to edit. -->
+<import src="../theme.rui" />
+<import src="../components/tool-btn.rui" />
+<import src="../components/find-box.rui" />
+<import src="../components/fact.rui" />
+<import src="../components/box-model.rui" />
 <rscript src="../stores/tools.rs" />
 
 <template>
-    <row height="fill">
-        <col class="h-full p-3 gap-2">
-            <row class="gap-3 items-center">
-                <btn dense :label="tools.picking ? 'Click it in the app' : 'Pick'" icon="search" @click="tools.start_picking" />
-                <search v-model="tools.find" placeholder="Find a tag, text or file" @change="tools.list_elements" />
-                <box class="w-fit"><checkbox v-model="tools.inside" label="Built-in parts" @click="tools.toggle_inside" /></box>
+    <row height="fill" class="flex-col md:flex-row">
+        <col height="fill" class="md:h-full">
+            <row class="bar">
+                <btn v-if="!tools.picking" size="xs" outline color="info" label="Pick" icon="crosshairs" @click="tools.start_picking" />
+                <btn v-else size="xs" color="info" label="Click it in the app" icon="crosshairs" @click="tools.start_picking" />
+                <find-box v-model="tools.find" placeholder="Find a tag, text or file" @change="tools.list_elements" />
+                <tool-btn icon="expand_more" label="Open all" @click="tools.open_all" />
+                <tool-btn icon="expand_less" label="Close all" @click="tools.close_all" />
+                <tool-btn icon="cube" :on="tools.inside" label="List what is in built-in parts" @click="tools.inside = !tools.inside; tools.toggle_inside()" />
             </row>
-            <scroll height="fill">
-                <row v-for="(e, i) in tools.elements" virtual class="h-7 px-2 gap-2 items-center rounded-md hover:bg-white/5"
+            <empty-state v-if="tools.elements.len == 0" icon="code" :title="tools.find == '' ? 'No app yet' : 'Nothing found'"
+                         :note="tools.find == '' ? 'Its elements are listed here once it runs.' : 'No tag, text or file has that in it.'" />
+            <scroll id="elements" height="fill" class="px-1 pb-1">
+                <row v-for="(e, i) in tools.elements" virtual id="element" class="line"
                      :bg="e.picked ? #38bdf82e : #00000000" @click="tools.pick_row(i)">
-                    <box class="h-px" :width="e.indent" />
-                    <box class="w-fit"><text class="text-[13] font-medium whitespace-nowrap" :color="e.color">{{ e.name }}</text></box>
-                    <col><text class="text-xs text-muted whitespace-nowrap">{{ e.text }}</text></col>
+                    <row class="w-fit h-full items-center">
+                        <box class="h-px" :width="e.indent" />
+                        <box v-if="!e.leaf" class="w-4 h-6 justify-center items-center rounded hover:bg-white/10" :aria-label="e.open ? 'Close' : 'Open'" @click="tools.fold(i)">
+                            <icon :name="e.open ? 'expand_more' : 'chevron_right'" class="text-[11] text-muted" />
+                        </box>
+                        <box v-if="e.leaf" class="w-4 h-px" />
+                    </row>
+                    <box class="w-fit"><text class="text-xs font-mono whitespace-nowrap" :color="e.color">{{ e.name }}</text></box>
+                    <col><text class="text-xs text-muted truncate">{{ e.text }}</text></col>
+                    <box v-if="e.note != ''" class="w-fit"><text class="text-[11] text-faint whitespace-nowrap">{{ e.note }}</text></box>
                 </row>
             </scroll>
         </col>
-        <scroll class="w-[380] h-full p-4 gap-3 bg-surface">
-            <col v-if="tools.picked == 0" class="gap-2">
-                <text class="text-sm text-text">Nothing picked</text>
-                <text class="text-xs text-muted">Press Pick, or Ctrl+Shift+C in the app, and click an element there. Or choose one from the list.</text>
-            </col>
+        <scroll class="detail w-full h-full md:w-[400]">
+            <empty-state v-if="tools.picked == 0" icon="crosshairs" title="Nothing picked"
+                         note="Choose an element in the list. Or press Pick, or Ctrl+Shift+C in the app, and click it there." />
             <col v-else class="gap-3">
-                <text class="text-base font-semibold text-text">{{ tools.tag }}</text>
-                <row class="gap-2 items-center">
-                    <col><text class="text-xs text-muted">{{ tools.place }}</text></col>
-                    <btn v-if="tools.can_edit" dense flat label="Open" @click="tools.open_editor" />
+                <row v-if="tools.crumbs.len > 0" class="gap-1 flex-wrap items-center">
+                    <row v-for="(c, i) in tools.crumbs" class="w-fit gap-1 items-center">
+                        <box id="crumb" class="w-fit px-1 rounded hover:bg-white/10" @click="tools.pick_crumb(i)"><text class="text-[11] text-muted whitespace-nowrap">{{ c.name }}</text></box>
+                        <icon name="chevron_right" class="text-[9] text-faint" />
+                    </row>
                 </row>
                 <col class="gap-1">
-                    <text class="text-xs text-text">{{ tools.size }}</text>
-                    <text class="text-xs text-muted">{{ tools.looks }}</text>
+                    <row class="gap-1 items-center">
+                        <col><text class="text-sm font-semibold font-mono text-text truncate">{{ tools.tag }}</text></col>
+                        <tool-btn icon="copy" label="Copy where it is" @click="tools.copy_place" />
+                        <tool-btn v-if="tools.can_edit" icon="open_in_new" label="Open in the editor (Ctrl+E)" @click="tools.open_editor" />
+                    </row>
+                    <text class="text-xs text-muted">{{ tools.place }}</text>
+                    <text v-if="tools.written != '' && tools.can_edit" class="text-[11] font-mono text-faint">{{ tools.written }}</text>
                 </col>
-                <text v-if="tools.written != ''" class="text-xs text-faint">{{ tools.written }}</text>
-                <col v-if="tools.can_edit" class="gap-2">
-                    <input v-model="tools.classes" label="class" placeholder="p-4 gap-2 rounded-xl bg-surface" @submit="tools.save_classes" />
-                    <row class="gap-3 items-center">
-                        <btn dense label="Save to file" @click="tools.save_classes" />
+                <col v-if="tools.can_edit" class="gap-1.5">
+                    <text class="heading">CLASS</text>
+                    <box v-model="tools.classes" class="min-h-8 px-2 py-1.5 rounded-md border border-line bg-bg justify-center" aria-label="Classes" @submit="tools.save_classes">
+                        <row class="items-center">
+                            <text class="text-xs font-mono text-text whitespace-nowrap">{{ tools.classes }}</text>
+                            <text v-if="tools.classes == ''" class="text-xs font-mono text-faint whitespace-nowrap">p-4 gap-2 rounded-xl</text>
+                        </row>
+                    </box>
+                    <row class="gap-2 items-center">
+                        <btn size="xs" label="Save to file" @click="tools.save_classes" />
+                        <col><text v-if="tools.edit_note != ''" class="text-xs" :color="tools.edit_bad ? $negative : $positive">{{ tools.edit_note }}</text></col>
                     </row>
                 </col>
-                <text v-if="tools.edit_note != ''" class="text-xs" :color="tools.edit_bad ? $negative : $positive">{{ tools.edit_note }}</text>
                 <text v-if="!tools.can_edit" class="text-xs text-muted">Part of a built-in component. Its colors and sizes come from the props and classes where it is used.</text>
+                <col v-if="tools.attributes.len > 0" class="gap-1">
+                    <text class="heading">PROPS AND EVENTS</text>
+                    <fact v-for="a in tools.attributes" :name="a.name" :text="a.text" :note="a.note == '' ? '' : 'now ' + a.note" :color="a.color" />
+                </col>
+                <col class="gap-1.5">
+                    <text class="heading">LAYOUT</text>
+                    <box-model />
+                    <fact v-for="l in tools.layout" :name="l.name" :text="l.text" />
+                </col>
+                <col v-if="tools.looks.len > 0" class="gap-1">
+                    <text class="heading">LOOKS</text>
+                    <fact v-for="l in tools.looks" :name="l.name" :text="l.text">
+                        <box v-if="!l.leaf" class="w-4 h-4 rounded border border-white/25" :bg="l.color" />
+                    </fact>
+                </col>
             </col>
         </scroll>
     </row>

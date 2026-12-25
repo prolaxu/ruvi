@@ -1,0 +1,16 @@
+<import src="ruvi:kit" />
+
+
+<template title="More than fits" height="240">
+    <col class="p-6 gap-4">
+        <toolbar>
+            <btn icon="menu" flat round aria-label="Menu" />
+            <toolbar-title title="A title that is too long for a phone ends in dots" />
+            <btn icon="search" flat round aria-label="Search" />
+        </toolbar>
+        <toolbar wrap dense>
+            <btn label="Bold" flat dense /><btn label="Italic" flat dense /><btn label="Underline" flat dense />
+            <btn label="Link" flat dense /><btn label="Picture" flat dense /><btn label="Table" flat dense />
+        </toolbar>
+    </col>
+</template>

@@ -1,0 +1,25 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub open: bool,
+    #[ruvi(default = true)]
+    pub done: bool,
+    pub mine: bool,
+}
+</rscript>
+
+<template title="More than a menu" height="260">
+    <row class="p-6">
+        <box class="w-fit">
+            <btn label="Filter" outline icon="filter" @click="page.open = true" />
+            <popover v-model="page.open" width="220">
+                <col class="p-3 gap-1">
+                    <checkbox v-model="page.done" label="Finished" />
+                    <checkbox v-model="page.mine" label="Only mine" />
+                </col>
+            </popover>
+        </box>
+    </row>
+</template>

@@ -10,6 +10,37 @@ impl<'a, 'input> Ctx<'a, 'input> {
         self.alias.iter().chain(self.outer.iter().rev())
     }
 
+    /// The id of the component being parsed, 0 for the page.
+    pub(super) fn frame_id(&self) -> usize {
+        self.frames.last().map_or(0, |f| f.id)
+    }
+
+    /// The `v-for` around that calls its item or index `name`, as written or
+    /// as a `row_mark`. The names of the component (or page) this is written
+    /// in come first: in others, the same name can mean another row.
+    pub(super) fn row_named(&self, name: &str) -> Option<(&Alias, RowName)> {
+        let (id, name) = match row_marked(name) {
+            Some((id, name)) => (Some(id), name),
+            None => (None, name),
+        };
+        let is = |a: &Alias| match () {
+            _ if a.item == name => Some(RowName::Item),
+            _ if a.index.as_deref() == Some(name) => Some(RowName::Index),
+            _ => None,
+        };
+        let find = |here: &dyn Fn(&Alias) -> bool| {
+            let mut around = self.rows_around().filter(|a| here(a));
+            around.find_map(|a| Some((a, is(a)?)))
+        };
+        match id {
+            Some(id) => find(&|a| a.id == id),
+            None => {
+                let here = self.frame_id();
+                find(&|a| a.frame == here).or_else(|| find(&|_| true))
+            }
+        }
+    }
+
     /// Whether the innermost `v-for` around is `virtual`.
     pub(super) fn for_virtual(&self) -> bool {
         self.for_node.is_some_and(|n| self.has(n, "virtual"))
@@ -94,8 +125,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// The list that `path` names here: one of an item around, or a store's.
     fn list_at(&mut self, node: XNode, path: &str) -> Result<usize, Error> {
         if let Some((head, field)) = path.split_once('.') {
-            let of = self.rows_around().find(|a| a.item == head).map(|a| a.list);
-            if let Some(l) = of {
+            if let Some((a, RowName::Item)) = self.row_named(head) {
+                let l = a.list;
                 let l = self.nested_list(node, l, field)?;
                 return Ok(self.list_here(l));
             }
@@ -202,34 +233,31 @@ impl<'a, 'input> Ctx<'a, 'input> {
             .and_then(|n| n.strip_suffix(')'))
             .unwrap_or(names);
         let mut parts = names.split(',').map(str::trim);
-        let mut item = parts
+        let item = parts
             .next()
             .filter(|s| !s.is_empty())
             .ok_or_else(bad)?
             .to_string();
-        let mut index = parts.next().map(str::to_string);
+        let index = parts.next().map(str::to_string);
         if parts.next().is_some() {
             return Err(bad());
         }
         let list = self.list_at(node, path.trim())?;
-        // A component's own names don't clash with those of the page it is
-        // used in: there, they stand for others.
-        let mut renamed = Vec::new();
-        for n in std::iter::once(&mut item).chain(index.as_mut()) {
+        if index.as_ref() == Some(&item) {
+            return Err(self.err(
+                node,
+                format!("v-for calls both the item and its index '{item}'; pick another"),
+            ));
+        }
+        for n in std::iter::once(&item).chain(&index) {
             self.check_rust_name(node, n, "v-for name")?;
-            let taken = |a: &&Alias| a.item == *n || a.index.as_ref() == Some(&*n);
-            let taken = self.rows_around().find(taken).map(|a| a.frame);
-            if let Some(frame) = taken {
-                if frame == self.frames.len() {
-                    return Err(self.err(
-                        node,
-                        format!("v-for name '{n}' is already the outer v-for's; pick another"),
-                    ));
-                }
-                let new = format!("{n}_in_{}", self.frames.len());
-                let frame = self.frames.last_mut().expect("a component");
-                let was = frame.props.insert(n.clone(), Prop::bound(new.clone()));
-                renamed.push((std::mem::replace(n, new), was));
+            // In another component the same name stands for another row.
+            let taken = self.row_named(n).map(|(a, _)| a.frame);
+            if taken == Some(self.frame_id()) {
+                return Err(self.err(
+                    node,
+                    format!("v-for name '{n}' is already the outer v-for's; pick another"),
+                ));
             }
             if self.stores.iter().any(|s| s.name == *n) {
                 return Err(self.err(
@@ -238,16 +266,29 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ));
             }
         }
+        // Over a prop or a slot's value of the same name.
+        let names: Vec<String> = std::iter::once(&item).chain(&index).cloned().collect();
+        let props = |cx: &mut Self| match cx.frames.last_mut() {
+            Some(f) => std::mem::take(&mut f.props),
+            None => std::mem::take(&mut cx.slot_props),
+        };
+        let mut hidden = props(self);
+        let kept: Vec<_> = names.iter().map(|n| hidden.remove_entry(n)).collect();
+        self.set_props(hidden);
         let r = self.rows(node, clip, flow, list, item, index);
-        if let Some(frame) = self.frames.last_mut() {
-            for (n, was) in renamed {
-                match was {
-                    Some(p) => frame.props.insert(n, p),
-                    None => frame.props.remove(&n),
-                };
-            }
-        }
+        let mut back = props(self);
+        back.extend(kept.into_iter().flatten());
+        self.set_props(back);
         r
+    }
+
+    /// The names that `sub` fills in where this is.
+    pub(super) fn set_props(&mut self, props: HashMap<String, Prop>) {
+        self.props_set += 1;
+        match self.frames.last_mut() {
+            Some(f) => f.props = props,
+            None => self.slot_props = props,
+        }
     }
 
     /// The rows of `list` on the element `node`, each called `item`.
@@ -302,12 +343,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let room = self.room;
         self.room *= max;
         self.outer.extend(self.alias.take());
+        self.used += 1;
+        let id = self.used;
         self.alias = Some(Alias {
             item,
             index,
             list,
             key,
-            frame: self.frames.len(),
+            frame: self.frame_id(),
+            id,
         });
         let outer_for = self.for_node.replace(node);
         let around = self.in_virtual;
@@ -463,4 +507,23 @@ impl<'a, 'input> Ctx<'a, 'input> {
         self.attach();
         Ok(list)
     }
+}
+
+/// What a name in a `v-for` stands for.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum RowName {
+    Item,
+    Index,
+}
+
+/// The item or index `name` of the `v-for` with this id, for where the name
+/// alone could mean another: in a component it is given to.
+pub(super) fn row_mark(id: usize, name: &str) -> String {
+    format!("{}{id}_{name}", expr::ROW)
+}
+
+/// The id and the name of a `row_mark`.
+fn row_marked(src: &str) -> Option<(usize, &str)> {
+    let (id, name) = src.strip_prefix(expr::ROW)?.split_once('_')?;
+    Some((id.parse().ok()?, name))
 }

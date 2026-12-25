@@ -1,0 +1,20 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub saved: bool,
+    pub lost: bool,
+}
+</rscript>
+
+<template title="Messages that go away" height="260">
+    <col class="p-6">
+        <row class="gap-3 flex-wrap">
+            <btn label="Save" @click="page.saved = true" />
+            <btn label="Lose the connection" color="negative" outline @click="page.lost = true" />
+        </row>
+        <notify v-model="page.saved" message="Saved" caption="Closes after 5 seconds" icon="check" color="positive" />
+        <notify v-model="page.lost" message="Offline" caption="Stays until it is closed" icon="warning" color="negative" position="bottom" timeout="0" />
+    </col>
+</template>

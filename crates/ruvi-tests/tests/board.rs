@@ -72,3 +72,14 @@ fn one_that_scrolls_sideways_in_a_row() {
     assert_eq!(s.place_of("wide").unwrap().x, at.x - 50.0);
     s.check();
 }
+
+#[test]
+fn holds_up_under_stress() {
+    let card = |n: usize| ui::Card {
+        name: n.to_string(),
+    };
+    crate::stress::stress(screen, |ui, n| match ui.board.columns.last_mut() {
+        Some(c) if n % 4 > 0 => crate::stress::shuffle(&mut c.cards, n / 4, card),
+        _ => crate::stress::shuffle(&mut ui.board.columns, n / 4, ui::Column::numbered),
+    });
+}

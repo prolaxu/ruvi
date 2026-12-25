@@ -6,6 +6,7 @@ pub struct Page {
     pub open: bool,
     pub over: bool,
     pub hits: u32,
+    pub stuck: bool,
 }
 </rscript>
 
@@ -18,5 +19,8 @@ pub struct Page {
         <box class="w-40 h-10" @click="page.over = true"><text>Above</text>
             <popover v-model="page.over" above><text>Over it</text></popover>
         </box>
+        <row class="pl-10"><box id="host" class="w-80 h-10" @click="page.stuck = true"><text>Stuck</text>
+            <popover v-model="page.stuck" fit align="right" offset="10" max-height="100" persistent><box class="h-[300]"><text>Held</text></box></popover>
+        </box></row>
     </col>
 </template>

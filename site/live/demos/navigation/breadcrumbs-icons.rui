@@ -1,0 +1,19 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub went: String,
+}
+</rscript>
+
+<template title="Icons and a separator" height="110">
+    <col class="p-6 gap-3">
+        <breadcrumbs separator="›" separator-color="primary" active-color="primary">
+            <breadcrumb label="Home" icon="home" @click="page.went = 'Home'" />
+            <breadcrumb label="Files" icon="folder" @click="page.went = 'Files'" />
+            <breadcrumb label="Photos" last />
+        </breadcrumbs>
+        <text v-if="page.went != ''" class="text-sm text-muted">To {{ page.went }}</text>
+    </col>
+</template>

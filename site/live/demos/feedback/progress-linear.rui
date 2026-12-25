@@ -1,0 +1,11 @@
+<import src="ruvi:kit" />
+
+<template title="Bars" height="166">
+    <col class="p-6 gap-5">
+        <linear-progress value="0.3" :buffer="0.6" />
+        <linear-progress value="0.6" color="positive" size="14" />
+        <linear-progress value="0.6" color="warning" :rounded="false" reverse />
+        <linear-progress value="0.6" color="info" track-color="surface-2" />
+        <linear-progress indeterminate color="secondary" />
+    </col>
+</template>

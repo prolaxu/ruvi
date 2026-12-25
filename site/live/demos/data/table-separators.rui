@@ -1,0 +1,17 @@
+<import src="ruvi:kit" />
+
+
+<template title="Lines, and less space" height="370">
+    <col class="p-6 gap-4">
+        <markup-table separator="horizontal" dense>
+            <tr header><td label="Name" header /><td label="Stars" header align="right" /></tr>
+            <tr><td label="ruvi" /><td label="120" align="right" /></tr>
+            <tr><td label="wgpu" /><td label="13,000" align="right" /></tr>
+        </markup-table>
+        <markup-table separator="cell" dense flat square>
+            <tr header><td label="Name" header /><td label="Stars" header align="right" /></tr>
+            <tr><td label="ruvi" /><td label="120" align="right" /></tr>
+            <tr><td label="wgpu" /><td label="13,000" align="right" /></tr>
+        </markup-table>
+    </col>
+</template>

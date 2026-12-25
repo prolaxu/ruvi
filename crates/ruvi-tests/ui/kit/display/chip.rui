@@ -7,6 +7,21 @@ pub struct Page {
     pub clicked: u32,
     pub on: bool,
     pub off: bool,
+    #[ruvi(default = true)]
+    pub there: bool,
+    #[ruvi(max = 5)]
+    pub tags: Vec<Tag>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Tag {
+    pub name: String,
+}
+
+impl Page {
+    pub fn drop_tag(&mut self, i: usize) {
+        self.tags.remove(i);
+    }
 }
 </rscript>
 
@@ -17,8 +32,21 @@ pub struct Page {
         <chip label="Hot" icon="star" color="negative" selected />
         <chip label="Line" outline />
         <chip label="Tight" dense />
+        <chip label="Mine" v-model="page.there" removable />
         <chip label="Still" clickable="false" />
         <chip label="Filter" :selected="page.on" @click="page.on = !page.on" />
+        <chip label="Green" outline color="positive" />
+        <chip label="Yellow" text-color="warning" icon-right="add" />
+        <chip label="Square" square />
+        <chip label="Liked" icon="star" icon-selected="check" :selected="page.on" />
+        <chip label="Extra" size="xl" />
+        <chip label="Small" size="xs" />
+        <chip label="Gone" dense removable icon-remove="delete" remove-aria-label="Throw away" @remove="page.removed += 10" />
+        <chip id="cut" label="A chip with a text that is longer than the window is wide, so it ends in dots" removable @remove="page.removed += 100" />
+        <chip><text>Inside</text></chip>
+        <row class="gap-2 flex-wrap">
+            <chip v-for="(t, i) in page.tags" :label="t.name" removable @remove="page.drop_tag(i)" />
+        </row>
         <chip label="Off" disable removable @remove="page.off = true" />
     </col>
 </template>

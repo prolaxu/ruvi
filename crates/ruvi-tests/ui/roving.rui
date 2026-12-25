@@ -1,0 +1,34 @@
+<!-- Arrow keys between the items of a tablist, a radiogroup and a toolbar. -->
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub at: String,
+    pub off: bool,
+    #[ruvi(max = 3)]
+    pub rows: Vec<Row>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub name: String,
+}
+</rscript>
+
+<template title="roving">
+    <col class="gap-4">
+        <row role="tablist" class="gap-1">
+            <box role="tab" class="h-8 w-20" @click="page.at = 'one'"><text>One</text></box>
+            <box role="tab" class="h-8 w-20" :disabled="page.off" @click="page.at = 'two'"><text>Two</text></box>
+            <box role="tab" class="h-8 w-20" @click="page.at = 'three'"><text>Three</text></box>
+        </row>
+        <col role="radiogroup" class="gap-1">
+            <box role="radio" class="h-8 w-20" @click="page.at = 'up'"><text>Up</text></box>
+            <box role="radio" class="h-8 w-20" @click="page.at = 'down'"><text>Down</text></box>
+        </col>
+        <row v-for="(r, i) in page.rows" role="toolbar" class="gap-1">
+            <box class="h-8 w-20" @click="page.at = 'cut ' + i"><text>{{ 'Cut ' + r.name }}</text></box>
+            <box class="h-8 w-20" @click="page.at = 'paste ' + i"><text>{{ 'Paste ' + r.name }}</text></box>
+        </row>
+        <box class="h-8 w-20" @click="page.at = 'after'"><text>After</text></box>
+    </col>
+</template>

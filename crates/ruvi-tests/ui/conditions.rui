@@ -1,0 +1,40 @@
+<!-- Statements behind a condition: `open && page.close`. -->
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 4)]
+    pub cups: Vec<Cup>,
+    pub open: bool,
+    pub said: String,
+    pub outer: i32,
+}
+
+#[derive(ruvi::Item)]
+pub struct Cup {
+    pub name: String,
+    pub count: i32,
+}
+
+impl Page {
+    pub fn empty(&mut self) {
+        self.cups.iter_mut().for_each(|c| c.count = 0);
+    }
+}
+</rscript>
+
+<template title="conditions" width="400" height="400">
+    <col class="p-4 gap-2" @keydown.right="page.outer += 1">
+        <text>said {{ page.said }}</text>
+        <text>outer {{ page.outer }}</text>
+        <box id="fold" class="min-h-6 px-2" @click="page.open = !page.open"
+             @keydown.right="!page.open && page.open = true" @keydown.left="page.open && page.open = false; page.outer > 5 && page.outer = 0">
+            <text>{{ page.open ? 'open' : 'closed' }}</text>
+        </box>
+        <row v-for="c in page.cups" class="gap-2">
+            <box class="min-h-6 px-2" @click="c.count < 2 && c.count += 1; page.said = c.name + c.count; page.open && c.count == 2 && page.empty">
+                <text>fill {{ c.name }}</text>
+            </box>
+            <text>{{ c.name }} has {{ c.count }}</text>
+        </row>
+    </col>
+</template>

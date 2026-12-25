@@ -1,28 +1,89 @@
-<!-- Two panes side by side, with a bar to drag between them:
+<!-- Two panes with a bar to drag between them:
      <splitter v-model="page.split"><template #before>...</template><template #after>...</template></splitter>.
-     `model` is how much the first one has, in percent. The left and right keys move the bar too. -->
+     `model` is how much the first one has, in percent. The arrow keys, Home and End move the bar too.
+     With `horizontal` the panes are above each other, and it needs a height, like class="h-80". -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The part the first pane has, in `unit`s.
     pub model: f32,
+    /// The least that pane gets, in `unit`s.
     #[ruvi(default = 10)]
     pub min: f32,
+    /// The most that pane gets, in `unit`s.
     #[ruvi(default = 90)]
     pub max: f32,
+    /// The bar can't be moved.
     pub disable: bool,
+    /// The panes are above each other.
+    pub horizontal: bool,
+    /// `model` is the size of the second pane.
+    pub reverse: bool,
+    /// `%`, or `px` for a pane that stays as wide when the window doesn't: give `min` and `max` in pixels then.
+    #[ruvi(default = "%")]
+    pub unit: String,
+    /// What a screen reader calls the bar.
+    #[ruvi(default = "Resize")]
+    pub separator_aria_label: String,
+}
+
+/// Its own state: one copy per use.
+#[derive(ruvi::Store)]
+pub struct RuviSplitter {
+    /// Where the bar was dragged to, also past its limits.
+    pub to: f32,
 }
 </rscript>
 
 <template>
     <row bg="transparent">
-        <box class="overflow-hidden" :width="clamp(model, min, max) + '%'"><slot name="before" /></box>
-        <box role="slider" aria-label="Resize" :aria-valuenow="model" :aria-valuemin="min" :aria-valuemax="max" class="w-3 h-full min-h-10 items-center rounded hover:bg-white/8 transition-160" :disabled="disable"
-             @keydown.left="model = clamp(model - 5, min, max)" @keydown.right="model = clamp(model + 5, min, max)"
-             @drag.parent="model = clamp($event.x * 100, min, max)">
-            <box class="w-px h-full bg-line" />
+        <!-- Side by side, as tall as the taller one. -->
+        <box v-if="!horizontal && !reverse && unit == '%'" class="overflow-hidden" :width="clamp(model, min, max) + '%'"><slot name="before" /></box>
+        <box v-else-if="!horizontal && !reverse" class="overflow-hidden" :width="clamp(model, min, max)"><slot name="before" /></box>
+        <box v-else-if="!horizontal" class="overflow-hidden"><slot name="before" /></box>
+        <!-- Above each other: each placed from the edge it is at. -->
+        <box v-else-if="unit == '%'" class="absolute inset-x-0 top-0 pb-1.5 overflow-hidden" :bottom="(reverse ? clamp(model, min, max) : 100 - clamp(model, min, max)) + '%'"><slot name="before" /></box>
+        <box v-else-if="reverse" class="absolute inset-x-0 top-0 pb-1.5 overflow-hidden" :bottom="clamp(model, min, max)"><slot name="before" /></box>
+        <box v-else class="absolute inset-x-0 top-0 pb-1.5 overflow-hidden" :height="clamp(model, min, max)"><slot name="before" /></box>
+        <!-- With `reverse`, a screen reader hears where the bar is: "more" moves it on, like the Right key. -->
+        <box v-if="!horizontal" role="slider" :aria-label="separator_aria_label" :aria-valuenow="reverse ? (unit == 'px' ? max : 100) - clamp(model, min, max) : clamp(model, min, max)" :aria-valuemin="unit == 'px' && !reverse ? min : 0" :aria-valuemax="unit != 'px' ? 100 : reverse ? max - min : max"
+             class="w-3 h-full min-h-10 items-center justify-center rounded hover:bg-white/8 transition-160" :disabled="disable"
+             @keydown.left="model = clamp(model - (unit == 'px' ? 16 : 5) * (reverse ? -1 : 1), min, max)" @keydown.right="model = clamp(model + (unit == 'px' ? 16 : 5) * (reverse ? -1 : 1), min, max)"
+             @keydown.home="model = reverse ? max : min" @keydown.end="model = reverse ? min : max"
+             @drag.parent="to = unit == 'px' ? ($event.start ? model : to) + $event.dx * (reverse ? -1 : 1) : reverse ? 100 - $event.x * 100 : $event.x * 100; model = clamp(to, min, max)">
+            <slot name="separator"><box class="w-px h-full bg-line" /></slot>
         </box>
-        <box class="overflow-hidden"><slot name="after" /></box>
+        <box v-else-if="unit == '%'" role="slider" :aria-label="separator_aria_label" :aria-valuenow="reverse ? 100 - clamp(model, min, max) : clamp(model, min, max)" aria-valuemin="0" aria-valuemax="100"
+             class="absolute inset-x-0 h-3 -mt-1.5 items-center justify-center rounded hover:bg-white/8 transition-160" :top="(reverse ? 100 - clamp(model, min, max) : clamp(model, min, max)) + '%'" :disabled="disable"
+             @keydown.up="model = clamp(model - (reverse ? -5 : 5), min, max)" @keydown.down="model = clamp(model + (reverse ? -5 : 5), min, max)"
+             @keydown.left="model = clamp(model - (reverse ? -5 : 5), min, max)" @keydown.right="model = clamp(model + (reverse ? -5 : 5), min, max)"
+             @keydown.home="model = reverse ? max : min" @keydown.end="model = reverse ? min : max"
+             @drag.parent="model = clamp(reverse ? 100 - $event.y * 100 : $event.y * 100, min, max)">
+            <slot name="separator"><box class="h-px bg-line" /></slot>
+        </box>
+        <box v-else-if="reverse" role="slider" :aria-label="separator_aria_label" :aria-valuenow="max - clamp(model, min, max)" aria-valuemin="0" :aria-valuemax="max - min"
+             class="absolute inset-x-0 h-3 -mb-1.5 items-center justify-center rounded hover:bg-white/8 transition-160" :bottom="clamp(model, min, max)" :disabled="disable"
+             @keydown.up="model = clamp(model + 16, min, max)" @keydown.down="model = clamp(model - 16, min, max)"
+             @keydown.left="model = clamp(model + 16, min, max)" @keydown.right="model = clamp(model - 16, min, max)"
+             @keydown.home="model = max" @keydown.end="model = min"
+             @drag.parent="to = ($event.start ? model : to) - $event.dy; model = clamp(to, min, max)">
+            <slot name="separator"><box class="h-px bg-line" /></slot>
+        </box>
+        <box v-else role="slider" :aria-label="separator_aria_label" :aria-valuenow="clamp(model, min, max)" :aria-valuemin="min" :aria-valuemax="max"
+             class="absolute inset-x-0 h-3 -mt-1.5 items-center justify-center rounded hover:bg-white/8 transition-160" :top="clamp(model, min, max)" :disabled="disable"
+             @keydown.up="model = clamp(model - 16, min, max)" @keydown.down="model = clamp(model + 16, min, max)"
+             @keydown.left="model = clamp(model - 16, min, max)" @keydown.right="model = clamp(model + 16, min, max)"
+             @keydown.home="model = min" @keydown.end="model = max"
+             @drag.parent="to = ($event.start ? model : to) + $event.dy; model = clamp(to, min, max)">
+            <slot name="separator"><box class="h-px bg-line" /></slot>
+        </box>
+        <box v-if="!horizontal && reverse && unit == '%'" class="overflow-hidden" :width="clamp(model, min, max) + '%'"><slot name="after" /></box>
+        <box v-else-if="!horizontal && reverse" class="overflow-hidden" :width="clamp(model, min, max)"><slot name="after" /></box>
+        <box v-else-if="!horizontal" class="overflow-hidden"><slot name="after" /></box>
+        <box v-else-if="unit == '%'" class="absolute inset-x-0 bottom-0 pt-1.5 overflow-hidden" :top="(reverse ? 100 - clamp(model, min, max) : clamp(model, min, max)) + '%'"><slot name="after" /></box>
+        <box v-else-if="reverse" class="absolute inset-x-0 bottom-0 pt-1.5 overflow-hidden" :height="clamp(model, min, max)"><slot name="after" /></box>
+        <box v-else class="absolute inset-x-0 bottom-0 pt-1.5 overflow-hidden" :top="clamp(model, min, max)"><slot name="after" /></box>
     </row>
 </template>

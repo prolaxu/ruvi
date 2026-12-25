@@ -1,25 +1,57 @@
 <!-- Every store and its fields, live. Click a bool to change it, anything else
      to type a new value. -->
-<import src="ruvi:kit" />
+<import src="../theme.rui" />
+<import src="../components/tool-btn.rui" />
+<import src="../components/find-box.rui" />
 <rscript src="../stores/tools.rs" />
 
 <template>
-    <col height="fill" class="p-3 gap-2">
-        <row class="gap-3 items-center">
-            <search v-model="tools.find_field" placeholder="Find a field" @change="tools.list_fields" />
-        </row>
-        <scroll height="fill">
-            <row v-for="(f, i) in tools.fields" virtual class="h-7 px-2 gap-3 items-center rounded-md hover:bg-white/5"
-                 :bg="f.picked ? #38bdf82e : #00000000" @click="tools.pick_field(i)">
-                <box class="h-px" :width="f.indent" />
-                <box class="w-fit"><text class="text-[13] font-medium text-text whitespace-nowrap">{{ f.name }}</text></box>
-                <col><text class="text-[13] whitespace-nowrap" :color="f.color">{{ f.text }}</text></col>
+    <row height="fill" class="flex-col md:flex-row">
+        <col height="fill" class="md:h-full">
+            <row class="bar">
+                <find-box v-model="tools.find_field" placeholder="Find a field or a value" @change="tools.list_fields" />
+                <tool-btn icon="copy" :label="tools.field == '' ? 'Copy all of it as JSON' : 'Copy ' + tools.field + ' as JSON'" @click="tools.copy_json" />
             </row>
+            <empty-state v-if="tools.fields.len == 0" icon="database" :title="tools.find_field == '' ? 'No state' : 'Nothing found'"
+                         :note="tools.find_field == '' ? 'The stores of the app are listed here once it runs.' : 'No field or value has that in it.'" />
+            <scroll id="state" height="fill" class="px-1 pb-1">
+                <row v-for="(f, i) in tools.fields" virtual class="line"
+                     :bg="f.picked ? #38bdf82e : #00000000" @click="tools.pick_field(i)">
+                    <row class="w-fit h-full items-center">
+                        <box class="h-px" :width="f.indent" />
+                        <box class="w-4 h-6 justify-center items-center">
+                            <icon v-if="!f.leaf" :name="f.open ? 'expand_more' : 'chevron_right'" class="text-[11] text-muted" />
+                        </box>
+                    </row>
+                    <box v-if="f.name != ''" class="w-fit"><text class="text-xs font-mono text-text whitespace-nowrap">{{ f.name }}</text></box>
+                    <col><text class="text-xs font-mono truncate" :color="f.color">{{ f.text }}</text></col>
+                </row>
+            </scroll>
+        </col>
+        <scroll class="detail w-full h-full md:w-[400]">
+            <empty-state v-if="tools.field == ''" icon="edit" title="No field picked"
+                         note="Click a field to change it in the running app. One that is true or false changes at once." />
+            <col v-else class="gap-3">
+                <col class="gap-1">
+                    <text class="text-sm font-semibold font-mono text-text">{{ tools.field }}</text>
+                    <text class="text-xs text-muted">{{ match tools.field_kind { 'group': 'several fields', 'none': 'nothing, for now', _: tools.field_kind } }}</text>
+                </col>
+                <row v-if="tools.is_list || tools.in_list" class="gap-1.5 flex-wrap">
+                    <btn v-if="tools.is_list" size="xs" outline icon="add" label="Add an item" @click="tools.add_item" />
+                    <btn v-if="tools.in_list" size="xs" outline icon="copy" label="Duplicate" @click="tools.copy_item" />
+                    <btn v-if="tools.in_list" size="xs" outline icon="delete" color="negative" label="Remove" @click="tools.remove_item" />
+                </row>
+                <textarea v-if="tools.as_json" v-model="tools.json" label="JSON" rows="8" />
+                <box v-if="!tools.as_json && tools.field_kind != 'group'" v-model="tools.value" class="min-h-8 px-2 py-1.5 rounded-md border border-line bg-bg justify-center" aria-label="Value" @submit="tools.save_field">
+                    <text class="text-xs font-mono text-text whitespace-nowrap">{{ tools.value }}</text>
+                </box>
+                <text v-if="tools.value_note != ''" class="text-xs text-negative">{{ tools.value_note }}</text>
+                <row class="gap-1.5 flex-wrap">
+                    <btn v-if="tools.as_json || tools.field_kind != 'group'" size="xs" label="Set" @click="tools.save_field" />
+                    <btn size="xs" outline :label="tools.as_json ? 'Not as JSON' : 'Edit as JSON'" @click="tools.edit_json" />
+                    <btn size="xs" flat icon="copy" label="Copy as JSON" @click="tools.copy_json" />
+                </row>
+            </col>
         </scroll>
-        <row v-if="tools.field != ''" class="gap-3 items-center">
-            <input v-model="tools.value" :label="tools.field" @submit="tools.save_field" />
-            <btn label="Set" @click="tools.save_field" />
-        </row>
-        <text v-if="tools.value_note != ''" class="text-xs text-negative">{{ tools.value_note }}</text>
-    </col>
+    </row>
 </template>

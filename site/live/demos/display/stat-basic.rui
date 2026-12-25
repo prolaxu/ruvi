@@ -1,0 +1,9 @@
+<import src="ruvi:kit" />
+
+<template title="Numbers" height="184">
+    <row class="p-6 gap-8 flex-wrap">
+        <stat label="Requests" value="1,284" caption="12 more than yesterday" />
+        <stat label="Errors" value="3" color="negative" />
+        <stat label="Uptime" value="99.98%" color="positive" />
+    </row>
+</template>

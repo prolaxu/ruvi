@@ -1,18 +1,26 @@
-<!-- What an empty list shows instead. -->
+<!-- What an empty list shows instead: <empty-state title="No notes yet" icon="inbox"/>.
+     What to do about it, like a button, goes inside. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// What is missing.
     pub title: String,
+    /// What to do about it.
     #[ruvi(default = "")]
     pub note: String,
+    /// An icon over the title.
+    #[ruvi(default = "")]
+    pub icon: String,
 }
 </rscript>
 
 <template>
     <col class="py-10 gap-1.5 items-center">
+        <icon v-if="icon != ''" :name="icon" class="text-4xl text-faint" />
         <text class="text-base font-semibold text-text text-center">{{ title }}</text>
         <text class="sub text-center" v-if="note != ''">{{ note }}</text>
+        <slot />
     </col>
 </template>

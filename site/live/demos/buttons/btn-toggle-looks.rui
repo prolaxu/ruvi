@@ -1,0 +1,34 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "left")]
+    pub align: String,
+    #[ruvi(default = "day")]
+    pub every: String,
+}
+</rscript>
+
+<template title="Looks" height="240">
+    <col class="p-6 gap-4">
+        <btn-toggle flat dense>
+            <btn-option v-model="page.align" value="left" label="Left" />
+            <btn-option v-model="page.align" value="center" label="Center" />
+            <btn-option v-model="page.align" value="right" label="Right" />
+        </btn-toggle>
+        <btn-toggle spread rounded color="positive">
+            <btn-option v-model="page.every" value="day" label="Day" />
+            <btn-option v-model="page.every" value="week" label="Week" />
+            <btn-option v-model="page.every" value="month" label="Month" disable />
+        </btn-toggle>
+        <btn-toggle clearable>
+            <btn-option v-model="page.every" value="day" label="Click again" />
+            <btn-option v-model="page.every" value="week" label="to clear" />
+        </btn-toggle>
+        <btn-toggle readonly size="sm">
+            <btn-option v-model="page.every" value="day" label="Read" />
+            <btn-option v-model="page.every" value="week" label="only" />
+        </btn-toggle>
+    </col>
+</template>

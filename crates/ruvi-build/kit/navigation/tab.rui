@@ -1,23 +1,67 @@
-<!-- One tab of <tabs>: it is open while `model` is its `name`. -->
+<!-- One tab of <tabs>: it is open while `model` is its `name`. What is in it
+     comes after the label, like a <badge>. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The name of the open tab.
     pub model: String,
+    /// What it sets `model` to.
     pub name: String,
+    /// The text on it.
+    #[ruvi(default = "")]
     pub label: String,
+    /// An icon above the label, or before it with `inline-label`.
+    #[ruvi(default = "")]
+    pub icon: String,
+    /// Its color while it is open: a token's name, or any color.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
+    /// A dot in the corner: something is new there.
+    pub alert: bool,
+    /// The color of that dot.
+    #[ruvi(default = "$negative")]
+    pub alert_color: ruvi::Color,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
+    /// Less space around it. Usually given to the `<tabs>`, for all.
+    #[ruvi(from = "tabs")]
+    pub dense: bool,
+    /// The icon before the label. Usually given to the `<tabs>`.
+    #[ruvi(from = "tabs")]
+    pub inline_label: bool,
+    /// The line is as wide as the label. Usually given to the `<tabs>`.
+    #[ruvi(from = "tabs")]
+    pub narrow_indicator: bool,
+    /// Its line is at its side. Comes from the `<tabs>`.
+    #[ruvi(from = "tabs")]
+    pub vertical: bool,
+    /// `justify` shares the width. Comes from the `<tabs>`.
+    #[ruvi(from = "tabs", default = "left")]
+    pub align: String,
+    /// Its color while it is open, before `color`. Comes from the `<tabs>`.
+    #[ruvi(from = "tabs")]
+    pub active_color: Option<ruvi::Color>,
+    /// The color of its line. Usually given to the `<tabs>`.
+    #[ruvi(from = "tabs")]
+    pub indicator_color: Option<ruvi::Color>,
 }
 </rscript>
 
 <template>
-    <col role="tab" :aria-selected="model == name" class="pressable w-fit gap-0 hover:bg-white/4 rounded-lg press:scale-97" @click="model = name" :disabled="disable" :opacity="disable ? 0.5 : 1">
-        <box class="w-fit px-4 py-2.5">
-            <text class="text-sm font-semibold" :color="model == name ? color : $muted">{{ label }}</text>
-        </box>
-        <box class="h-0.5 rounded-full" :bg="model == name ? color : #00000000" />
+    <col role="tab" :aria-selected="model == name" class="pressable w-fit gap-0 hover:bg-white/4 rounded-lg press:scale-97"
+         :class="{ 'w-full': vertical || align == 'justify' && !vertical, 'flex-row items-center': vertical }"
+         @click="model = name" :disabled="disable" :opacity="disable ? 0.5 : 1">
+        <row class="w-fit px-4 py-2.5 gap-2 items-center"
+             :class="{ 'px-3 py-1.5': dense, 'flex-col gap-1': icon != '' && !inline_label && !vertical, 'w-full': vertical, 'self-center': align == 'justify' && !vertical }">
+            <icon v-if="icon != ''" :name="icon" class="text-base" :color="model == name ? (active_color.is_some() ? active_color : color) : $muted" />
+            <text v-if="label != ''" class="text-sm font-semibold whitespace-nowrap" :color="model == name ? (active_color.is_some() ? active_color : color) : $muted">{{ label }}</text>
+            <slot />
+            <box v-if="alert" class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full" :bg="alert_color" />
+        </row>
+        <box v-if="vertical" class="w-0.5 h-full rounded-full" :bg="model == name ? (indicator_color.is_some() ? indicator_color : active_color.is_some() ? active_color : color) : #00000000" />
+        <box v-else class="h-0.5 rounded-full" :class="{ 'mx-4': narrow_indicator && !dense, 'mx-3': narrow_indicator && dense }"
+             :bg="model == name ? (indicator_color.is_some() ? indicator_color : active_color.is_some() ? active_color : color) : #00000000" />
     </col>
 </template>

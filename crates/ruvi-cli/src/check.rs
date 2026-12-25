@@ -41,39 +41,7 @@ pub fn run(mut args: Vec<String>) -> ExitCode {
     if let Err(e) = crate::in_a_package() {
         return misused(e);
     }
-    app(&args, hints)
-}
-
-#[cfg(unix)]
-fn app(args: &[String], hints: bool) -> ExitCode {
-    crate::first_page::run(args, hints)
-}
-
-/// Without the socket to look at the first page through: the files in `ui/`.
-#[cfg(not(unix))]
-fn app(_: &[String], _: bool) -> ExitCode {
-    let mut found = Vec::new();
-    let mut dirs = vec![std::path::PathBuf::from("ui")];
-    while let Some(dir) = dirs.pop() {
-        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-            match e.path() {
-                p if p.is_dir() => dirs.push(p),
-                p if p.extension().is_some_and(|x| x == "rui") => {
-                    found.push(p.to_string_lossy().into_owned())
-                }
-                _ => {}
-            }
-        }
-    }
-    if found.is_empty() {
-        return crate::term::fail("there are no .rui files in ui/; name the ones to check");
-    }
-    found.sort();
-    let ok = files(&found);
-    if ok {
-        println!("Nothing wrong in {} files.", found.len());
-    }
-    status(ok)
+    crate::first_page::run(&args, hints)
 }
 
 fn status(ok: bool) -> ExitCode {

@@ -252,18 +252,19 @@ impl Gen {
             .iter()
             .map(|o| {
                 format!(
-                    "::ruvi::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, anchored: {}, hover: {:?}, host: {:?}, rows: {}, list: {:?}, passive: {}, auto_close: {}, timeout: {:?} }}",
+                    "::ruvi::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, anchored: {}, hover: {:?}, host: {:?}, rows: {}, list: {:?}, passive: {}, auto_close: {}, timeout: {:?}, focus: {:?} }}",
                     o.boxes,
                     o.texts,
                     ui.overlay_fixed(o),
-                    matches!(o.place, Place::Anchor | Place::AnchorTop),
+                    o.place.anchored(),
                     o.anchor.filter(|_| o.hover),
                     o.anchor.map_or((0, 0), |a| ui.boxes[a].subtree.0),
                     o.list.is_some(),
                     o.anchor.filter(|_| o.list.is_some()).and_then(|a| self.innermost(a, false)),
                     o.passive,
                     o.auto_close,
-                    o.timeout
+                    o.timeout,
+                    o.focus
                 )
             })
             .collect();
@@ -296,8 +297,8 @@ impl Gen {
                 let img = b.image.as_ref()?;
                 let list = self.innermost(i, false);
                 Some(format!(
-                    "::ruvi::ImageMeta {{ index: {i}, list: {list:?}, fit: {} }}",
-                    img.fit
+                    "::ruvi::ImageMeta {{ index: {i}, list: {list:?}, fit: {}, preload: {} }}",
+                    img.fit, img.preload
                 ))
             })
             .collect();

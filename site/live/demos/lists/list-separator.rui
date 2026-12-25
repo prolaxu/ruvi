@@ -1,0 +1,15 @@
+<import src="ruvi:kit" />
+
+
+<template title="Lines, and less space" height="300">
+    <col class="p-6">
+        <list bordered separator dense>
+            <item><item-section><item-label label="Version" /></item-section><item-section side><item-label caption label="0.2.0" /></item-section></item>
+            <item><item-section><item-label label="License" /></item-section><item-section side><item-label caption label="MIT" /></item-section></item>
+            <item>
+                <item-section><item-label label="About" /><item-label caption lines="1" label="A long line ends in dots where there is no more room for it, so a row never gets higher than its neighbors." /></item-section>
+            </item>
+            <item disable><item-section><item-label label="Updates" /></item-section><item-section side><item-label caption label="Off" /></item-section></item>
+        </list>
+    </col>
+</template>

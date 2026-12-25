@@ -55,6 +55,12 @@ pub struct Aria {
     pub value: Option<f32>,
     pub min: Option<f32>,
     pub max: Option<f32>,
+    /// `aria-description`: more about it, read after its name.
+    pub description: Option<String>,
+    /// `aria-invalid`: what is entered in it is wrong.
+    pub invalid: Option<bool>,
+    /// `aria-readonly`, or a text box that is `readonly`.
+    pub readonly: Option<bool>,
 }
 
 /// A box with a `role` or `aria-*`, and its subtree.

@@ -14,11 +14,11 @@ impl Gen {
         self.line("    fn ruvi_editing(&mut self) -> ::std::option::Option<::ruvi::Editing<'_>> {");
         self.line("        #[allow(unused_variables)]");
         self.line("        let (f, row) = self.ruvi_focus?;");
-        self.line("        let (text, max, multiline, label, id) = match f {");
+        self.line("        let (text, max, multiline, readonly, digits, label, id) = match f {");
         for (k, i) in ui.inputs.iter().enumerate() {
             let around = self.cur_list.replace(i.list);
             let row = i.list.map_or(String::new(), |l| self.row_lets(l));
-            let (before, text) = match &i.target {
+            let (mut before, text) = match &i.target {
                 Some(t) => (String::new(), self.text_of(t)),
                 None => {
                     let item = i.list.map_or(String::new(), |l| self.items_try(l, true));
@@ -29,11 +29,22 @@ impl Gen {
                     )
                 }
             };
+            let readonly = match &i.readonly {
+                Expr::Bool(on) => on.to_string(),
+                e => {
+                    if let (Some(l), true) = (i.list, i.target.is_some()) {
+                        before += &self.items_try(l, true);
+                    }
+                    let _ = write!(before, "let readonly = {}; ", self.code(e, At::Method));
+                    "readonly".into()
+                }
+            };
             self.cur_list.set(around);
             self.line(format!(
-                "            {k} => {{ {row}{before}({text}, {}, {}, {}, {:?}) }}",
+                "            {k} => {{ {row}{before}({text}, {}, {}, {readonly}, {}, {}, {:?}) }}",
                 i.max,
                 i.multiline,
+                i.digits,
                 self.label_of(i),
                 i.id
             ));
@@ -56,7 +67,7 @@ impl Gen {
         self.line("            self.ruvi_sel = ::ruvi::Sel::at(text.chars().count());");
         self.line("        }");
         self.line("        self.ruvi_sel.clamp(text.chars().count());");
-        self.line("        ::std::option::Option::Some(::ruvi::Editing { text, sel: &mut self.ruvi_sel, max, multiline, label, id, item })");
+        self.line("        ::std::option::Option::Some(::ruvi::Editing { text, sel: &mut self.ruvi_sel, max, multiline, readonly, digits, label, id, item })");
         self.line("    }");
         self.line("");
         let carets: Vec<(usize, &String)> = ui
@@ -118,8 +129,12 @@ impl Gen {
                     self.with_item(a)
                 );
             }
-            if let Some(a) = &i.change {
-                run += &self.with_item(a);
+            match &i.change {
+                Some(_) if i.late().is_some() => {
+                    run += "self.ruvi_late = ::std::option::Option::Some((f, row)); self.ruvi_again = true;";
+                }
+                Some(a) => run += &self.with_item(a),
+                None => {}
             }
             if !run.is_empty() {
                 self.line(format!("            {k} => {{ {run} }}"));
@@ -128,6 +143,8 @@ impl Gen {
         self.line("            _ => {}");
         self.line("        }");
         self.line("    }");
+        self.tell_fn(ui);
+        self.late_fn(ui);
         let trims: Vec<String> = (0..ui.inputs.len())
             .filter(|&k| ui.inputs[k].trim)
             .map(|k| k.to_string())
@@ -151,6 +168,83 @@ impl Gen {
         self.line("        });");
         self.line("        if trimmed { self.ruvi_changed(); }");
         self.line("        self.ruvi_focus = now;");
+        self.line("    }");
+    }
+
+    /// `ruvi_now`: runs the `@change` that waits for the typing to stop.
+    fn late_fn(&mut self, ui: &Ui) {
+        if !ui.debounces() {
+            return;
+        }
+        self.line("");
+        self.line("    /// Runs the @change that is waiting, if one is.");
+        self.line("    fn ruvi_now(&mut self) {");
+        self.line("        let ::std::option::Option::Some((f, row)) = self.ruvi_late.take() else { return };");
+        self.line("        #[allow(unused_variables)]");
+        self.line("        let item = ::std::option::Option::Some(row);");
+        self.line("        match f {");
+        for (k, i) in ui.inputs.iter().enumerate() {
+            if let Some(a) = i.late() {
+                let run = self.with_item(a);
+                self.line(format!("            {k} => {{ {run} }}"));
+            }
+        }
+        self.line("            _ => {}");
+        self.line("        }");
+        self.line("    }");
+    }
+
+    /// `View::late`: how long the `@change` waits, and that it is time.
+    pub(super) fn late(&mut self, ui: &Ui) {
+        if !ui.debounces() {
+            return;
+        }
+        self.line("    fn late(&mut self, now: bool) -> ::std::option::Option<(f32, bool)> {");
+        self.line("        if now { self.ruvi_now(); }");
+        self.line("        let wait = match self.ruvi_late?.0 {");
+        for (k, i) in ui.inputs.iter().enumerate() {
+            if i.late().is_some() {
+                self.line(format!("            {k} => {:?},", i.debounce / 1000.0));
+            }
+        }
+        self.line("            _ => return ::std::option::Option::None,");
+        self.line("        };");
+        self.line(
+            "        ::std::option::Option::Some((wait, ::std::mem::take(&mut self.ruvi_again)))",
+        );
+        self.line("    }");
+    }
+
+    /// `ruvi_tell`: runs the `@blur` of the text box that had the keyboard
+    /// and the `@focus` of the one that has it now, once each.
+    fn tell_fn(&mut self, ui: &Ui) {
+        if !ui.tells() {
+            return;
+        }
+        self.line("");
+        self.line(
+            "    /// Runs the @blur and @focus of the text boxes the keyboard moved between.",
+        );
+        self.line("    fn ruvi_tell(&mut self, now: ::std::option::Option<(usize, usize)>) {");
+        self.line("        if self.ruvi_told == now { return; }");
+        self.line("        let was = ::std::mem::replace(&mut self.ruvi_told, now);");
+        for (from, of) in [("was", 0), ("now", 1)] {
+            self.line(format!(
+                "        if let ::std::option::Option::Some((f, row)) = {from} {{"
+            ));
+            self.line("            #[allow(unused_variables)]");
+            self.line("            let item = ::std::option::Option::Some(row);");
+            self.line("            match f {");
+            for (k, i) in ui.inputs.iter().enumerate() {
+                if let Some(a) = [&i.blur, &i.focus][of] {
+                    let run = self.with_item(a);
+                    self.line(format!("                {k} => {{ {run} }}"));
+                }
+            }
+            self.line("                _ => {}");
+            self.line("            }");
+            self.line("        }");
+        }
         self.line("    }");
     }
 
@@ -245,6 +339,9 @@ impl Gen {
         if ui.inputs.iter().any(|i| i.trim) {
             self.line("            self.ruvi_trim((f, row));");
         }
+        if ui.debounces() {
+            self.line("            self.ruvi_now();");
+        }
         self.line("            #[allow(unused_variables)]");
         self.line("            let item = ::std::option::Option::Some(row);");
         self.line("            match f {");
@@ -260,8 +357,8 @@ impl Gen {
         self.line("            }");
         self.line("            return true;");
         self.line("        }");
-        self.line("        let Some(e) = self.ruvi_editing() else { return false };");
-        self.line("        match ::ruvi::edit::key(e.text, e.sel, key, e.max, e.multiline) {");
+        self.line("        let Some(mut e) = self.ruvi_editing() else { return false };");
+        self.line("        match e.key(key) {");
         self.line("            ::ruvi::edit::Outcome::Ignored => false,");
         self.line("            ::ruvi::edit::Outcome::Moved => true,");
         self.line("            ::ruvi::edit::Outcome::Changed => {");
@@ -313,20 +410,49 @@ impl Gen {
             self.line("        // A click anywhere but an input takes the keyboard away from it.");
             self.line("        let had = self.ruvi_focus.take();");
         }
-        if ui.inputs.iter().any(|i| i.trim) {
+        // The buttons in a text box, which leave it the keyboard.
+        let mut inside: Vec<(String, usize)> = Vec::new();
+        for (field, (k, _)) in ui.boxes.iter().filter_map(|b| Some((b, b.input.as_ref()?))) {
+            let (from, to) = field.subtree.0;
+            let within = ui.boxes.iter().take(to).skip(from);
+            for b in within.filter(|b| b.input.is_none() && b.action.is_some()) {
+                inside.extend(b.click_id().map(|id| (id, *k)));
+            }
+        }
+        inside.sort();
+        inside.dedup();
+        let trims = ui.inputs.iter().any(|i| i.trim);
+        if trims || ui.tells() || ui.debounces() {
             let ids = ui.inputs.iter().enumerate();
-            let ids: Vec<String> = ids.map(|(k, i)| format!("({k}, {:?})", i.id)).collect();
-            self.line("        // Leaving a `v-model.trim` box: before anything reads it.");
+            let ids = ids.map(|(k, i)| format!("({k}, {:?})", i.id));
+            let kept = inside.iter().map(|(id, k)| format!("({k}, {id:?})"));
+            let ids: Vec<String> = ids.chain(kept).collect();
+            self.line("        // Leaving a text box: before anything reads it.");
             self.line(format!(
-                "        if let ::std::option::Option::Some(f) = had.filter(|f| ![{}].contains(&(f.0, id))) {{ self.ruvi_trim(f); }}",
+                "        if let ::std::option::Option::Some(f) = had.filter(|f| ![{}].contains(&(f.0, id))) {{",
                 ids.join(", ")
             ));
+            self.line(match trims {
+                true => "            self.ruvi_trim(f);",
+                false => "            let _ = f;",
+            });
+            if ui.debounces() {
+                self.line("            self.ruvi_now();");
+            }
+            if ui.tells() {
+                self.line("            self.ruvi_tell(::std::option::Option::None);");
+            }
+            self.line("        }");
         }
+        let tell = match ui.tells() {
+            true => "self.ruvi_tell(self.ruvi_focus); ",
+            false => "",
+        };
         self.line("        match id {");
         let mut seen = std::collections::HashSet::new();
         for (k, i) in ui.inputs.iter().enumerate() {
             self.line(format!(
-                "            {:?} => {{ self.ruvi_focus = ::std::option::Option::Some(({k}, item.unwrap_or(0))); if had != self.ruvi_focus {{ self.ruvi_sel_of = ::std::option::Option::None; }} true }}",
+                "            {:?} => {{ self.ruvi_focus = ::std::option::Option::Some(({k}, item.unwrap_or(0))); if had != self.ruvi_focus {{ self.ruvi_sel_of = ::std::option::Option::None; }} {tell}true }}",
                 i.id
             ));
         }
@@ -337,10 +463,25 @@ impl Gen {
             if !seen.insert(id.clone()) {
                 continue;
             }
+            let run = self.with_item(a);
+            let Some((_, k)) = inside.iter().find(|(i, _)| *i == id) else {
+                self.line(format!("            {id:?} => {{ {run} true }}"));
+                continue;
+            };
+            let row = match ui.inputs[*k].list {
+                Some(_) => "item.unwrap_or(0)",
+                None => "0",
+            };
+            self.line(format!("            {id:?} => {{"));
             self.line(format!(
-                "            {id:?} => {{ {} true }}",
-                self.with_item(a)
+                "                self.ruvi_focus = had.filter(|f| *f == ({k}, {row}));"
             ));
+            self.line("                let was = self.ruvi_editing().map(|e| e.text.clone());");
+            self.line(format!("                {run}"));
+            self.line("                // The caret goes to the end of another text.");
+            self.line("                if self.ruvi_editing().map(|e| e.text.clone()) != was { self.ruvi_sel_of = ::std::option::Option::None; }");
+            self.line("                true");
+            self.line("            }");
         }
         self.line("            _ => { let _ = item; false }");
         self.line("        }");
@@ -476,8 +617,37 @@ impl Gen {
 
     pub(super) fn run_steps(&self, a: &Action) -> String {
         let mut out = String::from("{ ");
+        // Where the steps under a condition end.
+        let mut ends: Vec<(usize, usize)> = Vec::new();
+        // The list of the item that step `s` changes, if one from `next` on
+        // reads the item: that is as it is now.
+        let again = |s: &Step, next: usize| match s {
+            Step::Set { target, .. } => match target.sym {
+                Sym::Item { list, .. } => {
+                    let mut after = a.steps[next..].iter();
+                    after.any(Step::reads_item).then_some(list)
+                }
+                _ => None,
+            },
+            _ => None,
+        };
         for (k, step) in a.steps.iter().enumerate() {
+            while let Some((start, _)) = ends.pop_if(|(_, end)| *end == k) {
+                out.push_str("} ");
+                let list = a.steps[start..k].iter().find_map(|s| again(s, k));
+                if let Some(l) = list {
+                    out.push_str(&self.item_again(l, !ends.is_empty()));
+                    out.push(' ');
+                }
+            }
             match step {
+                Step::When(e, n) => {
+                    let _ = write!(out, "if {} {{", self.code(e, At::Method));
+                    ends.push((k, k + 1 + n));
+                }
+                Step::PassIf(e) => {
+                    let _ = write!(out, "if {} {{ return false; }}", self.code(e, At::Method));
+                }
                 Step::Call(c) => out.push_str(&self.call(c, "self")),
                 Step::Let(n, ty, e) => {
                     let code = self.code(e, At::Method);
@@ -510,15 +680,16 @@ impl Gen {
                     if op == "=" && *value == Expr::Ref(target.sym.clone()) => {}
                 Step::Set { target, op, value } => {
                     out.push_str(&self.set(target, op, value));
-                    // What comes after reads the item as it is now.
-                    let read = a.steps[k + 1..].iter().any(Step::reads_item);
-                    if let (Sym::Item { list, .. }, true) = (&target.sym, read) {
+                    if let Some(l) = again(step, k + 1) {
                         out.push(' ');
-                        out.push_str(&self.item_again(*list));
+                        out.push_str(&self.item_again(l, !ends.is_empty()));
                     }
                 }
             }
             out.push(' ');
+        }
+        for _ in ends {
+            out.push_str("} ");
         }
         out.push('}');
         if a.steps.len() == 1 {
@@ -589,10 +760,16 @@ impl Gen {
         }
     }
 
-    /// The item of list `l` once more, after a change.
-    fn item_again(&self, l: usize) -> String {
+    /// The item of list `l` once more, after a change; `inside` the block of
+    /// a condition, the one around it stays.
+    fn item_again(&self, l: usize, inside: bool) -> String {
         let (it, now) = (self.item(l), self.item_in(l, "self", "get"));
-        format!("let {it} = {now}.cloned().unwrap_or({it});")
+        match inside {
+            true => {
+                format!("let {it} = {now}.cloned().unwrap_or_else(|| {it}.clone()); let _ = &{it};")
+            }
+            false => format!("let {it} = {now}.cloned().unwrap_or({it});"),
+        }
     }
 
     /// `i` (and `i0`, ...) from `row`, the row of list `l` a text box is in.

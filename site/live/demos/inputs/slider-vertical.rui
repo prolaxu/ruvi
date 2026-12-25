@@ -1,0 +1,21 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 60)]
+    pub bass: f32,
+    #[ruvi(default = 45)]
+    pub mid: f32,
+    #[ruvi(default = 70)]
+    pub high: f32,
+}
+</rscript>
+
+<template title="Upright" height="260">
+    <row class="p-6 gap-6">
+        <slider v-model="page.bass" label="Bass" vertical />
+        <slider v-model="page.mid" label="Mid" vertical color="info" />
+        <slider v-model="page.high" label="High" vertical color="positive" />
+    </row>
+</template>

@@ -1,5 +1,80 @@
 # Changelog
 
+## Unreleased
+
+### What may need a change in your app
+
+- Content given to a component that has no `<slot />` is an error. Before, it silently wasn't there.
+- A wrong key in the `#[ruvi(...)]` of a prop is an error.
+- `ruvi::Event::Hover` may come after a layout, when what is under the pointer moved.
+
+### Runs in a browser
+
+- **ruvi runs on web pages**, drawn with WebGL 2, several apps on a page if you like. See `docs/web.md`, also for what it can't do there.
+- **The documentation shows every component live**, next to its source, with a page for each: its props, events, slots and keys.
+
+### Components
+
+The names are Quasar's. What 0.2.0 had looks and works as before.
+
+- New: **inner-loading**, which covers a part of the page while it loads; **fab-action**, for a floating button that opens; **field-frame**, what the fields are made of.
+- **Buttons**: `xs` and `xl`, `square`, `align`, `stack`, `percentage`, content of your own. A `<btn-group>` or `<btn-toggle>` hands its color, size and look down to the buttons in it.
+- **Fields**: `hint`, `error`, `counter`, `prefix`, `suffix`, `clearable`, `loading`, `readonly`, `debounce`, slots before and after, and five looks. `<number-input>` can be typed in.
+- **Checkbox, radio, toggle, rating**: sizes, icons, `left-label`; half checked boxes and half stars.
+- **Slider, range**: `vertical` and `reverse` sliders, `drag-range`, `min-range`, `max-range`.
+- **Date, time**: `min`, `max`, the first day of the week, arrow keys, seconds.
+- **Overlays**: `persistent`, sides and alignment, `maximized` and `seamless` dialogs; menus with Home, End and typed letters; messages with an `action` that wait while you point at them.
+- **Tabs, steps, breadcrumbs, pagination**: vertical, dense and scrolling tabs; page numbers; steps with content, captions and errors.
+- **Tables**: `dense`, `separator`, `wrap-cells`, `loading`, and `min-width`, from which they scroll sideways.
+- **Lists, trees, timelines, splitters, cards**: icons, `dense`, `disable`, more slots; panes above each other; cards whose parts go below each other on a phone.
+- All of them are tested down to 320 pixels, and with the keyboard and a screen reader's actions.
+
+### Language
+
+- **Named slots, as in Vue**: `<slot name="header">`, `<template #header>`, `v-if="$slots.header"`, and slots that hand values over, `<template #row="{ item }">`.
+- **Props that come from the component around**: `#[ruvi(default = "md", from = "btn-group")]`.
+- `:class` on a component adds to its own classes; before, a second one was ignored.
+- A `ruvi::Color` prop takes the names of tokens: `color="primary"`.
+- `$emit('change')` works on the root of a component with `v-model`.
+- Misspelled props, events and components: the error names the closest one.
+- `ruvi::reveal(id, top, bottom)` scrolls a `<scroll>` just enough to show a part of it.
+
+### `ruvi dev`
+
+- **It leaves the computer usable while it builds**: the lowest priority, at most half the cores, and one job for every 2 GB of free memory. `-j`, `CARGO_BUILD_JOBS` and `RUVI_DEV_NICE` change that. Quick saves are one build, and a new save stops the build of an old one.
+- **The tools window is new**, and usable from 480 pixels: elements as a tree that folds, with their props, events and box model; state that is edited in place, also as JSON; events with the values before and after, and a way back to each; errors with their source; why each frame was drawn; outlines, slow motion and window widths.
+- First support for Windows. It compiles there, but nobody has tried it yet.
+- An app that waits in a debugger no longer blocks it, and an app no longer stays frozen when `ruvi dev` quits.
+- `ruvi new`: the app's release builds are smaller, as below.
+
+### Pictures
+
+- **`<img preload>`** and **`ruvi::preload(path)`** load a picture before it is on the screen. What is on the screen goes first.
+- Pictures read at run time are kept within 128 MB of GPU memory. Before, it was 64 pictures of any size.
+- Pictures scrolled past before they were read aren't read any more.
+
+### Fixed
+
+- A crash with text that has a paragraph separator (U+2029).
+- The caret in right-to-left text, in emoji of several parts and after a carriage return.
+- Computers that only have OpenGL 3.3: a shader needed 4.2.
+- With more than 64 pictures, broken ones were read again and again.
+- What the pointer was over stayed lit when the page moved under it.
+- Clearing a `<search>` didn't run `@change`; the keyboard moved only one end of a `<range>`; `<pagination>` could hide the current page.
+
+### Smaller and lighter
+
+- Release builds are 13 to 15% smaller, and a typical frame takes as long as before: the libraries that hardly matter for speed are built for size. New apps have this; for yours, copy the `[profile.release]` parts from the `Cargo.toml` of a new one.
+- The dev tools' code is no longer in release builds.
+- The biggest example, `mission-control`, uses 9 MB less memory of its own.
+- Memory used to send a big frame to the GPU is given back.
+- A hidden window isn't drawn.
+
+### Tests
+
+- The check for text that is cut off leaves out what is only scrolled away.
+- `Screen::leave()` moves the pointer out of the window.
+
 ## 0.2.0 (2026-12-24)
 
 rui is called **ruvi** now, everywhere, and has one command for everything.

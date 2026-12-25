@@ -1,0 +1,10 @@
+<import src="ruvi:kit" />
+
+<template title="Corners and sizes" height="220">
+    <col class="p-6">
+        <fab icon="edit" mini position="top-left" aria-label="Edit" />
+        <fab icon="mail" label="Mail" label-position="top" square color="positive" position="top-right" />
+        <fab icon="search" outline position="bottom-left" aria-label="Search" />
+        <fab icon="add" label="New" unelevated color="secondary" />
+    </col>
+</template>

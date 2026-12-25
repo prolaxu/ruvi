@@ -1,0 +1,22 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub joined: bool,
+}
+</rscript>
+
+<template title="A card" height="240">
+    <col class="p-6">
+        <card class="max-w-md">
+            <card-section title="Rust meetup" caption="Thursday, 18:30">
+                <text class="text-sm text-muted">Three short talks, then food.</text>
+            </card-section>
+            <card-actions>
+                <btn label="Details" flat />
+                <btn :label="page.joined ? 'Leave' : 'Join'" :outline="false" @click="page.joined = !page.joined" />
+            </card-actions>
+        </card>
+    </col>
+</template>

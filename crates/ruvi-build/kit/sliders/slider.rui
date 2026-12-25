@@ -5,39 +5,102 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The number.
     pub model: f32,
+    /// The smallest value.
     #[ruvi(default = 0)]
     pub min: f32,
+    /// The largest value.
     #[ruvi(default = 100)]
     pub max: f32,
+    /// The smallest it can be set to, on a track that starts lower.
+    pub inner_min: Option<f32>,
+    /// The largest it can be set to, on a track that goes on.
+    pub inner_max: Option<f32>,
+    /// What values are a multiple of, counted from `min`; 0 for any.
     #[ruvi(default = 1)]
     pub step: f32,
+    /// What it is for, above it.
     #[ruvi(default = "")]
     pub label: String,
+    /// Shown next to the label, instead of the number.
+    pub label_value: Option<String>,
+    /// From the right to the left, or from the top down.
+    pub reverse: bool,
+    /// Upright, `length` tall.
+    pub vertical: bool,
+    /// How tall it is when it is `vertical`.
+    #[ruvi(default = 160)]
+    pub length: f32,
+    /// The color of the filled part.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
+    /// The color of the track.
+    #[ruvi(default = "$track")]
+    pub track_color: ruvi::Color,
+    /// How thick the track is.
+    #[ruvi(default = 6)]
+    pub track_size: f32,
+    /// The color of the knob.
+    #[ruvi(default = "$text")]
+    pub thumb_color: ruvi::Color,
+    /// How big the knob is.
+    #[ruvi(default = 16)]
+    pub thumb_size: f32,
+    /// Less space around it.
+    pub dense: bool,
+    /// Only shows it: no drags, keys or focus.
+    pub readonly: bool,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It was let go after a drag, or a key moved it.
+    Change,
 }
 </rscript>
 
 <template>
-    <col class="gap-1">
-        <row v-if="label != ''" class="justify-between">
+    <col class="gap-1" :class="{ 'w-fit items-center': vertical }">
+        <row v-if="label != ''" class="justify-between" :class="{ 'gap-2': vertical }">
             <text class="text-sm text-muted">{{ label }}</text>
-            <box class="w-fit"><text class="text-sm font-semibold text-text">{{ model }}</text></box>
+            <box class="w-fit"><text class="text-sm font-semibold text-text">{{ label_value.is_some() ? label_value : '' + model }}</text></box>
         </row>
-        <box role="slider" :aria-label="label" :aria-valuenow="model" :aria-valuemin="min" :aria-valuemax="max" class="h-7 justify-center transition-160" :disabled="disable" :opacity="disable ? 0.5 : 1"
-             @keydown.left="model = clamp(snap(model - step, step, min), min, max)" @keydown.right="model = clamp(snap(model + step, step, min), min, max)"
-             @keydown.down="model = clamp(snap(model - step, step, min), min, max)" @keydown.up="model = clamp(snap(model + step, step, min), min, max)"
-             @keydown.page-down="model = clamp(snap(model - (max - min) / 10, step, min), min, max)" @keydown.page-up="model = clamp(snap(model + (max - min) / 10, step, min), min, max)"
-             @keydown.home="model = min" @keydown.end="model = max"
-             @drag="model = clamp(snap(min + $event.x * (max - min), step, min), min, max)">
-            <box class="h-1.5 rounded-full bg-track">
-                <row class="h-1.5 rounded-full items-center justify-end" :bg="color"
-                     :width="clamp(percent(model - min, max - min), 0, 100) + '%'">
-                    <box class="w-4 h-4 rounded-full bg-text shadow-card" />
+        <box v-if="!vertical" role="slider" :aria-label="label" :aria-valuenow="model" :aria-valuemin="min" :aria-valuemax="max" :aria-readonly="readonly" class="justify-center transition-160"
+             :height="thumb_size > (dense ? 20 : 28) ? thumb_size : dense ? 20 : 28" :disabled="disable || readonly" :opacity="disable ? 0.5 : 1"
+             @keydown.left="model = clamp(snap(model + (reverse ? step : 0 - step), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.right="model = clamp(snap(model + (reverse ? 0 - step : step), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.down="model = clamp(snap(model - step, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.up="model = clamp(snap(model + step, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.page-down="model = clamp(snap(model - (max - min) / 10, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.page-up="model = clamp(snap(model + (max - min) / 10, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.home="model = (inner_min.is_some() ? clamp(inner_min, min, max) : min); $emit('change')" @keydown.end="model = (inner_max.is_some() ? clamp(inner_max, min, max) : max); $emit('change')"
+             @drag="model = clamp(snap(min + (reverse ? 1 - $event.x : $event.x) * (max - min), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $event.end && $emit('change')">
+            <row class="rounded-full" :class="{ 'justify-end': reverse }" :height="track_size" :bg="track_color">
+                <row class="rounded-full items-center justify-end" :class="{ 'justify-start': reverse }" :height="track_size" :bg="color" :width="clamp(percent(model - min, max - min), 0, 100) + '%'">
+                    <box class="rounded-full shadow-card" :width="thumb_size" :height="thumb_size" :bg="thumb_color" />
                 </row>
-            </box>
+            </row>
+        </box>
+        <box v-else role="slider" :aria-label="label" :aria-valuenow="model" :aria-valuemin="min" :aria-valuemax="max" :aria-readonly="readonly" class="items-center transition-160"
+             :width="thumb_size > (dense ? 20 : 28) ? thumb_size : dense ? 20 : 28" :height="length" :disabled="disable || readonly" :opacity="disable ? 0.5 : 1"
+             @keydown.left="model = clamp(snap(model + (0 - step), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.right="model = clamp(snap(model + step, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.down="model = clamp(snap(model + (reverse ? step : 0 - step), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.up="model = clamp(snap(model + (reverse ? 0 - step : step), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.page-down="model = clamp(snap(model - (max - min) / 10, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.page-up="model = clamp(snap(model + (max - min) / 10, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.home="model = (inner_min.is_some() ? clamp(inner_min, min, max) : min); $emit('change')" @keydown.end="model = (inner_max.is_some() ? clamp(inner_max, min, max) : max); $emit('change')"
+             @drag="model = clamp(snap(min + (reverse ? $event.y : 1 - $event.y) * (max - min), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $event.end && $emit('change')">
+            <col class="rounded-full justify-end" :class="{ 'justify-start': reverse }" :width="track_size" :height="length" :bg="track_color">
+                <col class="rounded-full" :width="track_size" :bg="color" :height="clamp(percent(model - min, max - min), 0, 100) / 100 * length">
+                    <!-- Placed, as it is wider than what it is in. -->
+                    <box class="rounded-full shadow-card" :left="(track_size - thumb_size) / 2"
+                         :top="reverse ? clamp(percent(model - min, max - min), 0, 100) / 100 * length - thumb_size : 0" :width="thumb_size" :height="thumb_size" :bg="thumb_color" />
+                </col>
+            </col>
         </box>
     </col>
 </template>

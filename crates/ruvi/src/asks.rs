@@ -9,12 +9,17 @@ use std::sync::Arc;
 #[derive(Default)]
 struct Asks {
     copy: Option<String>,
+    preload: Vec<String>,
     exit: bool,
     close: bool,
     open: Vec<NewWindow>,
     /// And whether all of its text gets selected.
     focus: Option<(String, bool)>,
+    reveal: Option<Reveal>,
 }
+
+/// The `id` of a `<scroll>`, and what of its content to show.
+pub(crate) type Reveal = (String, f32, f32);
 
 thread_local! {
     static ASKS: RefCell<Asks> = RefCell::default();
@@ -23,6 +28,20 @@ thread_local! {
 /// Puts `text` on the clipboard. Call it in an action, on the UI's thread.
 pub fn copy(text: impl Into<String>) {
     ASKS.with_borrow_mut(|a| a.copy = Some(text.into()));
+}
+
+/// Reads and decodes the picture at `path` in the background, so that an
+/// `<img :src>` shows it at once: the next photo, or the pictures of a page
+/// that is about to open. Those on screen go first. Call it in an action or in
+/// `init`, on the UI's thread, for the window that will show it.
+///
+/// It takes memory like a picture that shows. Once there are more than 64, those
+/// that haven't been shown for long are dropped, so preload what comes next and
+/// not a whole folder. One that can't be read is tried again when it is shown.
+///
+/// For a picture that is always the same, write `<img preload>`.
+pub fn preload(path: impl Into<String>) {
+    ASKS.with_borrow_mut(|a| a.preload.push(path.into()));
 }
 
 /// Gives the keyboard to the text box with `v-model="path"`, like
@@ -34,6 +53,22 @@ pub fn focus(path: impl Into<String>) {
 /// Like [`focus`], with all of its text selected: typing replaces it.
 pub fn focus_all(path: impl Into<String>) {
     ASKS.with_borrow_mut(|a| a.focus = Some((path.into(), true)));
+}
+
+/// Scrolls the `<scroll>` with this `id` just enough to show what is from
+/// `top` to `bottom` in it, in pixels from the start of its content:
+/// `f32::MAX` for both is the end. For moving through a list with the keys,
+/// where row 12 of rows 28 high is at `12.0 * 28.0`, or for a chat or a log
+/// that follows what is added. Rows added in the same action count. Call it
+/// in an action, on the UI's thread.
+///
+/// ```ignore
+/// // <scroll id="log" height="fill"> ... </scroll>
+/// self.lines.push(line);
+/// ruvi::reveal("log", f32::MAX, f32::MAX);
+/// ```
+pub fn reveal(id: impl Into<String>, top: f32, bottom: f32) {
+    ASKS.with_borrow_mut(|a| a.reveal = Some((id.into(), top, bottom)));
 }
 
 /// Ends the app and closes all its windows, like [`crate::Control::exit`]: for
@@ -91,6 +126,8 @@ where
         ..Handle::default()
     })));
     let new = NewWindow {
+        #[cfg(target_family = "wasm")]
+        canvas: None,
         config,
         ui: Box::new((view, app)),
         shell: crate::app::shell::<V, A>,
@@ -160,6 +197,30 @@ pub(crate) struct NewWindow {
     /// Makes a window of those.
     pub shell: fn(WindowConfig, Box<dyn Any>, Opened) -> Box<dyn crate::app::Win>,
     pub handle: Opened,
+    /// Where in the page it goes.
+    #[cfg(target_family = "wasm")]
+    pub canvas: Option<web_sys::HtmlCanvasElement>,
+}
+
+/// [`open_window`] on a canvas of the page.
+#[cfg(target_family = "wasm")]
+pub(crate) fn open_on<V, A>(
+    canvas: web_sys::HtmlCanvasElement,
+    config: WindowConfig,
+    view: V,
+    app: A,
+) -> Opened
+where
+    V: View + 'static,
+    A: App<V> + 'static,
+{
+    let handle = open_window(config, view, app);
+    ASKS.with_borrow_mut(|a| {
+        if let Some(new) = a.open.last_mut() {
+            new.canvas = Some(canvas);
+        }
+    });
+    handle
 }
 
 pub(crate) fn take_windows() -> Vec<NewWindow> {
@@ -178,6 +239,14 @@ pub(crate) fn take_copy() -> Option<String> {
     ASKS.with_borrow_mut(|a| a.copy.take())
 }
 
+pub(crate) fn take_preloads() -> Vec<String> {
+    ASKS.with_borrow_mut(|a| std::mem::take(&mut a.preload))
+}
+
 pub(crate) fn take_focus() -> Option<(String, bool)> {
     ASKS.with_borrow_mut(|a| a.focus.take())
+}
+
+pub(crate) fn take_reveal() -> Option<Reveal> {
+    ASKS.with_borrow_mut(|a| a.reveal.take())
 }

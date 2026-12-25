@@ -125,9 +125,9 @@ pub(super) fn assignment(stmt: &str) -> Option<(&str, String, String)> {
         }
         let lhs = stmt[..lhs_end].trim();
         let ok = !lhs.is_empty()
-            && lhs
-                .chars()
-                .all(|c| c.is_alphanumeric() || c == '_' || c == '.' || c == expr::PROP);
+            && lhs.chars().all(|c| {
+                c.is_alphanumeric() || c == '_' || c == '.' || c == expr::PROP || c == expr::ROW
+            });
         return ok.then(|| (lhs, op, stmt[i + 1..].trim().to_string()));
     }
     None
@@ -360,17 +360,17 @@ pub(super) fn load_imports(
     stack.push(i);
     let text = sources[i].text.clone();
     let name = sources[i].name.clone();
-    let doc = Document::parse(&text).map_err(|e| xml_error(&e, &name))?;
+    let doc = xml(&text, &name)?;
     let dir = sources[i]
         .path
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_default();
-    let fail = |line, col, message| Error::Schema {
+    let fail = |line, col, message: String| Error::Schema {
         file: name.clone(),
         line,
         col,
-        message,
+        message: as_written(&message),
     };
     let tags = doc.root_element().children();
     let tags = tags.filter(|n| n.has_tag_name("import")).map(|node| {

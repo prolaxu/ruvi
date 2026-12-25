@@ -23,7 +23,7 @@ pub fn run(args: &[String], hints: bool) -> ExitCode {
 }
 
 fn check(args: &[String]) -> Result<Vec<Value>, String> {
-    let exe = build(args, None)?;
+    let exe = build(args)?;
     let line = Line::default();
     let (say, inbox) = channel();
     let socket = Socket::open(line.clone(), move |m| {
@@ -31,7 +31,7 @@ fn check(args: &[String]) -> Result<Vec<Value>, String> {
     });
     let socket = socket.map_err(|e| format!("no socket: {e}"))?;
     let app = Command::new(&exe)
-        .env("RUVI_DEV", socket.path())
+        .env("RUVI_DEV", socket.address())
         .env("RUVI_DEV_HEADLESS", "1")
         .spawn();
     let mut app = app.map_err(|e| format!("could not start {}: {e}", exe.display()))?;

@@ -18,8 +18,16 @@ fn offset(source: &str, line: usize, col: usize) -> Option<usize> {
     Some(start + i)
 }
 
-/// Finds the `class` of the tag that starts at `line:col`.
-fn find(source: &str, line: usize, col: usize) -> Result<Class, String> {
+/// An attribute of a start tag: its name, and where its value is.
+struct Attribute<'s> {
+    name: &'s str,
+    /// `None` for one without a value, like `dense`.
+    value: Option<Range<usize>>,
+}
+
+/// The attributes of the tag that starts at `line:col`, and the byte after
+/// its name.
+fn scan(source: &str, line: usize, col: usize) -> Result<(usize, Vec<Attribute<'_>>), String> {
     let gone = || format!("there is no element at {line}:{col} any more; save and look again");
     let start = offset(source, line, col).ok_or_else(gone)?;
     let rest = source[start..].strip_prefix('<').ok_or_else(gone)?;
@@ -29,6 +37,7 @@ fn find(source: &str, line: usize, col: usize) -> Result<Class, String> {
     let end_of_name = rest.find(|c: char| c.is_whitespace() || c == '>' || c == '/');
     let mut i = start + 1 + end_of_name.ok_or_else(gone)?;
     let after_name = i;
+    let mut all = Vec::new();
     let b = source.as_bytes();
     while i < b.len() && b[i] != b'>' {
         if b[i].is_ascii_whitespace() || b[i] == b'/' {
@@ -49,6 +58,7 @@ fn find(source: &str, line: usize, col: usize) -> Result<Class, String> {
             i += 1;
         }
         if b.get(i) != Some(&b'=') {
+            all.push(Attribute { name, value: None });
             continue;
         }
         i += 1;
@@ -61,12 +71,37 @@ fn find(source: &str, line: usize, col: usize) -> Result<Class, String> {
         }
         let value = i + 1;
         let len = source[value..].find(quote as char).ok_or_else(gone)?;
-        if name == "class" {
-            return Ok(Class::There(value..value + len));
-        }
+        all.push(Attribute {
+            name,
+            value: Some(value..value + len),
+        });
         i = value + len + 1;
     }
-    Ok(Class::Missing(after_name))
+    Ok((after_name, all))
+}
+
+/// Finds the `class` of the tag that starts at `line:col`.
+fn find(source: &str, line: usize, col: usize) -> Result<Class, String> {
+    let (after_name, all) = scan(source, line, col)?;
+    let class = all.into_iter().find(|a| a.name == "class");
+    Ok(match class.and_then(|a| a.value) {
+        Some(at) => Class::There(at),
+        None => Class::Missing(after_name),
+    })
+}
+
+/// The attributes written on the element at `line:col`, with their values:
+/// what it is given, and the events it hears.
+pub fn attributes(source: &str, line: usize, col: usize) -> Vec<(String, String)> {
+    let all = scan(source, line, col).map_or(Vec::new(), |(_, all)| all);
+    let value = |a: &Attribute| match &a.value {
+        Some(at) => source[at.clone()]
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" "),
+        None => String::new(),
+    };
+    all.iter().map(|a| (a.name.to_string(), value(a))).collect()
 }
 
 /// The classes written on the element at `line:col`.
@@ -103,6 +138,22 @@ mod tests {
         assert_eq!(classes(PAGE, 3, 16), Ok("p-4 gap-2".into()));
         let new = with_classes(PAGE, 3, 16, " p-6 ").expect("changed");
         assert_eq!(new, PAGE.replace("p-4\n gap-2", "p-6"));
+    }
+
+    #[test]
+    fn lists_what_is_written() {
+        let tag = "<btn dense\n  :label=\"a > 1 ? 'x' : 'y'\" @click='a.b' />";
+        let all = attributes(tag, 1, 1);
+        let all: Vec<_> = all.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
+        assert_eq!(
+            all,
+            [
+                ("dense", ""),
+                (":label", "a > 1 ? 'x' : 'y'"),
+                ("@click", "a.b")
+            ]
+        );
+        assert!(attributes(tag, 2, 1).is_empty());
     }
 
     #[test]

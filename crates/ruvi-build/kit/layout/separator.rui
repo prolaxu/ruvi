@@ -4,11 +4,24 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// From top to bottom, inside a row.
     pub vertical: bool,
+    /// Space on both sides.
     pub spaced: bool,
+    /// Shorter than what it is in, at both ends. `inset="item"` starts where the text of
+    /// an <item> with an icon does.
+    #[ruvi(default = "none")]
+    pub inset: String,
+    /// What it is drawn in.
+    #[ruvi(default = "$line")]
+    pub color: ruvi::Color,
+    /// How thick it is, in pixels.
+    #[ruvi(default = 1)]
+    pub size: f32,
 }
 </rscript>
 
 <template>
-    <box class="h-px bg-line" :class="{ 'w-px h-full': vertical, 'my-2': spaced && !vertical, 'mx-2': spaced && vertical }" />
+    <box :bg="color" :padding-left="vertical ? size : 0" :padding-top="vertical ? 0 : size"
+         :class="{ 'w-fit h-full': vertical, 'my-2': spaced && !vertical, 'mx-2': spaced && vertical, 'mx-4': inset == '' && !vertical, 'my-2': inset == '' && vertical, 'ml-15': inset == 'item' && !vertical }" />
 </template>

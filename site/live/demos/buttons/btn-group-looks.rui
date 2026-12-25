@@ -1,0 +1,15 @@
+<import src="ruvi:kit" />
+
+<template title="Set once, for all of them" height="346">
+    <col class="p-6 gap-4">
+        <btn-group outline color="secondary">
+            <btn icon="bold" aria-label="Bold" />
+            <btn icon="italic" aria-label="Italic" />
+            <btn icon="underline" aria-label="Underlined" />
+        </btn-group>
+        <btn-group rounded dense color="positive"><btn label="Day" /><btn label="Week" /><btn label="Month" /></btn-group>
+        <btn-group spread outline><btn label="Equal" /><btn label="Parts" /></btn-group>
+        <btn-group vertical unelevated><btn label="Up" icon="arrow_upward" /><btn label="Down" icon="arrow_downward" /></btn-group>
+        <btn-group disable><btn label="All" /><btn label="Disabled" /></btn-group>
+    </col>
+</template>

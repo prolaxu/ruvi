@@ -1,12 +1,49 @@
 <!-- One choice of several, like Quasar's btn-toggle:
-     <btn-toggle><btn-option v-model="ui.view" value="list" label="List"/>...</btn-toggle> -->
+     <btn-toggle><btn-option v-model="ui.view" value="list" label="List"/>...</btn-toggle>.
+     What is set on it, like `dense` or `disable`, is the same for all options
+     in it, unless one has its own. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
-pub struct Props {}
+pub struct Props {
+    /// The color of the one that is picked: a token's name, or any color.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    /// The color of what is on that one.
+    #[ruvi(default = "$on-primary")]
+    pub text_color: ruvi::Color,
+    /// Without a background and a border of its own.
+    pub flat: bool,
+    /// Fully round ends.
+    pub rounded: bool,
+    /// `xs`, `sm`, `md`, `lg` or `xl`.
+    #[ruvi(default = "md")]
+    pub size: String,
+    /// Less space around what is on the options.
+    pub dense: bool,
+    /// The icons over the text.
+    pub stack: bool,
+    /// As wide as there is room for, in equal parts.
+    pub spread: bool,
+    /// Below each other, all as wide.
+    pub vertical: bool,
+    /// The picked one is given up by picking it again: `model` is empty then.
+    pub clearable: bool,
+    /// Can't be changed, but isn't grayed out.
+    pub readonly: bool,
+    /// Grayed out: no clicks, keys or focus.
+    pub disable: bool,
+}
 </rscript>
 
 <template>
-    <row role="radiogroup" class="w-fit p-1 gap-1 rounded-xl bg-surface-2 border border-line"><slot /></row>
+    <row role="radiogroup" class="w-fit p-1 gap-1 rounded-xl bg-surface-2 border border-line"
+         :class="{
+             'p-0 bg-transparent border-0': flat,
+             'rounded-full': rounded && !vertical,
+             'rounded-3xl': rounded && vertical,
+             'w-full': spread,
+             'flex-col': vertical
+         }"><slot /></row>
 </template>

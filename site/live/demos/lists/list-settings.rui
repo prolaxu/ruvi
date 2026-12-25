@@ -1,0 +1,28 @@
+<import src="ruvi:kit" />
+
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = true)]
+    pub mail: bool,
+    pub sound: bool,
+}
+</rscript>
+
+<template title="Settings" height="300">
+    <col class="p-6">
+        <list bordered padding>
+            <col class="px-4 pb-1"><item-label header label="NOTIFICATIONS" /></col>
+            <item>
+                <item-section avatar><icon name="mail" class="text-lg text-muted" /></item-section>
+                <item-section><item-label label="Mail" /><item-label caption label="When someone writes to you" /></item-section>
+                <item-section side><toggle v-model="page.mail" aria-label="Mail" /></item-section>
+            </item>
+            <item inset-level="1" :disable="!page.mail">
+                <item-section><item-label label="With a sound" /></item-section>
+                <item-section side><toggle v-model="page.sound" :disable="!page.mail" aria-label="With a sound" /></item-section>
+            </item>
+        </list>
+    </col>
+</template>

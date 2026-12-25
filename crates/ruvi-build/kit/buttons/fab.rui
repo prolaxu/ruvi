@@ -1,28 +1,79 @@
-<!-- The page's main action, floating over its corner: <fab icon="add" @click="notes.add"/>. -->
+<!-- The page's main action, floating over its corner: <fab icon="add" @click="notes.add"/>.
+     With <fab-action>s in it, it opens them instead:
+     <fab icon="add"><fab-action icon="mail" label="Mail" @click="ui.mail"/></fab>. -->
 
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// Whether its actions are open.
+    #[ruvi(default = false)]
+    pub model: bool,
+    /// Its icon.
     pub icon: String,
+    /// Its icon while its actions are open.
+    #[ruvi(default = "close")]
+    pub active_icon: String,
+    /// Text next to the icon.
     #[ruvi(default = "")]
     pub label: String,
+    /// Where the text is: `right`, `left`, `top` or `bottom` of the icon.
+    #[ruvi(default = "right")]
+    pub label_position: String,
+    /// Its color: a token's name, or any color.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
+    /// The color of what is on it.
     #[ruvi(default = "$on-primary")]
     pub text_color: ruvi::Color,
+    /// The corner: `bottom-right`, `bottom-left`, `top-right` or `top-left`.
     #[ruvi(default = "bottom-right")]
     pub position: String,
+    /// Where its actions are: `up`, `down`, `left` or `right` of it. Without
+    /// it, over it at the bottom of the window, and under it at the top.
+    #[ruvi(default = "")]
+    pub direction: String,
+    /// Esc and a click beside the actions don't close them.
+    pub persistent: bool,
+    /// Smaller.
+    pub mini: bool,
+    /// Corners that are only a little round.
+    pub square: bool,
+    /// Only a border, over the color of the page.
+    pub outline: bool,
+    /// Without a shadow.
+    pub unelevated: bool,
+    /// Grayed out: no clicks, keys or focus.
+    pub disable: bool,
 }
 </rscript>
 
 <template>
     <overlay passive :position="position">
-        <row class="pressable w-fit h-14 min-w-14 px-4 gap-2 rounded-full justify-center items-center shadow-lift hover:lift-1 press:scale-95"
-             :bg="color">
-            <icon :name="icon" class="text-xl" :color="text_color" />
-            <text v-if="label != ''" class="text-sm font-semibold whitespace-nowrap" :color="text_color">{{ label }}</text>
+        <row class="pressable w-fit min-h-14 min-w-14 px-4 py-2 gap-2 rounded-full justify-center items-center shadow-lift hover:lift-1 press:scale-95"
+             :class="{
+                 'min-h-10 min-w-10 px-3 py-1': mini,
+                 'flex-col gap-0.5': label_position == 'top' || label_position == 'bottom',
+                 'rounded-2xl': square,
+                 'shadow-none hover:lift-0': unelevated
+             }"
+             :border="outline ? '1 ' + color : 'none'" :bg="outline ? $bg : color"
+             :aria-expanded="$slots.default && model" :disabled="disable" :opacity="disable ? 0.5 : 1" @click="model = !model">
+            <text v-if="label != '' && (label_position == 'left' || label_position == 'top')" class="text-sm font-semibold whitespace-nowrap" :color="outline ? color : text_color">{{ label }}</text>
+            <icon :name="$slots.default && model ? active_icon : icon" class="text-xl" :class="{ 'text-base': mini }" :color="outline ? color : text_color" />
+            <text v-if="label != '' && label_position != 'left' && label_position != 'top'" class="text-sm font-semibold whitespace-nowrap" :color="outline ? color : text_color">{{ label }}</text>
+            <overlay v-if="$slots.default && model" role="menu" auto-close :persistent="persistent" @close="model = false"
+                     :position="direction == 'left' ? 'anchor-left' : direction == 'right' ? 'anchor-right' : direction == 'down' || (direction != 'up' && (position == 'top-left' || position == 'top-right')) ? 'anchor' : 'anchor-top'"
+                     :align="direction == 'left' || direction == 'right' ? 'center' : position == 'top-left' || position == 'bottom-left' ? 'start' : 'end'">
+                <!-- Actions with only an icon are in line with the button's. -->
+                <col class="w-fit py-1 gap-3 items-end"
+                     :class="{
+                         'items-start': position == 'top-left' || position == 'bottom-left',
+                         'px-2': !mini,
+                         'flex-row py-0 px-1 items-center': direction == 'left' || direction == 'right'
+                     }"><slot /></col>
+            </overlay>
         </row>
     </overlay>
 </template>

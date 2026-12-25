@@ -1,36 +1,56 @@
 <!-- A row of a tree. Keep the rows that show in one list, each with its level:
      <tree-item v-for="(f, i) in files.shown" :label="f.name" :level="f.level" :open="f.open" :leaf="f.leaf" @toggled="files.toggle(i)"/>.
-     Its arrow sends `toggled`; `@click` is the row. -->
+     Its arrow sends `toggled`, and so do Right on a closed one and Left on an open one; `@click` is the row. More to show at the end, like a <badge> or a <checkbox>, goes inside.
+     Every row is as high, so a tree of thousands can be `virtual`, in a <scroll>. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The text.
     pub label: String,
+    /// How deep it is, from 0.
     #[ruvi(default = 0)]
     pub level: f32,
+    /// What is in it shows: the arrow points down.
     pub open: bool,
     /// Nothing in it: no arrow.
     pub leaf: bool,
+    /// Highlighted.
     pub selected: bool,
+    /// An icon in front of the text.
+    #[ruvi(default = "")]
+    pub icon: String,
+    /// The color of the icon.
+    #[ruvi(default = "$muted")]
+    pub color: ruvi::Color,
+    /// The color of the highlight.
+    #[ruvi(default = "$primary")]
+    pub selected_color: ruvi::Color,
+    /// Less high.
+    pub dense: bool,
+    /// Grayed out: no clicks, keys or focus.
+    pub disable: bool,
 }
 
 #[derive(ruvi::Emits)]
 pub enum Emits {
+    /// Its arrow was clicked, or Right or Left pressed to open or close it.
     Toggled,
 }
 </rscript>
 
 <template>
-    <row role="treeitem" :aria-selected="selected" class="pressable h-8 pr-3 items-center rounded-lg hover:bg-white/5" :bg="selected ? alpha($primary, 0.16) : #00000000">
-        <box :width="level * 18" />
-        <row class="gap-1.5 items-center">
-            <box v-if="!leaf" class="pressable w-6 h-6 rounded items-center justify-center hover:bg-white/8" :aria-label="open ? 'Collapse' : 'Expand'" :aria-expanded="open" @click="$emit('toggled')">
-                <icon :name="open ? 'chevron-down' : 'chevron-right'" class="text-[10] text-muted" />
-            </box>
-            <box v-else class="w-6 h-6" />
-            <text class="text-sm whitespace-nowrap" :color="selected ? $primary : $text">{{ label }}</text>
-            <slot />
-        </row>
+    <row role="treeitem" :aria-selected="selected" class="pressable h-8 pr-3 gap-1.5 items-center rounded-lg hover:bg-white/5" :class="{ 'h-6 gap-1': dense }"
+         :padding-left="max(level, 0) * 18" :bg="selected ? alpha(selected_color, 0.16) : #00000000" :disabled="disable" :opacity="disable ? 0.5 : 1"
+         @keydown.right="!open && !leaf && $emit('toggled')" @keydown.left="open && !leaf && $emit('toggled')">
+        <box v-if="!leaf" class="pressable w-6 h-6 rounded items-center justify-center hover:bg-white/8" :aria-label="open ? 'Collapse' : 'Expand'" :aria-expanded="open" :disabled="disable" @click="$emit('toggled')">
+            <icon :name="open ? 'chevron-down' : 'chevron-right'" class="text-[10] text-muted" />
+        </box>
+        <box v-else class="w-6 h-6" />
+        <!-- Icons are not equally wide; what is after them lines up. -->
+        <box v-if="icon != ''" class="w-fit min-w-4 items-center"><icon :name="icon" class="text-sm" :color="color" /></box>
+        <text class="text-sm truncate" :color="selected ? selected_color : $text">{{ label }}</text>
+        <slot />
     </row>
 </template>

@@ -1,0 +1,18 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub liked: bool,
+}
+</rscript>
+
+<template title="Icons" height="110">
+    <row class="p-6 gap-5 items-center flex-wrap">
+        <icon name="search" class="text-xl text-text" />
+        <icon name="settings" class="text-xl text-muted" />
+        <icon name="check" class="text-3xl text-positive" />
+        <icon name="warning" class="text-3xl text-warning" />
+        <btn :icon="page.liked ? 'favorite' : 'favorite_border'" flat round color="negative" aria-label="Like" @click="page.liked = !page.liked" />
+    </row>
+</template>

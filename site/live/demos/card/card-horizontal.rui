@@ -1,0 +1,13 @@
+<import src="ruvi:kit" />
+
+<template title="Side by side" height="280">
+    <col class="p-6">
+        <card>
+            <card-section horizontal>
+                <card-section title="Ada Lovelace" caption="Wrote the first program" />
+                <card-section><text class="text-sm text-muted">On a phone, this part goes below the other.</text></card-section>
+            </card-section>
+            <card-actions align="between"><btn label="Dismiss" flat /><btn label="Follow" /></card-actions>
+        </card>
+    </col>
+</template>

@@ -3,13 +3,16 @@
 //!
 //! A `src="file.png"` picture is embedded in the app by the generated code;
 //! a `:src` path is read the first time it is shown, on a thread of its own,
-//! and appears when it is there. Either way it is decoded once, with a mipmap chain so small thumbnails of big pictures
-//! stay smooth, and kept on the GPU while it is in use.
+//! and appears when it is there. `<img preload>` and [`crate::preload`] do that
+//! work before it is shown. Either way it is decoded once, with a mipmap chain
+//! so small thumbnails of big pictures stay smooth, and kept on the GPU while
+//! it is in use.
 
+use super::shelf::Shelf;
 use crate::background::Background;
 use crate::BoxInstance;
 use std::borrow::Cow;
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 
 /// What an `<img>` shows, as the generated `View::image` hands it over.
 #[derive(Clone, Debug)]
@@ -30,6 +33,8 @@ pub struct ImageMeta {
     /// 0 cover (fill the box, cropping), 1 contain (all of it, letterboxed),
     /// 2 fill (stretched).
     pub fit: u8,
+    /// Read and decoded before it is shown.
+    pub preload: bool,
 }
 
 /// Decoded RGBA8 pixels.
@@ -239,26 +244,57 @@ struct Texture {
     bind: wgpu::BindGroup,
     width: u32,
     height: u32,
-    last_used: u64,
 }
 
-/// Pictures read at the same time. Each can take 100 MB until it is on the
-/// GPU, so not all of a long list at once.
-const LOADERS: usize = 4;
-
-/// A picture that was asked for.
-enum Loaded {
-    /// Not read yet.
-    Waiting,
-    /// It could not be read or decoded; not tried again.
-    Failed,
-    Ready(Texture),
-}
-
-#[derive(Clone, PartialEq, Eq, Hash)]
-enum Key {
-    Bytes(usize, usize),
+/// A picture, by what it is read from.
+#[derive(Clone, Debug)]
+pub(super) enum Key {
+    Bytes(&'static [u8]),
     Path(String),
+}
+
+impl Key {
+    /// Embedded bytes go by where they are: they aren't read to find them.
+    fn place(&self) -> (Option<(usize, usize)>, &str) {
+        match self {
+            Self::Bytes(b) => (Some((b.as_ptr() as usize, b.len())), ""),
+            Self::Path(p) => (None, p),
+        }
+    }
+}
+
+impl PartialEq for Key {
+    fn eq(&self, other: &Self) -> bool {
+        self.place() == other.place()
+    }
+}
+
+impl Eq for Key {}
+
+impl std::hash::Hash for Key {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.place().hash(state);
+    }
+}
+
+impl Key {
+    /// Reads and decodes the picture, at most `max` pixels a side.
+    fn read(&self, max: u32) -> Option<Vec<Pixels>> {
+        match self {
+            Self::Bytes(b) => decode(b, max),
+            Self::Path(p) => decode(&std::fs::read(p).ok()?, max),
+        }
+        .map(mipmaps)
+    }
+}
+
+impl From<ImageSrc<'_>> for Key {
+    fn from(src: ImageSrc<'_>) -> Self {
+        match src {
+            ImageSrc::Bytes(b) => Self::Bytes(b),
+            ImageSrc::Path(p) => Self::Path(p.into_owned()),
+        }
+    }
 }
 
 /// The image pipeline and the pictures on the GPU.
@@ -269,12 +305,9 @@ pub(crate) struct Images {
     buf: wgpu::Buffer,
     cap: usize,
     srgb: bool,
-    loaded: HashMap<Key, Loaded>,
-    /// Paths still to read, and how many are being read.
-    queue: VecDeque<String>,
-    reading: usize,
-    /// What the threads made of them.
-    results: Background<(String, Option<Vec<Pixels>>)>,
+    shelf: Shelf<Texture>,
+    /// What the threads have read.
+    results: Background<(Key, Option<Vec<Pixels>>)>,
     /// Read pictures on the spot: a screenshot can't wait for the next frame.
     now: bool,
     /// This frame's pictures: box index -> key and fit.
@@ -282,7 +315,6 @@ pub(crate) struct Images {
     /// Instances written this frame, in draw order.
     pub(crate) instances: Vec<Instance>,
     order: Vec<Key>,
-    frame_no: u64,
 }
 
 impl Images {
@@ -369,22 +401,19 @@ impl Images {
             buf: instance_buf(device, cap),
             cap,
             srgb,
-            loaded: HashMap::new(),
-            queue: VecDeque::new(),
-            reading: 0,
+            shelf: Shelf::default(),
             results: Background::default(),
             now,
             frame: HashMap::new(),
             instances: Vec::new(),
             order: Vec::new(),
-            frame_no: 0,
         }
     }
 
     /// Starts a frame's list of pictures.
     pub(crate) fn begin(&mut self) {
         self.frame.clear();
-        self.frame_no += 1;
+        self.shelf.begin();
     }
 
     /// Box `index` shows `src` this frame. Loads it the first time.
@@ -396,83 +425,68 @@ impl Images {
         src: ImageSrc<'_>,
         fit: u8,
     ) {
-        let key = match &src {
-            ImageSrc::Bytes(b) => Key::Bytes(b.as_ptr() as usize, b.len()),
-            ImageSrc::Path(p) => Key::Path(p.to_string()),
-        };
-        if !self.loaded.contains_key(&key) {
-            let max = max_side(device);
-            let loaded = match &src {
-                ImageSrc::Bytes(b) => self.keep(device, queue, decode(b, max).map(mipmaps)),
-                ImageSrc::Path(p) if self.now => self.keep(device, queue, read(p, max)),
-                ImageSrc::Path(p) => {
-                    self.queue.push_back(p.to_string());
-                    Loaded::Waiting
-                }
-            };
-            self.loaded.insert(key.clone(), loaded);
-            self.start_reading(max);
-            self.forget_unused();
+        let key = Key::from(src);
+        if self.shelf.show(&key) {
+            // An embedded one is there in the first frame that shows it.
+            if self.now || matches!(key, Key::Bytes(_)) {
+                let read = key.read(max_side(device));
+                let read = read.map(|p| self.upload(device, queue, &p));
+                self.shelf.put(key.clone(), read, true);
+            } else {
+                self.shelf.wait(key.clone());
+                self.start_reading(max_side(device));
+            }
         }
-        if let Some(Loaded::Ready(t)) = self.loaded.get_mut(&key) {
-            t.last_used = self.frame_no;
+        if self.shelf.get(&key).is_some() {
             self.frame.insert(index, (key, fit));
         }
     }
 
-    fn keep(&self, device: &wgpu::Device, queue: &wgpu::Queue, p: Option<Vec<Pixels>>) -> Loaded {
-        p.map_or(Loaded::Failed, |p| {
-            Loaded::Ready(self.upload(device, queue, &p))
-        })
+    /// Reads `src` when nothing on screen waits, so that it is there at once
+    /// when it is shown.
+    pub(crate) fn preload(&mut self, device: &wgpu::Device, src: ImageSrc<'_>) {
+        // A screenshot has nothing after it.
+        if self.now || matches!(&src, ImageSrc::Path(p) if p.is_empty()) {
+            return;
+        }
+        self.shelf.preload(Key::from(src));
+        self.start_reading(max_side(device));
     }
 
-    /// Reads the next paths, if fewer than [`LOADERS`] are being read. The
-    /// last one asked for goes first: after scrolling, that is what is shown.
     fn start_reading(&mut self, max: u32) {
-        while self.reading < LOADERS {
-            let Some(path) = self.queue.pop_back() else {
-                return;
-            };
-            self.reading += 1;
+        while let Some(key) = self.shelf.next() {
             self.results.run(move || {
                 // A decoder that panics on a broken file is not the app's end.
-                let mips = std::panic::catch_unwind(|| read(&path, max)).ok().flatten();
-                (path, mips)
+                let mips = std::panic::catch_unwind(|| key.read(max)).ok().flatten();
+                (key, mips)
             });
         }
     }
 
-    /// Puts what the threads have read on the GPU. True if there was any, so
-    /// a new frame would show more.
+    /// Puts what the threads have read on the GPU. True if there is a place on
+    /// screen for any of it, so a new frame would show more.
     pub(crate) fn collect(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
-        let mut any = false;
-        while let Some((path, mips)) = self.results.take() {
-            self.reading -= 1;
-            let loaded = self.keep(device, queue, mips);
-            self.loaded.insert(Key::Path(path), loaded);
+        let (mut any, mut shown) = (false, false);
+        while let Some((key, mips)) = self.results.take() {
+            let read = mips.map(|p| self.upload(device, queue, &p));
+            shown |= self.shelf.done(key, read);
             any = true;
         }
-        self.start_reading(max_side(device));
-        any
-    }
-
-    /// Drops pictures from paths not shown for a while once there are many.
-    fn forget_unused(&mut self) {
-        if self.loaded.len() <= 64 {
-            return;
+        if any && !shown {
+            // No frame follows that would send them on.
+            queue.submit([]);
         }
-        let now = self.frame_no;
-        self.loaded.retain(|k, t| {
-            let recent = match t {
-                Loaded::Waiting => true,
-                Loaded::Failed => false,
-                Loaded::Ready(t) => t.last_used + 600 > now,
-            };
-            recent || matches!(k, Key::Bytes(..))
-        });
+        self.start_reading(max_side(device));
+        shown
     }
 
-    fn upload(&self, device: &wgpu::Device, queue: &wgpu::Queue, mips: &[Pixels]) -> Texture {
+    /// A picture on the GPU, and the bytes it takes there.
+    fn upload(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        mips: &[Pixels],
+    ) -> (Texture, usize) {
         let p = &mips[0];
         let format = if self.srgb {
             wgpu::TextureFormat::Rgba8UnormSrgb
@@ -529,21 +543,19 @@ impl Images {
                 },
             ],
         });
-        Texture {
+        let texture = Texture {
             bind,
             width: p.width,
             height: p.height,
-            last_used: self.frame_no,
-        }
+        };
+        (texture, mips.iter().map(|p| p.rgba.len()).sum())
     }
 
     /// Queues the picture box `index` shows, if any, drawn at `b` (physical pixels). Returns
     /// its instance number.
     pub(crate) fn push(&mut self, index: usize, b: &BoxInstance) -> Option<usize> {
         let (key, fit) = self.frame.get(&index)?;
-        let Loaded::Ready(t) = self.loaded.get(key)? else {
-            return None;
-        };
+        let t = self.shelf.get(key)?;
         let [x, y, w, h] = b.rect;
         let (tw, th) = (t.width as f32, t.height as f32);
         let (mut rect, mut uv) = ([x, y, w, h], [0.0, 0.0, 1.0, 1.0]);
@@ -600,7 +612,7 @@ impl Images {
         globals: &wgpu::BindGroup,
         k: usize,
     ) {
-        let Some(Loaded::Ready(t)) = self.order.get(k).and_then(|key| self.loaded.get(key)) else {
+        let Some(t) = self.order.get(k).and_then(|key| self.shelf.get(key)) else {
             return;
         };
         pass.set_pipeline(&self.pipeline);
@@ -620,12 +632,6 @@ impl Images {
 /// The longest side a picture keeps.
 fn max_side(device: &wgpu::Device) -> u32 {
     device.limits().max_texture_dimension_2d.min(4096)
-}
-
-/// Reads and decodes the file at `path`.
-fn read(path: &str, max: u32) -> Option<Vec<Pixels>> {
-    let bytes = std::fs::read(path).ok()?;
-    decode(&bytes, max).map(mipmaps)
 }
 
 fn instance_buf(device: &wgpu::Device, cap: usize) -> wgpu::Buffer {

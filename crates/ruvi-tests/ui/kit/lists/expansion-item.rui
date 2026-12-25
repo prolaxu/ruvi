@@ -1,8 +1,23 @@
 <import src="ruvi:kit/lists/expansion-item" />
 
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub on: bool,
+    pub at: String,
+    pub off: bool,
+}
+</rscript>
+
 <template title="expansion-item">
     <col class="gap-4">
         <expansion-item label="First" caption="More"><text>Inside one</text></expansion-item>
         <expansion-item label="Second"><text>Inside two</text></expansion-item>
+        <expansion-item label="Model" v-model="page.on" icon="add" dense content-inset-level="1"><text>Inside model</text></expansion-item>
+        <expansion-item label="Started" default-opened expand-icon="add" expanded-icon="minus" switch-toggle-side><text>Inside started</text></expansion-item>
+        <expansion-item label="A" :model="page.at == 'a'" @update:model="page.at = $event ? 'a' : ''"><text>Inside a</text></expansion-item>
+        <expansion-item label="B" :model="page.at == 'b'" @update:model="page.at = $event ? 'b' : ''"><text>Inside b</text></expansion-item>
+        <expansion-item label="Maybe" :disable="page.off" hide-expand-icon><text>Inside maybe</text></expansion-item>
+        <expansion-item><template #header><text>Own header</text></template><text>Inside own</text></expansion-item>
     </col>
 </template>

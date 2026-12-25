@@ -110,12 +110,13 @@ A file is a list of sections, like a Vue single-file component:
 | --- | --- | --- |
 | `{{ expr }}` | `{{ expr }}` | In `<text>`: `<text>{{ notes.total }} notes</text>`. |
 | `:attr="expr"` | `:attr="expr"` | Binds `bg`, text `color`, `width`, `height`, and component props. |
-| `@click="fn"` | `@click="store.action"` | Also `@submit` and `@change` on inputs. Inside `v-for`, `store.action(i)` passes the index. |
+| `@click="fn"` | `@click="store.action"` | `@click="page.open && page.close"` runs it only while the condition holds. Also `@submit` and `@change` on inputs. Inside `v-for`, `store.action(i)` passes the index. |
 | `v-if` / `v-else-if` / `v-else` | same | A hidden element takes no space and no gap, draws nothing and can't be clicked. |
 | `v-for="(item, i) in list"` | `v-for="(p, i) in store.list"` | The element repeats; siblings' layout applies. `i` is a number in expressions. |
 | `v-model="field"` | `v-model="store.field"` | A text field editing a `String` field, or a component's `model` prop. `v-model:title` binds its `title`. In a `v-for`, a field of the item: `v-model="todo.done"`. `v-model.trim` drops the spaces around the text. |
 | `$emit('picked', id)`, `$event` | same | A component's event and its value, declared as `Picked(i32)`. With several, `Moved(i32, i32)`, they are `$event.0` and `$event.1`. |
 | props | props | Used by name in expressions: `{{ title }}`, `:bg="tone"`. |
+| `<slot name="x">`, `<template #x>`, `$slots.x` | same | [Slots](#slots): places in a component for what the use puts in it. |
 | `$attrs` fallthrough | same | Attributes that aren't props (`@click`, `id`, `class`, `v-if`, `width`...) go on the component's root. |
 
 Static attributes are plain text (`bg="#fff"`, `width="50%"`); write `:` to bind. Inside attributes and `{{ }}`, `<` and `&&` need no XML escaping.
@@ -342,15 +343,46 @@ import confirm-button from "components/confirm-button.rui";
 - **v-model.** A prop named `model` is what `v-model="store.field"` binds; setting it in the component (`model = !model`) changes the field. For more than one, name the prop: `v-model:title="store.title"` binds `title`. It works on a field of a `v-for` item too: `<checkbox v-for="t in page.todos" v-model="t.done" />`.
 - **Who can change a prop.** Only a use with `v-model` lets the component change the page's data. A prop given as `:open="page.open"` is read-only: if the component sets it, the build fails there. To decide yourself what a change does, take it with `@update`: `:open="page.open" @update:open="page.asked($event)"`. A prop with a default that isn't given is the component's own: `<fold-box label="More" />` opens and closes by itself.
 - **Optional props.** `pub note: Option<String>` need not be given. Inside, `v-if="note.is_some()"` tells whether it was, and `{{ note }}` is its value. Numbers, `bool` and `ruvi::Color` can be optional too.
+- **Props from a component around.** `#[ruvi(from = "btn-group")]` on a prop: when it isn't given, it takes the value of the same prop of the nearest `<btn-group>` around it. So `<btn-group flat>` makes all its buttons flat, and `<btn :flat="false">` in it is not. Name several with spaces, `from = "list table"`; the nearest counts. Both props need the same type. It is what `provide` and `inject` do in Vue, worked out when the app is built.
+- **Colors.** A `ruvi::Color` prop written as text takes a token by its name, `color="primary"`, or `#hex`. Bound, a token has its `$`: `:color="page.hot ? $negative : $primary"`.
 - **State.** A `#[derive(ruvi::Store)]` in a component is its own state, used by bare name inside (`asking`). Every use gets its own copy, also in `v-for` rows. A store in its own file (`<rscript src="..." />`) is shared by all of them instead.
-- **Fallthrough.** Attributes that aren't props (`@click`, `id`, `v-if`, `class`, ...) go on the component's root element, as in Vue. A handler there runs after the component's own for the same event. When the root is an `<overlay>`, they go on what it shows.
+- **Fallthrough.** Attributes that aren't props (`@click`, `id`, `v-if`, `class`, ...) go on the component's root element, as in Vue. A handler there runs after the component's own for the same event. Classes add up, and yours win over the component's: `<btn class="w-40" />`. When the root is an `<overlay>`, they go on what it shows.
 - `Props` and `Emits` exist only for the compiler: the props are filled in at build time and cost nothing at run time.
 - The older short form, `<template props="label tone=$accent" emits="confirmed">`, still works for small components.
 - To keep several components in one file, use `<component name="...">` blocks, each with its own `<rscript>` or `props`.
 
+#### Slots
+
+`<slot/>` is where a component shows the children it was given. A named slot is one more such place, as in Vue. `components/panel.rui`:
+
+```html
+<template>
+    <col class="card">
+        <row v-if="$slots.header"><slot name="header" /></row>
+        <slot><text>Nothing here yet.</text></slot>
+        <slot name="footer" />
+    </col>
+</template>
+```
+
+```html
+<panel>
+    <template #header><text class="h2">Notes</text></template>
+    <text>What isn't in a template goes in the plain slot.</text>
+</panel>
+```
+
+- What is inside a `<slot>` shows when nothing was given for it.
+- `$slots.header` tells whether it was given, `$slots['top-bar']` for a name with a `-`, and `$slots.default` for the plain one. It is known when the app is built, so an empty header costs nothing.
+- `<template v-slot:header>` is the long way to write `<template #header>`. A `v-if` on it can't follow state, unlike in Vue: put that one on what is in it.
+- Names in it mean what they mean where it is written: the page's stores, the item of the `v-for` it is in.
+- A component can pass a slot on: `<panel><template #header><slot name="title" /></template></panel>`.
+- A slot can hand values to the use, each a plain name: `<slot name="row" :item="it" :index="i" />` is taken with `<template #row="{ item, index }">`.
+- A name the component doesn't have, the same one twice, and children for a component without a `<slot/>` are errors, at your line. (In Vue they are dropped, with a warning at most.)
+
 ### The built-in kit
 
-`import { btn, input } from "ruvi:kit";` brings in those two and the kit's dark theme, and `import "ruvi:kit";` all 75 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component list](components.md) has them all with their props, and `cargo run -p gallery` shows them.
+`import { btn, input } from "ruvi:kit";` brings in those two and the kit's dark theme, and `import "ruvi:kit";` all 75 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component pages](components.md) have them all with their props and examples, and `cargo run -p gallery` shows them.
 
 `ruvi:theme` is just the theme, and `ruvi:kit/buttons` one section. Each component is a file like yours, with its props in `<rscript>`, so [its source](../crates/ruvi-build/kit) is also an example to copy.
 
@@ -374,7 +406,7 @@ To change how the whole kit answers a press, redeclare its class: `<class name="
 `v-model="store.field"` makes a box a text field editing that `String`:
 
 - Click it (or Tab to it) to focus it, then type. `autofocus` focuses it at start.
-- It has a caret and a selection: click or use the arrows to move, Shift to select, double-click for a word, Ctrl+A/C/X/V, Home/End, Ctrl+arrows and Ctrl+Backspace by word.
+- It has a caret and a selection: click or use the arrows to move, Shift to select, double-click for a word, Ctrl+A/C/X/V (or Ctrl+Insert, Shift+Delete and Shift+Insert), Home/End, Ctrl+arrows and Ctrl+Backspace by word.
 - `multiline` makes a field that wraps and takes several lines: Enter adds a line, Ctrl+Enter submits. The kit's `<textarea>` is one.
 - Tab and Shift+Tab move between fields and buttons, and Esc leaves the field. A click anywhere else takes the focus away.
 - Ctrl+Z undoes, a word at a time, and Ctrl+Shift+Z or Ctrl+Y redoes.
@@ -382,7 +414,8 @@ To change how the whole kit answers a press, redeclare its class: `<class name="
 - `highlight="crate::sql::colors"` on the `<text>` inside colors parts of it: a Rust function from the text to `Vec<(Range<usize>, ruvi::Color)>`, called when the text changes.
 - `@keydown.enter.capture="store.enter"` comes before the field uses the key. If the method returns a `bool`, `false` hands the key on: a list of suggestions takes Enter only while it is open. Put that list in `<overlay v-if="..." position="caret">`, which follows the caret while typing goes on.
 - From an action, `ruvi::focus("notes.title")` gives a field the keyboard, `ruvi::focus_all` also selects its text, and `ruvi::copy(text)` fills the clipboard.
-- `@submit="store.action"` runs on Enter, and `@change` after each edit.
+- `@submit="store.action"` runs on Enter, and `@change` after each edit; with `debounce="300"`, once the typing stops for that many milliseconds. `@focus` and `@blur` run when the keyboard comes and goes.
+- `readonly` leaves only selecting and copying, and `accept="number"` takes only what a number is written with.
 - `maxlength="80"` limits the length.
 - `v-model.trim` takes the spaces around the text away when the field is left or submitted.
 - In a `v-for`, `v-model="todo.name"` edits that row's field. `ruvi::focus("page.todos[2].name")` goes to the third.
@@ -498,6 +531,20 @@ A picture has an `alt`. [All attributes](reference.md#screen-readers). A test ca
 `<scroll class="h-80">` is a column whose content scrolls inside it, with its own scrollbar. It needs a height (`h-80`, `h-[320]`, `h-full`), or a `max-h-80` (or `max-h-screen`) to be as tall as its content until that. The wheel scrolls the area under the pointer until it reaches its end, then the one around it, then the page. In a `v-for`, each row's `<scroll>` scrolls on its own, like the columns of a board.
 
 `<img src="assets/logo.png" class="w-12 h-12 rounded-full">` shows a PNG, JPEG or WebP picture, embedded in the binary at build time. Of a GIF it shows the first frame. `:src="store.photo"` shows a `ruvi::ImageSrc` from a store (a file path or bytes), loaded once it is on screen, on another thread: until then its place is empty. `fit="cover"` (default) fills the box and crops; `fit="contain"` shows the whole picture.
+
+A picture that isn't on screen yet, in a dialog or on another page, is only read when it is shown, so it can come in a moment late. `<img preload ...>` reads and decodes it in the background from the start, even inside a `v-if` that is false. For pictures only your code knows, call `ruvi::preload(path)` ahead of time:
+
+```rust
+pub fn show(&mut self, i: usize) {
+    self.current = self.photos[i].path.clone();
+    // The next one appears without a wait.
+    if let Some(next) = self.photos.get(i + 1) {
+        ruvi::preload(&next.path);
+    }
+}
+```
+
+What is on screen is read first. Pictures from files are kept on the GPU up to 128 MB together; above that, those not shown for the longest go, and nothing more is preloaded.
 
 ## Utilities
 

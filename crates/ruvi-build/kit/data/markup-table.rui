@@ -1,15 +1,45 @@
 <!-- A table written out: <markup-table><tr header><td label="Name"/>...</tr><tr>...</tr></markup-table>.
-     A <td>'s `width` fixes it; without one it shares what's left. -->
+     A <td>'s `width` fixes it; without one it shares what's left. `dense`, `separator` and
+     `wrap-cells` count for all its rows and cells. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// A line around it.
     #[ruvi(default = true)]
     pub bordered: bool,
+    /// Not filled: what it is in shows through.
+    pub flat: bool,
+    /// Without round corners.
+    pub square: bool,
+    /// Less space in its rows.
+    pub dense: bool,
+    /// Lines between the rows (`horizontal`), the columns (`vertical`), both (`cell`), or `none`.
+    #[ruvi(default = "none")]
+    pub separator: String,
+    /// Long text goes on in a second line; if not, it ends in `…`.
+    #[ruvi(default = true)]
+    pub wrap_cells: bool,
+    /// Where there is less room than this, in pixels, it scrolls sideways instead of squeezing its columns.
+    #[ruvi(default = 0)]
+    pub min_width: f32,
+    /// Its rows are on their way: grayed out, without clicks.
+    pub loading: bool,
 }
 </rscript>
 
 <template>
-    <col role="table" class="p-1.5 gap-0.5 rounded-xl bg-surface" :class="{ 'border border-line': bordered }"><slot /></col>
+    <!-- Its border is drawn inside its edge: rows from edge to edge leave a pixel for it. -->
+    <col role="table" class="p-1.5 gap-0.5 rounded-xl bg-surface"
+         :class="{ 'border border-line': bordered, 'bg-transparent': flat, 'rounded-none': square, 'p-0 gap-px overflow-hidden': separator != 'none', 'p-px': separator != 'none' && bordered }">
+        <scroll v-if="min_width > 0" sideways class="max-h-screen">
+            <col class="gap-0.5" :class="{ 'gap-px': separator != 'none' }" :min-width="min_width"><slot /></col>
+        </scroll>
+        <slot v-else />
+        <!-- `disabled` takes the clicks and does nothing with them. -->
+        <box v-if="loading" role="status" aria-label="Loading" disabled class="absolute inset-0 hover:scale-100" :bg="alpha($surface, 0.6)">
+            <box class="h-0.5 bg-primary animate-pulse" />
+        </box>
+    </col>
 </template>

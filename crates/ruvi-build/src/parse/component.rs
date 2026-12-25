@@ -1,16 +1,11 @@
 //! Components: `<component>` definitions, files used as components, and each
-//! use site (props, slots, events and its own state).
+//! use site (props, events and its own state). What fills its slots is in
+//! `slots`.
 
 use super::document::camel;
 use super::*;
 
 impl<'a, 'input> Ctx<'a, 'input> {
-    /// `<template #header>` -> `header`.
-    pub(super) fn slot_name(&self, node: XNode) -> Option<String> {
-        node.attributes()
-            .find_map(|a| a.name().strip_prefix(SLOT).map(str::to_string))
-    }
-
     /// `<component name="stat" props="label value tone=$accent">`: one root
     /// element. Inside, props are used by name: `{{ label }}`, `:bg="tone"`.
     pub(super) fn component(&mut self, node: XNode<'a, 'input>) -> Result<(), Error> {
@@ -149,7 +144,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     format!("event name '{e}' must be lowercase: a-z, 0-9 and -"),
                 ));
             }
-            if ["click", "submit", "change"].contains(&e) {
+            // `@change` is an event of a text box; a slider sends its own.
+            let mut attrs = node.children().flat_map(|root| root.attributes());
+            let mut edits = || attrs.any(|a| decode(a.name()).starts_with("v-model"));
+            if e == "click" || ["submit", "change"].contains(&e) && edits() {
                 return Err(self.err(
                     node,
                     format!(
@@ -165,6 +163,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
         }
         let sets = sets(root, &props);
+        let slots = self.slots_of(&name, root)?;
+        let mut from = HashMap::new();
+        for f in declared
+            .props
+            .iter()
+            .flatten()
+            .filter(|f| !f.from.is_empty())
+        {
+            if sets.contains(&f.name) {
+                return Err(self.prop_err(node, f, format!("component '{name}' changes its prop '{}', so it can't take it from another", f.name)));
+            }
+            from.insert(f.name.clone(), f.from.clone());
+        }
         self.components.insert(
             name,
             ComponentDef {
@@ -173,6 +184,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 types,
                 emits,
                 sets,
+                slots,
+                from,
             },
         );
         Ok(())
@@ -188,6 +201,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
         v: &str,
         ty: &RustTy,
     ) -> Result<(), Error> {
+        if matches!(ty, RustTy::Color) {
+            let fixed = v.starts_with(['$', '#']) || v.starts_with("linear(");
+            if fixed || ["", "transparent"].contains(&v) || self.token_color(v).is_some() {
+                return Ok(());
+            }
+            let hint = utility::hint(v, self.colors.keys().map(String::as_str));
+            return Err(self.err(
+                node,
+                format!("<{tag}> prop '{attr}' takes a color, like #ff8800 or the name of a color token, not \"{v}\"{hint}"),
+            ));
+        }
         let ok = match ty {
             RustTy::Num { .. } => v.parse::<f32>().is_ok(),
             RustTy::Bool => ["", "true", "false"].contains(&v),
@@ -207,6 +231,27 @@ impl<'a, 'input> Ctx<'a, 'input> {
         ))
     }
 
+    /// Prop `name` written as text. For a color, a token needs no `$`:
+    /// `color="primary"`.
+    fn given_text(&self, name: &str, ty: Option<&RustTy>, text: &str) -> Prop {
+        let color = matches!(ty.map(given_type), Some(RustTy::Color));
+        match text.trim() {
+            t if (color || COLOR_PROPS.contains(&name)) && self.token_color(t).is_some() => {
+                literal_prop(&format!("${t}"))
+            }
+            // `value="1"` for a String is the text 1.
+            t if matches!(ty.map(given_type), Some(RustTy::Text { .. }))
+                && !t.starts_with(['$', '#']) =>
+            {
+                Prop {
+                    text: Some(text.to_string()),
+                    ..Prop::bound(quoted(text))
+                }
+            }
+            _ => literal_prop(text),
+        }
+    }
+
     /// `<stat label="CPU" :value="sys.cpu" @click="sys.reset">children</stat>`
     pub(super) fn use_component(
         &mut self,
@@ -221,13 +266,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
             } else if crate::kit::component("ruvi:kit", tag).is_some() {
                 format!("<{tag}> is in ruvi's kit: import {{ {tag} }} from \"ruvi:kit\"; at the top of an <rscript>")
             } else {
-                format!("unknown element <{tag}>; expected row, col, box, text or a <component>")
+                let known = self.components.keys().map(String::as_str);
+                let hint = utility::hint(tag, known.chain(BUILTIN_TAGS.iter().copied()));
+                format!(
+                    "unknown element <{tag}>; expected row, col, box, text or a <component>{hint}"
+                )
             };
             return Err(self.err(node, hint));
         };
         let (root, declared, emits) = (def.root, def.props.clone(), def.emits.clone());
         let types = def.types.clone();
         let sets = def.sets.clone();
+        let from = def.from.clone();
+        let slots = self.given_slots(node, tag, &def.slots)?;
         let mut events = HashMap::new();
         // `@update:title` handlers: the attribute, the prop and the source.
         let mut updates: Vec<(String, String, String)> = Vec::new();
@@ -245,7 +296,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         let mut props = HashMap::new();
         let mut fallthrough = Vec::new();
-        for a in self.attrs(node) {
+        // A `:class` as it is: it adds up with the root's own.
+        for a in self.plain_attrs(node) {
             let base = a.name.strip_prefix(':').unwrap_or(&a.name);
             if [
                 "v-if",
@@ -285,8 +337,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 return Err(self.err(
                     node,
                     format!(
-                        "component '{tag}' has no prop '{name}' for {} to follow",
-                        a.name
+                        "component '{tag}' has no prop '{name}' for {} to follow{}",
+                        a.name,
+                        utility::hint(&prop, declared.iter().map(|(p, _)| p.as_str()))
                     ),
                 ));
             }
@@ -302,6 +355,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             if !declared.iter().any(|(p, _)| *p == prop) {
                 // Not a prop: it goes on the component's root element, as in Vue.
                 if let Some(ev) = base.strip_prefix('@').filter(|_| !is_element_attr(base)) {
+                    let own = INTERACTION_ATTRS.iter().filter_map(|a| a.strip_prefix('@'));
+                    let hint = utility::hint(ev, emits.iter().map(|e| e.name.as_str()).chain(own));
                     let events = if emits.is_empty() {
                         "it emits none".to_string()
                     } else {
@@ -309,15 +364,23 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     };
                     return Err(self.err(
                         node,
-                        format!("component '{tag}' has no event '{ev}'; {events} (and @click goes on its root)"),
+                        format!("component '{tag}' has no event '{ev}'; {events} (and @click goes on its root){hint}"),
                     ));
                 }
                 if named.is_some() || !is_element_attr(base) {
-                    let list: Vec<&str> = declared.iter().map(|(p, _)| p.as_str()).collect();
+                    // As they are written here: `icon-right`.
+                    let list: Vec<String> =
+                        declared.iter().map(|(p, _)| p.replace('_', "-")).collect();
+                    let attrs = element_attrs().filter(|_| named.is_none());
+                    let mut names: Vec<&str> = list.iter().map(String::as_str).collect();
+                    for a in attrs {
+                        names.push(a);
+                    }
+                    let hint = utility::hint(base, names);
                     return Err(self.err(
                         node,
                         format!(
-                            "component '{tag}' has no prop '{base}'; its props are: {}",
+                            "component '{tag}' has no prop '{base}'; its props are: {}{hint}",
                             if list.is_empty() {
                                 "(none)".into()
                             } else {
@@ -394,11 +457,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 if v.is_empty() && matches!(default, Some("true" | "false")) {
                     // A bare flag, as in Quasar: <btn flat/>.
                     literal_prop("true")
-                } else if COLOR_PROPS.contains(&prop.as_str()) && self.token_color(v).is_some() {
-                    // color="primary": the token, without the $.
-                    literal_prop(&format!("${v}"))
                 } else {
-                    literal_prop(&a.value)
+                    self.given_text(&prop, types.get(&prop), &a.value)
                 }
             };
             let optional = matches!(types.get(&prop), Some(RustTy::Option(_)));
@@ -410,6 +470,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 },
             );
         }
+        for (p, tags) in &from {
+            if !props.contains_key(p) {
+                props.extend(
+                    self.taken_from_around(p, tags, types.get(p))
+                        .map(|v| (p.clone(), v)),
+                );
+            }
+        }
         self.own_props(node, tag, &declared, &types, &sets, &mut props)?;
         for (p, d) in &declared {
             if !props.contains_key(p) {
@@ -418,7 +486,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                         let optional = matches!(types.get(p), Some(RustTy::Option(_)));
                         let given = Prop {
                             missing: optional.then_some(true),
-                            ..literal_prop(d)
+                            ..self.given_text(p, types.get(p), d)
                         };
                         props.insert(p.clone(), given);
                     }
@@ -426,6 +494,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                         let how = if p == "model" {
                             "v-model=\"store.field\"".to_string()
                         } else {
+                            let p = p.replace('_', "-");
                             format!("{p}=\"...\" or :{p}=\"...\"")
                         };
                         return Err(self.err(node, format!("component '{tag}' needs {how}")));
@@ -489,7 +558,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 })?)
             }
         };
+        self.used += 1;
+        self.around.push((tag.to_string(), props.clone()));
         self.frames.push(Frame {
+            slots,
+            id: self.used,
             props,
             site: node,
             // Nothing is drawn for an <overlay> itself: @click, class, ...
@@ -528,6 +601,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Ok(n)
         });
         self.frames.pop();
+        self.around.pop();
         r
     }
 }
@@ -630,8 +704,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
     fn list_items(&self, path: &str) -> Option<String> {
         let path = path.trim();
         let (head, name) = path.split_once('.')?;
-        let mut around = self.rows_around();
-        if let Some(a) = around.find(|a| a.item == head) {
+        if let Some((a, RowName::Item)) = self.row_named(head) {
             let mut subs = self.lists[a.list].subs.iter();
             return subs.find(|x| x.0 == name).map(|x| x.1.clone());
         }
@@ -667,7 +740,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 let name = format!("RuviOwn{}", camel(tag));
                 let mut fields = String::new();
                 for (p, d) in declared.iter().filter(|(p, d)| own(p, d)) {
-                    let value = literal_prop(d.as_deref().unwrap_or_default());
+                    let text = d.as_deref().unwrap_or_default();
+                    let value = self.given_text(p, types.get(p), text);
                     let ty = types.get(p).and_then(var_type).map(|t| t.0);
                     let (ty, start) = match ty.or_else(|| self.type_of(&value.expr)) {
                         Some(VarType::F32) => ("f32", value.expr),
@@ -724,7 +798,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
 }
 
 /// `Option<T>` is given as a `T`.
-fn given_type(ty: &RustTy) -> &RustTy {
+pub(super) fn given_type(ty: &RustTy) -> &RustTy {
     match ty {
         RustTy::Option(t) => t,
         t => t,
@@ -788,6 +862,11 @@ pub(super) fn event_names(events: &[rust::Event]) -> String {
     names.join(", ")
 }
 
+/// `text` as a string in an expression.
+fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
+}
+
 /// A prop given as text: a literal expression for it.
 pub(super) fn literal_prop(t: &str) -> Prop {
     let s = t.trim();
@@ -796,11 +875,7 @@ pub(super) fn literal_prop(t: &str) -> Prop {
         || (!s.starts_with('+') && s.parse::<f32>().is_ok_and(f32::is_finite))
         || s == "true"
         || s == "false";
-    let expr = if literal {
-        s.to_string()
-    } else {
-        format!("'{}'", t.replace('\\', "\\\\").replace('\'', "\\'"))
-    };
+    let expr = if literal { s.to_string() } else { quoted(t) };
     Prop {
         text: Some(t.to_string()),
         ..Prop::bound(expr)
@@ -862,12 +937,14 @@ pub(super) fn subst_words(
             out.push_str(&s[start..i]);
             continue;
         }
-        if s[i..].starts_with(expr::PROP) {
-            let len = s[i + expr::PROP.len_utf8()..]
+        // A mark and the name after it: settled already.
+        if s[i..].starts_with([expr::PROP, expr::ROW]) {
+            let mark = expr::PROP.len_utf8();
+            let len = s[i + mark..]
                 .bytes()
                 .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
                 .count();
-            let end = i + expr::PROP.len_utf8() + len;
+            let end = i + mark + len;
             out.push_str(&s[i..end]);
             i = end;
             continue;
@@ -903,6 +980,7 @@ pub(super) fn subst_words(
                 Some(p) if !after_dot && (calls || !called) => {
                     let path = !p.expr.is_empty()
                         && p.expr
+                            .trim_start_matches(expr::ROW)
                             .bytes()
                             .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'.');
                     if path {

@@ -1,0 +1,39 @@
+<!-- The space around and in the picked element, as boxes in each other. The
+     colors are those of the outline in the app. -->
+<import src="ruvi:theme" />
+<rscript src="../stores/tools.rs" />
+
+<style>
+    <class name="edge" apply="text-[11] font-mono text-text" />
+    <class name="side" apply="w-9 items-center" />
+</style>
+
+<template>
+    <box class="p-1 rounded-md bg-[#f59e0b33] border border-[#f59e0b80]">
+        <row class="items-center">
+            <box class="w-14"><text class="text-[11] text-warn">margin</text></box>
+            <box class="items-center"><text class="edge">{{ tools.margin.top }}</text></box>
+            <box class="w-14" />
+        </row>
+        <row class="items-center">
+            <box class="side"><text class="edge">{{ tools.margin.left }}</text></box>
+            <box class="p-1 rounded bg-[#34d39933] border border-[#34d39980]">
+                <row class="items-center">
+                    <box class="w-14"><text class="text-[11] text-ok">padding</text></box>
+                    <box class="items-center"><text class="edge">{{ tools.padding.top }}</text></box>
+                    <box class="w-14" />
+                </row>
+                <row class="items-center">
+                    <box class="side"><text class="edge">{{ tools.padding.left }}</text></box>
+                    <box class="py-1.5 px-1 rounded bg-[#38bdf840] border border-[#38bdf880]">
+                        <box class="items-center"><text class="edge">{{ tools.size }}</text></box>
+                    </box>
+                    <box class="side"><text class="edge">{{ tools.padding.right }}</text></box>
+                </row>
+                <box class="items-center"><text class="edge">{{ tools.padding.bottom }}</text></box>
+            </box>
+            <box class="side"><text class="edge">{{ tools.margin.right }}</text></box>
+        </row>
+        <box class="items-center"><text class="edge">{{ tools.margin.bottom }}</text></box>
+    </box>
+</template>

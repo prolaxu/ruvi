@@ -1,24 +1,57 @@
-<!-- An on/off switch: <toggle v-model="prefs.dark" label="Dark mode"/> -->
+<!-- An on/off switch: <toggle v-model="prefs.dark" label="Dark mode"/>. What is
+     put in it comes after the label. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// Whether it is on.
     pub model: bool,
+    /// The text next to it.
     #[ruvi(default = "")]
     pub label: String,
+    /// Puts the text in front of it.
+    pub left_label: bool,
+    /// Its color: a token's name, or any color.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
+    /// Keeps the color, faintly, while it is off.
+    pub keep_color: bool,
+    /// An icon in the knob.
+    #[ruvi(default = "")]
+    pub icon: String,
+    /// The icon while it is on; the same as `icon` if not given.
+    #[ruvi(default = "")]
+    pub checked_icon: String,
+    /// The icon while it is off; the same as `icon` if not given.
+    #[ruvi(default = "")]
+    pub unchecked_icon: String,
+    /// The color of the icon.
+    #[ruvi(default = "$surface")]
+    pub icon_color: ruvi::Color,
+    /// `xs`, `sm`, `md`, `lg` or `xl`.
+    #[ruvi(default = "md")]
+    pub size: String,
+    /// Less space around it.
+    pub dense: bool,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
 }
 </rscript>
 
 <template>
-    <row role="switch" :aria-checked="model" class="pressable w-fit gap-2.5 py-1 items-center press:scale-97" @click="model = !model" :disabled="disable" :opacity="disable ? 0.5 : 1">
-        <row class="w-[38] h-[22] p-[3] rounded-full transition" :bg="model ? color : $track">
-            <box class="h-0" :width="model ? 16 : 0" />
-            <box class="w-4 h-4 rounded-full bg-text" />
+    <row role="switch" :aria-checked="model" class="pressable w-fit gap-2.5 py-1 items-center press:scale-97" :class="{ 'py-0 gap-2': dense }" @click="model = !model" :disabled="disable" :opacity="disable ? 0.5 : 1">
+        <text v-if="label != '' && left_label" class="text-sm text-text" :class="{ 'text-xs': size == 'xs', 'text-base': size == 'lg', 'text-lg': size == 'xl' }">{{ label }}</text>
+        <row class="w-[38] h-[22] p-[3] rounded-full transition"
+             :class="{ 'w-[26] h-4 p-0.5': size == 'xs', 'w-8 h-[18] p-0.5': size == 'sm', 'w-[46] h-[26]': size == 'lg', 'w-[58] h-8 p-1': size == 'xl' }"
+             :bg="model ? color : keep_color ? alpha(color, 0.35) : $track">
+            <box class="h-0" :width="model ? (size == 'xs' ? 10 : size == 'sm' ? 14 : size == 'lg' ? 20 : size == 'xl' ? 26 : 16) : 0" />
+            <box class="w-4 h-4 rounded-full bg-text justify-center items-center" :class="{ 'w-3 h-3': size == 'xs', 'w-3.5 h-3.5': size == 'sm', 'w-5 h-5': size == 'lg', 'w-6 h-6': size == 'xl' }">
+                <icon v-if="icon != '' || checked_icon != '' || unchecked_icon != ''" class="text-[10]" :class="{ 'text-[8]': size == 'xs', 'text-[9]': size == 'sm', 'text-xs': size == 'lg', 'text-sm': size == 'xl' }"
+                      :name="model ? (checked_icon != '' ? checked_icon : icon) : unchecked_icon != '' ? unchecked_icon : icon" :color="icon_color" />
+            </box>
         </row>
-        <text v-if="label != ''" class="text-sm text-text">{{ label }}</text>
+        <text v-if="label != '' && !left_label" class="text-sm text-text" :class="{ 'text-xs': size == 'xs', 'text-base': size == 'lg', 'text-lg': size == 'xl' }">{{ label }}</text>
+        <slot />
     </row>
 </template>

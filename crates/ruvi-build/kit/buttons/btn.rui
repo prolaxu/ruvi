@@ -1,31 +1,77 @@
 <!-- <btn label="Save" @click="notes.save"/>, <btn icon="add" round/>.
      color, text-color; icon, icon-right; flat (no fill), outline, unelevated,
-     rounded, round (a circle, for an icon), dense, size="sm" / "md" / "lg",
-     `disable`, and `loading` to show it's busy and ignore clicks. -->
+     rounded, round (a circle, for an icon), square, dense, size="xs" to "xl",
+     stack (icon over text), align, no-wrap, stretch, `disable`, and `loading`
+     to show it's busy and ignore clicks, with how far it is in `percentage`.
+     More to show goes inside; what turns while it loads, in <template #loading>. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The text on it.
     #[ruvi(default = "")]
     pub label: String,
+    /// An icon in front of the text.
     #[ruvi(default = "")]
     pub icon: String,
+    /// An icon after the text.
     #[ruvi(default = "")]
     pub icon_right: String,
-    #[ruvi(default = "$primary")]
+    /// Its color: a token's name, or any color.
+    #[ruvi(from = "btn-group", default = "$primary")]
     pub color: ruvi::Color,
-    #[ruvi(default = "$on-primary")]
+    /// The color of what is on it.
+    #[ruvi(from = "btn-group", default = "$on-primary")]
     pub text_color: ruvi::Color,
+    /// No fill and no border.
+    #[ruvi(from = "btn-group")]
     pub flat: bool,
+    /// Only a border, not filled.
+    #[ruvi(from = "btn-group")]
     pub outline: bool,
+    /// Stays in place when pointed at.
+    #[ruvi(from = "btn-group")]
     pub unelevated: bool,
+    /// Fully round ends.
     pub rounded: bool,
+    /// A circle, for an icon alone.
     pub round: bool,
+    /// Without round corners.
+    pub square: bool,
+    /// Less space around it.
+    #[ruvi(from = "btn-group")]
     pub dense: bool,
-    #[ruvi(default = "md")]
+    /// `xs`, `sm`, `md`, `lg` or `xl`.
+    #[ruvi(from = "btn-group", default = "md")]
     pub size: String,
+    /// Where what is on it goes when it is wider: `left`, `center`, `right`,
+    /// `between`, `around` or `evenly`.
+    #[ruvi(default = "center")]
+    pub align: String,
+    /// The icon over the text.
+    #[ruvi(from = "btn-group")]
+    pub stack: bool,
+    /// Keeps the text on one line, ending in `…` where it doesn't fit.
+    pub no_wrap: bool,
+    /// As high as the row it is in.
+    pub stretch: bool,
+    /// As wide as there is room for.
+    #[ruvi(from = "btn-group")]
+    pub spread: bool,
+    /// A `<btn-group vertical>` sets it: as wide as the others in it.
+    #[ruvi(from = "btn-group")]
+    pub vertical: bool,
+    /// A `<btn-group>` sets it: an `outline` one shares its edge with the
+    /// button before it.
+    #[ruvi(from = "btn-group")]
+    pub joined: bool,
+    /// Shows a spinner and ignores clicks.
     pub loading: bool,
+    /// While it is `loading`: how much is done, from 0 to 100.
+    pub percentage: Option<f32>,
+    /// Grayed out: no clicks, keys or focus.
+    #[ruvi(from = "btn-group")]
     pub disable: bool,
 }
 </rscript>
@@ -34,22 +80,43 @@ pub struct Props {
     <row class="pressable w-fit min-h-10 px-4 py-1.5 gap-2 rounded-[10] justify-center items-center hover:lift-1 press:scale-96"
          :class="{
              'min-h-8 py-1 px-3 gap-1.5': size == 'sm' || dense,
+             'min-h-6 py-0.5 px-2 gap-1 rounded-lg': size == 'xs',
              'min-h-12 px-6': size == 'lg',
+             'min-h-14 px-8 gap-2.5': size == 'xl',
+             'flex-col gap-0.5 py-2': stack,
+             'rounded-none': square,
              'rounded-full': rounded || round,
              'w-10 px-0 py-0': round,
              'w-8': round && (size == 'sm' || dense),
+             'w-6': round && size == 'xs',
              'w-12': round && size == 'lg',
+             'w-14': round && size == 'xl',
              'hover:lift-0 hover:bg-white/6': flat || outline,
-             'hover:lift-0': unelevated
+             'hover:lift-0': unelevated,
+             'h-full': stretch,
+             'w-full': spread || vertical,
+             '-ml-px': joined && outline && !vertical,
+             '-mt-px': joined && outline && vertical,
+             'overflow-hidden': percentage.is_some(),
+             'justify-start': align == 'left' && !stack,
+             'justify-end': align == 'right' && !stack,
+             'justify-between': align == 'between',
+             'justify-around': align == 'around',
+             'justify-evenly': align == 'evenly',
+             'items-start': align == 'left' && stack,
+             'items-end': align == 'right' && stack
          }"
          :disabled="loading || disable" :opacity="disable ? 0.5 : 1"
          :border="outline ? '1 ' + color : 'none'"
          :bg="flat || outline ? #00000000 : color">
-        <box v-if="loading" class="w-4 h-4 animate-spin" arc="0.7" :border="'2 ' + (flat || outline ? color : text_color)" />
-        <icon v-if="icon != '' && !loading" :name="icon" class="text-base" :class="{ 'text-sm': size == 'sm', 'text-lg': size == 'lg' }"
+        <box v-if="loading && percentage.is_some()" class="absolute left-0 top-0 h-full bg-white/25" :width="clamp(percentage, 0, 100) + '%'" />
+        <box v-if="loading && !$slots.loading" class="w-4 h-4 animate-spin" :class="{ 'w-3 h-3': size == 'xs' }" arc="0.7" :border="'2 ' + (flat || outline ? color : text_color)" />
+        <row v-if="loading && $slots.loading" class="w-fit"><slot name="loading" /></row>
+        <icon v-if="icon != '' && !loading" :name="icon" class="text-base" :class="{ 'text-xs': size == 'xs', 'text-sm': size == 'sm', 'text-lg': size == 'lg', 'text-2xl': size == 'xl' }"
               :color="flat || outline ? color : text_color" />
-        <text v-if="label != ''" class="text-sm font-semibold text-center" :class="{ 'text-xs': size == 'sm', 'text-base': size == 'lg' }"
+        <text v-if="label != ''" class="text-sm font-semibold text-center" :class="{ 'text-xs': size == 'sm', 'text-[11]': size == 'xs', 'text-base': size == 'lg', 'text-lg': size == 'xl', 'truncate': no_wrap }"
               :color="flat || outline ? color : text_color">{{ label }}</text>
-        <icon v-if="icon_right != ''" :name="icon_right" class="text-sm" :color="flat || outline ? color : text_color" />
+        <slot />
+        <icon v-if="icon_right != ''" :name="icon_right" class="text-sm" :class="{ 'text-[11]': size == 'xs', 'text-xl': size == 'xl' }" :color="flat || outline ? color : text_color" />
     </row>
 </template>

@@ -1,0 +1,20 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub notes: u32,
+}
+</rscript>
+
+<template title="An empty list" height="244">
+    <col class="p-6 gap-4">
+        <empty-state v-if="page.notes == 0" icon="inbox" title="No notes yet" note="Write the first one">
+            <btn label="Write one" class="mt-3" @click="page.notes += 1" />
+        </empty-state>
+        <row v-else class="gap-3 items-center">
+            <text class="body">{{ page.notes }} notes</text>
+            <btn label="Delete all" flat @click="page.notes = 0" />
+        </row>
+    </col>
+</template>

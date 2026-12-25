@@ -1,0 +1,21 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 3.5)]
+    pub average: f32,
+    #[ruvi(default = 2)]
+    pub love: i32,
+    #[ruvi(default = 6)]
+    pub pain: i32,
+}
+</rscript>
+
+<template title="An average, and other icons" height="230">
+    <col class="p-6 gap-4">
+        <rating v-model="page.average" readonly icon-half="star-half-empty" aria-label="Average" />
+        <rating v-model="page.love" max="3" icon="favorite_border" icon-selected="favorite" color="negative" size="lg" aria-label="Love" />
+        <rating v-model="page.pain" max="10" icon="circle" size="sm" no-reset color="info" aria-label="From 1 to 10" />
+    </col>
+</template>

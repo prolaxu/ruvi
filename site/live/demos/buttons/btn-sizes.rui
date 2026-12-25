@@ -1,0 +1,12 @@
+<import src="ruvi:kit" />
+
+<template title="Sizes" height="200">
+    <row class="p-6 gap-3 items-center flex-wrap">
+        <btn label="Extra small" size="xs" />
+        <btn label="Small" size="sm" />
+        <btn label="Medium" />
+        <btn label="Large" size="lg" />
+        <btn label="Extra large" size="xl" />
+        <btn label="Dense" dense />
+    </row>
+</template>

@@ -1,9 +1,10 @@
 //! Fonts and shaped text: finding the system's fonts, picking weights, and
 //! keeping shaped labels from frame to frame.
 
-use crate::edit::Geometry;
+use crate::edit::{line_starts, Geometry};
 use crate::{Highlight, Look, TextLabel, ITALIC, MONO};
 use glyphon::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Weight};
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// The weights a machine has.
@@ -183,6 +184,32 @@ impl crate::engine::Fonts for Text {
     }
 }
 
+/// A font size or line height that can be shaped: cosmic-text panics at 0,
+/// and a letter of many thousand pixels takes gigabytes to draw.
+fn drawable(size: f32) -> f32 {
+    if size.is_nan() {
+        return 0.01;
+    }
+    size.clamp(0.01, 4000.0)
+}
+
+/// `text` without the characters that end a paragraph but not a line: in one
+/// line, cosmic-text panics if text on the other side of them runs the other
+/// way. Spaces as many bytes long take their place.
+fn one_way(text: &str) -> Cow<'_, str> {
+    const ENDS: [char; 5] = ['\u{2029}', '\u{85}', '\u{1c}', '\u{1d}', '\u{1e}'];
+    if !text.contains(ENDS) {
+        return text.into();
+    }
+    let space = |c| match c {
+        '\u{2029}' => '\u{2002}',
+        '\u{85}' => '\u{a0}',
+        '\u{1c}'..='\u{1e}' => ' ',
+        c => c,
+    };
+    text.chars().map(space).collect()
+}
+
 /// `weight` is one the family has, or 0 for the icon font (`<icon>`).
 fn shape(
     fonts: &mut FontSystem,
@@ -192,7 +219,10 @@ fn shape(
     highlight: Option<Highlight>,
 ) -> Shaped {
     let wrap = f32::from_bits(wrap);
-    let mut buffer = Buffer::new(fonts, Metrics::new(size, size * f32::from_bits(leading)));
+    let text = &*one_way(text);
+    let size = drawable(size);
+    let line = drawable(size * f32::from_bits(leading));
+    let mut buffer = Buffer::new(fonts, Metrics::new(size, line));
     // A little slack so text measured at width w fits again in w.
     let width = (wrap > 0.0).then_some(wrap + 0.5);
     buffer.set_size(width, None);
@@ -233,9 +263,7 @@ fn shape(
     let height = buffer
         .layout_runs()
         .last()
-        .map_or(size * f32::from_bits(leading), |r| {
-            r.line_top + r.line_height
-        });
+        .map_or(line, |r| r.line_top + r.line_height);
     Shaped {
         buffer,
         width,
@@ -250,11 +278,7 @@ fn clamped(buffer: &Buffer, text: &str, most: u8) -> Option<usize> {
     let last = runs.next()?;
     runs.next()?;
     // Glyphs count from the start of their paragraph.
-    let before: usize = text
-        .split('\n')
-        .take(last.line_i)
-        .map(|l| l.len() + 1)
-        .sum();
+    let (before, _) = line_starts(text).nth(last.line_i)?;
     let end = last.glyphs.iter().map(|g| g.end).max().unwrap_or(0);
     Some((before + end).min(text.len())).filter(|&e| text.is_char_boundary(e))
 }
@@ -355,6 +379,10 @@ fn font_system() -> FontSystem {
         "ios" => scan.load_fonts_dir("/System/Library/Fonts"),
         _ => {}
     }
+    #[cfg(target_family = "wasm")]
+    for font in crate::web::fonts() {
+        scan.load_font_source(glyphon::fontdb::Source::Binary(font));
+    }
     let mut db = glyphon::fontdb::Database::new();
     // The icons of `<icon name="...">`, drawn as text with weight 0.
     // Read from the binary, not copied to the heap.
@@ -400,9 +428,17 @@ fn pick_families(fonts: &mut FontSystem) {
             .any(|f| f.families.iter().any(|(n, _)| n == name))
     };
     let sans = SANS_FAMILIES.iter().find(|n| installed(n));
+    let sans = sans.map(|n| n.to_string());
     let mono = MONO_FAMILIES.iter().find(|n| installed(n));
+    // A page brings its own fonts, which may be none of these.
+    #[cfg(target_family = "wasm")]
+    let sans = sans.or_else(|| {
+        let mut names = fonts.db().faces().filter_map(|f| f.families.first());
+        let name = names.find(|(n, _)| n != ICON_FAMILY)?;
+        Some(name.0.clone())
+    });
     if let Some(name) = sans {
-        fonts.db_mut().set_sans_serif_family(*name);
+        fonts.db_mut().set_sans_serif_family(name);
     }
     if let Some(name) = mono {
         fonts.db_mut().set_monospace_family(*name);
@@ -444,6 +480,7 @@ fn snap_weight(weights: &[u16], want: u16) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::{snap_weight, spans, Text};
+    use crate::edit::Geometry;
     use crate::engine::Fonts;
     use crate::Look;
 
@@ -539,5 +576,41 @@ mod tests {
             t.end();
         }
         assert_eq!(kept(&t), 1, "the layouts since don't use the other");
+    }
+
+    #[test]
+    fn any_text_and_size_can_be_measured() {
+        let mut t = Text::new();
+        // Each a paragraph to the bidi algorithm, though not a line.
+        for end in [
+            "\u{2029}", "\u{85}", "\u{1c}", "\u{1d}", "\u{1e}", "\n", "\r",
+        ] {
+            t.measure(&format!("abc{end}אבג"), 14.0, 400, 0.0);
+            t.measure(&format!("אבג{end}abc"), 14.0, 400, 60.0);
+        }
+        for size in [0.0, -3.0, f32::NAN, f32::INFINITY, 1e30] {
+            let [w, h] = t.measure("text", size, 400, 0.0);
+            assert!(w.is_finite() && h.is_finite(), "{size}: {w} {h}");
+        }
+    }
+
+    #[test]
+    fn the_caret_is_where_the_text_is() {
+        let mut t = Text::new();
+        let mut of = |text: &str| {
+            let shaped = t.shape(text, 14.0, 400, 0.0, Look::PLAIN, None);
+            Geometry::of(&shaped.buffer, text, 14.0)
+        };
+        for end in ["\n", "\r", "\r\n"] {
+            let g = of(&format!("ab{end}cd"));
+            let start = 2 + end.len();
+            assert_eq!((g.lines[1].start, g.lines[1].end), (start, start + 2));
+        }
+        // From right to left, the first letter is on the right.
+        let g = of("אבג");
+        assert!(g.caret(0).0 > g.caret(1).0 && g.caret(1).0 > g.caret(3).0);
+        assert!(g.caret(3).0.abs() < 0.5, "{g:?}");
+        let [x, _, w, _] = g.rects(0, 3)[0];
+        assert!(x.abs() < 0.5 && (w - g.caret(0).0).abs() < 0.5, "{x} {w}");
     }
 }

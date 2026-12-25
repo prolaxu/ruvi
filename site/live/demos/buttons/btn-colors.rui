@@ -1,0 +1,12 @@
+<import src="ruvi:kit" />
+
+<template title="Colors" height="192">
+    <row class="p-6 gap-3 flex-wrap">
+        <btn label="Primary" />
+        <btn label="Secondary" color="secondary" />
+        <btn label="Positive" color="positive" />
+        <btn label="Negative" color="negative" />
+        <btn label="Warning" color="warning" />
+        <btn label="Your own" color="#f472b6" text-color="#2b0a1b" />
+    </row>
+</template>

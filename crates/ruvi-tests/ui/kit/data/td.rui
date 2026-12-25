@@ -12,5 +12,9 @@ pub struct Page {
     <col class="gap-4">
         <row class="w-80"><td label="Head" header /><td label="Cell" align="right" /></row>
         <row class="w-80"><td><text>Inside</text></td><td :label="page.score" /></row>
+        <row class="w-20"><td id="wraps" label="words that go on and on" /></row>
+        <row class="w-20"><td id="cuts" :wrap-cells="false" label="more that go on and on" /></row>
+        <row class="w-80"><td id="roomy" separator="vertical" label="Lined" /></row>
+        <row class="w-80"><td id="tight" separator="cell" dense label="Lined too" align="center" /></row>
     </col>
 </template>

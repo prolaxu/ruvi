@@ -1,0 +1,20 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "Nothing yet")]
+    pub did: String,
+}
+</rscript>
+
+<template title="Joined buttons" height="124">
+    <row class="p-6 gap-4 items-center flex-wrap">
+        <btn-group>
+            <btn label="Cut" @click="page.did = 'Cut'" />
+            <btn label="Copy" @click="page.did = 'Copied'" />
+            <btn label="Paste" @click="page.did = 'Pasted'" />
+        </btn-group>
+        <text class="text-sm text-muted">{{ page.did }}</text>
+    </row>
+</template>

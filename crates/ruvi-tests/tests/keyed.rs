@@ -85,3 +85,13 @@ fn in_a_list_in_a_list_by_both_keys() {
         .any(|t| t.starts_with('x') && t.contains("opened 1")));
     s.check();
 }
+
+#[test]
+fn holds_up_under_stress() {
+    let new = |n: usize| note(n as u64, "New");
+    crate::stress::stress(page, |ui, n| match ui.page.groups.last_mut() {
+        Some(g) if n % 3 == 0 => crate::stress::shuffle(&mut g.notes, n / 3, new),
+        Some(_) if n % 31 == 1 => drop(ui.page.groups.pop()),
+        _ => crate::stress::shuffle(&mut ui.page.notes, n / 3, new),
+    });
+}

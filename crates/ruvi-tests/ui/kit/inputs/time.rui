@@ -6,6 +6,11 @@ pub struct Page {
     #[ruvi(default = "14:30")]
     pub at: String,
     pub off: String,
+    #[ruvi(default = "07:20:40")]
+    pub early: String,
+    pub cleared: u32,
+    pub bad: bool,
+    pub look: String,
 }
 </rscript>
 
@@ -13,5 +18,12 @@ pub struct Page {
     <col class="gap-4">
         <time v-model="page.at" label="At" step="15" />
         <time v-model="page.off" label="Off" disable />
+        <time v-model="page.early" label="Early" min="06:30" max="12:00" with-seconds clearable color="negative"
+              hint="Before noon" hide-hint :error="page.bad" error-message="Too late" no-error-icon hide-bottom-space @clear="page.cleared += 1" />
+        <time v-model="page.off" label="Fixed" readonly dense />
+        <time v-model="page.look" label="Outlined" outlined square label-color="info" />
+        <time v-model="page.look" label="Filled" filled bg-color="#102030" />
+        <time v-model="page.look" label="Standout" standout rounded />
+        <time v-model="page.look" label="Borderless" borderless />
     </col>
 </template>

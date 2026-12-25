@@ -1,0 +1,24 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "open sesame")]
+    pub secret: String,
+    pub shown: bool,
+    #[ruvi(default = "https://example.org/x7f3")]
+    pub link: String,
+}
+</rscript>
+
+<template title="In front of it and after it" height="250">
+    <col class="p-6 gap-3">
+        <input v-model="page.secret" label="Password" :password="!page.shown">
+            <template #prepend><icon name="lock" class="text-sm text-muted" /></template>
+            <template #append>
+                <btn flat dense :label="page.shown ? 'Hide' : 'Show'" @click="page.shown = !page.shown" />
+            </template>
+        </input>
+        <input v-model="page.link" label="Your link" readonly hint="It can be selected and copied" />
+    </col>
+</template>

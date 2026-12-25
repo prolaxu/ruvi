@@ -1,0 +1,21 @@
+<!-- A small button with only an icon, and what it does as a hint:
+     <tool-btn icon="copy" label="Copy as JSON" @click="tools.copy_json" />. -->
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub icon: String,
+    pub label: String,
+    /// It is switched on.
+    pub on: bool,
+}
+</rscript>
+
+<template>
+    <box class="w-7 h-7 rounded-md justify-center items-center hover:bg-white/10 press:bg-white/15" :class="{ 'bg-info/20': on }"
+         :aria-label="label">
+        <icon :name="icon" class="text-[13]" :color="on ? $info : $muted" />
+        <tooltip :text="label" :above="false" />
+    </box>
+</template>

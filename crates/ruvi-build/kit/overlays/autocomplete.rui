@@ -1,20 +1,75 @@
 <!-- A text field that suggests values while you type. Your store filters them:
      <autocomplete v-model="trip.city" label="City" @change="trip.search" :empty="trip.matches.len == 0">
      <select-option v-for="c in trip.matches" v-model="trip.city" :value="c.name" :label="c.name"/></autocomplete>
-     Down moves into the list, Enter picks, Esc closes it. -->
+     Down moves into the list, Enter picks, Esc closes it, Alt+Down opens it. The slot no-option is
+     shown instead of the list when it is `empty`; prepend and append are in
+     front of and after the text. -->
 
 <import src="ruvi:theme" />
+<import src="ruvi:kit/inputs/field-frame" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The text.
     pub model: String,
+    /// What it is for, inside the field.
     #[ruvi(default = "")]
     pub label: String,
+    /// Shown while it is empty.
     #[ruvi(default = "")]
     pub placeholder: String,
+    /// Nothing to suggest: hides the list.
     pub empty: bool,
+    /// Higher than this, in pixels, the list scrolls.
+    #[ruvi(default = 288)]
+    pub max_height: f32,
+    /// Help, under the field.
+    pub hint: Option<String>,
+    /// Something is wrong: red, with `error_message` instead of the hint.
+    pub error: bool,
+    /// What is wrong, under the field.
+    pub error_message: Option<String>,
+    /// Has a button that empties it, while there is something in it.
+    pub clearable: bool,
+    /// Shows a spinner.
+    pub loading: bool,
+    /// The color of the label and the border while it is in use.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    /// Text in front of it, like `$`.
+    #[ruvi(default = "")]
+    pub prefix: String,
+    /// Text after it, like `kg`.
+    #[ruvi(default = "")]
+    pub suffix: String,
+    /// The color of the label while it isn't in use.
+    #[ruvi(default = "$muted")]
+    pub label_color: ruvi::Color,
+    /// The background.
+    pub bg_color: Option<ruvi::Color>,
+    /// Only a border, not filled.
+    pub outlined: bool,
+    /// Filled, without a border.
+    pub filled: bool,
+    /// No border and no background.
+    pub borderless: bool,
+    /// Fully round ends.
+    pub rounded: bool,
+    /// Square corners.
+    pub square: bool,
+    /// Less tall: as tall as without a label.
+    pub dense: bool,
+    /// It can be read, selected and copied, not changed.
+    pub readonly: bool,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It was emptied with its button.
+    Clear,
 }
 
 /// Its own state: one copy per use.
@@ -25,17 +80,31 @@ pub struct RuviAutocomplete {
 </rscript>
 
 <template>
-    <box role="combobox" :aria-expanded="open && !empty" v-model="model" class="px-3.5 rounded-[10] justify-center border border-line bg-surface-2 hover:border-[#3a4a75] transition-160 focus:bg-surface"
-         :height="label == '' ? 42 : 52" :disabled="disable" :opacity="disable ? 0.5 : 1" @change="open = model != ''">
-        <box class="gap-0.5">
-            <text v-if="label != ''" class="text-[11] font-semibold whitespace-nowrap" :color="focused ? $primary : $muted">{{ label }}</text>
+    <!-- With a line under it, the frame in it is drawn, not the box itself. -->
+    <box role="combobox" :aria-expanded="open && !empty" :aria-invalid="error" :aria-description="error && error_message != '' ? error_message : hint"
+         v-model="model" class="justify-center transition-160"
+         :class="{
+             'px-3.5 rounded-[10] border border-line bg-surface-2 hover:border-[#3a4a75] focus:bg-surface': !(hint.is_some() || error_message.is_some() || bg_color.is_some()),
+             'rounded-full': rounded && !(hint.is_some() || error_message.is_some() || bg_color.is_some()), 'rounded-none': square && !(hint.is_some() || error_message.is_some() || bg_color.is_some()),
+             'bg-transparent': (outlined || borderless) && !(hint.is_some() || error_message.is_some() || bg_color.is_some()), 'border-0': (filled || borderless) && !(hint.is_some() || error_message.is_some() || bg_color.is_some()),
+             'border-negative': error && !filled && !borderless && !(hint.is_some() || error_message.is_some() || bg_color.is_some())
+         }"
+         :readonly="readonly" :disabled="disable" :opacity="disable ? 0.5 : 1" @change="open = model != ''" @keydown.alt.down="open = true">
+        <field-frame :drawn="hint.is_some() || error_message.is_some() || bg_color.is_some()" :label="label" :label-color="label_color" :bg-color="bg_color" :prefix="prefix" :suffix="suffix" :active="focused" :color="color" :hint="hint" :error="error" :error-message="error_message"
+                     :outlined="outlined" :filled="filled" :borderless="borderless" :rounded="rounded" :square="square" :loading="loading" :dense="dense"
+                     :clearable="clearable && model != '' && !readonly && !disable" @clear="model = ''; open = false; $emit('clear'); $emit('change')">
+            <template #prepend v-if="$slots.prepend"><slot name="prepend" /></template>
+            <template #append v-if="$slots.append"><slot name="append" /></template>
             <row class="items-center">
                 <text class="text-sm text-text whitespace-nowrap">{{ model }}</text>
                 <text class="text-sm text-faint whitespace-nowrap" v-if="model == ''">{{ placeholder }}</text>
             </row>
-        </box>
-        <overlay role="listbox" v-if="open && !empty" position="anchor" auto-close @close="open = false">
-            <scroll class="max-h-72 w-fit min-w-[240] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift"><slot /></scroll>
+        </field-frame>
+        <overlay role="listbox" v-if="open && !empty" position="anchor" fit auto-close @close="open = false">
+            <scroll class="w-fit min-w-[240] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift" :max-height="max_height"><slot /></scroll>
+        </overlay>
+        <overlay role="status" v-if="$slots.no-option && open && empty" position="anchor" fit passive @close="open = false">
+            <box class="w-fit min-w-[240] p-3 rounded-xl bg-surface-2 border border-line shadow-lift"><slot name="no-option" /></box>
         </overlay>
     </box>
 </template>

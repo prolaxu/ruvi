@@ -232,3 +232,17 @@ fn events_with_items_and_several_values() {
     s.click("move many 3");
     assert_eq!(s.ui().page.said, "0-1");
 }
+
+#[test]
+fn holds_up_under_stress() {
+    let new = |n: usize| todo(&format!("new {n}"));
+    crate::stress::stress(screen, |ui, n| match n % 4 {
+        0 => crate::stress::shuffle(&mut ui.page.todos, n / 4, new),
+        1 => crate::stress::shuffle(&mut ui.page.many, n / 4, new),
+        2 => ui.focus(Some(&format!("page.todos[{}].name", n / 4 % 6))),
+        _ => match ui.page.cols.first_mut() {
+            Some(c) if n % 5 > 0 => crate::stress::shuffle(&mut c.cards, n / 4, new),
+            _ => drop(ui.page.cols.pop()),
+        },
+    });
+}

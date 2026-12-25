@@ -1,0 +1,19 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub ask: bool,
+    pub name: String,
+}
+</rscript>
+
+<template title="Something to fill in" height="340">
+    <col class="p-6 gap-3">
+        <btn label="Delete the project" color="negative" @click="page.ask = true" />
+        <confirm v-model="page.ask" title="Delete it?" message="Type its name, moon, to go on." icon="warning" ok="Delete" color="negative"
+                 :ok-disable="page.name != 'moon'" width="340" @ok="page.name = ''" @cancel="page.name = ''">
+            <input v-model="page.name" label="Name" autofocus />
+        </confirm>
+    </col>
+</template>

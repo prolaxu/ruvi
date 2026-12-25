@@ -9,23 +9,53 @@ In a checkout of this repository: `cargo run -p ruvi-cli -- dev -p gallery`.
 
 Your app opens, and the tools in a window beside it. Save a file and the app is
 built and opened again, as it was. While a change has an error, the app that is
-open stays. `ruvi dev --no-window` leaves out the tools window.
+open stays, and the tools show the error with the code it is about. `ruvi dev
+--no-window` leaves out the tools window.
 
 Everything here is for debug builds: a release build has none of the data and
-doesn't connect to anything. It is only tested on Linux, like ruvi itself.
+doesn't connect to anything. It is mostly used on Linux. On Windows it is new
+and was never tried on a real one.
 
 | Tab | What it does |
 | --- | --- |
-| Elements | The app's elements as a tree. **Pick**, or Ctrl+Shift+C in the app, then click one there: its file and line, size, colors and classes. Change the classes and save: they are checked, written to the `.rui` file, and hot reload shows them. |
-| State | Every store and its fields, live. Click a `bool` to flip it; type a new value for text and numbers. |
-| Events | Each click, key, timer and piece of background work, how long it took, and which fields it changed. Marked when it took longer than a frame. Click one to put the app back to the moment after it, with its timers stopped; **Go on** starts them again. **Save as test** writes what you did as a test. |
-| Performance | The last 240 frames as a graph, laying out and drawing apart, and what the app itself took longest for. |
-| Problems | What is wrong with what the app shows now (see below). Click one to see its element. |
-| Network | Requests made with `ruvi-net`: what was sent and answered. Answer the next ones with something else, slow them down or make them fail. |
-| Output | What cargo and the app print. |
+| Elements | The app's elements as a tree, with what each is given. Point at one to see it in the app: its size in blue, its padding in green, its margin in orange, the gaps between its children in violet. **Pick**, or Ctrl+Shift+C in the app, then click one there. Of the picked one: its file and line, its props and events, what a bound one is now, its layout, colors and classes. Change the classes and save: they are checked, written to the `.rui` file, and hot reload shows them. |
+| State | Every store and its fields, live. Click a `bool` to flip it; type a new value for text and numbers. Add, duplicate and remove the items of a list, or edit any field as JSON, a whole store too. Copy one or all of it as JSON. |
+| Events | Each click, key, timer and piece of background work, how long it took, and which fields it changed. Marked when it took longer than a frame. Choose one to see the old and the new values, and the element it was on. **Go back here** puts the app back to the moment after it, with its timers stopped; **Go on** starts them again. **Save as test** writes what you did as a test. |
+| Problems | What is wrong with the last build, with the lines of code around it, and with what the app shows now (see below). Click one to open its file or see its element; copy it with its file and line. |
+| Performance | The last 240 frames as a graph, laying out and drawing apart. Click a frame to see why it was drawn. What frames were drawn for, how many boxes and labels there are, the memory the app takes, and what the app itself took longest for. |
+| Network | Requests made with `ruvi-net`: what was sent and answered. Copy one for `curl`. Answer the next ones with something else, slow them down or make them fail. |
+| Output | What cargo and the app print, to search, and only the warnings or errors if you like. |
 
-**Open** uses `cursor` or `code`; set `RUVI_EDITOR` to another program that takes
-`-g file:line:column`.
+The button with the sliders changes how the app is shown, until you turn it off
+again: a line around every element, a mark on what each redraw changes, and
+animations at a fifth of their speed. It also sets the app's window to 320, 375,
+768 or 1280 wide.
+
+Opening a file uses `cursor` or `code`; set `RUVI_EDITOR` to another program
+that takes `-g file:line:column`. Of an app with several windows, the tools show
+the first one.
+
+| Keys | |
+| --- | --- |
+| Ctrl+1 to Ctrl+7 | Open a tab |
+| Ctrl+F, Ctrl+L | Search in it, empty its list |
+| Up, Down, Left, Right | Move in the list, close and open a row |
+| Ctrl+P | Pick an element in the app |
+| Ctrl+E | Open the picked one in the editor |
+| Ctrl+R, Ctrl+Shift+R | Build again, start fresh |
+| ? | List the keys |
+
+## Builds leave the computer usable
+
+- They run at the lowest priority, also for the disk: whatever else you do goes
+  first. `RUVI_DEV_NICE=0` gives them the normal one, `RUVI_DEV_NICE=10` one in
+  between.
+- They use at most half of the cores, and one for each 2 GB of memory that is
+  free (on Linux; elsewhere 8 GB is assumed): a full memory is what makes a
+  computer hang. `ruvi dev -j 12` or `CARGO_BUILD_JOBS=12` sets another number.
+- Files that are saved together are one build, and a save stops a build that is
+  still running for the one before.
+- The app isn't opened again if a change to its code made no difference.
 
 ## Going back, and tests from clicks
 
@@ -34,9 +64,10 @@ under *What is kept between runs*, so a file that was written or a request that
 was sent stays so. Lists of more than 5,000 items aren't kept.
 
 **Save as test** writes `tests/recorded.rs` (then `recorded_2.rs`, ...) with
-each click, key and drag since the start or the last **Clear**, and what it
-changed as notes. Turn the notes that matter into assertions. It starts from
-`UiState::new()`, so an app that fills its state in `main.rs` needs that added.
+each click, key and drag since the start or the last time the list was emptied,
+and what it changed as notes. Turn the notes that matter into assertions. It
+starts from `UiState::new()`, so an app that fills its state in `main.rs` needs
+that added.
 
 ## What is kept between runs
 
@@ -113,9 +144,19 @@ addresses and bodies are.
 ## How it fits together
 
 `ruvi dev` starts the app with the path of a socket in `RUVI_DEV`, in a folder
-only you can open. Each message is a line of JSON: the app sends its state,
+only you can open. On Windows that is a port on this computer, and a secret that
+the app says first. Each message is a line of JSON: the app sends its state,
 events and problems (`crates/ruvi/src/app/link.rs`), and is told what to show or
 set. The tools window is a ruvi app (`crates/ruvi-cli/ui`).
+
+Neither side waits for the other. An app that is stopped in a debugger doesn't
+hold up the tools, and one whose `ruvi dev` is gone goes on by itself. When the
+tools don't keep up with a big state, the app leaves some out. What isn't a
+whole message is skipped.
+
+In a release build the type of the connection can't have a value, so the
+compiler leaves out everything that uses it. `crates/ruvi-cli/tests/release.rs`
+looks for it in a program that was built.
 
 The compiler knows where every element was written. In a debug build it adds
 one table with each element's tag, file, line and parent (`codegen/dev.rs`);

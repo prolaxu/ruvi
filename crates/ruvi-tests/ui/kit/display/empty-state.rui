@@ -4,5 +4,6 @@
     <col class="gap-4">
         <empty-state title="No notes" note="Write one" />
         <empty-state title="Nothing" />
+        <empty-state title="No mail" icon="inbox"><box class="w-fit"><text>Get some</text></box></empty-state>
     </col>
 </template>

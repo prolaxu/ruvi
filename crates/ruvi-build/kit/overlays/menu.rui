@@ -1,18 +1,38 @@
 <!-- A menu under its parent, which must be a <box>; any click inside closes it:
      <box class="w-fit"><btn label="More" @click="ui.menu = true"/><menu v-model="ui.menu">
-     <menu-item label="Rename" @click="files.rename"/></menu></box> -->
+     <menu-item label="Rename" @click="files.rename"/></menu></box>.
+     Up, Down, Home, End and the first letters of an item move in it. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// Whether it is open.
     pub model: bool,
+    /// Opens above its parent.
     pub above: bool,
+    /// Which side is in line with its parent's: `left`, `center` or `right`.
+    #[ruvi(default = "left")]
+    pub align: String,
+    /// Pixels between it and its parent.
+    #[ruvi(default = 6)]
+    pub offset: f32,
+    /// At least as wide as its parent.
+    pub fit: bool,
+    /// A click inside closes it. Without, it stays open for more: for checkboxes.
+    #[ruvi(default = true)]
+    pub auto_close: bool,
+    /// A click outside or Esc doesn't close it.
+    pub persistent: bool,
+    /// Higher than this, in pixels, it scrolls.
+    #[ruvi(default = 384)]
+    pub max_height: f32,
 }
 </rscript>
 
 <template>
-    <overlay role="menu" v-if="model" :position="above ? 'anchor-top' : 'anchor'" auto-close @close="model = false">
-        <scroll class="max-h-96 w-fit min-w-[180] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift"><slot /></scroll>
+    <overlay role="menu" v-if="model" :position="above ? 'anchor-top' : 'anchor'" :align="align == 'right' ? 'end' : align == 'center' ? 'center' : 'start'"
+             :offset="offset" :fit="fit" :auto-close="auto_close" :persistent="persistent" @close="model = false">
+        <scroll class="w-fit min-w-[180] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift" :max-height="max_height"><slot /></scroll>
     </overlay>
 </template>

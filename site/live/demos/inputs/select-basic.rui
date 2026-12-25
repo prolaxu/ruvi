@@ -1,0 +1,29 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "m")]
+    pub size: String,
+}
+
+impl Page {
+    pub fn size_name(&self) -> &'static str {
+        match self.size.as_str() {
+            "s" => "Small",
+            "l" => "Large",
+            _ => "Medium",
+        }
+    }
+}
+</rscript>
+
+<template title="Pick from a list" height="260">
+    <col class="p-6">
+        <select v-model="page.size" label="Size" :display="page.size_name">
+            <select-option v-model="page.size" value="s" label="Small" />
+            <select-option v-model="page.size" value="m" label="Medium" />
+            <select-option v-model="page.size" value="l" label="Large" />
+        </select>
+    </col>
+</template>

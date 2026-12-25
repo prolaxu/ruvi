@@ -1,0 +1,12 @@
+<import src="ruvi:kit" />
+
+<template title="Sizes" height="168">
+    <row class="p-6 gap-2 flex-wrap items-center">
+        <chip label="Extra small" size="xs" />
+        <chip label="Small" size="sm" />
+        <chip label="Medium" />
+        <chip label="Large" size="lg" />
+        <chip label="Extra large" size="xl" />
+        <chip label="Dense" dense />
+    </row>
+</template>

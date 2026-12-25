@@ -1,18 +1,80 @@
 <!-- Pick one value from a list: <select v-model="ui.size" label="Size">
      <select-option v-model="ui.size" value="s" label="Small"/>...</select>.
-     `display` is what the closed field shows (by default the value). -->
+     `display` is what the closed field shows (by default the value). Enter,
+     Space, Up and Down open it; in the list also Home, End and the first
+     letters of an option move. The slots prepend and append put something in
+     front of and after what is picked. -->
 <import src="ruvi:theme" />
 <import src="ruvi:kit/overlays/menu" />
+<import src="ruvi:kit/inputs/field-frame" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The value picked.
     pub model: String,
+    /// What it is for, inside the field.
     #[ruvi(default = "")]
     pub label: String,
+    /// What the closed field shows, instead of the value.
     #[ruvi(default = "")]
     pub display: String,
+    /// Shown while nothing is picked.
+    #[ruvi(default = "")]
+    pub placeholder: String,
+    /// The list stays open for more: give its options `selected` and `@click`.
+    pub multiple: bool,
+    /// Higher than this, in pixels, the list scrolls.
+    #[ruvi(default = 384)]
+    pub max_height: f32,
+    /// Help, under the field.
+    #[ruvi(default = "")]
+    pub hint: String,
+    /// Something is wrong: red, with `error_message` instead of the hint.
+    pub error: bool,
+    /// What is wrong, under the field.
+    #[ruvi(default = "")]
+    pub error_message: String,
+    /// Has a button that empties it, while there is something in it.
+    pub clearable: bool,
+    /// Shows a spinner.
+    pub loading: bool,
+    /// The color of the label and the border while it is in use.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    /// Text in front of it, like `$`.
+    #[ruvi(default = "")]
+    pub prefix: String,
+    /// Text after it, like `kg`.
+    #[ruvi(default = "")]
+    pub suffix: String,
+    /// The color of the label while it isn't in use.
+    #[ruvi(default = "$muted")]
+    pub label_color: ruvi::Color,
+    /// The background.
+    pub bg_color: Option<ruvi::Color>,
+    /// Only a border, not filled.
+    pub outlined: bool,
+    /// Filled, without a border.
+    pub filled: bool,
+    /// No border and no background.
+    pub borderless: bool,
+    /// Fully round ends.
+    pub rounded: bool,
+    /// Square corners.
+    pub square: bool,
+    /// Less tall: as tall as without a label.
+    pub dense: bool,
+    /// It can be read, not changed.
+    pub readonly: bool,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It was emptied with its button.
+    Clear,
 }
 
 /// Its own state: one copy per use.
@@ -23,15 +85,26 @@ pub struct RuviSelect {
 </rscript>
 
 <template>
-    <box class="w-full">
-        <row role="combobox" :aria-label="label" :aria-expanded="open" class="pressable px-3.5 gap-2 rounded-[10] items-center border border-line bg-surface-2 hover:border-[#3a4a75]"
-             :height="label == '' ? 42 : 52" @click="open = !open" @keydown.down="open = true" :disabled="disable" :opacity="disable ? 0.5 : 1">
-            <box class="gap-0.5">
-                <text v-if="label != ''" class="text-[11] font-semibold whitespace-nowrap" :color="open ? $primary : $muted">{{ label }}</text>
-                <text class="text-sm text-text whitespace-nowrap">{{ display != '' ? display : model }}</text>
-            </box>
-            <icon :name="open ? 'expand_less' : 'expand_more'" class="text-sm text-muted" />
-        </row>
-        <menu role="listbox" v-model="open"><slot /></menu>
-    </box>
+    <col>
+        <box>
+            <row role="combobox" :aria-label="label" :aria-expanded="open" :aria-invalid="error" :aria-description="error && error_message != '' ? error_message : hint"
+                 class="pressable px-3.5 gap-2 rounded-[10] items-center border border-line bg-surface-2 hover:border-[#3a4a75]"
+                 :class="{ 'rounded-full': rounded, 'rounded-none': square, 'bg-transparent': outlined || borderless, 'border-0': filled || borderless, 'border-negative': error && !filled && !borderless }"
+                 :height="label == '' || dense ? 42 : 52" :bg="bg_color" @click="open = !open" @keydown.down="open = true" @keydown.up="open = true" :disabled="disable || readonly" :opacity="disable ? 0.5 : 1">
+                <field-frame :label="label" :label-color="label_color" :prefix="prefix" :suffix="suffix" :active="open" :color="color" :error="error" :loading="loading" :dense="dense"
+                             :clearable="clearable && model != '' && !readonly && !disable" @clear="model = ''; $emit('clear')">
+                    <template #prepend v-if="$slots.prepend"><slot name="prepend" /></template>
+                    <template #append v-if="$slots.append"><slot name="append" /></template>
+                    <text v-if="display != '' || model != ''" class="text-sm text-text truncate">{{ display != '' ? display : model }}</text>
+                    <text v-else class="text-sm text-faint truncate">{{ placeholder }}</text>
+                </field-frame>
+                <icon :name="open ? 'expand_less' : 'expand_more'" class="text-sm text-muted" />
+            </row>
+            <menu role="listbox" v-model="open" fit :auto-close="!multiple" :max-height="max_height"><slot /></menu>
+        </box>
+        <col v-if="hint != '' || error_message != ''" class="px-3.5 pt-1 min-h-5" aria-hidden="true">
+            <text v-if="error && error_message != ''" class="text-xs text-negative">{{ error_message }}</text>
+            <text v-else class="text-xs text-faint">{{ hint }}</text>
+        </col>
+    </col>
 </template>

@@ -1,0 +1,23 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 40)]
+    pub volume: f32,
+    #[ruvi(default = 30)]
+    pub left: f32,
+    #[ruvi(default = 60)]
+    pub big: f32,
+    pub saved: u32,
+}
+</rscript>
+
+<template title="Limits, direction and size" height="300">
+    <col class="p-6 gap-4">
+        <slider v-model="page.volume" label="Volume" :label-value="page.volume + ' dB'" inner-min="10" inner-max="80" @change="page.saved += 1" />
+        <slider v-model="page.left" label="From the right" reverse />
+        <slider v-model="page.big" label="Bigger" track-size="12" thumb-size="24" color="positive" />
+        <text class="text-sm text-muted">Volume saved {{ page.saved }} times</text>
+    </col>
+</template>

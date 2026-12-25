@@ -26,12 +26,14 @@ mod drivers;
 mod fonts;
 
 /// The system's fonts, to measure text without a GPU.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 pub(crate) fn fonts() -> impl crate::engine::Fonts {
     fonts::Text::new()
 }
 
 mod frame;
 mod image;
+mod shelf;
 mod types;
 
 pub(crate) use drivers::select_vulkan_drivers;
@@ -79,6 +81,8 @@ pub(crate) struct Renderer {
     text: Vec<TextRenderer>,
     /// What `text` has, as a hash.
     written: Option<u64>,
+    /// Some of it had no room on the GPU.
+    left_out: bool,
     /// Box and label ranges drawn after everything else, in order.
     layers: &'static [crate::Layer],
     /// `Meta::raised`.
@@ -201,7 +205,7 @@ impl Renderer {
         let alpha_mode = caps.alpha_modes.first().copied();
         let room = Room::of(&window);
         let config = config(
-            room.size,
+            within(room.size, &device),
             format,
             alpha_mode.unwrap_or(wgpu::CompositeAlphaMode::Auto),
         );
@@ -356,6 +360,7 @@ impl Renderer {
             atlas,
             text: Vec::new(),
             written: None,
+            left_out: false,
             layers: &[],
             raised: &[],
             images,
@@ -413,7 +418,7 @@ impl Renderer {
 
     /// Call when the window's physical size, or what is covered, changes.
     pub fn resize(&mut self, room: Room) {
-        let (width, height) = room.size;
+        let (width, height) = within(room.size, &self.device);
         self.covered = room.covered;
         if width > 0 && height > 0 && (width, height) != (self.config.width, self.config.height) {
             self.config.width = width;
@@ -427,6 +432,19 @@ impl Renderer {
         &mut self.fonts
     }
 
+    /// Forgets text no layout uses any more, when nothing is drawn.
+    pub fn skip(&mut self) {
+        self.fonts.end();
+    }
+
+    /// Nothing is drawn for now: gives back what the GPU is done with, like
+    /// the memory pictures were sent in. Otherwise that waits for the next
+    /// frame.
+    pub fn rest(&self) {
+        // An error is one of the GPU, which `fault` has too.
+        let _ = self.device.poll(wgpu::PollType::Poll);
+    }
+
     /// Starts the list of pictures to draw this frame.
     pub fn begin_images(&mut self) {
         self.images.begin();
@@ -435,6 +453,11 @@ impl Renderer {
     /// Box `index` shows `src` this frame (loaded the first time).
     pub fn show_image(&mut self, index: usize, src: crate::ImageSrc<'_>, fit: u8) {
         self.images.show(&self.device, &self.queue, index, src, fit);
+    }
+
+    /// Reads `src` in the background, to have it when it is shown.
+    pub fn preload_image(&mut self, src: crate::ImageSrc<'_>) {
+        self.images.preload(&self.device, src);
     }
 
     /// Takes the pictures read since the last call. True if there are any:
@@ -461,7 +484,13 @@ impl Renderer {
                 shown.window.request_redraw();
                 return Ok(false);
             }
-            // Nobody sees it now, or it took too long: skip this frame.
+            // It took too long. Nothing else may ask for a frame, so what
+            // changed would never show.
+            CurrentSurfaceTexture::Timeout => {
+                shown.window.request_redraw();
+                return Ok(false);
+            }
+            // Nobody sees it now: the window says when that changes.
             _ => return Ok(false),
         };
         let view = surface.texture.create_view(&Default::default());
@@ -695,7 +724,7 @@ impl Renderer {
         if self.written != now {
             self.written = None; // if it fails
             for ((_, which), text) in writes.iter().zip(&mut self.text) {
-                text.prepare(
+                let done = text.prepare(
                     &self.device,
                     &self.queue,
                     system,
@@ -703,8 +732,17 @@ impl Renderer {
                     &self.viewport,
                     which.iter().map(|&i| area(&texts[i])),
                     &mut self.swash,
-                )
-                .map_err(|e| Error::Text(e.to_string()))?;
+                );
+                if done.is_ok() {
+                    continue;
+                }
+                // Letters too big, or too many different ones. No reason to
+                // end the app: it goes on without them.
+                if !std::mem::replace(&mut self.left_out, true) {
+                    eprintln!("ruvi: some text doesn't fit on the GPU and isn't drawn");
+                }
+                let sampling = wgpu::MultisampleState::default();
+                *text = TextRenderer::new(&mut self.atlas, &self.device, sampling, None);
             }
             self.written = now;
         }
@@ -834,6 +872,10 @@ impl Fault {
 /// OpenGL is the fallback, whatever it is that Vulkan fails at. If both
 /// fail, the error is Vulkan's, which more machines should have.
 fn first_that_opens<T>(open: impl Fn(wgpu::Backends) -> Result<T, Error>) -> Result<T, Error> {
+    // Waiting for WebGPU isn't possible in a browser; WebGL answers at once.
+    if cfg!(target_family = "wasm") {
+        return open(wgpu::Backends::GL);
+    }
     open(wgpu::Backends::PRIMARY).or_else(|e| open(wgpu::Backends::GL).map_err(|_| e))
 }
 
@@ -845,6 +887,10 @@ fn instance(backends: wgpu::Backends, window: Option<Arc<Window>>) -> wgpu::Inst
         None => wgpu::InstanceDescriptor::new_without_display_handle(),
     };
     desc.backends = backends;
+    // Checks draws whose numbers the GPU writes itself. There are none, and
+    // the driver keeps megabytes for the compute shaders it takes.
+    desc.flags
+        .remove(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);
     wgpu::Instance::new(desc)
 }
 
@@ -890,6 +936,13 @@ fn open_device(adapter: &wgpu::Adapter) -> Result<Gpu, Error> {
     let failed = fault.clone();
     device.on_uncaptured_error(Arc::new(move |e| failed.set(e.to_string())));
     Ok((device, queue, fault))
+}
+
+/// As much of `size` as one picture can be on this GPU: over several big
+/// screens a window can be more, and to ask for that is an error.
+fn within((width, height): (u32, u32), device: &wgpu::Device) -> (u32, u32) {
+    let most = device.limits().max_texture_dimension_2d;
+    (width.min(most), height.min(most))
 }
 
 fn config(
@@ -959,6 +1012,62 @@ mod tests {
                 })
                 .sum();
             assert!((1..=31).contains(&numbers), "{numbers}");
+        }
+    }
+
+    /// Older computers have OpenGL 3.3 and nothing newer. The one the tests
+    /// run on has more, so a shader that needs more would go unnoticed.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn shaders_work_with_old_opengl() {
+        use wgpu::naga::{self, back::glsl, valid, ShaderStage};
+        for shader in [
+            include_str!("shaders/box.wgsl"),
+            include_str!("shaders/image.wgsl"),
+            include_str!("shaders/middle.wgsl"),
+        ] {
+            let module = naga::front::wgsl::parse_str(shader).expect("a shader");
+            let mut check =
+                valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all());
+            let info = check.validate(&module).expect("a valid shader");
+            for (stage, name) in [
+                (ShaderStage::Vertex, "vs_main"),
+                (ShaderStage::Fragment, "fs_main"),
+            ] {
+                let mut constants = naga::back::PipelineConstants::default();
+                if shader.contains("override FANCY") {
+                    constants.insert("FANCY".into(), 1.0);
+                }
+                let (module, info) = naga::back::pipeline_constants::process_overrides(
+                    &module,
+                    &info,
+                    Some((stage, name)),
+                    &constants,
+                )
+                .expect("its constants");
+                let options = glsl::Options {
+                    version: glsl::Version::Desktop(330),
+                    ..Default::default()
+                };
+                let pipeline = glsl::PipelineOptions {
+                    shader_stage: stage,
+                    entry_point: name.into(),
+                    multiview: None,
+                };
+                let mut out = String::new();
+                glsl::Writer::new(
+                    &mut out,
+                    &module,
+                    &info,
+                    &options,
+                    &pipeline,
+                    naga::proc::BoundsCheckPolicies::default(),
+                )
+                .and_then(|mut w| w.write())
+                .expect("a shader for OpenGL 3.3");
+                // naga writes this one without looking at the version.
+                assert!(!out.contains("packUnorm2x16"), "{name}");
+            }
         }
     }
 
@@ -1145,5 +1254,66 @@ mod tests {
         }
         let none = drawn(&mut r, vec![], vec![]);
         assert!(none.iter().all(|v| *v == 255), "nothing is left of it");
+    }
+
+    /// A renderer without a window, if this machine has a GPU.
+    fn renderer() -> Option<Renderer> {
+        let r = Renderer::offscreen((200.0, 100.0), 1.0);
+        r.map_err(|e| eprintln!("skipped: {e}")).ok()
+    }
+
+    #[test]
+    fn a_window_too_big_for_the_gpu_is_cut() {
+        let Some(mut r) = renderer() else { return };
+        r.resize(Room::new((1_000_000, 50), [0; 4]));
+        let most = r.device.limits().max_texture_dimension_2d;
+        assert_eq!(r.room().size, (most, 50));
+        assert_eq!(r.fault(), None);
+    }
+
+    /// What an upload was sent in is as big as the picture.
+    #[test]
+    fn resting_gives_back_upload_memory() {
+        let Some(r) = renderer() else { return };
+        let held = || {
+            r.device
+                .generate_allocator_report()
+                .map(|a| a.total_allocated_bytes)
+        };
+        let Some(before) = held() else { return };
+        let side = 1024;
+        let size = wgpu::Extent3d {
+            width: side,
+            height: side,
+            depth_or_array_layers: 1,
+        };
+        let texture = r.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let bytes = u64::from(side * side * 4);
+        r.queue.write_texture(
+            texture.as_image_copy(),
+            &vec![0; bytes as usize],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(side * 4),
+                rows_per_image: None,
+            },
+            size,
+        );
+        r.queue.submit([]);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let sent = held().unwrap_or(0) - before;
+        r.rest();
+        let kept = held().unwrap_or(0) - before;
+        assert!(sent >= bytes * 2, "{sent}");
+        assert!(kept < sent - bytes / 2, "{kept} of {sent}");
     }
 }

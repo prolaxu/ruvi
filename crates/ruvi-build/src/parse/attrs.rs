@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::expr::BinOp;
+use std::rc::Rc;
 
 impl<'a, 'input> Ctx<'a, 'input> {
     /// Parses an expression whose props are already filled in.
@@ -66,6 +67,48 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// The node's attributes, with names as written (`@click`, `:bg`), plus
     /// the use site's fallthrough attributes when it is a component's root.
     pub(super) fn attrs(&self, node: XNode) -> Vec<Attr> {
+        self.attrs_of(node).to_vec()
+    }
+
+    /// The same, without a copy of its own.
+    fn attrs_of(&self, node: XNode) -> Rc<Vec<Attr>> {
+        self.known(node, |k| &mut k.attrs, |cx| cx.find_attrs(node))
+    }
+
+    /// What `find` works out about `node`, kept in `of` while nothing changes
+    /// what names mean: an element's attributes are looked up by the dozen.
+    fn known<T>(
+        &self,
+        node: XNode,
+        of: fn(&mut Known) -> &mut HashMap<KnownKey, Rc<T>>,
+        find: impl FnOnce(&Self) -> T,
+    ) -> Rc<T> {
+        let scope = KnownScope {
+            frame: self.frame_id(),
+            row: self.alias.as_ref().map_or(0, |a| a.id),
+            props: self.props_set,
+            stores: self.stores.len(),
+            input: self.cur_input,
+        };
+        let doc = std::ptr::from_ref(node.document()).addr();
+        let key = (doc, node.id().get_usize(), self.bp.get().to_bits());
+        let mut known = self.known.borrow_mut();
+        if known.scope != scope {
+            *known = Known {
+                scope,
+                ..Known::default()
+            };
+        }
+        if let Some(v) = of(&mut known).get(&key) {
+            return v.clone();
+        }
+        drop(known);
+        let v = Rc::new(find(self));
+        of(&mut self.known.borrow_mut()).insert(key, v.clone());
+        v
+    }
+
+    fn find_attrs(&self, node: XNode) -> Vec<Attr> {
         let mut out = self.plain_attrs(node);
         if let Ok(extra) = self.dynamic_classes(node) {
             for e in extra {
@@ -101,7 +144,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 entries.push((u.to_string(), cond));
             }
         }
-        if let Some(a) = plain.iter().find(|a| a.name == ":class") {
+        // The component's own, then the use site's.
+        for a in plain.iter().filter(|a| a.name == ":class") {
             let src = if a.outer {
                 a.value.clone()
             } else {
@@ -239,8 +283,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
     /// The attributes as written (and fallen through), before `:class`.
     pub(super) fn plain_attrs(&self, node: XNode) -> Vec<Attr> {
+        // `:height="height"` with an optional prop that isn't given is as
+        // good as not written, unless a component is to say so itself.
+        let element = !self.components.contains_key(node.tag_name().name());
+        let own = self.frames.last().filter(|_| element);
+        let missing = |a: &roxmltree::Attribute| {
+            let prop = own.and_then(|f| f.props.get(a.value().trim()));
+            a.name().starts_with(BIND) && prop.is_some_and(|p| p.missing == Some(true))
+        };
         let mut out: Vec<Attr> = node
             .attributes()
+            .filter(|a| !missing(a))
             .map(|a| {
                 let name = decode(a.name());
                 let bare = name.strip_suffix(".trim");
@@ -273,7 +326,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
     /// Whether the node has the attribute, under any spelling.
     pub(super) fn has(&self, node: XNode, key: &str) -> bool {
-        self.attrs(node)
+        self.attrs_of(node)
             .iter()
             .any(|a| a.name == key || a.name.strip_prefix(':') == Some(key))
     }
@@ -282,10 +335,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// name becomes its value.
     pub(super) fn sub(&self, s: &str) -> String {
         match self.frames.last() {
-            Some(f) if !f.props.is_empty() => {
-                subst_words(s, &f.props, false, Some(self.frames.len() - 1))
+            Some(f) => {
+                let s = slot_tests(s, &f.slots);
+                subst_words(&s, &f.props, false, Some(self.frames.len() - 1))
             }
-            _ => s.to_string(),
+            None if !self.slot_props.is_empty() => subst_words(s, &self.slot_props, false, None),
+            None => s.to_string(),
         }
     }
 
@@ -302,7 +357,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// comes back as `{expr}`, or as plain text when its value is known at
     /// build time; events and directives come back with props filled in.
     pub(super) fn raw(&self, node: XNode, key: &str) -> Option<String> {
-        let attrs = self.attrs(node);
+        let attrs = self.attrs_of(node);
         let a = attrs
             .iter()
             .rev()
@@ -342,23 +397,43 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
     /// The names of the node's classes, its own and fallen through.
     pub(super) fn class_names(&self, node: XNode) -> Vec<String> {
-        let mut out: Vec<String> = self
-            .plain_attrs(node)
-            .iter()
-            .filter(|a| a.name == "class")
-            .flat_map(|a| {
+        self.class_names_of(node).to_vec()
+    }
+
+    fn class_names_of(&self, node: XNode) -> Rc<Vec<String>> {
+        self.known(node, |k| &mut k.names, |cx| cx.find_class_names(node))
+    }
+
+    fn find_class_names(&self, node: XNode) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let plain = self.plain_attrs(node);
+        for (j, a) in plain.iter().filter(|a| a.name == "class").enumerate() {
+            // The use site's win over the component's own, also over those
+            // of its `:class`.
+            let whole = |n: &str| {
+                n.starts_with("focus:")
+                    || n.starts_with("disabled:")
+                    || self.classes.contains_key(n)
+            };
+            out.extend(
                 a.value
                     .split_whitespace()
-                    .map(str::to_string)
-                    .collect::<Vec<_>>()
-            })
-            .collect();
+                    .map(|n| match a.outer && !whole(n) {
+                        true => format!("~{}~{n}", USE_SITE + j),
+                        false => n.to_string(),
+                    }),
+            );
+        }
         // `:class` entries whose condition is known at build time (a fixed
         // prop, like `flat` on <btn flat>) are plain classes: any utility works.
         // Each is a tier of its own (marked `~k~`), over the plain classes.
         for (k, (utils, cond)) in self.class_entries(node).into_iter().enumerate() {
             if self.const_cond(&cond) == Some(true) {
-                out.extend(utils.split_whitespace().map(|u| format!("~{k}~{u}")));
+                let state = |u: &str| u.starts_with("focus:") || u.starts_with("disabled:");
+                out.extend(utils.split_whitespace().map(|u| match state(u) {
+                    true => u.to_string(),
+                    false => format!("~{k}~{u}"),
+                }));
             }
         }
         out
@@ -367,15 +442,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// The `:class="{ ... }"` entries, with props filled in.
     pub(super) fn class_entries(&self, node: XNode) -> Vec<(String, String)> {
         let plain = self.plain_attrs(node);
-        let Some(a) = plain.iter().find(|a| a.name == ":class") else {
-            return Vec::new();
-        };
-        let src = if a.outer {
-            a.value.clone()
-        } else {
-            self.sub(&a.value)
-        };
-        class_object(&src).unwrap_or_default()
+        let all = plain.iter().filter(|a| a.name == ":class");
+        all.flat_map(|a| {
+            let src = match a.outer {
+                true => a.value.clone(),
+                false => self.sub(&a.value),
+            };
+            class_object(&src).unwrap_or_default()
+        })
+        .collect()
     }
 
     /// A condition's value when it is fixed at build time.
@@ -388,8 +463,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
     /// The node's own attribute, else what its classes set.
     pub(super) fn attr(&self, node: XNode, key: &str) -> Option<String> {
-        self.raw(node, key)
-            .or_else(|| self.class_attrs(node).ok()?.0.remove(key))
+        self.raw(node, key).or_else(|| {
+            self.class_attrs_of(node)
+                .as_ref()
+                .as_ref()
+                .ok()?
+                .0
+                .get(key)
+                .cloned()
+        })
     }
 
     pub(super) fn tokens_ref(&self) -> utility::Tokens<'_> {
@@ -488,7 +570,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// The breakpoints the node's classes use (`md:` -> 768), ascending.
     pub(super) fn breakpoints(&self, node: XNode) -> Vec<f32> {
         let mut v: Vec<f32> = self
-            .class_names(node)
+            .class_names_of(node)
             .iter()
             .filter_map(|n| utility::breakpoint(unmark(n).1).map(|(w, _)| w))
             .collect();
@@ -498,7 +580,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
     }
 
     pub(super) fn class_attrs(&self, node: XNode) -> Result<ClassAttrs, String> {
-        self.expand_classes(&self.class_names(node))
+        Result::clone(&self.class_attrs_of(node))
+    }
+
+    fn class_attrs_of(&self, node: XNode) -> Rc<Result<ClassAttrs, String>> {
+        let find = |cx: &Self| cx.expand_classes(&cx.class_names_of(node));
+        self.known(node, |k| &mut k.classes, find)
     }
 
     pub(super) fn check_class(&self, node: XNode, allowed: &[&str]) -> Result<(), Error> {
@@ -544,7 +631,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
     pub(super) fn check_attrs(&self, node: XNode, allowed: &[&str]) -> Result<(), Error> {
         let tag = node.tag_name().name();
-        for a in self.attrs(node) {
+        for a in self.attrs_of(node).iter() {
             let name = a.name.as_str();
             let base = name.strip_prefix(':').unwrap_or(name);
             let known = allowed.contains(&base)
@@ -584,7 +671,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     );
                 }
             } else if !name.starts_with('@') && !name.starts_with("v-") && !a.outer {
-                self.check_static(node, &a)?;
+                self.check_static(node, a)?;
             }
         }
         Ok(())
@@ -1140,6 +1227,10 @@ pub(super) fn decode(name: &str) -> String {
     first.to_string() + &c.as_str().replace(BIND, ":")
 }
 
+/// Where the tiers of the classes from a use site start, after those of any
+/// `:class` entries; see `class_names`.
+const USE_SITE: usize = 500;
+
 /// The padding of each side, as attributes of their own.
 const PADDING: [&str; 4] = [
     "padding-top",
@@ -1162,13 +1253,19 @@ fn pick(c: &Expr, a: [Expr; 4], b: [Expr; 4]) -> [Expr; 4] {
 
 /// Whether a layout element takes this attribute (so it can fall through).
 pub(super) fn is_element_attr(name: &str) -> bool {
-    STYLE_ATTRS.contains(&name)
-        || TEXT_STYLE_ATTRS.contains(&name)
-        || ELEMENT_ATTRS.contains(&name)
-        || ARIA_ATTRS.contains(&name)
-        || INPUT_ATTRS.contains(&name)
-        || INTERACTION_ATTRS.contains(&name)
-        || name.starts_with("@keydown.")
+    element_attrs().any(|a| a == name) || name.starts_with("@keydown.")
+}
+
+pub(super) fn element_attrs() -> impl Iterator<Item = &'static str> {
+    let all = [
+        STYLE_ATTRS,
+        TEXT_STYLE_ATTRS,
+        ELEMENT_ATTRS,
+        ARIA_ATTRS,
+        INPUT_ATTRS,
+        INTERACTION_ATTRS,
+    ];
+    all.into_iter().flatten().copied()
 }
 
 /// `shift.ctrl.s` as the runtime names it: `ctrl.shift.s`.

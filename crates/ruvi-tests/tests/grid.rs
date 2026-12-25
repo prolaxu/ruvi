@@ -199,3 +199,15 @@ fn a_hidden_text_box_gives_up_the_keyboard() {
     s.ui_mut().code.hints = true;
     s.update();
 }
+
+#[test]
+fn holds_up_under_stress() {
+    crate::stress::stress(
+        || table(12, 300),
+        |ui, n| match n % 3 {
+            0 => ui.grid.fill(n / 3 % 20, n % 400),
+            1 => ui.focus(Some("code.text")),
+            _ => drop(ui.grid.rows.pop()),
+        },
+    );
+}

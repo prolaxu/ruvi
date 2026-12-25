@@ -9,7 +9,7 @@ mod hub;
 mod state;
 mod value;
 
-pub use hub::{connect, rules, send, set_rules};
+pub use hub::{connect, dial, read, rules, send, set_rules, Wire};
 pub use state::{fields, State};
 pub use value::Value;
 
@@ -44,6 +44,54 @@ pub struct Origin {
     pub col: u32,
     /// The element around it: its place in `origins` from 1, 0 for none.
     pub parent: usize,
+    /// How it lays out what is in it, from each window width on; none if
+    /// there is nothing to say.
+    pub layout: &'static [Layout],
+}
+
+impl Origin {
+    /// Whether it is an element that only holds others, and no component.
+    pub fn lays_out(&self) -> bool {
+        ["row", "col", "box", "scroll"].contains(&self.tag)
+    }
+}
+
+/// The numbers and words an element's classes and attributes came to.
+#[derive(Debug, PartialEq)]
+pub struct Layout {
+    /// From this window width on.
+    pub from: f32,
+    /// `column`, `row`, `wrap`, `grid`, `text` or `list`.
+    pub flow: &'static str,
+    /// Top, right, bottom, left.
+    pub margin: [f32; 4],
+    pub padding: [f32; 4],
+    /// Between children, and between lines.
+    pub gap: [f32; 2],
+    pub justify: &'static str,
+    pub align: &'static str,
+    /// `fill`, `fit`, `64`, `50%`, or `follows state`.
+    pub width: &'static str,
+    pub height: &'static str,
+    /// `min-width 48, max-width 320`.
+    pub limits: &'static str,
+}
+
+impl Layout {
+    /// For the socket.
+    pub(crate) fn save(&self) -> Value {
+        Value::map([
+            ("flow", self.flow.into()),
+            ("margin", self.margin.to_vec().into()),
+            ("padding", self.padding.to_vec().into()),
+            ("gap", self.gap.to_vec().into()),
+            ("justify", self.justify.into()),
+            ("align", self.align.into()),
+            ("width", self.width.into()),
+            ("height", self.height.into()),
+            ("limits", self.limits.into()),
+        ])
+    }
 }
 
 impl Info {

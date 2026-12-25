@@ -1,3 +1,4 @@
+<import src="ruvi:kit/inputs/input" />
 <import src="ruvi:kit/overlays/confirm" />
 
 <rscript>
@@ -5,11 +6,17 @@
 pub struct Page {
     pub ask: bool,
     pub deleted: u32,
+    pub stuck: bool,
+    pub told: bool,
+    pub kept: u32,
+    pub name: String,
 }
 </rscript>
 
 <template title="confirm">
     <col class="gap-4">
         <confirm v-model="page.ask" title="Delete note?" message="For good." ok="Delete" cancel="Keep" color="negative" @ok="page.deleted += 1" />
+        <confirm v-model="page.stuck" title="Stay?" icon="warning" text-color="dark" width="300" cancel="No" persistent @cancel="page.kept += 1" />
+        <confirm v-model="page.told" title="Told you" cancel="" :ok-disable="page.name == ''"><input v-model="page.name" label="Name" autofocus /></confirm>
     </col>
 </template>

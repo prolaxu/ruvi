@@ -1,26 +1,75 @@
-<!-- One step of <steps>. `index` counts from 1. -->
+<!-- One step of <steps>. `index` counts from 1. In a `vertical` one, what is
+     in it shows while one is at it. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The step one is at, from 1.
     pub model: f32,
+    /// Which one this is, from 1.
     pub index: f32,
+    /// What is done in it.
     pub title: String,
+    /// A smaller line under the title.
+    #[ruvi(default = "")]
+    pub caption: String,
+    /// Shown in place of the number.
+    #[ruvi(default = "")]
+    pub prefix: String,
+    /// An icon in place of the number.
+    #[ruvi(default = "")]
+    pub icon: String,
+    /// Its color: a token's name, or any color.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
+    /// It is finished. Without this, those before the one at hand are.
+    pub done: Option<bool>,
+    /// The icon of a finished one.
+    #[ruvi(default = "check")]
+    pub done_icon: String,
+    /// Something in it is wrong.
+    pub error: bool,
+    /// The icon of one with an error.
+    #[ruvi(default = "warning")]
+    pub error_icon: String,
+    /// Grayed out: no clicks, keys or focus.
+    pub disable: bool,
+    /// No line after it.
     pub last: bool,
+    /// Comes from the `<steps>`.
+    #[ruvi(from = "steps")]
+    pub vertical: bool,
+    /// Comes from the `<steps>`.
+    #[ruvi(from = "steps")]
+    pub contracted: bool,
+    /// A click on it goes there. Usually given to the `<steps>`.
+    #[ruvi(from = "steps", default = true)]
+    pub header_nav: bool,
 }
 </rscript>
 
 <template>
-    <row :aria-selected="model == index" class="pressable gap-2.5 min-w-36 items-center" @click="model = index">
-        <box class="w-7 h-7 rounded-full justify-center items-center"
-             :border="'2 ' + color" :bg="model >= index ? color : #00000000">
-            <icon v-if="model > index" name="check" class="text-xs text-on-primary" />
-            <text v-else class="text-xs font-bold" :color="model >= index ? $on-primary : color">{{ index }}</text>
-        </box>
-        <box class="w-fit"><text class="text-sm font-medium" :color="model >= index ? $text : $muted">{{ title }}</text></box>
-        <box v-if="!last" class="h-px bg-line" />
+    <row :aria-selected="model == index" :aria-label="title" class="pressable gap-2.5 min-w-36 items-center"
+         :class="{ 'items-start press:scale-100 ripple-none': vertical, 'min-w-10': contracted && !vertical }"
+         @click="model = index" :disabled="disable || !header_nav" :opacity="disable ? 0.5 : 1">
+        <col class="w-fit gap-1 items-center" :class="{ 'h-full': vertical }">
+            <box class="w-7 h-7 rounded-full justify-center items-center"
+                 :border="'2 ' + (error ? $negative : color)" :bg="error ? #00000000 : (model >= index || (done.is_some() ? done : false)) ? color : #00000000">
+                <icon v-if="error" :name="error_icon" class="text-xs text-negative" />
+                <icon v-if="!error && (done.is_some() ? done && model != index : model > index)" :name="done_icon" class="text-xs text-on-primary" />
+                <icon v-if="icon != '' && !error && !(done.is_some() ? done && model != index : model > index)" :name="icon" class="text-xs" :color="model >= index ? $on-primary : color" />
+                <text v-if="icon == '' && !error && !(done.is_some() ? done && model != index : model > index)" class="text-xs font-bold" :color="model >= index ? $on-primary : color">{{ prefix != '' ? prefix : '' + index }}</text>
+            </box>
+            <box v-if="vertical && !last" class="w-px h-full min-h-4 bg-line" />
+        </col>
+        <col class="w-fit" :class="{ 'w-full pt-1 pb-3 gap-3': vertical, 'hidden sm:block': contracted && !vertical }">
+            <col class="gap-0.5">
+                <text class="text-sm font-medium" :color="error ? $negative : model >= index ? $text : $muted">{{ title }}</text>
+                <text v-if="caption != ''" class="text-xs text-muted">{{ caption }}</text>
+            </col>
+            <col v-if="vertical && $slots.default && model == index" class="gap-3"><slot /></col>
+        </col>
+        <box v-if="!last && !vertical" class="h-px bg-line" />
     </row>
 </template>

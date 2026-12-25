@@ -1,15 +1,23 @@
-<!-- An item's text: `caption` is the smaller line, `header` a list heading. -->
+<!-- An item's text: `caption` is the smaller line, `overline` a small one over it, `header` a list heading. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The text.
     pub label: String,
+    /// Smaller and paler, for a second line.
     pub caption: bool,
+    /// The heading of a list.
     pub header: bool,
+    /// Small capitals, for a line over the text.
+    pub overline: bool,
+    /// The most lines it takes; what doesn't fit ends in `…`.
+    pub lines: Option<f32>,
 }
 </rscript>
 
 <template>
-    <text class="text-sm text-text" :class="{ 'text-xs text-muted': caption, 'text-xs font-semibold text-faint': header }">{{ label }}</text>
+    <text class="text-sm text-text" :lines="lines"
+          :class="{ 'text-xs text-muted': caption, 'text-xs font-semibold text-faint': header, 'text-[11] font-semibold uppercase text-muted': overline, 'truncate': lines == 1 }">{{ label }}</text>
 </template>

@@ -1,0 +1,55 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 10)]
+    pub shown: Vec<File>,
+    src_open: bool,
+    pub picked: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct File {
+    pub name: String,
+    pub level: i32,
+    pub open: bool,
+    pub leaf: bool,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.src_open = true;
+        self.fill();
+    }
+
+    /// The rows that show: what is in a closed folder isn't in the list.
+    fn fill(&mut self) {
+        let row = |name: &str, level, open, leaf| File { name: name.into(), level, open, leaf };
+        self.shown = vec![row("src", 0, self.src_open, false)];
+        if self.src_open {
+            self.shown.push(row("lib.rs", 1, false, true));
+            self.shown.push(row("main.rs", 1, false, true));
+        }
+        self.shown.push(row("Cargo.toml", 0, false, true));
+    }
+
+    pub fn toggle(&mut self) {
+        self.src_open = !self.src_open;
+        self.fill();
+    }
+
+    pub fn pick(&mut self, i: usize) {
+        self.picked = self.shown[i].name.clone();
+    }
+}
+</rscript>
+
+<template title="A tree" height="260">
+    <col class="p-6 gap-3">
+        <col class="gap-0.5">
+            <tree-item v-for="(f, i) in page.shown" :label="f.name" :level="f.level" :open="f.open" :leaf="f.leaf"
+                       :selected="f.name == page.picked" @toggled="page.toggle" @click="page.pick(i)" />
+        </col>
+    </col>
+</template>

@@ -27,6 +27,8 @@ const grammarPath = require('path').join(__dirname, '..', 'syntaxes', 'rui.tmLan
     `<row v-for="(p, i) in table.procs" v-model="notes.title" class="card" />`,
     `<picker v-model:title="notes.title" @picked="notes.open($event)" />`,
     `<chip label="All" :on="!table.only_mine" />`,
+    `<template #row="{ item }">`,
+    `<text v-if="$slots.foot" />`,
     `<text :color="n % 2 == 0 ? 'even' : 'odd'" />`,
     `<rscript src="stores.rs" />`,
     `<template title="x">`,
@@ -64,6 +66,10 @@ const grammarPath = require('path').join(__dirname, '..', 'syntaxes', 'rui.tmLan
       want('v-model:title', 'keyword.other.model'); want('picked', 'entity.other.attribute-name.event');
     } else if (line.startsWith('<chip')) {
       want('chip', 'support.class.component'); want('on', 'entity.other.attribute-name.bound');
+    } else if (line.startsWith('<template #')) {
+      want('#row', 'entity.other.attribute-name.slot'); want('item', 'variable.other');
+    } else if (line.startsWith('<text v-if')) {
+      want('$slots', 'variable.language.slots');
     } else if (line.startsWith('<text :color')) {
       want("'even'", 'string.quoted.single'); want('%', 'keyword.operator.arithmetic');
     } else if (line.startsWith('<rscript src')) {

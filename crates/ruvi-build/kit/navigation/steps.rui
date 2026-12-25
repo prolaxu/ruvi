@@ -1,12 +1,21 @@
 <!-- Steps of a task: <step v-model="wizard.at" index="1" title="Details"/> in a <steps>;
-     mark the final one `last`. -->
+     mark the final one `last`. Without room for all they go on another line;
+     `contracted` leaves only the numbers in a narrow window. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
-pub struct Props {}
+pub struct Props {
+    /// Above each other. What is in a `<step>` shows while one is at it.
+    pub vertical: bool,
+    /// No titles in windows narrower than 640 pixels.
+    pub contracted: bool,
+    /// A click on a step goes there.
+    #[ruvi(default = true)]
+    pub header_nav: bool,
+}
 </rscript>
 
 <template>
-    <row class="gap-3 items-center flex-wrap"><slot /></row>
+    <row class="gap-3" :class="{ 'items-center flex-wrap': !vertical, 'flex-col gap-1': vertical }"><slot /></row>
 </template>

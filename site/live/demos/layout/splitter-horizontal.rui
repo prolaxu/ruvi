@@ -1,0 +1,21 @@
+<import src="ruvi:kit" />
+
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 60)]
+    pub split: f32,
+}
+</rscript>
+
+<template title="Above each other" height="280">
+    <col class="p-6">
+        <box class="rounded-xl border border-line bg-surface">
+            <splitter v-model="page.split" horizontal class="h-56">
+                <template #before><col class="p-4"><text class="body">The code</text></col></template>
+                <template #after><col class="p-4"><text class="body">What it printed</text></col></template>
+            </splitter>
+        </box>
+    </col>
+</template>

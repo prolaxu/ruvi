@@ -1,0 +1,16 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "Dear all,\nthis field grows with its text.")]
+    pub body: String,
+}
+</rscript>
+
+<template title="Several lines" height="210">
+    <col class="p-6 gap-3">
+        <textarea v-model="page.body" label="Message" placeholder="Write something" rows="4" />
+        <text class="text-sm text-muted">{{ len(page.body) }} characters</text>
+    </col>
+</template>

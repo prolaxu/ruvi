@@ -1,0 +1,11 @@
+<import src="ruvi:kit" />
+
+<template title="What happened" height="260">
+    <col class="p-6">
+        <timeline>
+            <timeline-entry title="Delivered" subtitle="Today, 9:12" color="positive" />
+            <timeline-entry title="On its way" subtitle="Yesterday"><text class="text-sm text-muted">Left the warehouse by train.</text></timeline-entry>
+            <timeline-entry title="Ordered" subtitle="Monday" last />
+        </timeline>
+    </col>
+</template>

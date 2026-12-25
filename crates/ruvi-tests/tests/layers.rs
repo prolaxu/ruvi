@@ -146,3 +146,8 @@ fn the_page_does_not_scroll_under_a_dialog() {
     (0..60).for_each(|_| s.tick());
     assert_eq!(s.place_of("Hint").map(|p| p.y), before);
 }
+
+#[test]
+fn holds_up_under_stress() {
+    crate::stress::stress(|| screen(40), |_, _| {});
+}

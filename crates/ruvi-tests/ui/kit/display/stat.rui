@@ -3,5 +3,6 @@
 <template title="stat">
     <col class="gap-4">
         <stat label="Load" value="42" color="positive" />
+        <stat label="Orders" value="1,284" caption="12 more than last week" />
     </col>
 </template>

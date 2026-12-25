@@ -1,0 +1,15 @@
+<import src="ruvi:kit" />
+
+<template title="Lines and space" height="170">
+    <col class="p-6 gap-3">
+        <text class="body">Above</text>
+        <separator />
+        <row class="h-8 gap-4 items-center">
+            <text class="body whitespace-nowrap">Left</text>
+            <separator vertical />
+            <text class="body whitespace-nowrap">Next to it</text>
+            <space />
+            <text class="body whitespace-nowrap">At the end</text>
+        </row>
+    </col>
+</template>

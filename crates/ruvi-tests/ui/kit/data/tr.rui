@@ -12,5 +12,7 @@ pub struct Page {
     <col class="gap-4">
         <tr header><td label="Name" header /><td label="Size" header /></tr>
         <tr id="row" clickable active @click="page.opened += 1"><td label="a.txt" /><td label="12" /></tr>
+        <tr id="small" dense><td label="b.txt" /></tr>
+        <tr id="lined" separator="horizontal"><td label="c.txt" /></tr>
     </col>
 </template>

@@ -170,3 +170,15 @@ fn in_a_virtual_list_that_scrolled() {
 fn it_holds_against_random_use() {
     page().monkey(11, 400);
 }
+
+#[test]
+fn holds_up_under_stress() {
+    crate::stress::stress(page, |ui, n| match n % 3 {
+        0 => drop(ui.page.trips.pop()),
+        1 => ui.page.trips = page().ui().page.trips.clone(),
+        _ => crate::stress::shuffle(&mut ui.page.long, n / 3, |n| ui::Line {
+            n: n as i32,
+            open: n % 9 == 0,
+        }),
+    });
+}

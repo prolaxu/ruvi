@@ -1,0 +1,26 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "Oslo")]
+    pub city: String,
+}
+</rscript>
+
+<template title="Looks and states" height="420">
+    <col class="p-6 gap-3">
+        <select v-model="page.city" label="Outlined" outlined clearable placeholder="Anywhere">
+            <template #prepend><icon name="place" class="text-sm text-muted" /></template>
+            <select-option v-model="page.city" value="Oslo" label="Oslo" caption="Norway" />
+            <select-option v-model="page.city" value="Bern" label="Bern" caption="Switzerland" />
+        </select>
+        <select v-model="page.city" label="Filled and rounded" filled rounded>
+            <select-option v-model="page.city" value="Oslo" label="Oslo" />
+        </select>
+        <select v-model="page.city" label="Wrong" error error-message="Too far">
+            <select-option v-model="page.city" value="Oslo" label="Oslo" />
+        </select>
+        <select v-model="page.city" label="Loading" loading readonly />
+    </col>
+</template>

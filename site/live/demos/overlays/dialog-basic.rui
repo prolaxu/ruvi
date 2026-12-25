@@ -1,0 +1,24 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub open: bool,
+    pub name: String,
+}
+</rscript>
+
+<template title="A dialog" height="340">
+    <col class="p-6 gap-3">
+        <btn label="Rename" @click="page.open = true" />
+        <text class="text-sm text-muted">{{ page.name == '' ? 'It has no name.' : 'It is called ' + page.name + '.' }}</text>
+        <dialog v-model="page.open" width="340">
+            <card>
+                <card-section title="Rename the file">
+                    <input v-model="page.name" label="Name" @submit="page.open = false" />
+                </card-section>
+                <card-actions><btn label="Done" flat @click="page.open = false" /></card-actions>
+            </card>
+        </dialog>
+    </col>
+</template>

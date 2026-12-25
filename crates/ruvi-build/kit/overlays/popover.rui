@@ -8,15 +8,32 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// Whether it is open.
     pub model: bool,
+    /// Opens above its parent.
     pub above: bool,
+    /// Which side is in line with its parent's: `left`, `center` or `right`.
+    #[ruvi(default = "left")]
+    pub align: String,
+    /// Pixels between it and its parent.
+    #[ruvi(default = 6)]
+    pub offset: f32,
+    /// At least as wide as its parent.
+    pub fit: bool,
+    /// A click outside or Esc doesn't close it.
+    pub persistent: bool,
+    /// Its width, in pixels.
     #[ruvi(default = "280")]
     pub width: String,
+    /// Higher than this, in pixels, it scrolls.
+    #[ruvi(default = 384)]
+    pub max_height: f32,
 }
 </rscript>
 
 <template>
-    <overlay v-if="model" :position="above ? 'anchor-top' : 'anchor'" @close="model = false">
-        <scroll class="max-h-96 p-4 gap-3 rounded-xl bg-surface-2 border border-line shadow-lift" :width="width"><slot /></scroll>
+    <overlay v-if="model" :position="above ? 'anchor-top' : 'anchor'" :align="align == 'right' ? 'end' : align == 'center' ? 'center' : 'start'"
+             :offset="offset" :fit="fit" :persistent="persistent" @close="model = false">
+        <scroll class="p-4 gap-3 rounded-xl bg-surface-2 border border-line shadow-lift" :width="width" :max-height="max_height"><slot /></scroll>
     </overlay>
 </template>

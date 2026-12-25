@@ -70,11 +70,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let mut chain: Option<Expr> = None;
         for c in node.children().filter(XNode::is_element) {
             let tag = c.tag_name().name();
-            if tag == "template" && self.slot_name(c).is_some() {
+            if tag == "template" && slot_name(c).is_some() {
                 if !self.components.contains_key(node.tag_name().name()) {
                     return Err(self.err(c, "<template #name> fills a named <slot> of a component; put it directly inside that component's tag"));
                 }
-                continue; // used by the component's <slot name="...">
+                continue; // see `given_slots`
             }
             if DECL_TAGS.contains(&tag) {
                 return Err(self.err(c, format!("<{tag}> is a section: it belongs at the top of the file, not inside the layout")));
@@ -85,45 +85,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 continue;
             }
             if tag == "slot" {
-                self.check_attrs(c, &["name"])?;
-                let Some(site) = self.frames.last().map(|f| f.site) else {
-                    return Err(self.err(c, "<slot/> can only be used inside a <component>"));
-                };
-                // What the use site gives: the <template #name>, or for the
-                // default slot its other children.
-                let given = match c.attribute("name").filter(|n| *n != "default") {
-                    Some(name) => site.children().find(|k| {
-                        k.has_tag_name("template") && self.slot_name(*k).as_deref() == Some(name)
-                    }),
-                    None => site
-                        .children()
-                        .find(|k| {
-                            k.has_tag_name("template")
-                                && self.slot_name(*k).as_deref() == Some("default")
-                        })
-                        .or_else(|| {
-                            site.children()
-                                .any(|k| {
-                                    k.is_element()
-                                        && !(k.has_tag_name("template")
-                                            && self.slot_name(k).is_some())
-                                })
-                                .then_some(site)
-                        }),
-                };
-                let r = match given {
-                    Some(from) => {
-                        let frame = self.frames.pop().expect("in a component");
-                        let r = self.children(from, clip, flow);
-                        self.frames.push(frame);
-                        r
-                    }
-                    // Nothing given: the slot's own children are the fallback, as in Vue.
-                    None => self.children(c, clip, flow),
-                };
-                out.extend(r?);
-                chain = None;
-                continue;
+                self.check_slot(c)?;
             }
             let has = |k: &str| self.has(c, k);
             let mut show = if has("v-for") {
@@ -178,17 +140,24 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 _ => {}
             }
             let before = self.overlays_so_far();
-            let mut n = self.node(c, clip, flow)?;
-            let aligned = self.aligned(&n);
-            flow.fit(&mut n, aligned);
+            let mut nodes = if tag == "slot" {
+                self.fill_slot(c, clip, flow)?
+            } else {
+                let mut n = self.node(c, clip, flow)?;
+                let aligned = self.aligned(&n);
+                flow.fit(&mut n, aligned);
+                vec![n]
+            };
             if let Some(s) = show {
                 self.show_overlays(before, &s);
-                n.show = Some(match n.show.take() {
-                    Some(inner) => and(s, inner),
-                    None => s,
-                });
+                for n in &mut nodes {
+                    n.show = Some(match n.show.take() {
+                        Some(inner) => and(s.clone(), inner),
+                        None => s.clone(),
+                    });
+                }
             }
-            out.push(n);
+            out.append(&mut nodes);
         }
         Ok(out)
     }
@@ -314,17 +283,31 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if self.has(node, "key") && !self.has(node, "v-for") {
             return Err(self.err(node, "key goes on an element with v-for"));
         }
+        if self.nesting >= MAX_NESTING {
+            return Err(self.err(node, nested_too_deep()));
+        }
+        if self.origins.len() >= MAX_ELEMENTS {
+            return Err(self.err(
+                node,
+                format!("this is more than {MAX_ELEMENTS} elements; do components use each other over and over?"),
+            ));
+        }
         let effects = self.effects;
         self.effects = self.effects_of(node)?;
+        self.nesting += 1;
         let r = if node.has_tag_name("overlay") {
             self.node_in(node, clip, flow) // notes itself
         } else {
             let around = self.enter(node);
             let r = self.node_in(node, clip, flow);
+            if let (Ok(n), Some(o)) = (&r, self.origin) {
+                self.origins[o].layout = n.alone();
+            }
             self.origin = around;
             r
         };
         self.effects = effects;
+        self.nesting -= 1;
         r
     }
 
@@ -475,7 +458,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             allowed.push("sideways");
         }
         if tag == "img" {
-            allowed.extend(["src", "fit", "alt"]);
+            allowed.extend(["src", "fit", "alt", "preload"]);
         }
         self.check_attrs(node, &allowed)?;
         if tag == "img" {
@@ -837,6 +820,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 return Err(self.err(node, format!("fit is cover, contain or fill, not '{v}'")))
             }
         };
+        let preload = self.fixed_flag(node, "preload")?;
         let Some(src) = self.raw(node, "src") else {
             return Err(self.err(
                 node,
@@ -849,6 +833,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 Img {
                     src: ImgSrc::Expr(e),
                     fit,
+                    preload,
                 },
                 None,
             ));
@@ -858,6 +843,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Img {
                 src: ImgSrc::File(path),
                 fit,
+                preload,
             },
             Some(size),
         ))
@@ -1235,6 +1221,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
             ("aria-valuenow", "value", VarType::F32),
             ("aria-valuemin", "min", VarType::F32),
             ("aria-valuemax", "max", VarType::F32),
+            ("aria-description", "description", VarType::String),
+            ("aria-invalid", "invalid", VarType::Bool),
+            ("aria-readonly", "readonly", VarType::Bool),
+            ("readonly", "readonly", VarType::Bool),
         ];
         for &(attr, field, ty) in FIELDS {
             if attr == "alt" && !img {
@@ -1255,6 +1245,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 (None, _) => Expr::Num(self.attr_number(node, attr)?.unwrap_or_default()),
             };
             out.fields.retain(|f| f.0 != field);
+            // What can never open or be picked has no such state to tell.
+            const STATES: [&str; 4] = ["expanded", "selected", "invalid", "readonly"];
+            if STATES.contains(&field) && value == Expr::Bool(false) {
+                continue;
+            }
+            if field == "description" && value == Expr::Str(String::new()) {
+                continue;
+            }
             out.fields.push((field, ty, value));
         }
         if img && !out.fields.is_empty() {

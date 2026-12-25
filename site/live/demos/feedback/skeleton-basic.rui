@@ -1,0 +1,22 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub loaded: bool,
+}
+</rscript>
+
+<template title="While it loads" height="140">
+    <col class="p-6 gap-5">
+        <row v-if="!page.loaded" class="gap-4 items-center">
+            <box class="w-fit"><skeleton kind="circle" width="40" /></box>
+            <col class="gap-2"><skeleton width="180" /><skeleton width="120" /></col>
+        </row>
+        <row v-else class="gap-4 items-center">
+            <avatar label="Ada Lovelace" />
+            <col><text class="body font-semibold">Ada Lovelace</text><text class="sub">Wrote the first program</text></col>
+        </row>
+        <btn :label="page.loaded ? 'Load again' : 'Finish loading'" outline dense @click="page.loaded = !page.loaded" />
+    </col>
+</template>

@@ -1,0 +1,19 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub name: String,
+    pub city: String,
+    pub secret: String,
+}
+</rscript>
+
+<template title="Text fields" height="260">
+    <col class="p-6 gap-3">
+        <input v-model="page.name" label="Name" placeholder="Ada Lovelace" />
+        <input v-model="page.city" placeholder="City, without a label" dense />
+        <input v-model="page.secret" label="Password" password />
+        <text class="text-sm text-muted">{{ page.name == '' ? 'Type a name.' : 'Hello, ' + page.name + '.' }}</text>
+    </col>
+</template>

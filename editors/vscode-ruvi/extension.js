@@ -216,7 +216,7 @@ function declaredApi(code) {
     re.lastIndex = close;
     if (m[1] === 'struct' && /derive\s*\([^)]*\bProps\b/.test(head)) {
       const props = [];
-      const fre = /((?:#\[[^\]]*\]\s*|\/\/\/[^\n]*\n\s*)*)\bpub(?:\([^)]*\))?\s+(\w+)\s*:\s*([^,]+?)\s*(?:,|$)/g;
+      const fre = /((?:#\[[^\]]*\]\s*|\/\/\/[^\n]*\n\s*)*)\bpub(?:\([^)]*\))?\s+(?:r#)?(\w+)\s*:\s*([^,]+?)\s*(?:,|$)/g;
       let f;
       while ((f = fre.exec(body))) {
         const d = /\bdefault\s*=\s*(?:"([^"]*)"|([^,)\]]+))/.exec(f[1]);
@@ -270,6 +270,12 @@ function ownState(code) {
   return out.vars.map((v) => ({ name: v.path.slice(v.path.indexOf('.') + 1), state: true, type: v.type }));
 }
 
+/** The names of the `<slot name="...">`s in `text`, a component. */
+function slotsIn(text) {
+  const names = [...text.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<slot\b[^>]*?\sname\s*=\s*"([\w-]+)"/g)].map((s) => s[1]);
+  return [...new Set(names)].filter((n) => n !== 'default');
+}
+
 /** Declarations in one file, with their positions (offsets) and file. */
 function index(raw, file, out = emptyIndex(), main = true) {
   const { text, bodies } = splitScripts(raw);
@@ -302,11 +308,11 @@ function index(raw, file, out = emptyIndex(), main = true) {
     } else if (!parent && tag === 'component' && name) {
       const end = raw.indexOf('</component', m.index);
       const api = apiOf(raw, bodies, [m.index, end < 0 ? raw.length : end]);
-      out.components.push({ name, props: api ? api.props : parseProps(attrOf(attrs, 'props')), values: api?.values, emits: api ? api.emits : (attrOf(attrs, 'emits') || '').split(/\s+/).filter(Boolean), at, file });
+      out.components.push({ name, props: api ? api.props : parseProps(attrOf(attrs, 'props')), values: api?.values, emits: api ? api.emits : (attrOf(attrs, 'emits') || '').split(/\s+/).filter(Boolean), slots: slotsIn(raw.slice(m.index, end < 0 ? raw.length : end)), at, file });
     } else if (!parent && tag === 'template' && (attrOf(attrs, 'props') !== undefined || apiOf(raw, bodies))) {
       // A file component: named after its file.
       const api = apiOf(raw, bodies);
-      out.components.push({ name: path.basename(file, '.rui'), props: api ? api.props : parseProps(attrOf(attrs, 'props')), values: api?.values, emits: api ? api.emits : (attrOf(attrs, 'emits') || '').split(/\s+/).filter(Boolean), at: m.index + 1, file });
+      out.components.push({ name: path.basename(file, '.rui'), props: api ? api.props : parseProps(attrOf(attrs, 'props')), values: api?.values, emits: api ? api.emits : (attrOf(attrs, 'emits') || '').split(/\s+/).filter(Boolean), slots: slotsIn(raw.replace(/<component\b[\s\S]*?<\/component>/g, '')), at: m.index + 1, file });
     } else if (!parent && tag === 'import') {
       const src = attrOf(attrs, 'src');
       if (src) out.imports.push({ src, at: m.index + m[0].indexOf(src), file });
@@ -494,7 +500,7 @@ function context(raw, offset) {
       }
     }
     const names = tagText.slice(tm[0].length).replace(/"[^"]*"?/g, '""');
-    ctx.present = [...names.matchAll(/(?:^|\s)([:@]?[A-Za-z][\w-]*)/g)].map((a) => a[1]);
+    ctx.present = [...names.matchAll(/(?:^|\s)([:@#]?[A-Za-z][\w-]*)/g)].map((a) => a[1]);
   } else {
     // In text: inside `{{ ... }}`?
     const line = before.slice(before.lastIndexOf('\n') + 1);
@@ -511,6 +517,7 @@ function context(raw, offset) {
   const comp = frames.find((f) => f.tag === 'component') || frames.find((f, i) => i === 0 && f.tag === 'template' && (attrOf(f.attrs, 'props') !== undefined || fileApi));
   if (comp) {
     ctx.component = attrOf(comp.attrs, 'name');
+    ctx.slots = slotsIn(raw);
     let api = fileApi;
     if (comp.tag === 'component') {
       const at = before.lastIndexOf('<component');
@@ -550,8 +557,16 @@ function attrsOf(ctx, idx) {
     const events = Object.fromEntries((comp.emits || []).map((e) => [`@${e}`, { doc: `Event of \`<${comp.name}>\`: sent with \`$emit('${e}'${comp.values?.[e] ? ', value' : ''})\`.${comp.values?.[e] ? ` \`$event\` is its \`${comp.values[e]}\`.` : ''}` }]));
     return { ...props, ...events, ...schema.fallthrough };
   }
+  if (ctx.tag === 'template' && ctx.parent) return slotAttrs(ctx, idx);
   const el = schema.element(ctx.tag, ctx.parent);
   return el && el.attrs;
+}
+
+/** What a `<template>` in a component takes: the slot it is for. */
+function slotAttrs(ctx, idx) {
+  const around = idx && idx.components.find((c) => c.name === ctx.parent);
+  const slots = ((around && around.slots) || []).map((s) => [`#${s}`, { doc: `What goes in the slot \`${s}\` of \`<${around.name}>\`.`, bare: true }]);
+  return { ...Object.fromEntries(slots), 'v-if': schema.directives['v-if'] };
 }
 
 function attrDef(ctx, idx) {
@@ -642,7 +657,21 @@ function elementItems(ctx, idx, range) {
       items.push({ name: c.name, doc: `Component. Props: ${c.props.map((p) => `\`${p.name}\``).join(', ') || 'none'}`, kind: vscode.CompletionItemKind.Struct, attrs: req, component: true });
     }
   }
+  const around = idx.components.find((c) => c.name === ctx.parent);
+  if (around) {
+    items.push(...schema.LAYOUT.map((name) => ({ name, doc: schema.elements[name].doc, kind: vscode.CompletionItemKind.Class, attrs: '' })));
+    for (const s of around.slots || []) {
+      items.push({ name: 'template', label: `template #${s}`, doc: `What goes in the slot \`${s}\` of \`<${around.name}>\`.`, kind: vscode.CompletionItemKind.Struct, attrs: ` #${s}` });
+    }
+  }
   return items.map((e) => {
+    if (e.label) {
+      const it = item(range ? `<${e.label}>` : e.label, e.kind, e.doc);
+      it.filterText = e.label;
+      if (range) it.range = range;
+      it.insertText = new vscode.SnippetString(`${range ? '<' : ''}${e.label}>$0</template>`);
+      return it;
+    }
     const it = item(range ? `<${e.name}>` : e.name, e.kind, e.doc);
     if (range) {
       it.filterText = e.name;
@@ -680,6 +709,8 @@ function attrNameItems(ctx, idx, word, range) {
     Object.entries(attrs).filter(bindable).forEach(([n, d]) => add(`:${n}`, d));
   } else if (word.startsWith('@')) {
     Object.entries(attrs).filter(([n]) => n.startsWith('@')).forEach(([n, d]) => add(n, d));
+  } else if (word.startsWith('#')) {
+    Object.entries(attrs).filter(([n]) => n.startsWith('#')).forEach(([n, d]) => add(n, d));
   } else {
     Object.entries(attrs).forEach(([n, d]) => add(n, d));
   }
@@ -790,11 +821,18 @@ function provideCompletion(doc, pos) {
     const word = /\$?[\w.]*$/.exec(line)[0];
     const range = new vscode.Range(pos.translate(0, -word.length), pos);
     if (word.startsWith('$')) {
-      return tokenItems(idx, 'expr').map((it) => {
+      const slots = (ctx.slots || []).map((s) => {
+        const name = /-/.test(s) ? `$slots['${s}']` : `$slots.${s}`;
+        const it = item(name, vscode.CompletionItemKind.Field, `Whether the slot \`${s}\` was given. Known when the app is built, so what isn't there costs nothing.`);
+        it.range = range;
+        return it;
+      });
+      const tokens = tokenItems(idx, 'expr').map((it) => {
         it.label = `$${it.label}`;
         it.range = range;
         return it;
       });
+      return [...slots, ...tokens];
     }
     const def = exprAttr ? attrDef(ctx, idx) : undefined;
     const items = bindingItems(idx, ctx, def ? TYPE_FOR_KIND[def.kind] : undefined);
@@ -865,7 +903,7 @@ function provideCompletion(doc, pos) {
   }
 
   if (ctx.inTag && ctx.tag) {
-    const word = /[:@]?[\w-]*$/.exec(line)[0];
+    const word = /[:@#]?[\w-]*$/.exec(line)[0];
     return attrNameItems(ctx, idx, word, new vscode.Range(pos.translate(0, -word.length), pos));
   }
 
@@ -969,7 +1007,7 @@ function lookup(sym, idx, ctx) {
     }
     case 'tag': {
       const c = idx.components.find((x) => x.name === sym.name);
-      return found(c, c && `**<${c.name}>** component\n\nProps: ${c.props.map((p) => `\`${p.name}${p.def !== undefined ? `=${p.def}` : ''}\``).join(', ') || 'none'}`);
+      return found(c, c && `**<${c.name}>** component\n\nProps: ${c.props.map((p) => `\`${p.name}${p.def !== undefined ? `=${p.def}` : ''}\``).join(', ') || 'none'}${c.slots && c.slots.length ? `\n\nSlots: ${c.slots.map((s) => `\`#${s}\``).join(', ')}` : ''}`);
     }
     default:
       return undefined;

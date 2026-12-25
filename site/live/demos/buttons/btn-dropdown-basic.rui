@@ -1,0 +1,25 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "Not exported yet")]
+    pub said: String,
+}
+</rscript>
+
+<template title="A button with a menu" height="220">
+    <col class="p-6 gap-4">
+        <row class="gap-3 flex-wrap">
+            <btn-dropdown label="Export">
+                <menu-item icon="description" label="PDF" caption="To print" @click="page.said = 'Exported as PDF'" />
+                <menu-item icon="code" label="HTML" caption="For the web" @click="page.said = 'Exported as HTML'" />
+            </btn-dropdown>
+            <btn-dropdown label="More" outline>
+                <menu-item label="Duplicate" @click="page.said = 'Duplicated'" />
+                <menu-item label="Delete" color="negative" @click="page.said = 'Deleted'" />
+            </btn-dropdown>
+        </row>
+        <text class="text-sm text-muted">{{ page.said }}</text>
+    </col>
+</template>

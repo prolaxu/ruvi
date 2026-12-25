@@ -1,11 +1,101 @@
 # Summary
 
+# Start
+
+- [Getting started](start.md)
 - [Guide](guide.md)
 - [Reference](reference.md)
-- [Components](components.md)
+
+# Components
+
+- [All components](components.md)
+
+# Buttons
+
+- [Button](components/button.md)
+- [Button group](components/button-group.md)
+- [Button dropdown](components/button-dropdown.md)
+- [Floating button](components/fab.md)
+
+# Inputs
+
+- [Input](components/input.md)
+- [Textarea](components/textarea.md)
+- [Number input](components/number-input.md)
+- [Search](components/search.md)
+- [Autocomplete](components/autocomplete.md)
+- [Select](components/select.md)
+- [Checkbox](components/checkbox.md)
+- [Radio](components/radio.md)
+- [Toggle](components/toggle.md)
+- [Rating](components/rating.md)
+- [Slider](components/slider.md)
+- [Range](components/range.md)
+- [Date](components/date.md)
+- [Time](components/time.md)
+- [Color picker](components/color-picker.md)
+
+# Display
+
+- [Avatar](components/avatar.md)
+- [Badge](components/badge.md)
+- [Chip](components/chip.md)
+- [Icon](components/icon.md)
+- [Keyboard key](components/kbd.md)
+- [Stat](components/stat.md)
+- [Empty state](components/empty-state.md)
+
+# Lists and data
+
+- [List](components/list.md)
+- [Expansion item](components/expansion-item.md)
+- [Tree](components/tree.md)
+- [Table](components/table.md)
+- [Timeline](components/timeline.md)
+
+# Feedback
+
+- [Banner](components/banner.md)
+- [Progress](components/progress.md)
+- [Spinner](components/spinner.md)
+- [Skeleton](components/skeleton.md)
+- [Inner loading](components/inner-loading.md)
+- [Notification](components/notify.md)
+- [Tooltip](components/tooltip.md)
+
+# Overlays
+
+- [Dialog](components/dialog.md)
+- [Confirm](components/confirm.md)
+- [Drawer](components/drawer.md)
+- [Menu](components/menu.md)
+- [Context menu](components/context-menu.md)
+- [Popover](components/popover.md)
+
+# Navigation
+
+- [Tabs](components/tabs.md)
+- [Breadcrumbs](components/breadcrumbs.md)
+- [Pagination](components/pagination.md)
+- [Steps](components/steps.md)
+
+# Layout
+
+- [Card](components/card.md)
+- [Toolbar](components/toolbar.md)
+- [Layout and page](components/layout.md)
+- [Separator](components/separator.md)
+- [Splitter](components/splitter.md)
+
+# Tools and platforms
+
 - [Dev kit](devkit.md)
 - [Shipping](shipping.md)
 - [Platforms](platforms.md)
+- [In a browser](web.md)
+
+# About ruvi
+
 - [Architecture](architecture.md)
 - [Contributing](contributing.md)
 - [Changelog](changelog.md)

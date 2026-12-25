@@ -1,0 +1,25 @@
+<!-- The keys that do something in this window. -->
+<import src="ruvi:kit" />
+<import src="key-line.rui" />
+<rscript src="../stores/tools.rs" />
+
+<template>
+    <dialog v-model="tools.help" width="400">
+        <card>
+            <text class="h2">Keys</text>
+            <col>
+                <key-line does="Open a tab" ctrl label="1 to 7" />
+                <key-line does="Search in it" ctrl label="F" />
+                <key-line does="Empty its list" ctrl label="L" />
+                <key-line does="Move in the list" label="Up, Down" />
+                <key-line does="Close or open a row" label="Left, Right" />
+                <key-line does="Pick an element in the app" ctrl label="P" />
+                <key-line does="The same, from the app" ctrl shift label="C" />
+                <key-line does="Open it in the editor" ctrl label="E" />
+                <key-line does="Build again" ctrl label="R" />
+                <key-line does="Start fresh, without the state" ctrl shift label="R" />
+                <key-line does="These keys" label="?" />
+            </col>
+        </card>
+    </dialog>
+</template>

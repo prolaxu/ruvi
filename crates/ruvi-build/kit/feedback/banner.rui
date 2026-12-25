@@ -1,24 +1,37 @@
 <!-- A notice across the page: <banner text="Saved" color="positive"/>.
-     Buttons go in <template #action>. -->
+     Buttons go in <template #action>, and below the text when the window is
+     too narrow for both; an <avatar> for the icon in <template #avatar>. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// What it says.
+    #[ruvi(default = "")]
     pub text: String,
+    /// An icon in front of the text.
     #[ruvi(default = "")]
     pub icon: String,
+    /// Its color: a token's name, or any color.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
+    /// Less space around it.
     pub dense: bool,
+    /// Round corners.
+    #[ruvi(default = true)]
+    pub rounded: bool,
+    /// Keeps the buttons beside the text, however narrow the window is.
+    pub inline_actions: bool,
 }
 </rscript>
 
 <template>
-    <row role="status" class="px-4 py-3 rounded-xl gap-3 items-center" :class="{ 'py-2': dense }" :bg="alpha(color, 0.12)">
-        <icon v-if="icon != ''" :name="icon" class="text-base" :color="color" />
-        <box v-else class="w-2 h-2 rounded-full" :bg="color" />
-        <col><text class="body">{{ text }}</text></col>
+    <row role="status" class="px-4 py-3 rounded-xl gap-3 items-center justify-end flex-wrap" :class="{ 'py-2': dense, 'rounded-none': !rounded, 'flex-nowrap': inline_actions }" :bg="alpha(color, 0.12)">
+        <slot name="avatar">
+            <icon v-if="icon != ''" :name="icon" class="text-base" :color="color" />
+            <box v-else class="w-2 h-2 rounded-full" :bg="color" />
+        </slot>
+        <col class="min-w-40 gap-1" :class="{ 'min-w-0': inline_actions }"><text v-if="text != ''" class="body">{{ text }}</text><slot /></col>
         <slot name="action" />
     </row>
 </template>

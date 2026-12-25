@@ -1,17 +1,51 @@
-<!-- What is wrong with what the app shows now. Click one to see its element. -->
-<import src="ruvi:kit" />
+<!-- What is wrong: with the build, with the code it is about, and with what
+     the app shows now. Click a problem to see its element. -->
+<import src="../theme.rui" />
+<import src="../components/tool-btn.rui" />
+<import src="../components/find-box.rui" />
 <rscript src="../stores/tools.rs" />
 
 <template>
-    <scroll height="fill" class="p-3 gap-2">
-        <empty-state v-if="tools.issues.len == 0" title="No problems on this page"
-                     note="It is looked over each time it changes: cut-off text, contrast, controls out of reach, missing rows." />
-        <row v-for="(p, i) in tools.issues" class="px-3 py-2.5 gap-3 items-center rounded-[10] bg-surface hover:bg-surface-2" @click="tools.pick_issue(i)">
-            <box class="w-2 h-2 rounded-full" :bg="p.color" />
-            <col class="gap-1">
-                <text class="text-[13] text-text">{{ p.text }}</text>
-                <text class="text-xs text-muted">{{ p.path }}: {{ p.name }}  {{ p.note }}</text>
-            </col>
+    <col height="fill">
+        <row class="bar">
+            <find-box v-model="tools.find_issue" placeholder="Find a problem" @change="tools.list_issues" />
+            <btn-toggle size="xs" class="w-fit">
+                <btn-option size="xs" v-model="tools.level" value="all" label="All" @click="tools.list_issues" />
+                <btn-option size="xs" v-model="tools.level" value="problems" label="Problems" @click="tools.list_issues" />
+                <btn-option size="xs" v-model="tools.level" value="hints" :label="'Hints (' + tools.hints + ')'" @click="tools.list_issues" />
+            </btn-toggle>
         </row>
-    </scroll>
+        <scroll height="fill" class="px-2 pb-2">
+            <col v-if="tools.faults.len > 0" class="pb-3">
+                <box v-for="(f, i) in tools.faults" class="bg-surface">
+                    <row v-if="f.kind == 'head'" class="px-3 py-2 gap-2 border-line hover:bg-surface-2" @click="tools.open_fault(i)">
+                        <box class="w-fit px-1.5 py-0.5 rounded" :bg="alpha(f.color, 0.15)"><text class="text-[11] font-semibold font-mono whitespace-nowrap" :color="f.color">{{ f.note }}</text></box>
+                        <col class="gap-0.5">
+                            <text class="text-[13] font-medium text-text">{{ f.name }}</text>
+                            <text v-if="f.text != ''" class="text-xs text-info">{{ f.text }}</text>
+                        </col>
+                        <tool-btn icon="copy" label="Copy it" @click="tools.copy_fault(i)" />
+                    </row>
+                    <row v-if="f.kind == 'code'" class="px-3 h-5 gap-3 items-center" :bg="f.picked ? #f8717126 : #0b1020">
+                        <row class="w-9 justify-end"><box class="w-fit"><text class="text-[11] font-mono text-faint whitespace-nowrap">{{ f.name }}</text></box></row>
+                        <col><text class="text-xs font-mono truncate" :color="f.picked ? $text : $muted">{{ f.text }}</text></col>
+                    </row>
+                    <box v-if="f.kind == 'note'" class="px-3 py-1"><text class="text-xs text-muted">{{ f.text }}</text></box>
+                </box>
+            </col>
+            <empty-state v-if="tools.issues.len == 0 && (tools.faults.len == 0 || tools.find_issue != '')" icon="check_circle"
+                         :title="tools.find_issue == '' && tools.level == 'all' ? 'No problems on this page' : 'Nothing found'"
+                         note="It is looked over each time it changes: cut-off text, contrast, controls out of reach, missing rows." />
+            <row v-for="(p, i) in tools.issues" id="issue" class="px-2 py-1.5 gap-2.5 items-center rounded-md hover:bg-white/5" @click="tools.pick_issue(i)">
+                <box class="w-2 h-2 rounded-full" :bg="p.color" />
+                <col class="gap-0.5">
+                    <text class="text-[13] text-text">{{ p.text }}</text>
+                    <text class="text-xs text-muted">{{ p.name }}{{ p.note == '' ? '' : ', ' + p.note }}{{ p.path == '' ? '' : ' in ' + p.path }}</text>
+                </col>
+                <tool-btn icon="copy" label="Copy it" @click="tools.copy_issue(i)" />
+                <tool-btn v-if="p.path != ''" icon="open_in_new" label="Open in the editor" @click="tools.open_issue(i)" />
+            </row>
+            <box v-if="tools.more_issues > 0" class="px-2 pt-2"><text class="text-xs text-muted">And {{ tools.more_issues }} more, once these are gone.</text></box>
+        </scroll>
+    </col>
 </template>

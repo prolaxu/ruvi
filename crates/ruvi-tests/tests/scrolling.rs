@@ -50,3 +50,44 @@ fn page_keys_and_clicks_below_the_fold() {
     s.click("Last");
     assert_eq!(s.ui().log.last, 2, "click() scrolls to it");
 }
+
+#[test]
+fn an_action_scrolls_a_row_into_view() {
+    let mut s = screen();
+    let act = |s: &mut Screen<ui::UiState>, f: fn(&mut ui::Log)| {
+        f(&mut s.ui_mut().log);
+        s.update();
+    };
+    act(&mut s, |log| log.show(3));
+    assert_eq!(
+        s.place_of("Row 0").map(|r| r.y > -1.0),
+        Some(true),
+        "it was in view"
+    );
+    act(&mut s, |log| log.show(3000));
+    let at = s.place_of("Row 3000").expect("it is in view");
+    assert!(at.y > 0.0 && at.y + 32.0 <= 300.0, "{at:?}");
+    act(&mut s, |log| log.show(0));
+    assert!(s.shows("Row 0"));
+    act(&mut s, |log| log.add());
+    let at = s
+        .place_of("New")
+        .expect("rows added by the same action count");
+    assert!(at.y + 32.0 <= 301.0, "{at:?}");
+    ruvi::reveal("nothing", 0.0, 0.0);
+    s.update();
+    assert!(s.shows("New"), "an unknown id does nothing");
+}
+
+#[test]
+fn holds_up_under_stress() {
+    let row = |n: usize| ui::Row {
+        name: format!("New {n}"),
+    };
+    crate::stress::stress(screen, |ui, n| {
+        crate::stress::shuffle(&mut ui.log.rows, n, row);
+        if n % 5 == 0 {
+            ui.log.show(n % 6000);
+        }
+    });
+}

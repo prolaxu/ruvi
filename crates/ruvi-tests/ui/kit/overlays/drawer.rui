@@ -5,6 +5,7 @@
 pub struct Page {
     pub left: bool,
     pub right: bool,
+    pub stuck: bool,
 }
 </rscript>
 
@@ -12,5 +13,6 @@ pub struct Page {
     <col class="gap-4">
         <drawer v-model="page.left"><text>Menu</text></drawer>
         <drawer v-model="page.right" side="right" width="200"><text>Details</text></drawer>
+        <drawer v-model="page.stuck" persistent :bordered="false" elevated><text>Stuck</text></drawer>
     </col>
 </template>

@@ -1,0 +1,11 @@
+<import src="ruvi:kit" />
+
+<template title="Width" height="296">
+    <col class="p-6 gap-3">
+        <btn label="As wide as there is room for" spread />
+        <btn label="Text at the left" align="left" spread outline />
+        <btn label="At both ends" icon-right="chevron_right" align="between" spread outline />
+        <btn label="A long label on one line ends in dots where it doesn't fit in the window" no-wrap outline />
+        <btn label="Your own class" class="w-60" outline />
+    </col>
+</template>

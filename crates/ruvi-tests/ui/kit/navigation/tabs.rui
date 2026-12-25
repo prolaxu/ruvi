@@ -5,6 +5,22 @@
 #[derive(ruvi::Store)]
 pub struct Page {
     pub tab: String,
+    pub more: bool,
+    #[ruvi(max = 12)]
+    pub many: Vec<Many>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Many {
+    pub name: String,
+    pub wrap: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let one = |n| Many { name: format!("Side {n}"), wrap: format!("Wrap {n}") };
+        self.many = (0..12).map(one).collect();
+    }
 }
 </rscript>
 
@@ -16,5 +32,13 @@ pub struct Page {
         </tabs>
         <tabs align="center"><tab v-model="page.tab" name="mid" label="Mid" /></tabs>
         <tabs align="right"><tab v-model="page.tab" name="end" label="End" /></tabs>
+        <col v-if="page.more" class="gap-4">
+            <tabs align="justify" dense inline-label narrow-indicator active-color="negative" indicator-color="positive">
+                <tab v-model="page.tab" name="one" label="One" icon="add" /><tab v-model="page.tab" name="two" label="Twoooo" />
+            </tabs>
+            <tabs vertical><tab v-model="page.tab" name="up" label="Up" /><tab v-model="page.tab" name="down" label="Down" /></tabs>
+            <tabs scroll><tab v-for="n in page.many" v-model="page.tab" :name="n.name" :label="n.name" /></tabs>
+            <tabs><tab v-for="n in page.many" v-model="page.tab" :name="n.wrap" :label="n.wrap" /></tabs>
+        </col>
     </col>
 </template>

@@ -7,6 +7,11 @@ pub struct Page {
     pub leaves: String,
     pub any: String,
     pub off: String,
+    #[ruvi(default = "2024-01-31")]
+    pub back: String,
+    pub cleared: u32,
+    pub bad: bool,
+    pub look: String,
 }
 </rscript>
 
@@ -15,5 +20,12 @@ pub struct Page {
         <date v-model="page.leaves" label="Leaving" color="negative" />
         <date v-model="page.any" />
         <date v-model="page.off" label="Off" disable />
+        <date v-model="page.back" label="Back" min="2023-12-30" max="2024-03-10" first-day-of-week="0" clearable
+              hint="By then" hide-hint :error="page.bad" error-message="Too late" no-error-icon hide-bottom-space @clear="page.cleared += 1" />
+        <date v-model="page.off" label="Fixed" readonly dense />
+        <date v-model="page.look" label="Outlined" outlined square label-color="info" />
+        <date v-model="page.look" label="Filled" filled bg-color="#102030" />
+        <date v-model="page.look" label="Standout" standout rounded />
+        <date v-model="page.look" label="Borderless" borderless />
     </col>
 </template>

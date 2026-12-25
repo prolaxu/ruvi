@@ -1,0 +1,33 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub text: String,
+    #[ruvi(max = 3)]
+    pub todos: Vec<Todo>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Todo {
+    pub title: String,
+}
+
+impl Page {
+    pub fn add(&mut self) {
+        let title = std::mem::take(&mut self.text);
+        if !title.trim().is_empty() {
+            self.todos.insert(0, Todo { title });
+            self.todos.truncate(3);
+        }
+    }
+}
+</rscript>
+
+<template title="Enter to submit" height="230">
+    <col class="p-6 gap-3">
+        <input v-model="page.text" label="New to-do" placeholder="Press Enter to add it" maxlength="40" @submit="page.add" />
+        <text v-if="page.todos.len == 0" class="text-sm text-muted">Nothing to do.</text>
+        <text v-for="t in page.todos" class="body">{{ t.title }}</text>
+    </col>
+</template>

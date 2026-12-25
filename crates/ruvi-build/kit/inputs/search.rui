@@ -1,27 +1,67 @@
-<!-- A search field with a clear button. -->
+<!-- A search field with a clear button: <search v-model="page.query"/>. @submit
+     runs on Enter, @change after each edit and when it is cleared. The slots
+     prepend and append put something in front of and after the text. -->
 <import src="ruvi:theme" />
+<import src="ruvi:kit/inputs/field-frame" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The text.
     pub model: String,
+    /// Shown while it is empty.
     #[ruvi(default = "Search")]
     pub placeholder: String,
+    /// Shows a spinner.
+    pub loading: bool,
+    /// The most characters it takes; 0 for any number.
+    #[ruvi(default = 0)]
+    pub maxlength: f32,
+    /// The color of the border while it has the keyboard; `$primary` if not
+    /// given.
+    pub color: Option<ruvi::Color>,
+    /// The background.
+    pub bg_color: Option<ruvi::Color>,
+    /// Only a border, not filled.
+    pub outlined: bool,
+    /// Filled, without a border.
+    pub filled: bool,
+    /// Filled, and in its color while it has the keyboard.
+    pub standout: bool,
+    /// No border and no background.
+    pub borderless: bool,
+    /// Square corners.
+    pub square: bool,
+    /// It can be read, selected and copied, not changed.
+    pub readonly: bool,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It was emptied with its button.
+    Clear,
 }
 </rscript>
 
 <template>
-    <box role="search" v-model="model" class="h-[42] px-3.5 rounded-full justify-center border border-line bg-surface-2 hover:border-[#3a4a75] transition-160 focus:bg-surface" :disabled="disable" :opacity="disable ? 0.5 : 1">
-        <row class="gap-2 items-center">
-            <icon name="search" class="text-sm text-faint" />
-            <box class="flex-row items-center">
-                <text class="text-sm text-text whitespace-nowrap">{{ model }}</text>
+    <box role="search" v-model="model" class="transition-160"
+         :class="{
+             'px-3.5 rounded-full border border-line bg-surface-2 hover:border-[#3a4a75] focus:bg-surface focus:border-primary': !(color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || square)
+         }"
+         :maxlength="maxlength" :readonly="readonly" :disabled="disable" :opacity="disable ? 0.5 : 1">
+        <field-frame :drawn="color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || square" :active="focused" :color="color" :bg-color="bg_color" :loading="loading"
+                     :outlined="outlined" :filled="filled" :standout="standout" :borderless="borderless" :rounded="!square" :square="square"
+                     :clearable="model != '' && !readonly && !disable" @clear="model = ''; $emit('clear'); $emit('change')">
+            <template #prepend>
+                <slot name="prepend"><icon name="search" class="text-sm" :color="standout && focused ? $on-primary : $faint" /></slot>
+            </template>
+            <template #append v-if="$slots.append"><slot name="append" /></template>
+            <row class="items-center">
+                <text class="text-sm whitespace-nowrap" :color="standout && focused ? $on-primary : $text">{{ model }}</text>
                 <text class="text-sm text-faint whitespace-nowrap" v-if="model == ''">{{ placeholder }}</text>
-            </box>
-            <box v-if="model != '' && !disable" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-white/8" aria-label="Clear" @click="model = ''">
-                <icon name="close" class="text-xs text-muted" />
-            </box>
-        </row>
+            </row>
+        </field-frame>
     </box>
 </template>

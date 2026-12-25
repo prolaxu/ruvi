@@ -1,0 +1,21 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub open: bool,
+    #[ruvi(default = "Kathmandu")]
+    pub place: String,
+}
+</rscript>
+
+<template title="A field of your own" height="210">
+    <col class="p-6">
+        <box role="button" aria-label="Place" @click="page.open = !page.open">
+            <field-frame drawn label="Place" :active="page.open" hint="Click it">
+                <text class="text-sm">{{ page.place }}</text>
+                <template #append><icon name="place" class="text-sm text-muted" /></template>
+            </field-frame>
+        </box>
+    </col>
+</template>

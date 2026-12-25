@@ -7,20 +7,33 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The width of the side column, in pixels.
     #[ruvi(default = "240")]
     pub drawer_width: String,
+    /// The side column's place: `left` or `right`.
+    #[ruvi(default = "left")]
+    pub drawer_side: String,
+    /// Lines between the header, the side column, the page and the footer.
+    pub bordered: bool,
 }
 </rscript>
 
 <template>
     <col class="h-screen">
         <slot name="header" />
+        <box v-if="bordered && $slots.header" class="h-px bg-line" />
         <row height="fill">
-            <scroll class="hidden md:flex h-full p-3 gap-1" :width="drawer_width">
+            <scroll v-if="$slots.drawer && drawer_side != 'right'" class="hidden md:flex h-full p-3 gap-1" :width="drawer_width">
                 <slot name="drawer" />
             </scroll>
+            <box v-if="bordered && $slots.drawer && drawer_side != 'right'" class="hidden md:flex w-px h-full bg-line" />
             <scroll class="h-full"><slot /></scroll>
+            <box v-if="bordered && $slots.drawer && drawer_side == 'right'" class="hidden md:flex w-px h-full bg-line" />
+            <scroll v-if="$slots.drawer && drawer_side == 'right'" class="hidden md:flex h-full p-3 gap-1" :width="drawer_width">
+                <slot name="drawer" />
+            </scroll>
         </row>
+        <box v-if="bordered && $slots.footer" class="h-px bg-line" />
         <slot name="footer" />
     </col>
 </template>

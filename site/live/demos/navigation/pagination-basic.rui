@@ -1,0 +1,16 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 3)]
+    pub at: i32,
+}
+</rscript>
+
+<template title="Page by page" height="130">
+    <col class="p-6 gap-3">
+        <pagination v-model="page.at" max="10" />
+        <text class="text-sm text-muted">Rows {{ page.at * 20 - 19 }} to {{ page.at * 20 }}</text>
+    </col>
+</template>

@@ -16,34 +16,71 @@ impl<'a, 'input> Ctx<'a, 'input> {
     pub(super) fn action_steps(&self, node: XNode, key: &str, src: &str) -> Result<Action, Error> {
         let mut steps = Vec::new();
         let (mut any_emit, mut emitted_list) = (false, None);
+        // Whether a statement has no condition, and else whether one holds.
+        let (mut always, mut any) = (false, None);
         for stmt in split_top(src, ';') {
             let stmt = stmt.trim();
             if stmt.is_empty() {
                 continue;
             }
+            let (cond, stmt) = guarded(stmt);
+            let start = steps.len();
+            if let Some(cond) = cond {
+                let e = self.expr_src(node, key, cond, VarType::Bool)?;
+                steps.push(Step::When(e.fold().unwrap_or(e), 0));
+            }
+            any_emit |= cond.is_some();
             if let Some((ev, values)) = emitted(stmt) {
-                if let Some(h) = self.emit(node, key, ev, &values, &mut steps)? {
+                if ev == "change" && values.is_empty() && self.edits_text() {
+                    let given = self.given("@change");
+                    if let Some(a) = given {
+                        emitted_list = emitted_list.or(a.list);
+                        steps.extend(a.steps.iter().cloned());
+                    }
+                } else if let Some(h) = self.emit(node, key, ev, &values, &mut steps)? {
                     emitted_list = emitted_list.or(h.action.list);
                     steps.extend(h.action.steps.iter().cloned());
                 }
                 any_emit = true;
-                continue;
+            } else if let Some((lhs, op, rhs)) = assignment(stmt) {
+                let list = self.set(node, key, lhs, &op, &rhs, &mut steps)?;
+                emitted_list = emitted_list.or(list);
+                any_emit = true;
+            } else {
+                let (values, call) = self.call(node, key, stmt)?;
+                steps.extend(values);
+                steps.push(Step::Call(call));
             }
-            match assignment(stmt) {
-                Some((lhs, op, rhs)) => {
-                    let list = self.set(node, key, lhs, &op, &rhs, &mut steps)?;
-                    emitted_list = emitted_list.or(list);
-                    any_emit = true;
+            // What it does only under its condition, now that it is known how
+            // much that is.
+            let len = steps.len();
+            match steps.get_mut(start).filter(|_| cond.is_some()) {
+                None => always = true,
+                Some(Step::When(Expr::Bool(false), _)) => steps.truncate(start),
+                Some(Step::When(Expr::Bool(true), _)) => {
+                    steps.remove(start);
+                    always = true;
                 }
-                None => {
-                    let (values, call) = self.call(node, key, stmt)?;
-                    steps.extend(values);
-                    steps.push(Step::Call(call));
+                Some(Step::When(e, n)) => {
+                    *n = len - start - 1;
+                    any = Some(match any.take() {
+                        Some(a) => Expr::Bin(expr::BinOp::Or, Box::new(a), Box::new(e.clone())),
+                        None => e.clone(),
+                    });
+                    if len == start + 1 {
+                        steps.pop(); // nothing to do in it
+                    }
                 }
+                _ => {}
             }
         }
         if steps.is_empty() && !any_emit {
             return Err(self.err(node, format!("{key} is empty")));
+        }
+        // A key that no condition is there for goes on to what is around.
+        if key.starts_with("@keydown") && !always {
+            let none = any.map_or(Expr::Bool(true), not);
+            steps.insert(0, Step::PassIf(none.simplify()));
         }
         // Inside an auto-close overlay (a menu): the click also closes it.
         if key == "@click" {
@@ -53,8 +90,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         let id = match steps.as_slice() {
             // In a nested list the row number counts all the rows, so the
-            // same call elsewhere needs a handler of its own.
-            [Step::Call(c)] if self.outer.is_empty() => c.path(),
+            // same call elsewhere needs a handler of its own. So does one in
+            // a text box, which keeps the keyboard.
+            [Step::Call(c)] if self.outer.is_empty() && self.cur_input.is_none() => c.path(),
             _ => {
                 let n = self.handlers.get() + 1;
                 self.handlers.set(n);
@@ -69,6 +107,26 @@ impl<'a, 'input> Ctx<'a, 'input> {
             list,
             row,
         })
+    }
+
+    /// Whether the component being expanded is a text box: `@change` is an
+    /// event of its root, which `$emit('change')` runs too, when a button in
+    /// it changed the text.
+    fn edits_text(&self) -> bool {
+        let Some(f) = self.frames.last() else {
+            return false;
+        };
+        let own = !f.emits.iter().any(|e| e.name == "change");
+        let mut attrs = f.root.attributes();
+        own && attrs.any(|a| decode(a.name()).starts_with("v-model"))
+    }
+
+    /// The use site's handler for an event of the component's root.
+    fn given(&self, key: &str) -> Option<&Action> {
+        let given = self.frames.last()?.fallthrough.iter().rev();
+        given
+            .filter(|a| a.name == key)
+            .find_map(|a| a.action.as_ref())
     }
 
     /// `$emit('picked', value)`: the use site's handler if it gave one, with
@@ -180,13 +238,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 _ => None,
             };
         }
-        let mut around = self.rows_around();
-        let a = around.find(|a| a.item == src)?;
+        let (a, RowName::Item) = self.row_named(src)? else {
+            return None;
+        };
         Some((ItemFrom::Row(a.list), self.lists[a.list].item.clone()))
     }
 
     /// Whether a step uses component state that has a copy per row.
-    fn per_row(&self, steps: &[Step]) -> bool {
+    pub(super) fn per_row(&self, steps: &[Step]) -> bool {
         let per_row = |s: usize| self.stores[s].rows.is_some();
         steps.iter().any(|st| {
             let mut any = match st {
@@ -195,7 +254,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     Sym::Var(v) => per_row(self.vars[v].store),
                     _ => false,
                 },
-                Step::StopIf(_) | Step::Let(..) | Step::LetItem(..) => false,
+                _ => false,
             };
             if let Some(e) = st.expr() {
                 e.each_sym(&mut |s| match s {
@@ -217,13 +276,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
     /// The element's `disabled`: `Expr::Bool` if no state changes it.
     pub(super) fn disabled(&self, node: XNode) -> Result<Expr, Error> {
-        let src = self.raw(node, "disabled").unwrap_or_default();
+        self.condition(node, "disabled")
+    }
+
+    /// An attribute that is there, true or false, or follows state:
+    /// `Expr::Bool` if no state changes it.
+    pub(super) fn condition(&self, node: XNode, key: &str) -> Result<Expr, Error> {
+        let src = self.raw(node, key).unwrap_or_default();
         let src = src.trim();
-        let off = match src.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+        let on = match src.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
             _ if src.is_empty() => Expr::Bool(true),
-            bound => self.expr_src(node, "disabled", bound.unwrap_or(src), VarType::Bool)?,
+            bound => self.expr_src(node, key, bound.unwrap_or(src), VarType::Bool)?,
         };
-        Ok(off.fold().unwrap_or(off))
+        Ok(on.fold().unwrap_or(on))
     }
 
     /// `:disabled="saving"`: `action`, doing nothing while that holds;
@@ -279,7 +344,21 @@ impl<'a, 'input> Ctx<'a, 'input> {
         a.id = self.handler_id();
         a.list = a.list.or(given.list);
         a.row |= given.row;
+        // A key goes on only when neither has a use for it.
+        let pass = |a: &mut Action| match a.steps.first() {
+            Some(Step::PassIf(e)) => {
+                let e = e.clone();
+                a.steps.remove(0);
+                Some(e)
+            }
+            _ => None,
+        };
+        let mut given = given;
+        let both = pass(&mut a).zip(pass(&mut given));
         a.steps.extend(given.steps);
+        if let Some((own, given)) = both {
+            a.steps.insert(0, Step::PassIf(and(own, given)));
+        }
         Ok(a)
     }
 
@@ -293,8 +372,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
         src: &str,
     ) -> Result<(Writer, String), Error> {
         if let Some((frame, name)) = marked(src) {
-            let f = &self.frames[frame];
-            let p = &f.props[name];
+            let f = self.frames.get(frame);
+            let Some((f, p)) = f.and_then(|f| Some((f, f.props.get(name)?))) else {
+                return Err(self.err(node, format!("{key}: '{name}' can't be set here")));
+            };
             return match &p.writer {
                 Some(w) => Ok((w.clone(), p.expr.clone())),
                 None => Err(self.cant_set(f, name, p)),
@@ -392,6 +473,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
         rhs: &str,
         steps: &mut Vec<Step>,
     ) -> Result<Option<usize>, Error> {
+        // An optional prop that this use doesn't give: nothing to change.
+        let prop = marked(lhs).and_then(|(f, name)| self.frames.get(f)?.props.get(name));
+        if prop.is_some_and(|p| p.missing == Some(true) && p.writer.is_none()) {
+            self.parse_expr(node, key, rhs)?;
+            return Ok(None);
+        }
         let (w, read) = self.writer(node, key, lhs)?;
         let name = marked(lhs).map_or(lhs.trim(), |m| m.1);
         let (now, want) = self.parse_expr(node, key, &read)?;
@@ -603,13 +690,16 @@ impl<'a, 'input> Ctx<'a, 'input> {
             true => around.iter().filter(own).cloned().collect(),
             false => around,
         };
+        // The row whose index an argument is.
+        let row = |g: &str| match self.row_named(g) {
+            Some((a, RowName::Index)) => Some(a.id),
+            _ => None,
+        };
         // Whatever comes after the indexes is worked out just before the call.
         if let Some(given) = args.filter(|a| !a.is_empty()) {
             let given: Vec<&str> = split_top(given, ',').into_iter().map(str::trim).collect();
             let is = |k: usize| {
-                let name = of[k].index.as_deref();
-                name.is_some()
-                    && name == given.get(k).copied()
+                given.get(k).and_then(|g| row(g)) == Some(of[k].id)
                     && matches!(m_args.get(k), Some(RustTy::Num { .. }))
             };
             let indexes = match has_own {
@@ -621,7 +711,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 given.len() == m_args.len() && m_args.iter().all(|t| self.val_type(t).is_some());
             // Only indexes, of a list of this store: they must be the right
             // ones, in order, which is checked below.
-            let named = |g: &&str| of.iter().any(|a| a.index.as_deref() == Some(*g));
+            let named = |g: &&str| row(g).is_some_and(|id| of.iter().any(|a| a.id == id));
             let only_indexes = has_own && given.iter().all(named);
             if plain && indexes < given.len() && !only_indexes {
                 for (src, t) in given[indexes..].iter().zip(&m_args[indexes..]) {
@@ -685,19 +775,18 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 return Err(self.err(node, format!("{key}: {ty}::{name} takes {what}; name the index in v-for, like v-for=\"(g, gi) in ...\"")));
             }
             // The names must be written out, so which index goes where is clear.
-            let given = args
+            let given: Vec<_> = args
                 .unwrap_or("")
                 .split(',')
-                .map(str::trim)
-                .collect::<Vec<_>>()
-                .join(", ");
-            if given != want {
+                .map(|g| row(g.trim()))
+                .collect();
+            if given != of[..n_args].iter().map(|a| Some(a.id)).collect::<Vec<_>>() {
                 return Err(self.err(node, format!("{key}: write {store}.{name}({want}{tail}); name the indexes in both v-for, like v-for=\"(g, gi) in ...\" and v-for=\"(t, ti) in g.tasks\"")));
             }
         } else if let Some(args) = args.or((!event.is_empty()).then_some("")) {
             match (args, n_args) {
                 ("", 0) => {}
-                (x, 1) if x == want => {}
+                (x, 1) if row(x) == Some(of[0].id) || x == want => {}
                 ("", _) => return Err(self.err(node, format!("{key}: {ty}::{name} takes the item index: {store}.{name}({want}{tail})"))),
                 (_, 0) => return Err(self.err(node, format!("{key}: {ty}::{name} takes no arguments"))),
                 (_, _) => return Err(self.err(node, format!("{key}: {ty}::{name} takes one value; write v-for=\"(item, i) in ...\" and {store}.{name}(i{tail})"))),
@@ -734,4 +823,33 @@ impl<'a, 'input> Ctx<'a, 'input> {
             },
         ))
     }
+}
+
+/// `open && page.close` -> the condition `open` and the statement.
+fn guarded(stmt: &str) -> (Option<&str>, &str) {
+    if assignment(stmt).is_some() {
+        return (None, stmt); // `on = a && b`
+    }
+    let (mut depth, mut quoted) = (0i32, false);
+    let mut found = (None, stmt);
+    for (i, c) in stmt.char_indices() {
+        match c {
+            '\'' => quoted = !quoted,
+            _ if quoted => {}
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            '&' | expr::AMP if depth == 0 => {
+                let rest = &stmt[i + c.len_utf8()..];
+                let Some(rest) = rest.strip_prefix(['&', expr::AMP]) else {
+                    continue;
+                };
+                found = (Some(stmt[..i].trim()), rest.trim());
+                if assignment(found.1).is_some() {
+                    break; // the rest is what it is set to
+                }
+            }
+            _ => {}
+        }
+    }
+    found
 }

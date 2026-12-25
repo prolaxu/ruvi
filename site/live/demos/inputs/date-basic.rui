@@ -1,0 +1,16 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "2026-03-09")]
+    pub leaves: String,
+}
+</rscript>
+
+<template title="A day" height="440">
+    <col class="p-6 gap-3">
+        <date v-model="page.leaves" label="Leaving" />
+        <text class="text-sm text-muted">The store has "{{ page.leaves }}"</text>
+    </col>
+</template>

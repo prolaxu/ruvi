@@ -1,0 +1,21 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub open: bool,
+    #[ruvi(default = true)]
+    pub mine: bool,
+    #[ruvi(default = true)]
+    pub ada: bool,
+}
+</rscript>
+
+<template title="Filters" height="130">
+    <row class="p-6 gap-2 flex-wrap items-center">
+        <chip label="Open" icon-selected="check" :selected="page.open" @click="page.open = !page.open" />
+        <chip label="Mine" icon-selected="check" :selected="page.mine" @click="page.mine = !page.mine" />
+        <chip v-model="page.ada" label="Ada" removable><avatar label="Ada" size="xs" /></chip>
+        <btn v-if="!page.ada" label="Add Ada" flat dense @click="page.ada = true" />
+    </row>
+</template>

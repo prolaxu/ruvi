@@ -1,0 +1,13 @@
+<!-- Takes `dense` from the card it is in. -->
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub name: String,
+    #[ruvi(from = "slot-card slot-rows")]
+    pub dense: bool,
+}
+</rscript>
+
+<template>
+    <text>{{ name }} {{ dense ? 'dense' : 'roomy' }}</text>
+</template>

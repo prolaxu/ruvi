@@ -202,13 +202,12 @@ impl<V: View> Engine<V> {
     fn cut_off(&self, s: &Shown, laid: &TextLabel, said: &str, origin: usize, out: &mut Found) {
         let (w, _) = self.size;
         let r = s.rect;
-        let sideways = self
-            .view
-            .meta()
-            .scrolls
-            .iter()
-            .any(|a| a.sideways && (a.texts.0..a.texts.1).contains(&s.index));
-        if !sideways && (r.x + r.w > w + SLACK || r.x < -SLACK) {
+        let around = self.view.meta().scrolls.iter();
+        let around = || {
+            let has = |a: &&crate::ScrollArea| (a.texts.0..a.texts.1).contains(&s.index);
+            around.clone().filter(has)
+        };
+        if !around().any(|a| a.sideways) && (r.x + r.w > w + SLACK || r.x < -SLACK) {
             let what = format!("{said} runs out of the window, which is {w} wide");
             out.add(Level::Error, "off-window", origin, s.seen, what);
             return;
@@ -216,18 +215,39 @@ impl<V: View> Engine<V> {
         // What its boxes cut off, not where its <scroll> area is scrolled to:
         // so by its place in the layout.
         let Some(c) = laid.clip else { return };
+        // Where a box around the area cuts off, the text can be scrolled into
+        // view: only boxes in the area count.
+        let clips = self.view.meta().clips;
+        let scrolls = |sideways: bool, edge: fn(&[f32; 4]) -> f32| {
+            let at = edge(&[c.x, c.y, c.w, c.h]);
+            around().filter(|a| a.sideways == sideways).any(|a| {
+                let mut outer = clips
+                    .iter()
+                    .filter(|k| k.index < a.index && a.index < k.end);
+                outer.any(|k| {
+                    let b = self.view.boxes().get(k.index);
+                    b.is_some_and(|b| (edge(&b.rect) - at).abs() < SLACK)
+                })
+            })
+        };
         let dx = laid.x - self.frame.texts[s.index].x;
         let (left, right) = (c.x - (r.x + dx), r.x + dx + r.w - (c.x + c.w));
         let below = laid.y + r.h - (c.y + c.h);
         let above = c.y - laid.y;
+        let cut = |by: f32, least: f32, sideways: bool, edge: fn(&[f32; 4]) -> f32| match by {
+            by if by > least && !scrolls(sideways, edge) => by,
+            _ => 0.0,
+        };
         // A line is higher than its glyphs.
         let line = laid.size * 0.3;
-        if left > SLACK || right > SLACK {
-            let by = left.max(right);
+        let across = cut(left, SLACK, true, |r| r[0]).max(cut(right, SLACK, true, |r| r[0] + r[2]));
+        let down = cut(above, line, false, |r| r[1]).max(cut(below, line, false, |r| r[1] + r[3]));
+        if across > 0.0 {
+            let by = across;
             let what = format!("{said} is cut off: {by:.0} px of it don't fit in its box");
             out.add(Level::Warning, "cut-off", origin, s.seen, what);
-        } else if below > line || above > line {
-            let by = below.max(above);
+        } else if down > 0.0 {
+            let by = down;
             let what = format!("{said} is cut off: its box is {by:.0} px too low for it");
             out.add(Level::Warning, "cut-off", origin, s.seen, what);
         }

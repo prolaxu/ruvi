@@ -267,4 +267,18 @@ pub struct Person { pub name: String }
   if (!pass) fail++;
   console.log(`${pass ? 'ok  ' : 'FAIL'} stores in stores: ${paths('stores')} / ${paths('vars')} / ${paths('lists')}`);
 }
+{
+  // Named slots: in a component, and where it is used.
+  const part = '<component name="frame" props="title"><box><slot name="top-bar"/><slot name="foot"/><slot/></box></component>';
+  const has = (text, ...want) => { const [d, p] = at(text); const got = labels(t.provideCompletion(d, p)); return want.every((w) => got.includes(w)); };
+  const none = (text, not) => { const [d, p] = at(text); return !labels(t.provideCompletion(d, p)).includes(not); };
+  const use = `${part}<template><col><frame title="a">`;
+  const pass = has(`${use}<|`, 'template #top-bar', 'template #foot', 'row')
+    && has(`${use}<template #|`, '#top-bar', '#foot')
+    && none(`${use}<template #|`, '#default')
+    && has('<component name="frame"><box><text v-if="$|" /><slot name="top-bar"/><slot name="foot"/></box></component>', '$slots.foot', "$slots['top-bar']")
+    && has('<component name="frame"><box><slot |', 'name');
+  if (!pass) fail++;
+  console.log(`${pass ? 'ok  ' : 'FAIL'} named slots`);
+}
 process.exit(fail ? 1 : 0);

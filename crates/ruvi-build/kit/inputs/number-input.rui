@@ -1,36 +1,81 @@
 <!-- − 3 +, for a number: <number-input v-model="cart.qty" min="1" max="9"/>.
-     Up and Down change it too. -->
+     The number can be typed too, and Up and Down change it. What is typed counts
+     on Enter and when the field is left; what isn't a number doesn't. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The number.
     pub model: f32,
+    /// How much one click changes.
     #[ruvi(default = 1)]
     pub step: f32,
+    /// The smallest value.
     #[ruvi(default = 0)]
     pub min: f32,
+    /// The largest value.
     #[ruvi(default = 100)]
     pub max: f32,
+    /// What it is for.
     #[ruvi(default = "")]
     pub label: String,
+    /// Text in front of the number, like `$`.
+    #[ruvi(default = "")]
+    pub prefix: String,
+    /// Text after the number, like `kg`.
+    #[ruvi(default = "")]
+    pub suffix: String,
+    /// Something is wrong: a red border.
+    pub error: bool,
+    /// Less tall.
+    pub dense: bool,
+    /// Only shows it: it can be copied, not changed.
+    pub readonly: bool,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
+}
+
+/// Its own state: what is being typed.
+#[derive(ruvi::Store)]
+pub struct RuviNumber {
+    /// Empty while the field doesn't have the keyboard.
+    pub typed: String,
+    pub value: f32,
+}
+
+impl RuviNumber {
+    /// Reads what is typed, or keeps the number as it is.
+    pub fn read(&mut self, now: f32, min: f32, max: f32) {
+        let typed = self.typed.trim().replace(',', ".").parse::<f32>();
+        let typed = typed.ok().filter(|n| n.is_finite());
+        // Not `clamp`, which panics if `min` is over `max`.
+        self.value = typed.map_or(now, |n| n.max(min).min(max));
+    }
 }
 </rscript>
 
 <template>
     <row role="group" :aria-label="label" class="w-fit gap-2 items-center" :opacity="disable ? 0.5 : 1"
-         @keydown.down="model = clamp(snap(model - step, step, model), min, max)" @keydown.up="model = clamp(snap(model + step, step, model), min, max)">
+         @keydown.down="!readonly && read(model, min, max); !readonly && model = clamp(snap(value - step, step, value), min, max); !readonly && typed != '' && typed = '' + model"
+         @keydown.up="!readonly && read(model, min, max); !readonly && model = clamp(snap(value + step, step, value), min, max); !readonly && typed != '' && typed = '' + model">
         <text v-if="label != ''" class="text-sm text-muted">{{ label }}</text>
-        <row class="w-fit rounded-[10] border border-line bg-surface-2 items-center">
-            <box class="pressable w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" :disabled="disable" aria-label="Decrease" @click="model = clamp(snap(model - step, step, model), min, max)">
-                <text class="text-base text-text">−</text>
+        <row class="w-fit rounded-[10] border border-line bg-surface-2 items-center" :class="{ 'border-negative': error }">
+            <box class="pressable w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" :class="{ 'w-7 h-7': dense }"
+                 :disabled="disable || readonly" aria-label="Decrease" @click="model = clamp(snap(model - step, step, model), min, max)">
+                <text class="text-base" :color="model > min && !readonly ? $text : $faint">−</text>
             </box>
-            <box class="w-fit min-w-12 px-1 h-9 justify-center items-center">
-                <text class="text-sm font-semibold text-text whitespace-nowrap">{{ model }}</text>
+            <text v-if="prefix != ''" class="text-sm text-muted whitespace-nowrap">{{ prefix }}</text>
+            <box v-model="typed" accept="number" class="w-fit min-w-12 px-1 h-9 justify-center items-center" :class="{ 'h-7 min-w-9': dense }"
+                 :aria-label="label" :aria-invalid="error" :readonly="readonly" :disabled="disable"
+                 @focus="typed = '' + model" @submit="read(model, min, max); model = value; typed = '' + model"
+                 @blur="read(model, min, max); model = value; typed = ''">
+                <text class="text-sm font-semibold text-text whitespace-nowrap">{{ focused ? typed : '' + model }}</text>
             </box>
-            <box class="pressable w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" :disabled="disable" aria-label="Increase" @click="model = clamp(snap(model + step, step, model), min, max)">
-                <text class="text-base text-text">+</text>
+            <text v-if="suffix != ''" class="text-sm text-muted whitespace-nowrap">{{ suffix }}</text>
+            <box class="pressable w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" :class="{ 'w-7 h-7': dense }"
+                 :disabled="disable || readonly" aria-label="Increase" @click="model = clamp(snap(model + step, step, model), min, max)">
+                <text class="text-base" :color="model < max && !readonly ? $text : $faint">+</text>
             </box>
         </row>
     </row>

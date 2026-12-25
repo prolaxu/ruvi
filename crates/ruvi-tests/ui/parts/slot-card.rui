@@ -1,0 +1,25 @@
+<!-- Named slots, one with a fallback, around state of its own. -->
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub title: String,
+    pub dense: bool,
+}
+
+#[derive(ruvi::Store)]
+pub struct SlotCard {
+    pub open: bool,
+}
+</rscript>
+
+<template>
+    <col>
+        <row class="gap-2">
+            <slot name="header"><text>plain {{ title }}</text></slot>
+            <box class="min-h-6 px-2" @click="open = !open"><text>open {{ title }}</text></box>
+        </row>
+        <col v-if="open"><slot><text>nothing in {{ title }}</text></slot></col>
+        <text v-if="$slots.footer">{{ title }} has a footer</text>
+        <slot name="footer" />
+    </col>
+</template>

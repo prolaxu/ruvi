@@ -1,16 +1,26 @@
-<!-- What cargo and the app print. -->
-<import src="ruvi:kit" />
+<!-- What cargo and the app print, newest last. -->
+<import src="../theme.rui" />
+<import src="../components/tool-btn.rui" />
+<import src="../components/find-box.rui" />
 <rscript src="../stores/tools.rs" />
 
 <template>
-    <col height="fill" class="p-3 gap-2">
-        <row class="gap-3 items-center">
-            <col><text class="text-xs text-muted">What cargo and the app print, newest last.</text></col>
-            <btn dense flat label="Clear" @click="tools.clear_output" />
+    <col height="fill">
+        <row class="bar">
+            <find-box v-model="tools.find_output" placeholder="Find a line" @change="tools.list_output" />
+            <btn-toggle size="xs" class="w-fit">
+                <btn-option size="xs" v-model="tools.output_level" value="all" label="All" @click="tools.list_output" />
+                <btn-option size="xs" v-model="tools.output_level" value="warnings" label="Warnings" @click="tools.list_output" />
+                <btn-option size="xs" v-model="tools.output_level" value="errors" label="Errors" @click="tools.list_output" />
+            </btn-toggle>
+            <tool-btn icon="arrow_downward" :on="tools.follow" label="Scroll to what is new" @click="tools.follow = !tools.follow; tools.list_output()" />
+            <tool-btn icon="copy" label="Copy these lines" @click="tools.copy_output" />
+            <tool-btn icon="delete" label="Clear (Ctrl+L)" @click="tools.clear_output" />
         </row>
-        <scroll height="fill">
-            <row v-for="l in tools.output" virtual class="h-5 items-center">
-                <text class="text-xs whitespace-nowrap" :color="l.color">{{ l.text }}</text>
+        <empty-state v-if="tools.output.len == 0" icon="terminal" title="No lines" note="What cargo and the app print is shown here." />
+        <scroll id="output" height="fill" class="px-3 pb-2">
+            <row v-for="l in tools.output" virtual class="h-4.5 items-center">
+                <text class="text-xs font-mono truncate" :color="l.color">{{ l.text }}</text>
             </row>
         </scroll>
     </col>

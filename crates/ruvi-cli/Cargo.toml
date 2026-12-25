@@ -20,9 +20,7 @@ doc = false
 
 [dependencies]
 ruvi-build.workspace = true
-
-# `ruvi dev` and its tools window: apps talk to it over a Unix socket.
-[target.'cfg(unix)'.dependencies]
+# For the tools window of `ruvi dev`, and to talk to the app.
 ruvi.workspace = true
 
 [build-dependencies]

@@ -4,7 +4,9 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The title.
     pub title: String,
+    /// A smaller line under it.
     #[ruvi(default = "")]
     pub sub: String,
 }

@@ -1,0 +1,11 @@
+<import src="ruvi:kit" />
+
+<template title="Where you are" height="80">
+    <row class="p-6">
+        <breadcrumbs>
+            <breadcrumb label="Home" />
+            <breadcrumb label="Projects" />
+            <breadcrumb label="ruvi" last />
+        </breadcrumbs>
+    </row>
+</template>

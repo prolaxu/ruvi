@@ -1,4 +1,28 @@
 <import src="ruvi:kit/lists/list" />
+<import src="ruvi:kit/lists/item" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Line {
+    pub name: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub lines: Vec<Line>,
+    pub picked: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.lines = (0..5000).map(|n| Line { name: format!("Line {n}") }).collect();
+    }
+
+    pub fn pick(&mut self, i: usize) {
+        self.picked = self.lines[i].name.clone();
+    }
+}
+</rscript>
 
 <template title="list">
     <col class="gap-4">
@@ -6,5 +30,10 @@
         <list><text>Two</text></list>
         <list padding><text>Three</text></list>
         <list id="ruled" separator><text>Four</text><text>Five</text></list>
+        <list id="both" bordered separator padding><item id="six"><text>Six</text></item><item id="seven"><text>Seven</text></item></list>
+        <list id="tight" dense bordered><item id="eight"><text>Eight</text></item><item id="nine" :dense="false"><text>Nine</text></item></list>
+        <scroll class="h-[200]">
+            <list><item v-for="(l, i) in page.lines" virtual clickable class="h-10" @click="page.pick(i)"><text>{{ l.name }}</text></item></list>
+        </scroll>
     </col>
 </template>

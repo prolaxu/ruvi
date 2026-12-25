@@ -258,6 +258,16 @@ fn images() {
     );
     assert!(c.contains("fn image(&self"), "an image dispatch");
     assert!(c.contains("::ruvi::ImageMeta { index: "));
+    assert!(!c.contains("preload: true"));
+    let img = |more: &str| {
+        app(&format!(
+            r#"<img :src="sys.status" class="w-4 h-4" {more} />"#
+        ))
+    };
+    assert!(code(&img("preload")).contains("fit: 0, preload: true }"));
+    assert!(code(&img("preload=\"false\"")).contains("preload: false }"));
+    let (m, _) = fail(&img(":preload=\"sys.busy\""));
+    assert!(m.contains("preload"), "{m}");
 }
 
 #[test]
@@ -357,6 +367,39 @@ fn props_and_emits_declared_in_rust() {
     assert!(err(r#"<chip label="A" colour="red" />"#).contains("has no prop 'colour'"));
     assert!(err(r#"<chip label="A" @remove="sys.reset" />"#)
         .contains("has no event 'remove'; its events are: removed, value-changed"));
+    // The nearest name, of its own and of what goes on its root.
+    for (written, meant) in [
+        ("@remove=\"sys.reset\"", "removed"),
+        ("@clik=\"sys.reset\"", "click"),
+        ("lable=\"B\"", "label"),
+        (":denze=\"true\"", "dense"),
+        ("clas=\"p-2\"", "class"),
+    ] {
+        let e = err(&format!("<chip label=\"A\" {written} />"));
+        assert!(e.ends_with(&format!("did you mean '{meant}'?")), "{e}");
+    }
+    assert!(err("<chp label=\"A\" />").ends_with("did you mean 'chip'?"));
+}
+
+#[test]
+fn what_is_wrong_in_a_props_attribute() {
+    let err = |attr: &str, ty: &str| {
+        let part = format!("<rscript>\n#[derive(ruvi::Props)]\npub struct Props {{\n    #[ruvi({attr})]\n    pub size: {ty},\n}}\n</rscript><template><box /></template>");
+        let main = format!("{SYS}<import src=\"part.rui\" /><template><part /></template>");
+        let e = with_files(&main, &[("app/part.rui", &part)]).map(|_| ());
+        e.expect_err("an error").to_string()
+    };
+    let e = err("defualt = 2", "f32");
+    assert!(
+        e.contains("part.rui:5:") && e.contains("a prop takes #[ruvi(default"),
+        "{e}"
+    );
+    let e = err("default = \"big\"", "f32");
+    assert!(
+        e.contains("prop 'size' of <part>: its default, 'big', isn't"),
+        "{e}"
+    );
+    assert!(err("default = 1", "bool").contains("isn't of its type"));
 }
 
 #[test]
@@ -592,4 +635,14 @@ fn a_page_checks_on_its_own() {
     // The app's window uses its stores by name.
     let window = good.replacen("<template>", "<template title=\"App\">", 1);
     assert!(crate::check_str(&page(&window), "app.rui").is_err());
+}
+
+#[test]
+fn an_import_is_shown_as_written() {
+    let e = parse::parse(
+        "<import src=\"a<b.rui\" /><template><col /></template>",
+        "app.rui",
+    );
+    let e = e.map(|_| ()).expect_err("an error").to_string();
+    assert!(e.contains("a<b.rui"), "{e}");
 }

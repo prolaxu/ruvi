@@ -1,0 +1,20 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 35)]
+    pub split: f32,
+}
+</rscript>
+
+<template title="Drag the bar" height="260">
+    <col class="p-6">
+        <box class="rounded-xl border border-line bg-surface">
+            <splitter v-model="page.split" min="20" max="80">
+                <template #before><col class="p-4 h-48"><text class="body">Files</text></col></template>
+                <template #after><col class="p-4 h-48"><text class="body">{{ round(page.split) }}% is for the files</text></col></template>
+            </splitter>
+        </box>
+    </col>
+</template>

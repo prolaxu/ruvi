@@ -853,6 +853,13 @@ pub fn closest<'o>(name: &str, options: impl IntoIterator<Item = &'o str>) -> Op
         .map(|(o, _)| o)
 }
 
+/// `; did you mean 'x'?` for the end of a message, or nothing.
+pub fn hint<'o>(name: &str, options: impl IntoIterator<Item = &'o str>) -> String {
+    closest(name, options)
+        .map(|c| format!("; did you mean '{c}'?"))
+        .unwrap_or_default()
+}
+
 fn distance(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.chars().collect();
     let mut row: Vec<usize> = (0..=b.len()).collect();

@@ -1,0 +1,29 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "inbox")]
+    pub at: String,
+}
+</rscript>
+
+<template title="A list" height="260">
+    <col class="p-6">
+        <list bordered padding>
+            <item clickable :active="page.at == 'inbox'" @click="page.at = 'inbox'">
+                <item-section avatar><icon name="inbox" class="text-lg text-primary" /></item-section>
+                <item-section><item-label label="Inbox" /><item-label caption label="Three are new" /></item-section>
+                <item-section side><badge label="3" /></item-section>
+            </item>
+            <item clickable :active="page.at == 'sent'" @click="page.at = 'sent'">
+                <item-section avatar><icon name="send" class="text-lg text-primary" /></item-section>
+                <item-section><item-label label="Sent" /><item-label caption label="All delivered" /></item-section>
+            </item>
+            <item clickable :active="page.at == 'trash'" @click="page.at = 'trash'">
+                <item-section avatar><icon name="delete" class="text-lg text-primary" /></item-section>
+                <item-section><item-label label="Trash" /><item-label caption label="Emptied every week" /></item-section>
+            </item>
+        </list>
+    </col>
+</template>

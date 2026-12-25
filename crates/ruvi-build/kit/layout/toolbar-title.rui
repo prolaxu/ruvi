@@ -1,13 +1,14 @@
-<!-- The title in a <toolbar>. -->
+<!-- The title in a <toolbar>: one line, cut short with "…" where the buttons need the room. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The title.
     pub title: String,
 }
 </rscript>
 
 <template>
-    <text class="text-lg font-semibold text-text">{{ title }}</text>
+    <text class="text-lg font-semibold text-text truncate">{{ title }}</text>
 </template>

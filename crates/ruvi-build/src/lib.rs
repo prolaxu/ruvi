@@ -90,7 +90,9 @@ impl std::error::Error for Error {
 /// would report. `file` is its path, for messages and for finding the files it
 /// imports. A `<module>` file (one that is imported) is checked on its own.
 pub fn check_str(source: &str, file: &str) -> Result<(), Error> {
-    parse::parse_with(source, file, &|p: &Path| std::fs::read_to_string(p), true).map(|_| ())
+    with_room(|| {
+        parse::parse_with(source, file, &|p: &Path| std::fs::read_to_string(p), true).map(|_| ())
+    })
 }
 
 /// `path` for messages, and for what is kept in the app: with `/` on every
@@ -119,7 +121,7 @@ pub fn about(path: impl AsRef<Path>) -> Result<About, Error> {
         path: path.into(),
         source,
     })?;
-    let ui = parse::parse(&source, &shown(path))?;
+    let ui = with_room(|| parse::parse(&source, &shown(path)))?;
     Ok(About {
         title: ui.title,
         app_id: ui.app_id,
@@ -173,7 +175,11 @@ pub fn try_compile(path: impl AsRef<Path>) -> Result<PathBuf, Error> {
         path: path.into(),
         source,
     })?;
-    let mut ui = parse::parse(&source, &shown(path))?;
+    with_room(|| write_ui(path, &source))
+}
+
+fn write_ui(path: &Path, source: &str) -> Result<PathBuf, Error> {
+    let mut ui = parse::parse(source, &shown(path))?;
     for f in ui
         .files
         .iter()
@@ -221,8 +227,31 @@ fn write_if_changed(path: &Path, text: &str) -> Result<(), Error> {
 /// Compiles `.rui` source to Rust. `file_name` names it in messages; its
 /// imports are read relative to it.
 pub fn compile_str(source: &str, file_name: &str) -> Result<String, Error> {
-    let ui = parse::parse(source, file_name)?;
-    Ok(codegen::generate(&ui))
+    with_room(|| {
+        let ui = parse::parse(source, file_name)?;
+        Ok(codegen::generate(&ui))
+    })
+}
+
+/// Runs `f` where elements can be nested deep. Each level takes tens of
+/// kilobytes of stack in a debug build, and on Windows a build script's main
+/// thread has 1 MB.
+fn with_room<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    const STACK: usize = 64 << 20;
+    let f = std::sync::Mutex::new(Some(f));
+    let run = || {
+        let f = f.lock().ok().and_then(|mut f| f.take());
+        f.map(|f| f())
+    };
+    let done = std::thread::scope(|s| {
+        let thread = std::thread::Builder::new().stack_size(STACK);
+        // Without threads, right here.
+        let Ok(t) = thread.spawn_scoped(s, run) else {
+            return run();
+        };
+        t.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
+    });
+    done.expect("it runs once")
 }
 
 #[cfg(test)]

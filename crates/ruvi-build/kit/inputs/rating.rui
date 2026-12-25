@@ -1,24 +1,68 @@
-<!-- 0 to 5 stars: <rating v-model="review.stars"/>. Clicking the last lit star
-     clears it. Left and Right change it too. -->
+<!-- Stars to give, or to show an average with: <rating v-model="review.stars"/>.
+     Clicking the last lit one clears it. The arrow keys, Home and End change it
+     too. -->
 <import src="ruvi:theme" />
+
+<component name="ruvi-rating-star" props="model n icon icon-selected icon-half color no-dimming no-reset size off">
+    <box class="pressable w-6 h-7 justify-center items-center press:scale-90"
+         :class="{ 'w-4 h-5': size == 'xs', 'w-5 h-6': size == 'sm', 'w-9 h-10': size == 'lg', 'w-11 h-12': size == 'xl' }"
+         :disabled="off" role="radio" :aria-label="n == 1 ? '1 star' : n + ' stars'" :aria-checked="model == n"
+         @click="model = !no_reset && model == n ? 0 : n">
+        <icon :name="model >= n ? (icon_selected != '' ? icon_selected : icon) : icon_half != '' && model >= n - 0.5 ? icon_half : icon"
+              class="text-xl" :class="{ 'text-xs': size == 'xs', 'text-base': size == 'sm', 'text-3xl': size == 'lg', 'text-4xl': size == 'xl' }"
+              :color="no_dimming || model >= n || icon_half != '' && model >= n - 0.5 ? color : $faint" />
+    </box>
+</component>
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The stars, from 0 to `max`.
     pub model: f32,
+    /// How many there are, up to 10.
+    #[ruvi(default = 5)]
+    pub max: f32,
+    /// What is shown for each.
+    #[ruvi(default = "star")]
+    pub icon: String,
+    /// What is shown for a lit one; the same as `icon` if not given.
+    #[ruvi(default = "")]
+    pub icon_selected: String,
+    /// What is shown for a half, as in 3.5: `star-half-empty`. Without it,
+    /// halves aren't lit.
+    #[ruvi(default = "")]
+    pub icon_half: String,
+    /// The color of the lit ones.
     #[ruvi(default = "$warning")]
     pub color: ruvi::Color,
+    /// The others have that color too, not gray.
+    pub no_dimming: bool,
+    /// Clicking the last lit one doesn't clear it.
+    pub no_reset: bool,
+    /// `xs`, `sm`, `md`, `lg` or `xl`.
+    #[ruvi(default = "md")]
+    pub size: String,
+    /// Only shows it: no clicks, keys or focus.
+    pub readonly: bool,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
 }
 </rscript>
 
 <template>
-    <row role="radiogroup" aria-label="Rating" class="w-fit" :opacity="disable ? 0.5 : 1"
-         @keydown.left="model = clamp(model - 1, 0, 5)" @keydown.right="model = clamp(model + 1, 0, 5)">
-        <box class="pressable w-6 h-7 justify-center items-center press:scale-90" :disabled="disable" role="radio" aria-label="1 star" :aria-checked="model == 1" @click="model = model == 1 ? 0 : 1"><icon name="star" class="text-xl" :color="model >= 1 ? color : $faint" /></box>
-        <box class="pressable w-6 h-7 justify-center items-center press:scale-90" :disabled="disable" role="radio" aria-label="2 stars" :aria-checked="model == 2" @click="model = model == 2 ? 0 : 2"><icon name="star" class="text-xl" :color="model >= 2 ? color : $faint" /></box>
-        <box class="pressable w-6 h-7 justify-center items-center press:scale-90" :disabled="disable" role="radio" aria-label="3 stars" :aria-checked="model == 3" @click="model = model == 3 ? 0 : 3"><icon name="star" class="text-xl" :color="model >= 3 ? color : $faint" /></box>
-        <box class="pressable w-6 h-7 justify-center items-center press:scale-90" :disabled="disable" role="radio" aria-label="4 stars" :aria-checked="model == 4" @click="model = model == 4 ? 0 : 4"><icon name="star" class="text-xl" :color="model >= 4 ? color : $faint" /></box>
-        <box class="pressable w-6 h-7 justify-center items-center press:scale-90" :disabled="disable" role="radio" aria-label="5 stars" :aria-checked="model == 5" @click="model = model == 5 ? 0 : 5"><icon name="star" class="text-xl" :color="model >= 5 ? color : $faint" /></box>
+    <row role="radiogroup" aria-label="Rating" :aria-readonly="readonly" class="w-fit" :opacity="disable ? 0.5 : 1"
+         @keydown.left="model = clamp(ceil(model) - 1, 0, max)" @keydown.right="model = clamp(floor(model) + 1, 0, max)"
+         @keydown.down="model = clamp(ceil(model) - 1, 0, max)" @keydown.up="model = clamp(floor(model) + 1, 0, max)"
+         @keydown.home="model = no_reset ? 1 : 0" @keydown.end="model = max">
+        <ruvi-rating-star v-if="max >= 1" v-model="model" n="1" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
+        <ruvi-rating-star v-if="max >= 2" v-model="model" n="2" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
+        <ruvi-rating-star v-if="max >= 3" v-model="model" n="3" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
+        <ruvi-rating-star v-if="max >= 4" v-model="model" n="4" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
+        <ruvi-rating-star v-if="max >= 5" v-model="model" n="5" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
+        <ruvi-rating-star v-if="max >= 6" v-model="model" n="6" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
+        <ruvi-rating-star v-if="max >= 7" v-model="model" n="7" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
+        <ruvi-rating-star v-if="max >= 8" v-model="model" n="8" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
+        <ruvi-rating-star v-if="max >= 9" v-model="model" n="9" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
+        <ruvi-rating-star v-if="max >= 10" v-model="model" n="10" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
     </row>
 </template>

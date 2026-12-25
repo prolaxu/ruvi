@@ -1,36 +1,58 @@
-<!-- How long frames take, as a graph, and what the app itself spends time on. -->
-<import src="ruvi:kit" />
+<!-- How long frames take, as a graph, why they were drawn, and what the app
+     itself spends time on. -->
+<import src="../theme.rui" />
+<import src="../components/tool-btn.rui" />
+<import src="../components/fact.rui" />
 <rscript src="../stores/tools.rs" />
 
 <template>
-    <col height="fill" class="p-3 gap-3">
-        <row class="gap-6 items-center">
-            <text class="text-[13] text-muted">Typical frame: {{ tools.typical }}</text>
-            <text class="text-[13] text-muted">Slowest: {{ tools.slowest }}</text>
-            <text class="text-[13]" :color="tools.late > 0 ? $warning : $muted">Over 16 ms: {{ tools.late }}</text>
-            <space />
-            <btn dense flat label="Clear" @click="tools.clear_work" />
+    <scroll height="fill" class="p-3 gap-3">
+        <row class="gap-4 items-center">
+            <row class="gap-x-5 gap-y-1 flex-wrap">
+                <box class="w-fit"><text class="text-xs text-text whitespace-nowrap">Typical frame: {{ tools.typical == '' ? '-' : tools.typical }}</text></box>
+                <box class="w-fit"><text class="text-xs text-text whitespace-nowrap">19 of 20 under: {{ tools.most == '' ? '-' : tools.most }}</text></box>
+                <box class="w-fit"><text class="text-xs text-text whitespace-nowrap">Slowest: {{ tools.slowest == '' ? '-' : tools.slowest }}</text></box>
+                <box class="w-fit"><text class="text-xs whitespace-nowrap" :color="tools.late > 0 ? $warning : $text">Over 16 ms: {{ tools.late }}</text></box>
+            </row>
+            <tool-btn icon="delete" label="Clear (Ctrl+L)" @click="tools.clear_work" />
         </row>
-        <box class="p-3 gap-2 rounded-[10] bg-surface">
-            <box class="h-[160] overflow-hidden">
-                <box v-for="b in tools.bars" width="0.36%" :left="b.x + '%'" :top="b.draw_top" :height="b.draw" :bg="b.late ? $warning : $info" />
-                <box v-for="b in tools.bars" width="0.36%" :left="b.x + '%'" :top="b.layout_top" :height="b.layout" bg="$primary" />
+        <box class="p-3 gap-2 rounded-lg bg-surface">
+            <box class="h-[160] overflow-hidden" aria-label="Frames" @drag="tools.look_at_frame($event.x)">
+                <box v-for="b in tools.bars" width="0.36%" :left="b.x + '%'" :top="b.draw_top" :height="b.draw" :bg="b.picked ? $text : b.late ? $warning : $info" />
+                <box v-for="b in tools.bars" width="0.36%" :left="b.x + '%'" :top="b.layout_top" :height="b.layout" :bg="b.picked ? $text : $primary" />
                 <line x1="0%" x2="100%" y1="50%" y2="50%" stroke="1 #ffffff40" />
             </box>
-            <row class="gap-4 items-center">
-                <box class="w-2 h-2 rounded-sm bg-primary" /><box class="w-fit"><text class="text-xs text-muted">Layout</text></box>
-                <box class="w-2 h-2 rounded-sm bg-info" /><box class="w-fit"><text class="text-xs text-muted">Drawing</text></box>
-                <text class="text-xs text-faint">The line is 16 ms, a frame at 60 a second. This is a debug build: a release build is several times faster.</text>
+            <row class="gap-x-4 gap-y-1 flex-wrap items-center">
+                <row class="w-fit gap-1.5 items-center"><box class="w-2 h-2 rounded-sm bg-primary" /><box class="w-fit"><text class="text-xs text-muted whitespace-nowrap">Layout</text></box></row>
+                <row class="w-fit gap-1.5 items-center"><box class="w-2 h-2 rounded-sm bg-info" /><box class="w-fit"><text class="text-xs text-muted whitespace-nowrap">Drawing</text></box></row>
+                <col class="min-w-[220]"><text class="text-xs" :color="tools.frame == '' ? $faint : $text">{{ tools.frame == '' ? 'The line is 16 ms, the time for a frame at 60 a second. Click a frame to see why it was drawn.' : tools.frame }}</text></col>
             </row>
         </box>
-        <text class="text-xs font-semibold text-muted">What the app did, slowest first</text>
-        <scroll height="fill">
-            <empty-state v-if="tools.work.len == 0" title="Nothing yet" note="Use the app, and its clicks, keys and timers are timed here." />
-            <row v-for="w in tools.work" class="h-8 px-2 gap-3 items-center">
-                <box class="w-[300]"><text class="text-[13] font-medium whitespace-nowrap" :color="w.color">{{ w.name }}</text></box>
-                <col><text class="text-xs text-muted">{{ w.text }}</text></col>
-                <box class="w-fit"><text class="text-xs text-faint whitespace-nowrap">{{ w.note }}</text></box>
+        <row class="gap-3 flex-col md:flex-row">
+            <col class="gap-1 p-3 rounded-lg bg-surface">
+                <text class="heading">WHY IT DREW</text>
+                <text v-if="tools.causes.len == 0" class="text-xs text-muted">No frames yet.</text>
+                <row v-for="c in tools.causes" class="h-6 gap-3 items-center">
+                    <col><text class="text-xs truncate" :color="c.color">{{ c.name }}</text></col>
+                    <box class="w-fit"><text class="text-xs text-muted whitespace-nowrap">{{ c.text }}</text></box>
+                    <row class="w-20 justify-end"><box class="w-fit"><text class="text-xs text-faint whitespace-nowrap">{{ c.note }}</text></box></row>
+                </row>
+            </col>
+            <col class="gap-1 p-3 rounded-lg bg-surface md:w-[300]">
+                <text class="heading">HOW MUCH THERE IS</text>
+                <text v-if="tools.counts.len == 0" class="text-xs text-muted">Nothing drawn yet.</text>
+                <fact v-for="c in tools.counts" :name="c.name" :text="c.text" />
+                <text class="text-xs text-faint">A debug build: a release build is several times faster and takes less memory.</text>
+            </col>
+        </row>
+        <col class="gap-1 p-3 rounded-lg bg-surface">
+            <text class="heading">WHAT THE APP DID, SLOWEST FIRST</text>
+            <text v-if="tools.work.len == 0" class="text-xs text-muted">Nothing yet. Use the app, and its clicks, keys and timers are timed here.</text>
+            <row v-for="w in tools.work" class="min-h-6 py-0.5 gap-x-3 flex-wrap items-center">
+                <col class="min-w-[180]"><text class="text-xs truncate" :color="w.color">{{ w.name }}</text></col>
+                <box class="w-fit"><text class="text-xs text-muted whitespace-nowrap">{{ w.text }}</text></box>
+                <row class="w-16 justify-end"><box class="w-fit"><text class="text-xs text-faint whitespace-nowrap">{{ w.note }}</text></box></row>
             </row>
-        </scroll>
-    </col>
+        </col>
+    </scroll>
 </template>

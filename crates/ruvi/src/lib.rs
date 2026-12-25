@@ -36,6 +36,8 @@ mod app;
 mod aria;
 mod asks;
 mod background;
+mod clock;
+mod cluster;
 pub mod dev;
 pub mod edit;
 mod engine;
@@ -50,6 +52,8 @@ mod render;
 mod rows;
 pub mod testing;
 mod util;
+#[cfg(target_family = "wasm")]
+pub mod web;
 
 #[cfg(target_os = "android")]
 #[doc(hidden)]
@@ -57,8 +61,10 @@ pub use app::android::start as __android;
 pub use app::system::data_dir;
 pub use app::{launch, run, App, Click, Control, Drag, Effects, Event, View, WindowConfig};
 pub use aria::{Aria, AriaMeta, Role};
-pub use asks::{close, copy, exit, focus, focus_all, open_window, Opened};
+pub use asks::{close, copy, exit, focus, focus_all, open_window, preload, reveal, Opened};
 pub use background::{Background, Sender};
+#[doc(hidden)]
+pub use clock::today as __today;
 pub use edit::{__rows_in, Editing, Sel};
 pub use error::Error;
 pub use files::Files;

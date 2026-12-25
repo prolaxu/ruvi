@@ -1,0 +1,12 @@
+<import src="ruvi:kit" />
+
+<template title="A toolbar" height="110">
+    <col class="p-6">
+        <toolbar>
+            <toolbar-title title="Inbox" />
+            <space />
+            <btn icon="search" flat round aria-label="Search" />
+            <btn label="New" dense />
+        </toolbar>
+    </col>
+</template>

@@ -1,19 +1,37 @@
-<!-- A short label in a pill: <badge label="New" color="positive"/>. -->
+<!-- A short label in a pill: <badge label="New" color="positive"/>.
+     `floating` puts it over the corner of what it is in, a <box>. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The text on it.
+    #[ruvi(default = "")]
     pub label: String,
+    /// Its color: a token's name, or any color.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
+    /// The color of what is on it. It is `color` unless given, or
+    /// `on-primary` on one that floats.
+    pub text_color: Option<ruvi::Color>,
+    /// Only a border, not filled.
     pub outline: bool,
+    /// Over the top right corner of what it is in, and filled.
+    pub floating: bool,
+    /// Lets a little of what is under it through.
+    pub transparent: bool,
+    /// Long text goes on in a next line, instead of ending in `…`.
+    pub multi_line: bool,
 }
 </rscript>
 
 <template>
-    <box class="w-fit px-[9] py-[3] rounded-full"
-         :border="outline ? '1 ' + color : 'none'" :bg="outline ? #00000000 : alpha(color, 0.16)">
-        <text class="text-xs font-semibold" :color="color">{{ label }}</text>
-    </box>
+    <row class="w-fit px-[9] py-[3] gap-1 rounded-full items-center"
+         :class="{ 'absolute -top-2 -right-2 px-1.5 py-px': floating, 'opacity-80': transparent, 'rounded-xl': multi_line }"
+         :border="outline ? '1 ' + color : 'none'"
+         :bg="outline ? (floating ? $surface : #00000000) : floating ? color : alpha(color, 0.16)">
+        <text v-if="label != ''" class="text-xs font-semibold" :class="{ 'truncate': !multi_line }"
+              :color="text_color.is_some() ? text_color : floating && !outline ? $on-primary : color">{{ label }}</text>
+        <slot />
+    </row>
 </template>

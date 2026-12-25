@@ -1,4 +1,4 @@
-<!-- ruvi:kit/feedback: banner, progress, spinner and skeleton. Part of ruvi:kit; import it alone with
+<!-- ruvi:kit/feedback: banner, progress, spinner, skeleton and inner-loading. Part of ruvi:kit; import it alone with
      <import src="ruvi:kit/feedback"/>. -->
 <import src="ruvi:theme" />
 <import src="ruvi:kit/feedback/banner" />
@@ -6,3 +6,4 @@
 <import src="ruvi:kit/feedback/skeleton" />
 <import src="ruvi:kit/feedback/spinner" />
 <import src="ruvi:kit/feedback/circular-progress" />
+<import src="ruvi:kit/feedback/inner-loading" />

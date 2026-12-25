@@ -9,7 +9,11 @@ use winit::window::Window;
 
 /// On a phone, apps have the whole screen, their window comes and goes, and
 /// there is a keyboard on the screen.
-pub(crate) const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+pub(crate) const PHONE: bool = cfg!(any(
+    target_os = "android",
+    target_os = "ios",
+    target_family = "wasm"
+));
 
 /// A window's size, and how much of it bars, a notch or the keyboard cover:
 /// left, top, right and bottom. All in physical pixels.
@@ -87,15 +91,16 @@ pub(super) fn modifier(key: &Key) -> Option<ModifiersState> {
 /// The system's clipboard, opened when first used.
 #[derive(Default)]
 pub(super) struct SystemClipboard {
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
     open: Option<arboard::Clipboard>,
     /// iOS asks the user before an app reads what others copied: this is
     /// what was copied in this one.
-    #[cfg(target_os = "ios")]
+    /// A browser only lets a page read it later, once the user agreed.
+    #[cfg(any(target_os = "ios", target_family = "wasm"))]
     own: Option<String>,
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 impl SystemClipboard {
     fn open(&mut self) -> Option<&mut arboard::Clipboard> {
         if self.open.is_none() {
@@ -105,7 +110,7 @@ impl SystemClipboard {
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 impl Clipboard for SystemClipboard {
     fn get(&mut self) -> Option<String> {
         self.open()?.get_text().ok()
@@ -140,6 +145,18 @@ impl Clipboard for SystemClipboard {
     }
 }
 
+#[cfg(target_family = "wasm")]
+impl Clipboard for SystemClipboard {
+    fn get(&mut self) -> Option<String> {
+        self.own.clone()
+    }
+
+    fn set(&mut self, text: String) {
+        crate::web::copy(&text);
+        self.own = Some(text);
+    }
+}
+
 /// The folder the app keeps its files in, made if it isn't there. `app` is
 /// the app's name or id, which on a phone the folder doesn't need: there
 /// every app has its own.
@@ -150,7 +167,7 @@ impl Clipboard for SystemClipboard {
 /// | macOS | `~/Library/Application Support/app` |
 /// | Android, iOS | the app's own files |
 ///
-/// `None` if there is no such place, or it can't be made.
+/// `None` if there is no such place, as in a browser, or it can't be made.
 pub fn data_dir(app: &str) -> Option<PathBuf> {
     let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
     let home = || var("HOME").map(PathBuf::from);

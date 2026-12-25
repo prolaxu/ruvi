@@ -3,7 +3,14 @@
 
 <rscript>
 #[derive(ruvi::Props)]
-pub struct Props {}
+pub struct Props {
+    /// The color of the dots of its entries.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    /// `dense`, or `comfortable`: the subtitles on the other side of the line, from a window width of 640 on.
+    #[ruvi(default = "dense")]
+    pub layout: String,
+}
 </rscript>
 
 <template>

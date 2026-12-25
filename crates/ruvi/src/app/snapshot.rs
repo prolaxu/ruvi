@@ -3,11 +3,12 @@
 
 use super::{Control, Event, View, WindowConfig};
 use crate::background::Bell;
+use crate::clock::Instant;
 use crate::engine::{Engine, Fonts};
 use crate::render::Renderer;
 use crate::Error;
 use std::ffi::OsString;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// What to draw, from the `RUVI_SNAPSHOT*` variables.
 #[derive(Debug, Default)]
@@ -90,6 +91,7 @@ pub(super) fn make_frame<V: View>(engine: &mut Engine<V>, r: &mut Renderer, dt: 
     let moving = engine.frame(dt, r.fonts());
     r.begin_images();
     engine.images(|index, src, fit| r.show_image(index, src, fit));
+    engine.preloads(|src| r.preload_image(src));
     moving
 }
 

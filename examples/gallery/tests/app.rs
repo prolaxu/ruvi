@@ -185,6 +185,10 @@ fn every_component_is_shown() {
             let path = f.path();
             let name = path.file_stem().unwrap().to_string_lossy().into_owned();
             let used = |end: &str| page.contains(&format!("<{name}{end}"));
+            // What the fields are made of; the inputs page is full of it.
+            if name == "field-frame" {
+                continue;
+            }
             if ![" ", ">", "/", "\n"].iter().any(|end| used(end)) {
                 missing.push(name);
             }

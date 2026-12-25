@@ -7,12 +7,19 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// Whether it is open.
     pub model: bool,
+    /// A click inside closes it. Without, it stays open for more: for checkboxes.
+    #[ruvi(default = true)]
+    pub auto_close: bool,
+    /// Higher than this, in pixels, it scrolls.
+    #[ruvi(default = 384)]
+    pub max_height: f32,
 }
 </rscript>
 
 <template>
-    <overlay role="menu" v-if="model" position="pointer" auto-close @close="model = false">
-        <scroll class="max-h-96 w-fit min-w-[180] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift"><slot /></scroll>
+    <overlay role="menu" v-if="model" position="pointer" :auto-close="auto_close" @close="model = false">
+        <scroll class="w-fit min-w-[180] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift" :max-height="max_height"><slot /></scroll>
     </overlay>
 </template>

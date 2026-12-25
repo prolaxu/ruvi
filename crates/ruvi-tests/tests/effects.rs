@@ -67,3 +67,8 @@ fn a_toast_closes_by_itself() {
     s.wait(3.0);
     assert!(s.shows("Saved"));
 }
+
+#[test]
+fn holds_up_under_stress() {
+    crate::stress::stress(screen, |_, _| {});
+}

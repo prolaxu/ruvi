@@ -6,11 +6,27 @@ pub struct Page {
     pub at: i32,
     #[ruvi(default = 3)]
     pub pages: i32,
+    #[ruvi(default = 2)]
+    pub off: i32,
+    pub more: bool,
 }
 </rscript>
 
 <template title="pagination">
     <col class="gap-4">
         <pagination v-model="page.at" :max="page.pages" />
+        <col v-if="page.more" class="gap-4">
+            <box id="numbers"><pagination v-model="page.at" :max="page.pages" max-pages="7" boundary-links color="negative" active-text-color="dark" round dense /></box>
+            <box id="plain"><pagination v-model="page.at" :max="page.pages" max-pages="5" :boundary-numbers="false" :ellipses="false" :direction-links="false" /></box>
+            <box id="most1"><pagination v-model="page.at" :max="page.pages" max-pages="1" /></box>
+            <box id="most2"><pagination v-model="page.at" :max="page.pages" max-pages="2" /></box>
+            <box id="most3"><pagination v-model="page.at" :max="page.pages" max-pages="3" /></box>
+            <box id="most4"><pagination v-model="page.at" :max="page.pages" max-pages="4" /></box>
+            <box id="most5"><pagination v-model="page.at" :max="page.pages" max-pages="5" /></box>
+            <box id="most9"><pagination v-model="page.at" :max="page.pages" max-pages="9" /></box>
+            <box id="most13"><pagination v-model="page.at" :max="page.pages" max-pages="13" /></box>
+            <box id="typed"><pagination v-model="page.at" min="1" :max="page.pages" input /></box>
+            <box id="off"><pagination v-model="page.off" min="2" max="4" max-pages="3" disable /></box>
+        </col>
     </col>
 </template>

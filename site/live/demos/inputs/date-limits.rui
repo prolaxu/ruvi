@@ -1,0 +1,16 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "2026-03-09")]
+    pub leaves: String,
+}
+</rscript>
+
+<template title="Only some days" height="500">
+    <col class="p-6 gap-3">
+        <date v-model="page.leaves" label="Leaving" min="2026-02-20" max="2026-04-10" first-day-of-week="0"
+              clearable hint="From 20 February to 10 April" />
+    </col>
+</template>

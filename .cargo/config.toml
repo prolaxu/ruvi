@@ -1,0 +1,5 @@
+# Not one job per core: each rustc here takes up to 1 GB, and a computer with
+# many cores but little memory starts to swap. For more, set
+# CARGO_BUILD_JOBS=16.
+[build]
+jobs = 4

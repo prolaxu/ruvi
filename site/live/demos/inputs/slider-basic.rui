@@ -1,0 +1,18 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 40)]
+    pub volume: i32,
+    #[ruvi(default = 0.7)]
+    pub speed: f32,
+}
+</rscript>
+
+<template title="Sliders" height="200">
+    <col class="p-6 gap-4">
+        <slider v-model="page.volume" label="Volume" />
+        <slider v-model="page.speed" label="Speed" min="0" max="2" step="0.1" color="positive" />
+    </col>
+</template>

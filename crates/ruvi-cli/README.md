@@ -12,7 +12,7 @@ ruvi dev
 | Command | What it does |
 | --- | --- |
 | `ruvi new my-app` | Makes an app, with two pages, a store, a theme and tests. |
-| `ruvi dev` | Runs it, and again after each change with its state kept, beside a window with an inspector. Not on Windows yet. |
+| `ruvi dev` | Runs it, and again after each change with its state kept, beside a window with an inspector. On Windows it is new, and not tried on a real one yet. |
 | `ruvi check` | Looks for mistakes, without opening a window. For CI and editors too. |
 | `ruvi android --run` | Makes an `.apk`, without Gradle or Java code, and starts it on the phone that is connected. |
 | `ruvi ios --run` | Makes an app for the iOS simulator and starts it, on a Mac. |

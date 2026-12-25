@@ -4,7 +4,7 @@
 //! Positions are character indices (not bytes), so a masked password shows
 //! the caret in the same place as the text it hides.
 
-use crate::{KeyPress, NamedKey};
+use crate::{cluster, KeyPress, NamedKey};
 
 /// The caret and the other end of the selection, as character indices.
 /// Nothing is selected when they are equal.
@@ -53,6 +53,50 @@ pub struct Editing<'a> {
     pub id: &'static str,
     /// In a list, the row it is in: every row's box has the same id.
     pub item: Option<usize>,
+    /// `readonly`: it can be selected and copied, not changed.
+    pub readonly: bool,
+    /// `accept="number"`: takes only what a number is written with.
+    pub digits: bool,
+}
+
+impl Editing<'_> {
+    /// [`insert`], if the box takes it. Returns true if that changed the text.
+    pub fn insert(&mut self, s: &str) -> bool {
+        if self.readonly {
+            return false;
+        }
+        if !self.digits {
+            return insert(self.text, self.sel, s, self.max, self.multiline);
+        }
+        let taken: String = s.chars().filter(|c| in_number(*c)).collect();
+        // Nothing of it is taken: what is selected stays.
+        (s.is_empty() || !taken.is_empty())
+            && insert(self.text, self.sel, &taken, self.max, self.multiline)
+    }
+
+    /// [`key`], if the box takes it.
+    pub fn key(&mut self, press: &KeyPress) -> Outcome {
+        let typed = press.typed().unwrap_or_default();
+        if self.digits && !typed.chars().all(in_number) {
+            return Outcome::Moved;
+        }
+        if !self.readonly {
+            return key(self.text, self.sel, press, self.max, self.multiline);
+        }
+        // Tried on a copy: only the caret may move.
+        let (mut text, mut sel) = (self.text.clone(), *self.sel);
+        let done = key(&mut text, &mut sel, press, self.max, self.multiline);
+        if done == Outcome::Changed {
+            return Outcome::Moved;
+        }
+        *self.sel = sel;
+        done
+    }
+}
+
+/// Digits, a sign and either decimal mark.
+fn in_number(c: char) -> bool {
+    c.is_ascii_digit() || matches!(c, '-' | '.' | ',')
 }
 
 /// `todos.items[2].text` as `focus` takes it: `todos.items[].text` and the
@@ -104,8 +148,8 @@ pub fn insert(text: &mut String, sel: &mut Sel, s: &str, max: usize, multiline: 
         .replace("\r\n", "\n")
         .chars()
         .map(|c| match c {
-            '\r' | '\n' if !multiline => ' ',
-            '\r' => '\n',
+            '\r' | '\n' | '\u{2028}' | '\u{2029}' if !multiline => ' ',
+            '\r' | '\u{2028}' | '\u{2029}' => '\n',
             c => c,
         })
         .filter(|&c| c == '\n' || c == '\t' || !c.is_control())
@@ -225,16 +269,22 @@ pub fn key(
         return match named {
             NamedKey::Backspace if a != b => remove(text, sel, a, b),
             NamedKey::Backspace if ctrl => remove(text, sel, word_left(&chars, c), c),
-            NamedKey::Backspace => remove(text, sel, c.saturating_sub(1), c),
+            NamedKey::Backspace => {
+                let from = cluster::before(text, c);
+                remove(text, sel, from, c)
+            }
             NamedKey::Delete if a != b => remove(text, sel, a, b),
             NamedKey::Delete if ctrl => remove(text, sel, c, word_right(&chars, c)),
-            NamedKey::Delete => remove(text, sel, c, (c + 1).min(len)),
+            NamedKey::Delete => {
+                let to = cluster::after(text, c);
+                remove(text, sel, c, to)
+            }
             NamedKey::ArrowLeft if a != b && !shift => move_to(sel, a, shift),
             NamedKey::ArrowRight if a != b && !shift => move_to(sel, b, shift),
             NamedKey::ArrowLeft if ctrl => move_to(sel, word_left(&chars, c), shift),
             NamedKey::ArrowRight if ctrl => move_to(sel, word_right(&chars, c), shift),
-            NamedKey::ArrowLeft => move_to(sel, c.saturating_sub(1), shift),
-            NamedKey::ArrowRight => move_to(sel, (c + 1).min(len), shift),
+            NamedKey::ArrowLeft => move_to(sel, cluster::before(text, c), shift),
+            NamedKey::ArrowRight => move_to(sel, cluster::after(text, c), shift),
             NamedKey::Home if ctrl || !multiline => move_to(sel, 0, shift),
             NamedKey::End if ctrl || !multiline => move_to(sel, len, shift),
             NamedKey::Home => move_to(sel, line_start(&chars, c), shift),
@@ -295,6 +345,24 @@ pub fn key(
 
 // ------------------------------------------------------------------ geometry
 
+/// Where the lines of `text` start that cosmic-text makes of it, in bytes and
+/// in characters.
+pub(crate) fn line_starts(text: &str) -> impl Iterator<Item = (usize, usize)> + '_ {
+    let mut chars = text.char_indices().enumerate().peekable();
+    let rest = std::iter::from_fn(move || {
+        let (_, (_, end)) = chars.find(|(_, (_, c))| matches!(c, '\r' | '\n'))?;
+        // "\r\n" is one end, "\n\n" are two.
+        let pair = |&(_, (_, c)): &(usize, (usize, char))| matches!(c, '\r' | '\n') && c != end;
+        let _ = chars.next_if(pair);
+        Some(
+            chars
+                .peek()
+                .map_or_else(|| (text.len(), text.chars().count()), |&(n, (b, _))| (b, n)),
+        )
+    });
+    std::iter::once((0, 0)).chain(rest)
+}
+
 /// One line of shaped text, as laid out on screen.
 #[derive(Clone, Debug, Default)]
 pub struct Line {
@@ -316,18 +384,24 @@ pub struct Geometry {
 impl Geometry {
     /// From cosmic-text's layout of `text`.
     pub(crate) fn of(buffer: &glyphon::Buffer, text: &str, size: f32) -> Self {
-        // Character index where each text line (split at '\n') starts.
-        let mut starts = vec![0usize];
-        for (i, c) in text.chars().enumerate() {
-            if c == '\n' {
-                starts.push(i + 1);
-            }
-        }
+        // Character index where each text line starts.
+        let starts: Vec<usize> = line_starts(text).map(|(_, c)| c).collect();
         let mut lines = Vec::new();
+        // Characters before each byte of the text line: a long one that wraps
+        // comes in many runs.
+        let mut chars: (Option<usize>, Vec<usize>) = (None, Vec::new());
         for run in buffer.layout_runs() {
             let base = starts.get(run.line_i).copied().unwrap_or(0);
+            if chars.0 != Some(run.line_i) {
+                chars.0 = Some(run.line_i);
+                chars.1.clear();
+                for (n, c) in run.text.chars().enumerate() {
+                    chars.1.extend(std::iter::repeat_n(n, c.len_utf8()));
+                }
+                chars.1.push(chars.1.last().map_or(0, |n| n + 1));
+            }
             // Byte offset in this text line -> character index in the label.
-            let to_char = |b: usize| base + run.text[..b.min(run.text.len())].chars().count();
+            let to_char = |b: usize| base + chars.1[b.min(run.text.len())];
             let (mut start, mut end) = (usize::MAX, 0);
             for g in run.glyphs {
                 start = start.min(to_char(g.start));
@@ -345,7 +419,10 @@ impl Geometry {
                 // its width between them.
                 let n = (b - a).max(1) as f32;
                 for k in a..=b {
-                    let x = g.x + g.w * (k - a) as f32 / n;
+                    let part = (k - a) as f32 / n;
+                    // From right to left, the first is on the right.
+                    let part = if g.level.is_rtl() { 1.0 - part } else { part };
+                    let x = g.x + g.w * part;
                     let slot = &mut xs[k - start];
                     if slot.is_nan() || k == a {
                         *slot = x;
@@ -449,8 +526,9 @@ impl Geometry {
             if s > e || (s == e && b <= l.end) {
                 continue;
             }
-            let x0 = l.xs[s - l.start];
-            let mut x1 = l.xs[e - l.start];
+            // From right to left, the start is on the right.
+            let ends = (l.xs[s - l.start], l.xs[e - l.start]);
+            let (x0, mut x1) = (ends.0.min(ends.1), ends.0.max(ends.1));
             if b > l.end {
                 // The selection goes on past this line: show its newline.
                 x1 += 4.0;
@@ -573,5 +651,38 @@ mod tests {
         assert_eq!(g.vertical(4, -1), Some(1));
         assert_eq!(g.vertical(4, 1), None);
         assert_eq!(g.rects(1, 4).len(), 2);
+    }
+
+    fn at(text: &str, caret: usize, named: NamedKey) -> (String, usize) {
+        let (mut t, mut s) = (text.to_string(), Sel::at(caret));
+        let none = ModifiersState::empty();
+        press(&mut t, &mut s, Key::Named(named), None, none);
+        (t, s.caret)
+    }
+
+    #[test]
+    fn what_reads_as_one_letter_is_one() {
+        use NamedKey::*;
+        // An accent of its own, a family, a flag and a skin tone.
+        for one in ["e\u{301}", "👨\u{200d}👩\u{200d}👧", "🇳🇵", "👍🏽"] {
+            let n = one.chars().count();
+            let text = format!("a{one}b");
+            assert_eq!(at(&text, 1, ArrowRight).1, 1 + n, "{one}");
+            assert_eq!(at(&text, 1 + n, ArrowLeft).1, 1, "{one}");
+            assert_eq!(at(&text, 1 + n, Backspace), ("ab".into(), 1), "{one}");
+            assert_eq!(at(&text, 1, Delete), ("ab".into(), 1), "{one}");
+        }
+        assert_eq!(at("ab", 0, ArrowLeft).1, 0);
+        assert_eq!(at("ab", 2, ArrowRight).1, 2);
+    }
+
+    #[test]
+    fn a_pasted_line_separator_is_a_line_break() {
+        let (mut t, mut s) = (String::new(), Sel::default());
+        insert(&mut t, &mut s, "a\u{2029}b\u{2028}c", 0, true);
+        assert_eq!(t, "a\nb\nc");
+        let (mut t, mut s) = (String::new(), Sel::default());
+        insert(&mut t, &mut s, "a\u{2029}b", 0, false);
+        assert_eq!(t, "a b");
     }
 }

@@ -1,0 +1,12 @@
+<import src="ruvi:kit" />
+
+<template title="Your own content" height="140">
+    <row class="p-6 gap-3 flex-wrap">
+        <btn outline aria-label="Profile of Ada">
+            <avatar label="Ada Lovelace" size="xs" />
+            <text class="text-sm text-text">Ada</text>
+        </btn>
+        <btn label="Search" flat><kbd label="Ctrl K" /></btn>
+        <btn label="Inbox"><badge label="3" floating color="negative" /></btn>
+    </row>
+</template>

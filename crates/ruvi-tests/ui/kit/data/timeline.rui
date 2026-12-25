@@ -4,5 +4,6 @@
 <template title="timeline">
     <col class="gap-4">
         <timeline><timeline-entry title="Ordered" /><timeline-entry title="Shipped" /></timeline>
+        <timeline color="info" layout="comfortable"><timeline-entry title="Paid" subtitle="Monday" /><timeline-entry title="Packed" color="negative" last /></timeline>
     </col>
 </template>

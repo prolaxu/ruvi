@@ -12,6 +12,7 @@ impl<V: View> Engine<V> {
         fonts: &mut dyn Fonts,
     ) -> Option<Event<'static>> {
         self.cursor = at;
+        self.outside = false;
         self.drag_to(false, false);
         if self.selecting && self.pressing {
             if let Some(c) = self.text_hit(fonts) {
@@ -26,7 +27,12 @@ impl<V: View> Engine<V> {
 
     /// The pointer left the window.
     pub fn pointer_left(&mut self) -> Option<Event<'static>> {
-        self.cursor = (-1.0, -1.0);
+        if self.pressing {
+            // A drag stays where it is until the button is up.
+            self.outside = true;
+            return None;
+        }
+        self.cursor = NOWHERE;
         self.update_hover()
     }
 
@@ -64,6 +70,9 @@ impl<V: View> Engine<V> {
         self.motion.release();
         if !std::mem::take(&mut self.pressing) {
             return None;
+        }
+        if std::mem::take(&mut self.outside) {
+            return self.pointer_left();
         }
         let target = self.target_at(self.cursor);
         if target != self.press_target {
@@ -121,8 +130,7 @@ impl<V: View> Engine<V> {
 
     /// Checks again what is under a still cursor, if content moved.
     pub fn hover_after_frame(&mut self) -> Option<Event<'static>> {
-        (std::mem::take(&mut self.hover_dirty) && self.cursor.0 >= 0.0)
-            .then(|| self.update_hover())?
+        std::mem::take(&mut self.hover_dirty).then(|| self.update_hover())?
     }
 
     /// Where the pointer is across box `index` as drawn, 0 to 1 each way.
@@ -181,7 +189,10 @@ impl<V: View> Engine<V> {
             .layers
             .iter()
             .filter(|l| l.hover.is_some())
-            .fold(0u64, |bits, l| bits << 1 | u64::from(self.tooltip_shown(l)));
+            .fold(0u64, |all, l| {
+                // There can be more than 64.
+                all.wrapping_mul(31) + 1 + u64::from(self.tooltip_shown(l))
+            });
         let hovered = self.interactive_at(self.cursor);
         // One that opens goes where there is room now.
         self.replace |= tips != self.tips;

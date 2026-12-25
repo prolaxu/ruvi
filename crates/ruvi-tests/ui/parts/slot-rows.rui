@@ -1,0 +1,16 @@
+<!-- Repeats over the page's list and lets the page draw each row. -->
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub items: Vec<Fruit>,
+    pub dense: bool,
+}
+</rscript>
+
+<template>
+    <col>
+        <row v-for="(f, i) in items" class="gap-2">
+            <slot name="row" :item="f" :index="i"><text>row {{ f.name }}</text></slot>
+        </row>
+    </col>
+</template>

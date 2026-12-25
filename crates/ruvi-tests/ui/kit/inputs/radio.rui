@@ -14,5 +14,8 @@ pub struct Page {
         <radio v-model="page.size" val="l" label="Large" />
         <radio id="red" v-model="page.size" val="r" label="Red" color="negative" />
         <radio v-model="page.off" val="x" label="Off" disable />
+        <radio id="big" v-model="page.size" val="xl" label="Huge" size="xl" left-label dense :keep-color="false" />
+        <radio id="star" v-model="page.size" val="star" label="Star" checked-icon="star" unchecked-icon="star-half-empty" />
+        <radio v-model="page.size" val="slot"><text>In a slot</text></radio>
     </col>
 </template>

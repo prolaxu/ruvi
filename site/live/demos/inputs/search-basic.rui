@@ -1,0 +1,38 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub query: String,
+    #[ruvi(max = 8)]
+    pub found: Vec<Fruit>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Fruit {
+    pub name: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.search();
+    }
+
+    pub fn search(&mut self) {
+        let query = ruvi::Query::new(&self.query);
+        let all = ["Apple", "Apricot", "Banana", "Cherry", "Mango", "Papaya"];
+        let found = all.into_iter().filter(|f| query.matches(f));
+        self.found = found.map(|f| Fruit { name: f.into() }).collect();
+    }
+}
+</rscript>
+
+<template title="Filter a list" height="270">
+    <col class="p-6 gap-4">
+        <search v-model="page.query" placeholder="Search fruit" @change="page.search" />
+        <row class="gap-2 flex-wrap">
+            <chip v-for="f in page.found" :label="f.name" clickable="false" />
+        </row>
+        <text v-if="page.found.len == 0" class="text-sm text-muted">No fruit is called that.</text>
+    </col>
+</template>

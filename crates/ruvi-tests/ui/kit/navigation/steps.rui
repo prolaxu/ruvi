@@ -1,3 +1,4 @@
+<import src="ruvi:kit/buttons/btn" />
 <import src="ruvi:kit/navigation/steps" />
 <import src="ruvi:kit/navigation/step" />
 
@@ -5,11 +6,20 @@
 #[derive(ruvi::Store)]
 pub struct Page {
     pub at: i32,
+    pub more: bool,
 }
 </rscript>
 
 <template title="steps">
     <col class="gap-4">
         <steps><step v-model="page.at" index="1" title="Details" /><step v-model="page.at" index="2" title="Pay" last /></steps>
+        <col v-if="page.more" class="gap-4">
+            <steps vertical>
+                <step v-model="page.at" index="1" title="First"><text>What to do first</text><btn label="Next" @click="page.at = 2" /></step>
+                <step v-model="page.at" index="2" title="Second" last><text>And then</text></step>
+            </steps>
+            <steps :header-nav="false"><step v-model="page.at" index="5" title="Locked" last /></steps>
+            <steps contracted><step v-model="page.at" index="1" title="Short" /><step v-model="page.at" index="2" title="Name" last /></steps>
+        </col>
     </col>
 </template>

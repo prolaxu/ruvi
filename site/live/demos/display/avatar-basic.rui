@@ -1,0 +1,11 @@
+<import src="ruvi:kit" />
+
+<template title="Avatars" height="110">
+    <row class="p-6 gap-3 items-center flex-wrap">
+        <avatar label="Ada Lovelace" size="lg" />
+        <avatar label="Grace Hopper" color="positive" />
+        <avatar icon="person" color="secondary" />
+        <avatar text="+3" color="dark" text-color="text" size="sm" />
+        <avatar label="Square One" color="warning" square />
+    </row>
+</template>

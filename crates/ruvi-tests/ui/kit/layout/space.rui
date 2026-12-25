@@ -3,5 +3,6 @@
 <template title="space">
     <col class="gap-4">
         <row class="w-[300]"><box class="w-10"><text>A</text></box><space /><box class="w-10"><text>B</text></box></row>
+        <col id="tall" class="h-[200]"><text>Top</text><space /><text>Bottom</text></col>
     </col>
 </template>

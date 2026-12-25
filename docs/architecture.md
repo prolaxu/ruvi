@@ -77,7 +77,7 @@ The engine has no window, GPU, fonts or clipboard of its own: it gets text measu
 | Module | Job |
 | --- | --- |
 | `app/` | The public API (`run`, `launch`, `App`, `Event`, `Control`) in `mod.rs`; `view` is the `View` trait generated code implements; `window` is the real windows, each with an engine of its own; `snapshot` is `RUVI_SNAPSHOT`. |
-| `engine/` | Everything between input and drawing. `hit` (what is at a point), `regions` (what scrolls and clips which boxes; hit testing and drawing both go by it), `pointer`, `keyboard`, `scrolling` (areas and virtual lists), `text` (caret and clipboard), `motion` (hover, press, transitions, ripples) and `scroll` (one scrolling thing). |
+| `engine/` | Everything between input and drawing. `hit` (what is at a point), `regions` (what scrolls and clips which boxes; hit testing and drawing both go by it), `pointer`, `touch`, `keyboard`, `roving` (arrow keys in tabs, radio groups and toolbars), `scrolling` (areas and virtual lists), `text` (caret and clipboard), `motion` (hover, press, transitions, ripples), `scroll` (one scrolling thing) and `sound` (what has to hold after any input). |
 | `engine/audit.rs`, `engine/inspect.rs` | Debug builds: what is wrong with what is shown, and what is where. |
 | `dev/`, `app/link.rs` | Debug builds: the table of where elements were written, saving and loading state, and the line to `ruvi dev`. |
 | `aria.rs`, `engine/access.rs` | What a screen reader is told (an AccessKit tree, made from `Meta::aria` and what is interactive) and what it asks for. `app/window.rs` only passes both on. |
@@ -86,9 +86,9 @@ The engine has no window, GPU, fonts or clipboard of its own: it gets text measu
 | `render/` | `wgpu`. `frame` is what to draw and in which order, `types` the boxes and labels, `fonts` fonts and shaped text, `image` pictures, `capture` screenshots, `drivers` which Vulkan drivers to load. |
 | `meta.rs` | `Meta`: the tables codegen writes. |
 | `layout.rs` | Helpers the generated layout calls: stacks, rows that wrap, lists, virtual windows, overlay placement. |
-| `edit.rs` | The caret, selection and editing keys of text fields. |
+| `edit.rs`, `cluster.rs` | The caret, selection and editing keys of text fields, and what counts as one character for them. |
 | `kit.rs`, `util.rs` | Helpers for app code (`assign`, `TextInput`, `Items`, formatting). |
-| `testing.rs` | `Screen`: drives the engine by what is shown. |
+| `testing.rs` | `Screen`: drives the engine by what is shown. `testing/stress.rs` drives it at random. |
 
 A frame:
 
@@ -96,12 +96,15 @@ A frame:
 2. If that can move something (`View::dirty`), the generated `layout` runs with the window size and writes target rectangles.
 3. `motion` eases the shown boxes toward their targets, then page and area scrolling are applied. What the runtime adds (ripples, focus ring, scrollbars) is kept apart in `Frame::extras`, so box indexes never shift.
 4. `render` draws the boxes, text and images. When nothing moves, the app sleeps until the next event.
+5. After a layout or scrolling, `hover_after_frame` looks again at what is under a pointer that didn't move.
+
+A window nobody can see (covered, minimized, a canvas out of view) draws no frames; only its layout keeps up, because timeouts and scrolling go by it. Shortly after the last frame, `Renderer::rest` lets the GPU library free what the frames were sent in, which it otherwise only does when the next one comes.
 
 ## Where to change things
 
 | To add | Change |
 | --- | --- |
-| A kit component | A file `crates/ruvi-build/kit/<section>/<component>.rui`, a line for it in `kit/<section>.rui` and `src/kit.rs`, its page and test in `crates/ruvi-tests` (`ui/kit/<section>/`, `tests/kit/<section>.rs`; a test fails while they are missing), `docs/components.md`, the gallery (`examples/gallery/ui/app.rui`). |
+| A kit component | A file `crates/ruvi-build/kit/<section>/<component>.rui`, a line for it in `kit/<section>.rui` and `src/kit.rs`, its page and test in `crates/ruvi-tests` (`ui/kit/<section>/`, `tests/kit/<section>.rs`; a test fails while they are missing), a page in `docs/components/` with an example in `site/live/demos/` (the website fails to build while they are missing), the gallery (`examples/gallery/ui/app.rui`). |
 | A utility class | `crates/ruvi-build/src/utility.rs`, and `editors/vscode-ruvi/utility.js` for completion. |
 | An attribute on elements | The attribute lists in `parse/mod.rs`, reading it in `parse/element.rs` or `parse/attrs.rs`, a field in `model.rs`, its code in `codegen/`, and `editors/vscode-ruvi/schema.js`. |
 | Something in a new app | A file in `crates/ruvi-cli/template/`, and its line in `src/new.rs`. |
@@ -116,6 +119,7 @@ A frame:
 | What `ruvi dev` finds wrong | `crates/ruvi-tests/ui/checks.rui`, `tests/checks.rs` |
 | The dev kit | `crates/ruvi-cli/tests/`: `window` (the tools, fed messages), `socket` and `state` (real apps, without a window), `check` and `command` (the program, as people and editors run it) |
 | A kit component | `crates/ruvi-tests`: its page in `ui/kit/<section>/`, its test in `tests/kit/<section>.rs` (all one program: a new file needs a `mod` line in `tests/main.rs`) |
+| That a page takes any input without breaking | `holds_up_under_stress` in its file in `crates/ruvi-tests/tests/`, with how an app would change its lists. `RUVI_STRESS=500 cargo test -p ruvi-tests stress` tries more seeds. |
 | One function of the runtime | `#[cfg(test)]` beside it |
 | An app or its components | The example's `tests/`, with component pages in `tests/ui/` (as in `examples/counter`) |
 

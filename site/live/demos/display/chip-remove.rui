@@ -1,0 +1,34 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 4)]
+    pub tags: Vec<Tag>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Tag {
+    pub name: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let all = ["rust", "gpu", "native", "vue"];
+        self.tags = all.map(|t| Tag { name: t.into() }).into();
+    }
+
+    pub fn drop_tag(&mut self, i: usize) {
+        self.tags.remove(i);
+    }
+}
+</rscript>
+
+<template title="Remove and bring back" height="160">
+    <col class="p-6 gap-4">
+        <row class="gap-2 flex-wrap">
+            <chip v-for="(t, i) in page.tags" :label="t.name" removable @remove="page.drop_tag(i)" />
+        </row>
+        <btn label="Bring them back" flat dense :disable="page.tags.len == 4" @click="page.init" />
+    </col>
+</template>

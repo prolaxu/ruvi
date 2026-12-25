@@ -1,0 +1,12 @@
+<import src="ruvi:kit" />
+
+<template title="Icons" height="158">
+    <row class="p-6 gap-3 items-center flex-wrap">
+        <btn icon="add" label="New note" />
+        <btn icon-right="chevron_right" label="Next" outline />
+        <btn icon="mail" label="Inbox" stack flat />
+        <btn icon="search" round aria-label="Search" />
+        <btn icon="edit" round flat aria-label="Edit" />
+        <btn icon="delete" round color="negative" aria-label="Delete" />
+    </row>
+</template>

@@ -14,8 +14,11 @@ impl<V: View> Engine<V> {
         fonts: &mut dyn Fonts,
         clipboard: &mut dyn Clipboard,
     ) -> bool {
-        let copy = key.ctrl_char('c') || key.ctrl_char('x');
-        if copy {
+        // The keys from before Ctrl+C, X and V work too.
+        let (insert, delete) = (key.is(NamedKey::Insert), key.is(NamedKey::Delete));
+        let (ctrl, shift) = (key.ctrl(), key.shift());
+        let cut = key.ctrl_char('x') || delete && shift && !ctrl;
+        if cut || key.ctrl_char('c') || insert && ctrl && !shift {
             let Some(e) = self.view.editing() else {
                 return false;
             };
@@ -24,17 +27,14 @@ impl<V: View> Engine<V> {
                 return true;
             }
             clipboard.set(text);
-            if key.ctrl_char('x') {
-                if let Some(e) = self.view.editing() {
-                    edit::insert(e.text, e.sel, "", e.max, e.multiline);
-                }
+            if cut && self.view.editing().is_some_and(|mut e| e.insert("")) {
                 self.view.edited();
             }
             return true;
         }
-        if key.ctrl_char('v') {
+        if key.ctrl_char('v') || insert && shift && !ctrl {
             let changed = match (clipboard.get(), self.view.editing()) {
-                (Some(p), Some(e)) => edit::insert(e.text, e.sel, &p, e.max, e.multiline),
+                (Some(p), Some(mut e)) => e.insert(&p),
                 _ => false,
             };
             if changed {
@@ -83,9 +83,9 @@ impl<V: View> Engine<V> {
     pub fn ime_commit(&mut self, text: &str) {
         self.preedit.clear();
         let changed = match self.view.editing() {
-            Some(e) => {
+            Some(mut e) => {
                 self.undo.meet((e.id, e.item), e.text, *e.sel);
-                let changed = edit::insert(e.text, e.sel, text, e.max, e.multiline);
+                let changed = e.insert(text);
                 self.undo.keep(e.text, *e.sel, true);
                 changed
             }
@@ -102,7 +102,8 @@ impl<V: View> Engine<V> {
     /// An input method is composing `text`: shown at the caret until it is
     /// finished, but not part of the value.
     pub fn ime_preedit(&mut self, text: &str) {
-        self.preedit = text.to_string();
+        let fixed = self.view.editing().is_some_and(|e| e.readonly);
+        self.preedit = if fixed { "" } else { text }.to_string();
         self.redraw = true;
     }
 

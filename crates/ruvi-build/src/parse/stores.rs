@@ -273,11 +273,26 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// its own members get the instance's name in front (`!open` ->
     /// `!dropdown_1.open`), so they still mean this instance.
     pub(super) fn localize(&self, src: &str) -> String {
-        let Some(s) = self.own_store() else {
-            return src.to_string();
-        };
-        let st = &self.stores[s].name;
         let mut members: HashMap<String, Prop> = HashMap::new();
+        if let Some(s) = self.own_store() {
+            self.members(s, &mut members);
+        }
+        // And the names of its rows.
+        let here = self.frame_id();
+        for a in self.rows_around().filter(|a| a.frame == here) {
+            for n in std::iter::once(&a.item).chain(&a.index) {
+                members.insert(n.clone(), Prop::bound(row_mark(a.id, n)));
+            }
+        }
+        if members.is_empty() {
+            return src.to_string();
+        }
+        subst_words(src, &members, true, None)
+    }
+
+    /// The members of store `s`, each with the store's name in front.
+    fn members(&self, s: usize, members: &mut HashMap<String, Prop>) {
+        let st = &self.stores[s].name;
         let names = self
             .vars
             .iter()
@@ -297,7 +312,6 @@ impl<'a, 'input> Ctx<'a, 'input> {
         for n in names {
             members.insert(n.clone(), Prop::bound(format!("{st}.{n}")));
         }
-        subst_words(src, &members, true, None)
     }
 
     /// Inside a component with its own state: `path` with the instance's

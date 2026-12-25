@@ -135,6 +135,17 @@ impl Gen {
             self.line("    ruvi_sel: ::ruvi::Sel,");
             self.line("    /// The input `ruvi_sel` belongs to.");
             self.line("    ruvi_sel_of: ::std::option::Option<(usize, usize)>,");
+            if ui.tells() {
+                self.line("    /// The input that was told it has the keyboard.");
+                self.line("    ruvi_told: ::std::option::Option<(usize, usize)>,");
+            }
+            if ui.debounces() {
+                self.line(
+                    "    /// The input whose @change waits, and whether it was typed in since.",
+                );
+                self.line("    ruvi_late: ::std::option::Option<(usize, usize)>,");
+                self.line("    ruvi_again: bool,");
+            }
             if ui.inputs.iter().any(|i| i.target.is_none()) {
                 self.line("    /// The text of an input that only tells what was typed.");
                 self.line("    ruvi_typed: ::std::string::String,");
@@ -220,6 +231,13 @@ impl Gen {
             self.line(format!("            {focus}"));
             self.line("            ruvi_sel: ::ruvi::Sel::at(0),");
             self.line("            ruvi_sel_of: None,");
+            if ui.tells() {
+                self.line("            ruvi_told: None,");
+            }
+            if ui.debounces() {
+                self.line("            ruvi_late: None,");
+                self.line("            ruvi_again: false,");
+            }
             if ui.inputs.iter().any(|i| i.target.is_none()) {
                 self.line("            ruvi_typed: ::std::string::String::new(),");
             }
@@ -367,6 +385,12 @@ impl Gen {
         if ui.inputs.iter().any(|i| i.trim) {
             self.line("        if let ::std::option::Option::Some(f) = self.ruvi_prev.ruvi_focus.filter(|f| self.ruvi_focus != ::std::option::Option::Some(*f)) { self.ruvi_trim(f); }");
         }
+        if ui.debounces() {
+            self.line("        if self.ruvi_late != self.ruvi_focus { self.ruvi_now(); }");
+        }
+        if ui.tells() {
+            self.line("        self.ruvi_tell(self.ruvi_focus);");
+        }
         if ui.inputs.iter().any(|i| i.caret.is_some()) {
             self.line("        self.ruvi_follow();");
         }
@@ -434,6 +458,7 @@ impl Gen {
             self.line("    fn edited(&mut self) {");
             self.line("        self.ruvi_changed();");
             self.line("    }");
+            self.late(ui);
         }
         self.line("}");
     }

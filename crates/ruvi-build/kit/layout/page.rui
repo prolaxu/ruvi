@@ -1,11 +1,13 @@
-<!-- The page: a centered column up to `max` wide. -->
+<!-- The page: a centered column up to `max` wide, with less space around it in a narrow window. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The widest it gets, in pixels.
     #[ruvi(default = 1080)]
     pub max: f32,
+    /// Space around what is in it.
     #[ruvi(default = true)]
     pub padding: bool,
 }
@@ -13,6 +15,6 @@ pub struct Props {
 
 <template>
     <col height="fill" align="center">
-        <col :max-width="max" class="gap-4.5" :class="{ 'p-7': padding }"><slot /></col>
+        <col :max-width="max" class="gap-4.5" :class="{ 'p-4 sm:p-7': padding }"><slot /></col>
     </col>
 </template>

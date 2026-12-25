@@ -7,6 +7,7 @@ pub struct Page {
     pub sending: bool,
     pub hot: bool,
     pub off: bool,
+    pub done: f32,
 }
 </rscript>
 
@@ -25,5 +26,23 @@ pub struct Page {
         <btn label="Hot" outline :color="page.hot ? $negative : $positive" :rounded="page.hot"
              :icon="page.hot ? 'check' : 'close'" />
         <btn label="Off" disable @click="page.off = true" />
+        <btn label="Tiny" size="xs" />
+        <btn label="Huge" size="xl" />
+        <btn icon="add" round size="xs" aria-label="Tiny icon" id="tiny" />
+        <btn icon="add" round size="xl" aria-label="Huge icon" id="huge" />
+        <btn label="Sharp" square />
+        <btn label="Over" icon="add" stack />
+        <btn label="To the left" align="left" width="300" />
+        <btn label="To the right" align="right" width="300" />
+        <btn label="Apart" align="between" icon="add" width="300" />
+        <btn label="A long label that is kept on one line where there is no room for it" no-wrap id="cut" />
+        <btn label="A long label that goes on in the next line where there is no room for it" id="long" />
+        <btn label="Half" id="half" :loading="page.sending" :percentage="page.done" />
+        <btn label="Wait" loading @click="page.saved += 1"><template #loading><text>Hold on</text></template></btn>
+        <btn aria-label="Mail" @click="page.saved += 1"><text>3 new</text></btn>
+        <btn label="Wide" spread />
+        <row class="gap-0"><btn label="Left" outline /><btn label="Next to it" outline joined :vertical="false" /></row>
+        <btn label="My size" class="w-60 px-8" />
+        <row class="gap-2"><box class="w-10 h-20" /><btn label="Tall" stretch /></row>
     </col>
 </template>

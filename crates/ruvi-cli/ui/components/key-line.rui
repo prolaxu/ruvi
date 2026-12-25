@@ -1,0 +1,21 @@
+<!-- What a key does: <key-line does="Search" ctrl label="F" />. -->
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub does: String,
+    pub ctrl: bool,
+    pub shift: bool,
+    pub label: String,
+}
+</rscript>
+
+<template>
+    <row class="h-7 gap-1.5 items-center">
+        <col><text class="text-xs text-muted">{{ does }}</text></col>
+        <kbd v-if="ctrl" label="Ctrl" />
+        <kbd v-if="shift" label="Shift" />
+        <kbd :label="label" />
+    </row>
+</template>

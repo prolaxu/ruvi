@@ -1,0 +1,15 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "09:30:00")]
+    pub at: String,
+}
+</rscript>
+
+<template title="Office hours" height="330">
+    <col class="p-6 gap-3">
+        <time v-model="page.at" label="Call us" min="09:00" max="17:00" with-seconds clearable hint="From 9 to 5" />
+    </col>
+</template>

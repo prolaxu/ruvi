@@ -1,0 +1,21 @@
+<import src="ruvi:kit/buttons/fab" />
+<import src="ruvi:kit/buttons/fab-action" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub did: String,
+}
+</rscript>
+
+<template title="fab-action">
+    <col class="gap-4">
+        <text>Page</text>
+        <fab icon="add" aria-label="New">
+            <fab-action id="mail" icon="mail" label="Mail" color="positive" text-color="dark" @click="page.did = 'mail'" />
+            <fab-action id="left" icon="home" label="Left" label-position="left" square @click="page.did = 'left'" />
+            <fab-action id="bare" icon="star" aria-label="Star" @click="page.did = 'star'" />
+            <fab-action label="Off" disable @click="page.did = 'off'" />
+        </fab>
+    </col>
+</template>

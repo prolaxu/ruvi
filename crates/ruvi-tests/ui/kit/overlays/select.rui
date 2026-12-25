@@ -6,6 +6,25 @@
 pub struct Page {
     pub size: String,
     pub off: String,
+    pub more: bool,
+    pub pick: String,
+    pub bad: bool,
+    pub red: bool,
+    pub blue: bool,
+    pub cleared: u32,
+    #[ruvi(max = 30)]
+    pub many: Vec<Many>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Many {
+    pub name: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.many = (0..30).map(|n| Many { name: format!("n{n}") }).collect();
+    }
 }
 </rscript>
 
@@ -17,5 +36,17 @@ pub struct Page {
         </select>
         <select v-model="page.size" display="Shown" />
         <select v-model="page.off" label="Off" disable><text>Opened</text></select>
+        <col v-if="page.more" class="gap-4">
+            <select v-model="page.pick" label="Pick" placeholder="Nothing" hint="One of two" :error="page.bad" error-message="Not that" clearable color="negative" max-height="100" @clear="page.cleared += 1">
+                <template #prepend><icon name="home" /></template>
+                <select-option v-for="n in page.many" v-model="page.pick" :value="n.name" :label="n.name" />
+            </select>
+            <select v-model="page.off" label="Several" multiple :display="page.red ? 'Red' : ''" outlined dense>
+                <select-option label="Red" :selected="page.red" @click="page.red = !page.red" />
+                <select-option label="Blue" :selected="page.blue" @click="page.blue = !page.blue" />
+            </select>
+            <select v-model="page.off" label="Fixed" readonly loading filled rounded><text>Opened</text></select>
+            <select v-model="page.off" label="Bare" borderless square prefix="a" suffix="b" label-color="negative" bg-color="dark"><text>Bare list</text></select>
+        </col>
     </col>
 </template>

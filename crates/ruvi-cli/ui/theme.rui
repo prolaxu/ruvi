@@ -1,0 +1,11 @@
+<!-- The look of the tools window: the kit's, and what its pages share. -->
+<import src="ruvi:kit" />
+
+<style>
+    <!-- A line of a list, the bar above one, and what there is about its
+         picked line: beside it, or under it in a narrow window. -->
+    <class name="line" apply="h-6 px-2 gap-2 items-center rounded hover:bg-white/5" />
+    <class name="bar" apply="p-2 gap-1.5 items-center" />
+    <class name="detail" apply="p-3 gap-3 bg-surface" />
+    <class name="heading" apply="text-[11] font-semibold text-faint" />
+</style>

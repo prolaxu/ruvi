@@ -6,6 +6,8 @@ pub struct Page {
     pub open: bool,
     pub up: bool,
     pub picked: u32,
+    pub more: bool,
+    pub wide: bool,
 }
 </rscript>
 
@@ -18,5 +20,8 @@ pub struct Page {
         <box class="w-40 h-10" @click="page.up = true"><text>Up</text>
             <menu v-model="page.up" above><text>Over</text></menu>
         </box>
+        <row v-if="page.more" class="pl-10"><box id="host" class="w-80 h-10" @click="page.wide = true"><text>Wide</text>
+            <menu v-model="page.wide" fit align="right" offset="10" max-height="100" :auto-close="false" persistent><box class="h-[300]" @click="page.picked += 10"><text>Stay</text></box></menu>
+        </box></row>
     </col>
 </template>

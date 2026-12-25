@@ -1,0 +1,53 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 8)]
+    pub files: Vec<File>,
+    pub by_size: bool,
+    pub down: bool,
+}
+
+#[derive(ruvi::Item)]
+pub struct File {
+    pub name: String,
+    pub size: u32,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let all = [("notes.db", 81_920), ("app.rui", 4_310), ("icon.png", 18_204), ("main.rs", 212)];
+        self.files = all.map(|(n, size)| File { name: n.into(), size }).into();
+        self.sort();
+    }
+
+    pub fn sort_by(&mut self, size: bool) {
+        self.down = self.by_size == size && !self.down;
+        self.by_size = size;
+        self.sort();
+    }
+
+    fn sort(&mut self) {
+        match self.by_size {
+            true => self.files.sort_by_key(|f| f.size),
+            false => self.files.sort_by(|a, b| a.name.cmp(&b.name)),
+        }
+        if self.down {
+            self.files.reverse();
+        }
+    }
+}
+</rscript>
+
+<template title="Sort by a column" height="270">
+    <col class="p-6">
+        <markup-table>
+            <tr header>
+                <th label="Name" :sorted="!page.by_size" :descending="page.down" @click="page.sort_by(false)" />
+                <th label="Size" align="right" :sorted="page.by_size" :descending="page.down" @click="page.sort_by(true)" />
+            </tr>
+            <tr v-for="f in page.files"><td :label="f.name" /><td :label="bytes(f.size)" align="right" /></tr>
+        </markup-table>
+    </col>
+</template>

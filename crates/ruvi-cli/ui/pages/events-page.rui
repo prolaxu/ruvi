@@ -1,24 +1,54 @@
-<!-- What happened in the app, newest first, and what each event changed. -->
-<import src="ruvi:kit" />
+<!-- What happened in the app, newest first, what each event changed, and the
+     way back to it. -->
+<import src="../theme.rui" />
+<import src="../components/tool-btn.rui" />
+<import src="../components/find-box.rui" />
 <rscript src="../stores/tools.rs" />
 
 <template>
-    <col height="fill" class="p-3 gap-2">
-        <row class="gap-3 items-center">
-            <col><text class="text-xs text-muted">What happened, and the state it changed. Click one to put the app back to that moment.</text></col>
-            <btn dense outline :label="tools.stopped ? 'Go on' : 'Stop time'" @click="tools.stop_time" />
-            <btn dense outline label="Save as test" @click="tools.save_test" />
-            <btn dense flat label="Clear" @click="tools.clear_events" />
-        </row>
-        <text v-if="tools.moment != ''" class="text-xs text-info">{{ tools.moment }}</text>
-        <text v-if="tools.test_note != ''" class="text-xs text-info">{{ tools.test_note }}</text>
-        <scroll height="fill">
-            <row v-for="(e, i) in tools.events" virtual class="h-7 px-2 gap-3 items-center rounded-md hover:bg-white/5" @click="tools.go_back(i)">
-                <box class="h-px" :width="e.indent" />
-                <box v-if="e.name != ''" class="w-fit"><text class="text-[13] font-medium whitespace-nowrap" :color="e.color">{{ e.name }}</text></box>
-                <col><text class="text-xs text-muted whitespace-nowrap">{{ e.text }}</text></col>
-                <box class="w-fit"><text class="text-xs text-faint whitespace-nowrap">{{ e.note }}</text></box>
+    <row height="fill" class="flex-col md:flex-row">
+        <col height="fill" class="md:h-full">
+            <row class="bar">
+                <btn v-if="!tools.stopped" size="xs" outline color="info" icon="pause" label="Stop time" @click="tools.stop_time" />
+                <btn v-else size="xs" color="info" icon="play" label="Go on" @click="tools.stop_time" />
+                <find-box v-model="tools.find_event" placeholder="Find an event or a change" @change="tools.list_events" />
+                <tool-btn icon="schedule" :on="tools.hide_timers" label="Leave out timers" @click="tools.hide_timers = !tools.hide_timers; tools.list_events()" />
+                <btn size="xs" outline icon="save" label="Save as test" @click="tools.save_test" />
+                <tool-btn icon="delete" label="Clear (Ctrl+L)" @click="tools.clear_events" />
             </row>
+            <box v-if="tools.moment != ''" class="px-3 pb-2"><text class="text-xs text-info">{{ tools.moment }}</text></box>
+            <box v-if="tools.test_note != ''" class="px-3 pb-2"><text class="text-xs text-info">{{ tools.test_note }}</text></box>
+            <empty-state v-if="tools.events.len == 0" icon="history" :title="tools.find_event == '' ? 'Nothing happened yet' : 'Nothing found'"
+                         note="Clicks, keys, timers and what they change in the state are listed here." />
+            <scroll id="events" height="fill" class="px-1 pb-1">
+                <row v-for="(e, i) in tools.events" virtual class="line"
+                     :bg="e.picked ? #38bdf82e : #00000000" @click="tools.pick_event(i)">
+                    <box class="w-fit"><text class="text-xs font-medium whitespace-nowrap" :color="e.color">{{ e.name }}</text></box>
+                    <col><text class="text-xs font-mono text-muted truncate">{{ e.text }}</text></col>
+                    <box class="w-fit"><text class="text-[11] text-faint whitespace-nowrap">{{ e.note }}</text></box>
+                </row>
+            </scroll>
+        </col>
+        <scroll v-if="tools.events.len > 0" class="detail w-full h-full md:w-[400]">
+            <empty-state v-if="tools.event == 0" icon="history" title="No event picked"
+                         note="Choose one to see what it changed, and to put the app back to that moment." />
+            <col v-else class="gap-3">
+                <col class="gap-1">
+                    <text class="text-sm font-semibold text-text">{{ tools.event_title }}</text>
+                    <text v-if="tools.event_note != ''" class="text-xs" :color="tools.event_slow ? $warning : $muted">{{ tools.event_note }}</text>
+                </col>
+                <row class="gap-1.5 flex-wrap">
+                    <btn size="xs" color="info" icon="undo" label="Go back here" @click="tools.go_back" />
+                    <btn v-if="tools.event_element > 0" size="xs" outline icon="crosshairs" label="Show its element" @click="tools.show_event_element" />
+                </row>
+                <col class="gap-1">
+                    <text class="heading">CHANGES</text>
+                    <text v-if="tools.event_changes.len == 0" class="text-xs text-muted">It changed nothing in the state.</text>
+                    <box v-for="c in tools.event_changes" :class="{ 'bg-negative/10': c.kind == 'old', 'bg-positive/10': c.kind == 'new' }" class="px-2 py-0.5 rounded">
+                        <text class="text-xs font-mono" :color="c.color">{{ c.text }}</text>
+                    </box>
+                </col>
+            </col>
         </scroll>
-    </col>
+    </row>
 </template>

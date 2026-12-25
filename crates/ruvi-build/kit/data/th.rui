@@ -5,17 +5,31 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The name of the column.
     pub label: String,
+    /// The list is sorted by it: shows an arrow.
     pub sorted: bool,
+    /// The arrow points down.
     pub descending: bool,
+    /// `left`, `center` or `right`.
     #[ruvi(default = "left")]
     pub align: String,
+    /// Less space around it. The table's, if it isn't given.
+    #[ruvi(from = "markup-table")]
+    pub dense: bool,
+    /// The lines around it: `horizontal`, `vertical`, `cell` or `none`. The table's, if it isn't given.
+    #[ruvi(from = "markup-table", default = "none")]
+    pub separator: String,
 }
 </rscript>
 
 <template>
-    <row role="columnheader" class="min-h-6 gap-1 items-center rounded" :class="{ 'justify-end': align == 'right', 'justify-center': align == 'center' }">
-        <text class="text-xs font-semibold whitespace-nowrap" :color="sorted ? $text : $muted">{{ label }}</text>
-        <icon v-if="sorted" :name="descending ? 'arrow_downward' : 'arrow_upward'" class="text-[10] text-primary" />
+    <row role="columnheader" :aria-label="sorted ? label + (descending ? ', sorted down' : ', sorted up') : label" class="min-h-6 gap-1 items-center rounded"
+         :class="{ 'justify-end': align == 'right', 'justify-center': align == 'center', 'h-full px-3 py-2 rounded-none': separator == 'vertical' || separator == 'cell', 'px-2 py-0.5': dense && (separator == 'vertical' || separator == 'cell') }">
+        <box v-if="separator == 'vertical' || separator == 'cell'" class="absolute inset-y-0 -left-px w-px bg-line" />
+        <!-- At the end of a row, the arrow goes in front: the name stays over its numbers. -->
+        <icon v-if="align == 'right' && sorted" :name="descending ? 'arrow_downward' : 'arrow_upward'" class="text-[10] text-primary" />
+        <text class="text-xs font-semibold truncate" :color="sorted ? $text : $muted">{{ label }}</text>
+        <icon v-if="align != 'right' && sorted" :name="descending ? 'arrow_downward' : 'arrow_upward'" class="text-[10] text-primary" />
     </row>
 </template>

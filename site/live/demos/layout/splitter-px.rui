@@ -1,0 +1,21 @@
+<import src="ruvi:kit" />
+
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 140)]
+    pub side: f32,
+}
+</rscript>
+
+<template title="A side pane that keeps its width" height="260">
+    <col class="p-6">
+        <box class="rounded-xl border border-line bg-surface">
+            <splitter v-model="page.side" unit="px" reverse min="100" max="200" separator-aria-label="Width of the details">
+                <template #before><col class="p-4 h-48"><text class="body">The page takes the rest</text></col></template>
+                <template #after><col class="p-4 h-48"><text class="body">{{ round(page.side) }} pixels</text></col></template>
+            </splitter>
+        </box>
+    </col>
+</template>

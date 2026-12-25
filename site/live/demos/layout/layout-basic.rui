@@ -1,0 +1,14 @@
+<import src="ruvi:kit" />
+
+<template title="An app's frame" height="360">
+    <layout drawer-width="160">
+        <template #header><toolbar><toolbar-title title="Notes" /><space /><btn label="New" dense /></toolbar></template>
+        <template #drawer><col class="p-3"><item active><item-label label="All" /></item><item clickable><item-label label="Starred" /></item></col></template>
+        <page>
+            <heading title="All notes" sub="The page scrolls; the bars stay" />
+            <section title="This week" caption="Two notes"><text class="body">Buy bread. Call Ada.</text></section>
+            <section title="Earlier" caption="One note"><text class="body">Learn ruvi.</text></section>
+        </page>
+        <template #footer><box class="px-4 py-2"><text class="sub">3 notes</text></box></template>
+    </layout>
+</template>

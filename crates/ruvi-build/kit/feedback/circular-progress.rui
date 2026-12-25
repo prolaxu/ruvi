@@ -1,28 +1,56 @@
-<!-- A ring `value` full, from 0 to 1: <circular-progress :value="job.done"/>.
-     What it holds is shown in the middle; `indeterminate` just turns. -->
+<!-- A ring `value` full, from 0 to 1: <circular-progress :value="job.done"/>,
+     or from `min` to `max`. What it holds is shown in the middle, or how full
+     it is with `show-value`; `indeterminate` just turns. -->
 
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// How full it is, from `min` to `max`.
     #[ruvi(default = 0)]
     pub value: f32,
+    /// The `value` of an empty ring.
+    #[ruvi(default = 0)]
+    pub min: f32,
+    /// The `value` of a full one.
+    #[ruvi(default = 1)]
+    pub max: f32,
+    /// How full it is in the middle, as `40%`.
+    pub show_value: bool,
+    /// The size of that text, in pixels.
+    #[ruvi(default = 12)]
+    pub font_size: f32,
+    /// Its width and height, in pixels.
     #[ruvi(default = 48)]
     pub size: f32,
+    /// The width of the ring.
     #[ruvi(default = 5)]
     pub thickness: f32,
+    /// Its color: a token's name, or any color.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
+    /// The color of the part that isn't full.
     #[ruvi(default = "$track")]
     pub track: ruvi::Color,
+    /// The same as `track`, by its name in Quasar.
+    pub track_color: Option<ruvi::Color>,
+    /// The color inside the ring.
+    pub center_color: Option<ruvi::Color>,
+    /// Just turns, when nobody knows how long it takes.
     pub indeterminate: bool,
+    /// Jumps to a new `value`, instead of moving there.
+    pub instant_feedback: bool,
 }
 </rscript>
 
 <template>
-    <box role="progressbar" :aria-valuenow="round(value * 100)" aria-valuemin="0" aria-valuemax="100" arc="1" :width="size" :height="size" :border="thickness + ' ' + track">
-        <box class="justify-center items-center transition" :class="{ 'animate-spin': indeterminate }" :height="size"
-             :arc="indeterminate ? 0.25 : value" :border="thickness + ' ' + color"><slot /></box>
+    <box role="progressbar" :aria-valuenow="round(clamp((value - min) / (max - min) * 100, 0, 100))" aria-valuemin="0" aria-valuemax="100" arc="1" :width="size" :height="size"
+         :border="thickness + ' ' + (track_color.is_some() ? track_color : track)">
+        <box v-if="center_color.is_some()" class="absolute rounded-full" :left="thickness" :top="thickness" :width="size - 2 * thickness" :height="size - 2 * thickness" :bg="center_color" />
+        <box class="justify-center items-center" :class="{ 'animate-spin': indeterminate, 'transition': !instant_feedback }" :height="size"
+             :arc="indeterminate ? 0.25 : clamp((value - min) / (max - min), 0, 1)" :border="thickness + ' ' + color">
+            <slot><text v-if="show_value && !indeterminate" class="font-semibold text-text" :size="font_size">{{ round(clamp((value - min) / (max - min) * 100, 0, 100)) }}%</text></slot>
+        </box>
     </box>
 </template>

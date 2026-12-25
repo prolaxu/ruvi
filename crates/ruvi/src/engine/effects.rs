@@ -8,6 +8,8 @@ use std::time::Duration;
 /// Seconds of a full turn, and of one fade out and in.
 const SPIN_SECONDS: f64 = 0.9;
 const PULSE_SECONDS: f64 = 1.6;
+/// How long after a letter typed in a menu the next one adds to it.
+const SOUGHT: Duration = Duration::from_millis(800);
 /// Both start over together, so the clock can too.
 const CYCLE: f64 = SPIN_SECONDS * PULSE_SECONDS * 100.0;
 
@@ -58,16 +60,41 @@ impl<V: View> Engine<V> {
         moving
     }
 
-    /// Closes the overlays whose `timeout` is over. Returns when to look
-    /// again. The time stops while the pointer is on one.
+    /// Closes the overlays whose `timeout` is over, and runs a `@change` that
+    /// waited long enough. Returns when to look again. The time stops while
+    /// the pointer is on an overlay.
     pub fn timers(&mut self, now: Instant) -> Option<Instant> {
         let mut next = self.hold(now);
+        if let Some((wait, again)) = self.view.late(false) {
+            let since = self.edited.filter(|_| !again).unwrap_or(now);
+            self.edited = Some(since);
+            let end = since + Duration::from_secs_f32(wait);
+            if end <= now {
+                self.view.late(true);
+                self.sync();
+                self.redraw = true;
+            } else {
+                next = Some(next.map_or(end, |n| n.min(end)));
+            }
+        }
+        if !self.sought.0.is_empty() {
+            // Letters typed in a menu belong together for a moment only.
+            let end = *self.sought.1.get_or_insert(now) + SOUGHT;
+            match end <= now {
+                true => self.sought.0.clear(),
+                false => next = Some(next.map_or(end, |n| n.min(end))),
+            }
+        }
         for (k, l) in self.view.meta().layers.iter().enumerate() {
             if l.timeout <= 0.0 {
                 continue;
             }
-            let held =
-                self.is_open(l) && (l.boxes.0 + 1..l.boxes.1).any(|i| self.hit(i, self.cursor));
+            // Not while the pointer or the keyboard is on it.
+            let focus = self.motion.focus.filter(|_| self.motion.focus_visible);
+            let focus = focus.map(|f| self.view.meta().interactive[f].index);
+            let held = self.is_open(l)
+                && ((l.boxes.0 + 1..l.boxes.1).any(|i| self.hit(i, self.cursor))
+                    || focus.is_some_and(|i| l.has_box(i)));
             if !self.is_open(l) {
                 self.opened[k] = None;
                 continue;

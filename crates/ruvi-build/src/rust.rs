@@ -6,6 +6,7 @@
 
 use proc_macro2::{TokenStream, TokenTree};
 use quote::ToTokens;
+use syn::ext::IdentExt;
 use syn::{Fields, FnArg, ImplItem, Item, ReturnType, Type, Visibility};
 
 /// What a field holds or a method returns, as far as `.rui` is concerned.
@@ -44,8 +45,16 @@ pub struct Field {
     /// `#[ruvi(default = ...)]` on a prop, as `.rui` text: `"primary"` is
     /// `primary`, `false` is `false`.
     pub default: Option<String>,
+    /// `#[ruvi(from = "list table")]` on a prop: the components around that
+    /// it takes its value from when it isn't given.
+    pub from: Vec<String>,
+    /// Its line in the file.
+    pub line: usize,
     /// A `computed` list, worked out again after every change; see `setup`.
     pub computed: bool,
+    /// What is wrong in its `#[ruvi(...)]`: said for a prop; for others the
+    /// derive says it.
+    pub wrong: Option<String>,
 }
 
 /// What a method body reads from `self`.
@@ -205,8 +214,17 @@ fn read_struct(st: &syn::ItemStruct, s: &Source) -> Struct {
         for f in &f.named {
             let mut max = None;
             let mut default = None;
+            let mut from = Vec::new();
+            let mut wrong = None;
             for a in f.attrs.iter().filter(|a| a.path().is_ident("ruvi")) {
-                let _ = a.parse_nested_meta(|m| {
+                let r = a.parse_nested_meta(|m| {
+                    if kind == Kind::Props
+                        && !["default", "from"].iter().any(|k| m.path.is_ident(k))
+                    {
+                        return Err(m.error(
+                            "a prop takes #[ruvi(default = ...)] and #[ruvi(from = \"...\")]",
+                        ));
+                    }
                     if m.path.is_ident("max") {
                         let v: syn::LitInt = m.value()?.parse()?;
                         max = v.base10_parse().ok();
@@ -214,17 +232,29 @@ fn read_struct(st: &syn::ItemStruct, s: &Source) -> Struct {
                         let e: syn::Expr = m.value()?.parse()?;
                         if m.path.is_ident("default") {
                             default = Some(ruvi_text(&e));
+                        } else if m.path.is_ident("from") {
+                            let tags = ruvi_text(&e);
+                            from = tags.split_whitespace().map(str::to_string).collect();
                         }
                     }
                     Ok(())
                 });
+                wrong = wrong.or(r.err().map(|e| e.to_string()));
             }
             fields.push(Field {
-                name: f.ident.as_ref().map(|i| i.to_string()).unwrap_or_default(),
+                // `r#type` is written `type`.
+                name: f
+                    .ident
+                    .as_ref()
+                    .map(|i| i.unraw().to_string())
+                    .unwrap_or_default(),
                 public: public(&f.vis),
                 ty: classify(&f.ty),
                 max,
                 default,
+                from,
+                wrong,
+                line: s.line + f.ident.as_ref().map_or(1, |i| i.span().start().line) - 1,
                 computed: f.attrs.iter().any(is_computed),
             });
         }

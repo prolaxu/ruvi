@@ -4,6 +4,7 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The name of the key.
     pub label: String,
 }
 </rscript>

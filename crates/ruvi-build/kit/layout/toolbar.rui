@@ -4,14 +4,21 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// What it is filled with.
     #[ruvi(default = "$surface")]
     pub color: ruvi::Color,
+    /// Less space around it.
     pub dense: bool,
+    /// Starts further in, for a second bar under one that starts with a button.
+    pub inset: bool,
+    /// What doesn't fit goes on in a second line, for a bar with many buttons.
+    pub wrap: bool,
 }
 </rscript>
 
 <template>
-    <row role="toolbar" class="h-14 px-4 gap-3 items-center" :class="{ 'h-11 px-3 gap-2': dense }" :bg="color">
+    <row role="toolbar" class="h-14 px-4 gap-3 items-center"
+         :class="{ 'h-11 px-3 gap-2': dense, 'pl-15': inset, 'h-auto min-h-14 py-2 flex-wrap': wrap && !dense, 'h-auto min-h-11 py-1.5 flex-wrap': wrap && dense }" :bg="color">
         <slot />
     </row>
 </template>

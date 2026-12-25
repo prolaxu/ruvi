@@ -1,8 +1,14 @@
 <import src="ruvi:kit/layout/toolbar" />
+<import src="ruvi:kit/layout/toolbar-title" />
+<import src="ruvi:kit/layout/space" />
+<import src="ruvi:kit/buttons/btn" />
 
 <template title="toolbar">
     <col class="gap-4">
         <toolbar id="bar"><text>Inbox</text></toolbar>
         <toolbar id="dense" dense color="primary"><text>Dense</text></toolbar>
+        <toolbar inset><text>Under it</text></toolbar>
+        <toolbar id="long"><toolbar-title title="A title that is much too long for a phone" /><space /><btn label="New" /><btn label="Share" /></toolbar>
+        <toolbar id="many" wrap><btn label="One" /><btn label="Two" /><btn label="Three" /><btn label="Four" /><btn label="Five" /></toolbar>
     </col>
 </template>

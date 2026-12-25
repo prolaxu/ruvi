@@ -117,6 +117,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 self.component_def(node, name)?;
             }
         }
+        self.check_from(module_ok)?;
 
         let (title, width, height, min_width, min_height, resizable, background, focus_color);
         let (mut app_id, mut icon) = (None, None);

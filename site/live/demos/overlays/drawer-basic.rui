@@ -1,0 +1,25 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub left: bool,
+    pub right: bool,
+}
+</rscript>
+
+<template title="From the side" height="320">
+    <row class="p-6 gap-3">
+        <btn label="Menu" icon="menu" @click="page.left = true" />
+        <btn label="Details" outline @click="page.right = true" />
+        <drawer v-model="page.left" width="220">
+            <list padding>
+                <item clickable @click="page.left = false"><item-label label="Inbox" /></item>
+                <item clickable @click="page.left = false"><item-label label="Settings" /></item>
+            </list>
+        </drawer>
+        <drawer v-model="page.right" side="right" width="220">
+            <col class="p-5"><text class="body">Click outside, or press Esc, to close it.</text></col>
+        </drawer>
+    </row>
+</template>

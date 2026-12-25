@@ -1,0 +1,19 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "Not sent")]
+    pub did: String,
+}
+</rscript>
+
+<template title="A button and a menu" height="240">
+    <row class="p-6 gap-4 items-center flex-wrap">
+        <btn-dropdown label="Send" icon="send" split align="right" @main="page.did = 'Sent'">
+            <menu-item label="Tomorrow" @click="page.did = 'Tomorrow'" />
+            <menu-item label="On Monday" @click="page.did = 'On Monday'" />
+        </btn-dropdown>
+        <text class="text-sm text-muted">{{ page.did }}</text>
+    </row>
+</template>

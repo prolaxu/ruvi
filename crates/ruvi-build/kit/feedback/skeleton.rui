@@ -1,19 +1,42 @@
-<!-- A gray block standing in while something loads: kind="text", "rect" or "circle".
+<!-- A gray block standing in while something loads: kind="text", "rect", "circle",
+     or the shape of a component, like "btn". height="60" sets another height.
      It fades in and out; `still` stops that. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// `text`, `rect` or `circle`, or the size and shape of a component:
+    /// `btn`, `badge`, `chip`, `avatar`, `input`, `checkbox` or `toggle`.
     #[ruvi(default = "text")]
     pub kind: String,
+    /// Pixels, or a part like `50%`.
     #[ruvi(default = "100%")]
     pub width: String,
+    /// In pixels, if not that of its `kind`.
+    pub height: Option<f32>,
+    /// Without round corners.
+    pub square: bool,
+    /// A line around it.
+    pub bordered: bool,
+    /// Doesn't fade in and out.
     pub still: bool,
 }
 </rscript>
 
 <template>
-    <box aria-hidden="true" class="h-3.5 rounded-md bg-white/10 animate-pulse" :width="width"
-         :class="{ 'h-24 rounded-xl': kind == 'rect', 'max-w-10 h-10 rounded-full': kind == 'circle', 'animate-none': still }" />
+    <box aria-hidden="true" class="h-3.5 rounded-md bg-white/10 animate-pulse" :width="width" :height="height"
+         :class="{
+             'h-24 rounded-xl': kind == 'rect',
+             'max-w-10 h-10 rounded-full': kind == 'circle' || kind == 'avatar',
+             'max-w-24 h-10 rounded-[10]': kind == 'btn',
+             'max-w-12 h-5 rounded-full': kind == 'badge',
+             'max-w-20 h-8 rounded-full': kind == 'chip',
+             'h-[42] rounded-[10]': kind == 'input',
+             'max-w-[18] h-[18] rounded-[5]': kind == 'checkbox',
+             'max-w-[38] h-[22] rounded-full': kind == 'toggle',
+             'rounded-none': square,
+             'border border-line': bordered,
+             'animate-none': still
+         }" />
 </template>

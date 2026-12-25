@@ -1,0 +1,17 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 2)]
+    pub notes: u32,
+}
+</rscript>
+
+<template title="A floating button" height="220">
+    <col class="p-6 gap-2">
+        <text class="h2">Notes</text>
+        <text class="text-sm text-muted">{{ page.notes }} notes. The button stays in its corner.</text>
+        <fab icon="add" label="New note" @click="page.notes += 1" />
+    </col>
+</template>

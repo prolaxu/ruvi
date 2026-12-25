@@ -1,19 +1,30 @@
-<!-- A panel sliding over the page from a side: <drawer v-model="ui.nav" side="left">. -->
+<!-- A panel over the page at a side: <drawer v-model="ui.nav" side="left">.
+     In a narrow window it leaves some of the page in sight, to close it. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// Whether it is open.
     pub model: bool,
+    /// `left` or `right`.
     #[ruvi(default = "left")]
     pub side: String,
+    /// Its width, in pixels.
     #[ruvi(default = "300")]
     pub width: String,
+    /// A click outside or Esc doesn't close it.
+    pub persistent: bool,
+    /// A line around it.
+    #[ruvi(default = true)]
+    pub bordered: bool,
+    /// A shadow over the page.
+    pub elevated: bool,
 }
 </rscript>
 
 <template>
-    <overlay v-if="model" :position="side" @close="model = false">
-        <scroll class="h-full p-4 gap-1 bg-surface border border-line" :width="width"><slot /></scroll>
+    <overlay v-if="model" :position="side" :persistent="persistent" @close="model = false">
+        <scroll class="h-full p-4 gap-1 bg-surface" :class="{ 'border border-line': bordered, 'shadow-lift': elevated }" :width="width"><slot /></scroll>
     </overlay>
 </template>

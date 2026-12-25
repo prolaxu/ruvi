@@ -1,11 +1,18 @@
-<!-- A small number with a label above it. -->
+<!-- A number with a label above it, and what to know about it under it:
+     <stat label="Orders" value="1,284" caption="12 more than last week"/>. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// What it counts.
     pub label: String,
+    /// The number, or any text.
     pub value: String,
+    /// A smaller line under the number.
+    #[ruvi(default = "")]
+    pub caption: String,
+    /// The color of the number.
     #[ruvi(default = "$text")]
     pub color: ruvi::Color,
 }
@@ -15,5 +22,6 @@ pub struct Props {
     <col class="w-fit min-w-[90] gap-0.5">
         <text class="label">{{ label }}</text>
         <text class="text-[22] font-semibold" :color="color">{{ value }}</text>
+        <text v-if="caption != ''" class="text-xs text-muted">{{ caption }}</text>
     </col>
 </template>

@@ -4,16 +4,26 @@
 #[derive(ruvi::Store)]
 pub struct Page {
     pub tall: bool,
+    pub other: bool,
+    pub bare: bool,
 }
 </rscript>
 
 <template title="layout">
-    <layout drawer-width="300">
-        <template #header><text>Header</text></template>
-        <template #drawer><text>Drawer</text></template>
-        <text>Page</text>
-        <box v-if="page.tall" class="h-[2000]" />
-        <text>End</text>
-        <template #footer><text>Footer</text></template>
-    </layout>
+    <col>
+        <layout v-if="!page.other && !page.bare" drawer-width="300">
+            <template #header><text>Header</text></template>
+            <template #drawer><text>Drawer</text></template>
+            <text>Page</text>
+            <box v-if="page.tall" class="h-[2000]" />
+            <text>End</text>
+            <template #footer><text>Footer</text></template>
+        </layout>
+        <layout v-if="page.other" drawer-width="300" drawer-side="right" bordered>
+            <template #header><text>Head</text></template>
+            <template #drawer><text>Right</text></template>
+            <text>Main</text>
+        </layout>
+        <layout v-if="page.bare"><text>Only a page</text></layout>
+    </col>
 </template>

@@ -4,5 +4,11 @@
     <col class="gap-4">
         <badge label="New" color="positive" />
         <badge label="Beta" outline />
+        <badge label="Dark" text-color="warning" />
+        <badge label="Faint" transparent />
+        <box id="host" class="w-40 h-10 bg-surface"><badge id="count" label="9" floating color="negative" /></box>
+        <badge label="A badge with a text that is longer than the window is wide, so it ends in dots" id="cut" />
+        <badge label="A badge with a text that is longer than the window is wide, but goes on" id="long" multi-line />
+        <badge id="own"><text>Inside</text></badge>
     </col>
 </template>

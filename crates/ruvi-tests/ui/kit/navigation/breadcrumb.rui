@@ -4,6 +4,7 @@
 #[derive(ruvi::Store)]
 pub struct Page {
     pub went: u32,
+    pub more: bool,
 }
 </rscript>
 
@@ -11,5 +12,10 @@ pub struct Page {
     <col class="gap-4">
         <breadcrumb label="Home" @click="page.went += 1" />
         <breadcrumb label="Here" last />
+        <col v-if="page.more" class="gap-4">
+            <breadcrumb label="Icon" icon="home" separator="|" separator-color="negative" gutter="none" @click="page.went += 1" />
+            <breadcrumb label="Active" active-color="positive" last />
+            <breadcrumb label="Off" disable last @click="page.went += 100" />
+        </col>
     </col>
 </template>

@@ -1,0 +1,14 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub bio: String,
+}
+</rscript>
+
+<template title="A limit and a hint" height="250">
+    <col class="p-6">
+        <textarea v-model="page.bio" label="About you" rows="3" counter maxlength="120" clearable hint="Shown on your page" />
+    </col>
+</template>

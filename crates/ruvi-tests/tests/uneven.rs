@@ -142,3 +142,10 @@ fn rows_come_and_go() {
 fn it_holds_against_random_use() {
     page().monkey(3, 300);
 }
+
+#[test]
+fn holds_up_under_stress() {
+    crate::stress::stress(page, |ui, n| {
+        crate::stress::shuffle(&mut ui.page.posts, n, post)
+    });
+}

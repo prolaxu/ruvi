@@ -1,0 +1,25 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 1)]
+    pub at: i32,
+}
+</rscript>
+
+<template title="What to do in each step" height="300">
+    <col class="p-6">
+        <steps vertical>
+            <step v-model="page.at" index="1" title="Cart" caption="Two things">
+                <btn label="Next" dense @click="page.at = 2" />
+            </step>
+            <step v-model="page.at" index="2" title="Address" icon="home">
+                <btn label="Next" dense @click="page.at = 3" />
+            </step>
+            <step v-model="page.at" index="3" title="Pay" error caption="The card was refused" last>
+                <btn label="Try again" dense @click="page.at = 1" />
+            </step>
+        </steps>
+    </col>
+</template>

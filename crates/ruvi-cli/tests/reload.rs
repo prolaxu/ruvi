@@ -57,3 +57,55 @@ fn runs_again_after_a_change() {
     });
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_last_of_quick_saves_runs_and_a_new_one_stops_the_old_build() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dev-quick");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).expect("a folder");
+    let manifest =
+        "[package]\nname = \"dev-quick\"\nversion = \"0.1.0\"\nedition = \"2021\"\nbuild = \"build.rs\"\n[workspace]\n";
+    std::fs::write(dir.join("Cargo.toml"), manifest).expect("saved");
+    // It takes as long as the file says, and says when it began and ended.
+    let script = r#"fn main() {
+        println!("cargo:rerun-if-changed=wait.rs");
+        let s = std::fs::read_to_string("wait.rs").unwrap();
+        let s: u64 = s.trim_start_matches("//").parse().unwrap();
+        std::fs::write(format!("began-{s}"), "").unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(s));
+        std::fs::write(format!("ended-{s}"), "").unwrap();
+    }"#;
+    std::fs::write(dir.join("build.rs"), script).expect("saved");
+    std::fs::write(dir.join("wait.rs"), "//0").expect("saved");
+    save(&dir, "\"one\"");
+    let mut dev = Command::new(env!("CARGO_BIN_EXE_ruvi"))
+        .args(["dev", "--no-window", "--offline"])
+        .current_dir(&dir)
+        .env("CARGO_TARGET_DIR", dir.join("target"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("started");
+    let said = || std::fs::read_to_string(dir.join("said")).unwrap_or_default();
+    until("it runs", || said() == "one");
+    // How many builds that is, is for the test of `still`: here it would be
+    // up to how busy the computer is.
+    for n in 0..5 {
+        save(&dir, &format!("\"quick {n}\""));
+    }
+    until("the last one runs", || said() == "quick 4");
+
+    // Without stopping it, the next one would have to wait for its end.
+    std::fs::write(dir.join("wait.rs"), "//50").expect("saved");
+    until("it builds", || dir.join("began-50").exists());
+    std::fs::write(dir.join("wait.rs"), "//0").expect("saved");
+    save(&dir, "\"after\"");
+    until("the new one runs", || said() == "after");
+    assert!(!dir.join("ended-50").exists(), "the old one was stopped");
+
+    std::fs::write(dir.join("close"), "").expect("closed");
+    until("closing the app ends it", || {
+        dev.try_wait().expect("known").is_some()
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}

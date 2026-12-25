@@ -1,0 +1,13 @@
+<import src="ruvi:kit" />
+
+<template title="Chips" height="160">
+    <row class="p-6 gap-2 flex-wrap items-center">
+        <chip label="Plain" />
+        <chip label="Selected" selected />
+        <chip label="Outline" outline color="positive" />
+        <chip label="With an icon" icon="star" />
+        <chip label="Square" square />
+        <chip label="Text color" text-color="warning" />
+        <chip label="Disabled" disable />
+    </row>
+</template>

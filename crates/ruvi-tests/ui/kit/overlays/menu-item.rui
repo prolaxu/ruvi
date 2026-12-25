@@ -4,6 +4,7 @@
 #[derive(ruvi::Store)]
 pub struct Page {
     pub renamed: u32,
+    pub more: bool,
 }
 </rscript>
 
@@ -12,5 +13,8 @@ pub struct Page {
         <menu-item label="Rename" caption="F2" icon="edit" @click="page.renamed += 1" />
         <menu-item label="Delete" color="negative" />
         <menu-item label="Off" disable @click="page.renamed += 1" />
+        <col v-if="page.more" class="gap-4">
+            <menu-item label="On" icon="add" active dense><text>Ctrl+S</text></menu-item>
+        </col>
     </col>
 </template>

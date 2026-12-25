@@ -1,0 +1,18 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "card")]
+    pub pay: String,
+}
+</rscript>
+
+<template title="Radio buttons" height="190">
+    <col class="p-6 gap-2">
+        <radio v-model="page.pay" val="card" label="By card" />
+        <radio v-model="page.pay" val="bank" label="By bank transfer" />
+        <radio v-model="page.pay" val="cash" label="In cash" />
+        <text class="text-sm text-muted">Paying with: {{ page.pay }}</text>
+    </col>
+</template>

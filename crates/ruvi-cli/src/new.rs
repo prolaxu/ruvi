@@ -34,14 +34,13 @@ pub fn run(args: &[String]) -> ExitCode {
         return fail(e);
     }
     git(Path::new(dir));
-    // `ruvi dev` is not on every system.
-    let (start, does) = match cfg!(unix) {
-        true => ("ruvi dev", "opens it, and again after each change"),
-        false => ("cargo run", "opens it"),
-    };
     println!("{} {}\n", green("Created"), bold(dir));
     println!("  {}", cyan(format!("cd {dir}")));
-    println!("  {}     {}", cyan(start), dim(does));
+    println!(
+        "  {}     {}",
+        cyan("ruvi dev"),
+        dim("opens it, and again after each change")
+    );
     println!(
         "  {}   {}\n",
         cyan("cargo test"),

@@ -1,0 +1,14 @@
+<import src="ruvi:kit" />
+
+<template title="Buttons and pictures" height="290">
+    <col class="p-6 gap-3">
+        <banner text="You have lost the connection. This app is offline." color="warning" icon="warning">
+            <template #action><btn label="Dismiss" flat dense /><btn label="Try again" flat dense /></template>
+        </banner>
+        <banner text="Ada wants to join" :rounded="false" inline-actions>
+            <template #avatar><avatar label="Ada" size="sm" /></template>
+            <template #action><btn label="Let in" dense /></template>
+        </banner>
+        <banner color="positive" icon="check"><text class="text-sm text-positive">Your own content goes inside.</text></banner>
+    </col>
+</template>

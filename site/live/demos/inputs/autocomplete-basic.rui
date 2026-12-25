@@ -1,0 +1,34 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub city: String,
+    #[ruvi(max = 5)]
+    pub matches: Vec<City>,
+}
+
+#[derive(ruvi::Item)]
+pub struct City {
+    pub name: String,
+}
+
+impl Page {
+    pub fn search(&mut self) {
+        const ALL: [&str; 8] = [
+            "Athens", "Berlin", "Bern", "Kathmandu", "Lisbon", "London", "Oslo", "Tokyo",
+        ];
+        let query = ruvi::Query::new(&self.city);
+        let found = ALL.into_iter().filter(|c| query.matches(c)).take(5);
+        self.matches = found.map(|c| City { name: c.into() }).collect();
+    }
+}
+</rscript>
+
+<template title="Suggestions while typing" height="300">
+    <col class="p-6">
+        <autocomplete v-model="page.city" label="City" placeholder="Try an o" :empty="page.matches.len == 0" @change="page.search">
+            <select-option v-for="c in page.matches" v-model="page.city" :value="c.name" :label="c.name" />
+        </autocomplete>
+    </col>
+</template>

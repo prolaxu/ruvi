@@ -1,0 +1,19 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = true)]
+    pub wifi: bool,
+    pub alarm: bool,
+    pub off: bool,
+}
+</rscript>
+
+<template title="Switches" height="170">
+    <col class="p-6 gap-2">
+        <toggle v-model="page.wifi" label="Wi-Fi" />
+        <toggle v-model="page.alarm" label="Alarm" color="negative" />
+        <toggle v-model="page.off" label="Not available" disable />
+    </col>
+</template>

@@ -1,0 +1,23 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub open: bool,
+    #[ruvi(default = true)]
+    pub lines: bool,
+    pub wrap: bool,
+}
+</rscript>
+
+<template title="A menu that stays open" height="250">
+    <row class="p-6">
+        <box class="w-fit">
+            <btn label="View" outline icon-right="expand_more" @click="page.open = true" />
+            <menu v-model="page.open" :auto-close="false" offset="10">
+                <menu-item label="Line numbers" :active="page.lines" @click="page.lines = !page.lines"><kbd label="Ctrl+L" /></menu-item>
+                <menu-item label="Wrap lines" :active="page.wrap" @click="page.wrap = !page.wrap"><kbd label="Ctrl+W" /></menu-item>
+            </menu>
+        </box>
+    </row>
+</template>

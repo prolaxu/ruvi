@@ -1,17 +1,31 @@
-<!-- Buttons at the bottom of a card; align="left", "right" or "center". -->
+<!-- Buttons at the bottom of a card, side by side or `vertical`;
+     align="left", "right", "center", "between", "around" or "evenly". -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// `left`, `center` or `right`; side by side also `between`, `around` or
+    /// `evenly`.
     #[ruvi(default = "right")]
     pub align: String,
+    /// Below each other.
+    pub vertical: bool,
 }
 </rscript>
 
 <template>
     <row class="px-4 py-3 gap-2 items-center flex-wrap"
-         :class="{ 'justify-end': align == 'right', 'justify-center': align == 'center' }">
+         :class="{
+             'justify-end': align == 'right' && !vertical,
+             'justify-center': align == 'center' && !vertical,
+             'justify-between': align == 'between',
+             'justify-around': align == 'around',
+             'justify-evenly': align == 'evenly',
+             'flex-col flex-nowrap items-start': vertical,
+             'items-center': align == 'center' && vertical,
+             'items-end': align == 'right' && vertical
+         }">
         <slot />
     </row>
 </template>

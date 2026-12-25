@@ -1,0 +1,34 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 5)]
+    pub todos: Vec<Todo>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Todo {
+    pub title: String,
+    pub done: bool,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let all = ["Write the template", "Add a store", "Ship it"];
+        self.todos = all.map(|t| Todo { title: t.into(), done: false }).into();
+        self.todos[0].done = true;
+    }
+
+    pub fn left(&self) -> usize {
+        self.todos.iter().filter(|t| !t.done).count()
+    }
+}
+</rscript>
+
+<template title="In a list" height="210">
+    <col class="p-6 gap-2">
+        <checkbox v-for="t in page.todos" v-model="t.done" :label="t.title" />
+        <text class="text-sm text-muted">{{ page.left }} left</text>
+    </col>
+</template>

@@ -73,3 +73,8 @@ fn a_toast_leaves_what_is_under_it_usable() {
     s.press(NamedKey::Escape);
     assert!(!s.ui().page.toast, "Esc runs its @close");
 }
+
+#[test]
+fn holds_up_under_stress() {
+    crate::stress::stress(screen, |_, _| {});
+}

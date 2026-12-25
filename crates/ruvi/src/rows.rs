@@ -47,6 +47,8 @@ impl Rows {
 
     /// Row `i` turned out to be this tall.
     pub(crate) fn set(&mut self, i: usize, h: f32) {
+        // Sums would never get rid of one that is no number.
+        let h = if h.is_finite() { h.max(0.0) } else { 0.0 };
         let was = std::mem::replace(&mut self.each[i], h);
         if was == h {
             return;
@@ -145,5 +147,18 @@ mod tests {
         r.set(0, 9.0);
         r.fit(1, 50.0);
         assert_eq!(r.top(1), 40.0, "another width");
+    }
+
+    #[test]
+    fn a_height_that_is_no_number_spoils_nothing() {
+        let mut r = Rows::default();
+        r.fit(3, 100.0);
+        r.set(0, 10.0);
+        r.set(1, f32::NAN);
+        r.set(2, -5.0);
+        assert!(r.top(3).is_finite() && r.top(3) >= 10.0, "{}", r.top(3));
+        r.set(1, 20.0);
+        r.set(2, 30.0);
+        assert_eq!(r.top(3), 60.0);
     }
 }

@@ -1,11 +1,57 @@
-<!-- Buttons joined in a row: <btn-group><btn label="A"/><btn label="B"/></btn-group> -->
+<!-- Buttons joined in a row: <btn-group><btn label="A"/><btn label="B"/></btn-group>.
+     What is set on the group, like color="secondary" or `outline`, is the same
+     for all buttons in it, unless one has its own. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
-pub struct Props {}
+pub struct Props {
+    /// The color of its buttons: a token's name, or any color.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    /// The color of what is on them.
+    #[ruvi(default = "$on-primary")]
+    pub text_color: ruvi::Color,
+    /// No fill and no border.
+    pub flat: bool,
+    /// Only a border, not filled.
+    pub outline: bool,
+    /// They stay in place when pointed at.
+    pub unelevated: bool,
+    /// Fully round ends.
+    pub rounded: bool,
+    /// Without round corners.
+    pub square: bool,
+    /// `xs`, `sm`, `md`, `lg` or `xl`.
+    #[ruvi(default = "md")]
+    pub size: String,
+    /// Less space around what is on them.
+    pub dense: bool,
+    /// The icons over the text.
+    pub stack: bool,
+    /// As wide as there is room for, in equal parts.
+    pub spread: bool,
+    /// Below each other, all as wide.
+    pub vertical: bool,
+    /// Grayed out: no clicks, keys or focus.
+    pub disable: bool,
+    /// What tells its buttons that they are in one.
+    #[ruvi(default = true)]
+    pub joined: bool,
+}
 </rscript>
 
 <template>
-    <row role="group" class="w-fit gap-px rounded-[10] bg-line overflow-hidden *:rounded-none"><slot /></row>
+    <row role="group" class="w-fit gap-px rounded-[10] bg-line overflow-hidden *:rounded-none"
+         :class="{
+             'rounded-full': rounded && !vertical,
+             'rounded-3xl': rounded && vertical,
+             'rounded-none': square,
+             'gap-0 bg-transparent': flat || outline,
+             'w-full': spread,
+             'flex-col': vertical,
+             'pl-px': outline && !vertical,
+             'pt-px': outline && vertical
+         }"
+         :border="outline ? '1 ' + color : 'none'"><slot /></row>
 </template>

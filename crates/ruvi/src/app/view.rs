@@ -130,6 +130,13 @@ pub trait View {
     }
     /// The runtime changed the focused text (paste, cut): runs its `@change`.
     fn edited(&mut self) {}
+    /// The `@change` that waits for the typing to stop (`debounce`): how many
+    /// seconds, and whether there was an edit since this was last asked. With
+    /// `now`, runs it.
+    fn late(&mut self, now: bool) -> Option<(f32, bool)> {
+        let _ = now;
+        None
+    }
     /// The first row a virtual list (`Meta::lists` index) shows.
     fn window(&self, list: usize) -> usize {
         let _ = list;
@@ -183,5 +190,119 @@ pub trait View {
     fn image(&self, index: usize) -> Option<crate::ImageSrc<'_>> {
         let _ = index;
         None
+    }
+}
+
+/// A page whose type isn't known: for a program with many of them, which would
+/// otherwise have the whole engine in it once for each.
+// A method that is missing here would do nothing for them.
+#[deny(clippy::missing_trait_methods)]
+impl<V: View + ?Sized> View for Box<V> {
+    fn layout(
+        &mut self,
+        width: f32,
+        height: f32,
+        measure: &mut dyn FnMut(&str, f32, u16, f32) -> [f32; 2],
+    ) -> f32 {
+        (**self).layout(width, height, measure)
+    }
+    fn boxes(&self) -> &[BoxInstance] {
+        (**self).boxes()
+    }
+    fn texts(&self) -> &[TextLabel] {
+        (**self).texts()
+    }
+    fn meta(&self) -> &'static Meta {
+        (**self).meta()
+    }
+    fn dirty(&self) -> bool {
+        (**self).dirty()
+    }
+    fn sync(&mut self) -> bool {
+        (**self).sync()
+    }
+    fn effects(&self) -> Effects {
+        (**self).effects()
+    }
+    fn action(&mut self, id: &str, item: Option<usize>) -> bool {
+        (**self).action(id, item)
+    }
+    fn drag(&mut self, id: &str, ev: Drag, item: Option<usize>) -> bool {
+        (**self).drag(id, ev, item)
+    }
+    fn keydown(&mut self, id: &str, key: &str, item: Option<usize>) -> bool {
+        (**self).keydown(id, key, item)
+    }
+    fn context(&mut self, id: &str, item: Option<usize>) -> bool {
+        (**self).context(id, item)
+    }
+    fn set_pointer(&mut self, at: [f32; 2]) {
+        (**self).set_pointer(at)
+    }
+    fn set_caret(&mut self, at: [f32; 4]) -> bool {
+        (**self).set_caret(at)
+    }
+    fn focus_on(&mut self, path: &str) {
+        (**self).focus_on(path)
+    }
+    fn open_row(&self, layer: usize) -> Option<usize> {
+        (**self).open_row(layer)
+    }
+    fn set_open_row(&mut self, layer: usize, row: Option<usize>) -> bool {
+        (**self).set_open_row(layer, row)
+    }
+    fn close(&mut self, layer: usize) -> bool {
+        (**self).close(layer)
+    }
+    fn off(&self) -> &[bool] {
+        (**self).off()
+    }
+    fn key(&mut self, key: &crate::KeyPress) -> bool {
+        (**self).key(key)
+    }
+    fn editing(&mut self) -> Option<crate::Editing<'_>> {
+        (**self).editing()
+    }
+    fn edited(&mut self) {
+        (**self).edited()
+    }
+    fn late(&mut self, now: bool) -> Option<(f32, bool)> {
+        (**self).late(now)
+    }
+    fn window(&self, list: usize) -> usize {
+        (**self).window(list)
+    }
+    fn rows(&self, list: usize) -> Option<&crate::Rows> {
+        (**self).rows(list)
+    }
+    fn set_window(&mut self, list: usize, first: usize) -> bool {
+        (**self).set_window(list, first)
+    }
+    fn extent(&self, area: usize) -> f32 {
+        (**self).extent(area)
+    }
+    fn set_scrolled(&mut self, layer: usize, y: f32) {
+        (**self).set_scrolled(layer, y)
+    }
+    fn background(&mut self) {
+        (**self).background()
+    }
+    fn dev(&self) -> Option<&'static crate::dev::Info> {
+        (**self).dev()
+    }
+    fn dev_save(&self) -> crate::dev::Value {
+        (**self).dev_save()
+    }
+    fn dev_load(&mut self, from: &crate::dev::Value) {
+        (**self).dev_load(from)
+    }
+    fn dev_lists(&self, see: &mut dyn FnMut(&'static str, usize, usize, usize)) {
+        (**self).dev_lists(see)
+    }
+    fn aria(&self, index: usize) -> Option<crate::Aria> {
+        (**self).aria(index)
+    }
+    fn image(&self, index: usize) -> Option<crate::ImageSrc<'_>> {
+        (**self).image(index)
     }
 }

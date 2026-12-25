@@ -1,0 +1,37 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = true)]
+    pub tea: bool,
+    pub milk: bool,
+    pub like: bool,
+    pub small: bool,
+    #[ruvi(default = true)]
+    pub large: bool,
+}
+
+impl Page {
+    pub fn all(&self) -> bool {
+        self.tea && self.milk
+    }
+
+    pub fn set(&mut self, on: bool) {
+        (self.tea, self.milk) = (on, on);
+    }
+}
+</rscript>
+
+<template title="Some of them, icons and sizes" height="300">
+    <col class="p-6 gap-2">
+        <checkbox v-model="page.tea" label="Tea" />
+        <checkbox v-model="page.milk" label="Milk" />
+        <checkbox :model="page.all" @update:model="page.set($event)" :indeterminate="page.tea != page.milk" label="All of it" />
+        <checkbox v-model="page.like" label="I like it" checked-icon="favorite" unchecked-icon="favorite_border" color="negative" />
+        <row class="gap-6 flex-wrap">
+            <checkbox v-model="page.small" label="Small" size="sm" />
+            <checkbox v-model="page.large" label="Large" size="lg" left-label />
+        </row>
+    </col>
+</template>

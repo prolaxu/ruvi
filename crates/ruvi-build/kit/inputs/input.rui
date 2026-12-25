@@ -1,32 +1,113 @@
 <!-- A one-line text field, with its label inside as in Quasar:
-     <input v-model="form.name" label="Name"/>. `password` hides the text.
-     @submit runs on Enter, @change after each edit; Tab moves on, Esc leaves.
-     Add maxlength and autofocus as on any field. -->
+     <input v-model="form.name" label="Name"/>. @submit runs on Enter, @change
+     after each edit, @focus and @blur when the keyboard comes and goes; Tab
+     moves on, Esc leaves. Add autofocus as on any field. The slots prepend and
+     append put something in front of and after the text. -->
 <import src="ruvi:theme" />
+<import src="ruvi:kit/inputs/field-frame" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The text.
     pub model: String,
+    /// What it is for, inside the field.
     #[ruvi(default = "")]
     pub label: String,
+    /// Shown while it is empty.
     #[ruvi(default = "")]
     pub placeholder: String,
+    /// `text`, `password` (shows dots) or `number` (takes only digits, a sign
+    /// and a decimal mark).
+    #[ruvi(default = "text")]
+    pub r#type: String,
+    /// Shows dots instead of the text; can follow state, for a button that
+    /// shows it.
     pub password: bool,
+    /// Text in front of what is typed, like `$`.
+    #[ruvi(default = "")]
+    pub prefix: String,
+    /// Text after what is typed, like `kg`.
+    #[ruvi(default = "")]
+    pub suffix: String,
+    /// Help, under the field.
+    pub hint: Option<String>,
+    /// Shows the hint only while it has the keyboard.
+    pub hide_hint: bool,
+    /// Something is wrong: red, with `error_message` instead of the hint.
+    pub error: bool,
+    /// What is wrong, under the field.
+    pub error_message: Option<String>,
+    /// No icon when something is wrong.
+    pub no_error_icon: bool,
+    /// Counts the characters, under the field.
+    pub counter: bool,
+    /// The most characters it takes; 0 for any number.
+    #[ruvi(default = 0)]
+    pub maxlength: f32,
+    /// No room under the field while there is nothing to say there.
+    pub hide_bottom_space: bool,
+    /// Has a button that empties it, while there is something in it.
+    pub clearable: bool,
+    /// Shows a spinner.
+    pub loading: bool,
+    /// The color of the label and the border while it has the keyboard;
+    /// `$primary` if not given.
+    pub color: Option<ruvi::Color>,
+    /// The color of the label while it doesn't.
+    #[ruvi(default = "$muted")]
+    pub label_color: ruvi::Color,
+    /// The background.
+    pub bg_color: Option<ruvi::Color>,
+    /// Only a border, not filled.
+    pub outlined: bool,
+    /// Filled, without a border.
+    pub filled: bool,
+    /// Filled, and in its color while it has the keyboard.
+    pub standout: bool,
+    /// No border and no background.
+    pub borderless: bool,
+    /// Fully round ends.
+    pub rounded: bool,
+    /// Square corners.
+    pub square: bool,
+    /// Less tall: as tall as without a label.
     pub dense: bool,
+    /// It can be read, selected and copied, not changed.
+    pub readonly: bool,
+    /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It was emptied with its button.
+    Clear,
 }
 </rscript>
 
 <template>
-    <box v-model="model" class="px-3.5 rounded-[10] justify-center border border-line bg-surface-2 hover:border-[#3a4a75] transition-160 focus:bg-surface"
-         :height="dense || label == '' ? 42 : 52" :disabled="disable" :opacity="disable ? 0.5 : 1">
-        <box class="gap-0.5">
-            <text v-if="label != ''" class="text-[11] font-semibold whitespace-nowrap" :color="focused ? $primary : $muted">{{ label }}</text>
+    <box v-model="model" :accept="type == 'number' ? 'number' : 'text'" class="transition-160"
+         :class="{
+             'px-3.5 rounded-[10] border border-line bg-surface-2 hover:border-[#3a4a75] focus:bg-surface focus:border-primary': !(hint.is_some() || error_message.is_some() || counter || color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square),
+             'border-negative': error && !(hint.is_some() || error_message.is_some() || counter || color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square)
+         }"
+         :maxlength="maxlength" :readonly="readonly" :disabled="disable" :opacity="disable ? 0.5 : 1"
+         :aria-invalid="error" :aria-description="error && error_message != '' ? error_message : hint">
+        <field-frame :drawn="hint.is_some() || error_message.is_some() || counter || color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square" :active="focused" :dense="dense"
+                     :label="label" :label-color="label_color" :color="color" :bg-color="bg_color" :outlined="outlined"
+                     :filled="filled" :standout="standout" :borderless="borderless" :rounded="rounded" :square="square"
+                     :prefix="prefix" :suffix="suffix" :hint="hint" :hide-hint="hide_hint" :error="error"
+                     :error-message="error_message" :no-error-icon="no_error_icon" :hide-bottom-space="hide_bottom_space"
+                     :loading="loading"
+                     :counter="counter" :length="maxlength > 0 ? len(model) + ' / ' + maxlength : '' + len(model)"
+                     :clearable="clearable && model != '' && !readonly && !disable" @clear="model = ''; $emit('clear'); $emit('change')">
+            <template #prepend v-if="$slots.prepend"><slot name="prepend" /></template>
+            <template #append v-if="$slots.append"><slot name="append" /></template>
             <row class="items-center">
-                <text class="text-sm text-text whitespace-nowrap">{{ password ? mask(model) : model }}</text>
+                <text class="text-sm whitespace-nowrap" :color="standout && focused ? $on-primary : $text">{{ password || type == 'password' ? mask(model) : model }}</text>
                 <text class="text-sm text-faint whitespace-nowrap" v-if="model == ''">{{ placeholder }}</text>
             </row>
-        </box>
+        </field-frame>
     </box>
 </template>

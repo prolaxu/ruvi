@@ -1,30 +1,67 @@
-<!-- An item that opens to show more: <expansion-item label="Advanced">...</expansion-item> -->
+<!-- An item that opens to show more: <expansion-item label="Advanced">...</expansion-item>.
+     It keeps for itself whether it is open; with v-model="page.open" the page has that. For a list
+     where one at a time is open: :model="page.at == 'a'" @update:model="page.at = $event ? 'a' : ''".
+     <template #header> takes the place of the icon and the texts. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// What it is about.
+    #[ruvi(default = "")]
     pub label: String,
+    /// A smaller second line.
     #[ruvi(default = "")]
     pub caption: String,
+    /// Whether it is open, if the page is to know.
+    pub model: Option<bool>,
+    /// Open at the start, without a `v-model`.
+    pub default_opened: bool,
+    /// An icon in front of the text.
+    #[ruvi(default = "")]
+    pub icon: String,
+    /// Less space around it. The list's, if it isn't given.
+    #[ruvi(from = "list")]
+    pub dense: bool,
+    /// Grayed out: it can't be opened or closed.
+    pub disable: bool,
+    /// The icon while it is closed.
+    #[ruvi(default = "expand_more")]
+    pub expand_icon: String,
+    /// The icon while it is open.
+    #[ruvi(default = "expand_less")]
+    pub expanded_icon: String,
+    /// Without that icon.
+    pub hide_expand_icon: bool,
+    /// That icon goes in front.
+    pub switch_toggle_side: bool,
+    /// What is in it starts further in: 1 lines it up with the text next to an icon.
+    #[ruvi(default = 0)]
+    pub content_inset_level: f32,
 }
 
 /// Its own state: one copy per use.
 #[derive(ruvi::Store)]
 pub struct RuviExpansion {
+    /// Whether it is open; with `default-opened`, whether it is closed.
     pub open: bool,
 }
 </rscript>
 
 <template>
-    <col class="rounded-xl bg-surface border border-line">
-        <row class="pressable px-4 py-3 gap-3 items-center rounded-xl hover:bg-surface-2" :aria-expanded="open" @click="open = !open">
-            <col class="gap-0.5">
+    <col class="rounded-xl bg-surface border border-line" :opacity="disable ? 0.5 : 1">
+        <row class="pressable px-4 py-3 gap-3 items-center rounded-xl hover:bg-surface-2" :class="{ 'px-3 py-1.5 min-h-8': dense }" :disabled="disable"
+             :aria-expanded="model.is_some() ? model : open != default_opened"
+             @click="model = !(model.is_some() ? model : open != default_opened); open = !open">
+            <icon v-if="switch_toggle_side && !hide_expand_icon" :name="(model.is_some() ? model : open != default_opened) ? expanded_icon : expand_icon" class="text-sm text-muted" />
+            <row v-if="$slots.header" class="gap-3 items-center"><slot name="header" /></row>
+            <box v-if="icon != '' && !$slots.header" class="w-fit min-w-7 items-center"><icon :name="icon" class="text-lg text-muted" /></box>
+            <col v-if="!$slots.header" class="gap-0.5">
                 <text class="text-sm font-medium text-text">{{ label }}</text>
                 <text v-if="caption != ''" class="text-xs text-muted">{{ caption }}</text>
             </col>
-            <icon :name="open ? 'expand_less' : 'expand_more'" class="text-sm text-muted" />
+            <icon v-if="!switch_toggle_side && !hide_expand_icon" :name="(model.is_some() ? model : open != default_opened) ? expanded_icon : expand_icon" class="text-sm text-muted" />
         </row>
-        <col v-if="open" class="px-4 pb-4 gap-2"><slot /></col>
+        <col v-if="model.is_some() ? model : open != default_opened" class="px-4 pb-4 gap-2" :class="{ 'px-3 pb-3': dense }" :padding-left="(dense ? 12 : 16) + content_inset_level * 40"><slot /></col>
     </col>
 </template>

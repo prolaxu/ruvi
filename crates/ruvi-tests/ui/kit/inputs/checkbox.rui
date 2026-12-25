@@ -7,6 +7,18 @@ pub struct Page {
     pub red: bool,
     pub more: bool,
     pub off: bool,
+    pub all: bool,
+    pub some: bool,
+    pub heart: bool,
+    pub kept: bool,
+    #[ruvi(max = 3)]
+    pub rows: Vec<Line>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Line {
+    pub name: String,
+    pub on: bool,
 }
 </rscript>
 
@@ -15,5 +27,9 @@ pub struct Page {
         <checkbox v-model="page.on" label="Sync" />
         <checkbox v-if="page.more" v-model="page.red" label="Red" color="negative" dense />
         <checkbox v-model="page.off" label="Off" disable />
+        <checkbox v-if="page.more" id="all" v-model="page.all" label="All" :indeterminate="page.some" />
+        <checkbox v-if="page.more" id="heart" v-model="page.heart" label="Heart" checked-icon="favorite" unchecked-icon="favorite_border" left-label size="lg" />
+        <checkbox v-if="page.more" id="kept" v-model="page.kept" keep-color size="xs"><text class="text-sm">In a slot</text></checkbox>
+        <checkbox v-for="r in page.rows" v-model="r.on" :label="r.name" />
     </col>
 </template>

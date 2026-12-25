@@ -1,4 +1,5 @@
 <import src="ruvi:kit/inputs/input" />
+<import src="ruvi:kit/buttons/btn" />
 
 <rscript>
 #[derive(ruvi::Store)]
@@ -10,6 +11,33 @@ pub struct Page {
     pub zip: String,
     pub what: String,
     pub off: String,
+    pub price: String,
+    pub bad: bool,
+    pub why: String,
+    pub busy: bool,
+    pub changed: u32,
+    pub cleared: u32,
+    pub mail: String,
+    pub shown: bool,
+    #[ruvi(default = "fixed")]
+    pub fixed: String,
+    pub locked: bool,
+    #[ruvi(max = 3)]
+    pub rows: Vec<Line>,
+    pub looks: Looks,
+}
+
+#[derive(ruvi::Item)]
+pub struct Line {
+    pub text: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Looks {
+    pub a: String,
+    pub b: String,
+    pub c: String,
+    pub d: String,
 }
 </rscript>
 
@@ -20,5 +48,20 @@ pub struct Page {
         <input id="dense" v-model="page.city" label="City" dense />
         <input id="bound" v-model="page.zip" :label="page.what" />
         <input v-model="page.off" placeholder="Off" disable />
+        <input id="price" v-model="page.price" label="Price" type="number" prefix="$" suffix="each" hint="Before tax"
+               :error="page.bad" :error-message="page.why" counter maxlength="6" clearable :loading="page.busy"
+               @change="page.changed += 1" @clear="page.cleared += 1">
+            <template #prepend><icon name="star" class="text-sm" /></template>
+        </input>
+        <input id="mail" v-model="page.mail" label="Mail" :error="page.bad" error-message="No @ in it" no-error-icon hide-bottom-space
+               hint="Work" hide-hint :password="!page.shown">
+            <template #append><btn dense flat label="Show" @click="page.shown = !page.shown" /></template>
+        </input>
+        <input id="fixed" v-model="page.fixed" label="Fixed" :readonly="page.locked" clearable />
+        <input v-for="r in page.rows" v-model="r.text" label="Row" clearable />
+        <input id="outlined" v-model="page.looks.a" label="Outlined" outlined square label-color="info" />
+        <input id="filled" v-model="page.looks.b" label="Filled" filled bg-color="#102030" />
+        <input id="standout" v-model="page.looks.c" label="Standout" standout rounded color="info" />
+        <input id="borderless" v-model="page.looks.d" label="Borderless" borderless />
     </col>
 </template>

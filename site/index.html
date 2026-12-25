@@ -20,19 +20,19 @@ a { color: inherit; text-underline-offset: .2em; }
 .wrap { width: min(1180px, 100% - 2.5rem); margin-inline: auto; }
 code, pre { font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace; font-size: .86em; }
 
-.top { background: var(--peri); padding-bottom: 5rem; }
+.top { background: var(--peri); padding-bottom: 4rem; }
 .bar { display: flex; flex-wrap: wrap; gap: .25rem 1.75rem; align-items: baseline; padding-block: 1.4rem; }
 .bar b { font-size: 1.6rem; margin-right: auto; }
 .bar a { text-decoration: none; }
 .bar a:hover { text-decoration: underline; }
-h1 { font-size: clamp(2.6rem, 6.6vw, 5.2rem); line-height: .98; letter-spacing: -.035em; font-weight: 700; max-width: 14ch; margin: 3rem 0 1.5rem; }
+h1 { font-size: clamp(2.6rem, 6.6vw, 5.2rem); line-height: .98; letter-spacing: -.035em; font-weight: 700; max-width: 14ch; margin: 0 0 1.5rem; }
 .lead { font-size: 1.3rem; line-height: 1.45; max-width: 36rem; margin: 0 0 2rem; }
-.go { display: flex; flex-wrap: wrap; gap: .8rem; margin-bottom: 4rem; }
+.go { display: flex; flex-wrap: wrap; gap: .8rem; }
 .go a { padding: .7rem 1.25rem; border-radius: 12px; background: var(--ink); color: #fff; text-decoration: none; font-weight: 600; }
 .go a + a { background: none; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
 
 .pair { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
-.pair h2 { grid-column: 1 / -1; font-size: 1.125rem; font-weight: 600; letter-spacing: 0; max-width: none; margin: 0; }
+.pair h2 { grid-column: 1 / -1; }
 .src { margin: 0; background: var(--ink); color: var(--pale); border-radius: 14px; padding: 1.1rem 0; overflow-x: auto; line-height: 1.6; }
 .src > span { display: block; min-width: max-content; padding: 0 1.25rem; white-space: pre; }
 .src [data-part] { cursor: default; border-left: 4px solid #39446e; padding-left: calc(1.25rem - 4px); }
@@ -56,40 +56,101 @@ th { font-weight: 600; }
 thead th { border: 0; color: var(--quiet); font-weight: 400; }
 .note { color: var(--quiet); font-size: 1rem; margin-top: 1rem; }
 .shots { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2rem 1.25rem; margin-top: 2rem; }
-figure { margin: 0; grid-column: span 6; }
-figure:first-child { grid-column: 1 / -1; }
-figure img { display: block; width: 100%; height: auto; border-radius: 14px; }
+.shots figure { margin: 0; grid-column: span 6; }
+.shots figure:first-child { grid-column: 1 / -1; }
+.shots img { display: block; width: 100%; height: auto; border-radius: 14px; }
 figcaption { margin-top: .6rem; color: var(--quiet); font-size: 1rem; }
 footer { margin-top: 6rem; background: var(--ink); color: var(--pale); padding-block: 2.5rem; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem; }
 footer p { margin: 0 auto 0 0; }
 @media (max-width: 860px) {
   .pair, .two { grid-template-columns: minmax(0, 1fr); }
-  h1 { margin-top: 1.5rem; }
-  figure { grid-column: 1 / -1; }
+  .shots figure { grid-column: 1 / -1; }
   section { padding-top: 3.5rem; }
   .bar { gap: .9rem; font-size: .875rem; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 448px; gap: 2rem 4rem; align-items: center; padding-top: 1.5rem; }
+.hero .go { margin-bottom: 1.5rem; }
+.hero .cmdline { display: inline-flex; align-items: center; gap: .9rem; margin: 0; font: 500 .95rem/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.cmdline button { font: 500 .9rem/1 Bricolage, system-ui, sans-serif; color: inherit; background: #0b10201a; border: 0; border-radius: 8px; padding: .55rem .75rem; cursor: pointer; }
+.cmdline button:hover { background: #0b102033; }
+.app { margin: 0; }
+.app .demo { margin: 0; border: 0; box-shadow: 0 30px 60px -20px #0b102099; }
+/* The counter's window is 560 by 640; shown at four fifths of that. */
+.app .demo-stage { height: 512px; }
+.app .demo .demo-stage canvas { width: 560px; height: 640px; transform: scale(.8); transform-origin: 0 0; touch-action: manipulation; }
+.app figcaption { margin-top: .8rem; color: var(--ink); text-align: center; }
+.try { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 1.25rem 2rem; margin-top: 2rem; align-items: start; }
+.try [role="tablist"] { display: grid; gap: 4px; }
+.try [role="tab"] { font: 500 1.125rem/1.2 Bricolage, system-ui, sans-serif; text-align: left; color: var(--quiet); background: none; border: 0; border-radius: 10px; padding: .75rem 1rem; cursor: pointer; }
+.try [role="tab"]:hover { background: #7c8cff22; color: var(--ink); }
+.try [role="tab"][aria-selected="true"] { background: var(--ink); color: #fff; }
+.try .demo { margin: 0; }
+.try .demo-code pre > code { max-height: 340px; }
+.all { display: inline-block; margin-top: 1.5rem; font-weight: 600; }
+@media (max-width: 1020px) { .hero { grid-template-columns: minmax(0, 1fr); } .app { max-width: 448px; } }
+/* Narrower than its window at that size: it lays itself out instead. */
+@media (max-width: 490px) { .app .demo .demo-stage { height: 700px; } .app .demo .demo-stage canvas { width: 100%; height: 100%; transform: none; } .bar { gap: .4rem .8rem; } .bar b { flex: 1 0 60%; } .bar a { order: 2; } .bar a:last-child { order: 1; } }
+@media (max-width: 860px) { .try { grid-template-columns: minmax(0, 1fr); } .try [role="tablist"] { display: flex; flex-wrap: wrap; } .try [role="tab"] { padding: .6rem .8rem; font-size: 1rem; } .try [role="tab"] { white-space: nowrap; } }
 </style>
+<link rel="stylesheet" href="demo.css">
+<!-- The counter is at the top: fetch what it runs on along with the page. -->
+<link rel="modulepreload" href="live.js">
+<link rel="modulepreload" href="live/ruvi_live.js">
+<link rel="preload" href="live/ruvi_live_bg.wasm" as="fetch" type="application/wasm" crossorigin>
+<link rel="preload" href="live/Inter-Regular.ttf" as="fetch" crossorigin>
+<link rel="preload" href="live/Inter-SemiBold.ttf" as="fetch" crossorigin>
+<script type="module" src="live.js"></script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
     <nav class="bar" aria-label="Main">
       <b>ruvi</b>
-      <a href="docs/guide.html">Guide</a>
+      <a href="docs/start.html">Get started</a>
       <a href="docs/components.html">Components</a>
+      <a href="docs/guide.html">Guide</a>
       <a href="docs/reference.html">Reference</a>
       <a href="https://github.com/prolaxu/ruvi">GitHub</a>
     </nav>
+    <div class="hero">
+      <div>
     <h1>Native Rust apps, written like Vue</h1>
     <p class="lead">You write a template, a store and some styles. The compiler turns them into plain Rust that draws on the GPU. What you ship is one binary, with no browser inside.</p>
     <div class="go">
-      <a href="#start">Start an app</a>
-      <a href="docs/guide.html">Read the guide</a>
+      <a href="docs/start.html">Get started</a>
+      <a href="docs/components.html">Try the components</a>
     </div>
+    <p class="cmdline"><code>cargo install ruvi-cli</code><button type="button" id="copy">Copy</button></p>
+      </div>
+      <figure class="app">
+        <div class="demo" data-demo="counter" data-title="The counter app"><div class="demo-stage"></div></div>
+        <figcaption>A ruvi app, running in this page. Click it.</figcaption>
+      </figure>
+    </div>
+  </div>
+</header>
 
+<main class="wrap">
+  <section>
+    <h2>Try the components</h2>
+    <p>78 components for menus, tables, dialogs and forms, with Quasar's names. Each one runs right here, next to its source. The same file makes the native app.</p>
+    <div class="try">
+      <div role="tablist" aria-label="Examples" aria-orientation="vertical"></div>
+      <div>
+        <!-- example buttons/btn-basic: Buttons -->
+        <!-- example inputs/input-submit: To-do list -->
+        <!-- example data/table-sort: Sorted table -->
+        <!-- example inputs/slider-basic: Sliders -->
+        <!-- example overlays/dialog-basic: Dialog -->
+        <!-- example lists/list-virtual: 10,000 rows -->
+      </div>
+    </div>
+    <a class="all" href="docs/components.html">See all components</a>
+  </section>
+
+  <section>
     <div class="pair">
       <h2>Point at the marked code to see what it draws</h2>
 <pre class="src" aria-label="Part of the counter example's source"><span>&lt;<i>panel</i> title="COUNT"&gt;</span><span data-part="count" tabindex="0">    &lt;<i>text</i> class="text-6xl font-bold"&gt;<em>{{ counter.count }}</em>&lt;/<i>text</i>&gt;
@@ -116,10 +177,8 @@ footer p { margin: 0 auto 0 0; }
         <span data-part="history" style="left:7.5%;top:88.4%;width:33%;height:4.6%"></span>
       </div>
     </div>
-  </div>
-</header>
+  </section>
 
-<main class="wrap">
   <section id="start" class="two">
     <div>
       <h2>Start an app</h2>
@@ -159,7 +218,7 @@ ruvi dev</pre>
           <tr><th>Memory on a PC</th><td>36 MB</td><td>41 MB</td></tr>
           <tr><th>One frame on a PC</th><td>0.4 ms</td><td>0.5 ms</td></tr>
           <tr><th>One frame on a cheap phone</th><td>7.5 ms</td><td>17 ms</td></tr>
-          <tr><th>The binary on Linux</th><td>14 MB</td><td>15 MB</td></tr>
+          <tr><th>The binary on Linux</th><td>12 MB</td><td>13 MB</td></tr>
         </tbody>
       </table>
       <p class="note">Release builds, measured without a window. The PC has Intel UHD 770 graphics, the phone is a Galaxy A13. A frame has 16.7 ms at 60 frames a second.</p>
@@ -200,6 +259,43 @@ parts.forEach(p => {
   for (const e of ["pointerenter", "focus", "click"]) p.addEventListener(e, () => show(p.dataset.part));
 });
 show("steps");
+
+const copy = document.getElementById("copy");
+copy.addEventListener("click", async () => {
+  await navigator.clipboard.writeText("cargo install ruvi-cli");
+  copy.textContent = "Copied";
+  setTimeout(() => (copy.textContent = "Copy"), 1500);
+});
+
+// The examples, one at a time.
+const list = document.querySelector('.try [role="tablist"]');
+const shown = [...document.querySelectorAll(".try .demo")];
+const tabs = shown.map((demo, i) => {
+  const tab = document.createElement("button");
+  tab.type = "button";
+  tab.textContent = demo.dataset.title;
+  tab.setAttribute("role", "tab");
+  tab.id = `try-${i}`;
+  demo.setAttribute("role", "tabpanel");
+  demo.setAttribute("aria-labelledby", tab.id);
+  tab.addEventListener("click", () => pick(i));
+  tab.addEventListener("keydown", e => {
+    const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    const next = (i + by + shown.length) % shown.length;
+    pick(next);
+    tabs[next].focus();
+  });
+  list.append(tab);
+  return tab;
+});
+const pick = at => shown.forEach((demo, i) => {
+  demo.hidden = i !== at;
+  tabs[i].setAttribute("aria-selected", i === at);
+  tabs[i].tabIndex = i === at ? 0 : -1;
+});
+pick(0);
 </script>
 </body>
 </html>

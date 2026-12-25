@@ -22,9 +22,13 @@ pub(super) fn var_type(t: &RustTy) -> Option<(VarType, Access)> {
 
 impl Resolve for Scope<'_, '_, '_> {
     fn token(&self, name: &str) -> Result<[f32; 4], String> {
-        self.cx
-            .token_color(name)
-            .ok_or_else(|| format!("undefined color token '${name}'"))
+        self.cx.token_color(name).ok_or_else(|| match name {
+            "slots" if self.cx.frames.is_empty() => {
+                "$slots only works inside a component".to_string()
+            }
+            "slots" => "write which slot: $slots.header is true when it is given".to_string(),
+            _ => format!("undefined color token '${name}'"),
+        })
     }
 
     fn path(&self, path: &str) -> Result<(Sym, VarType), String> {
@@ -56,36 +60,38 @@ impl Resolve for Scope<'_, '_, '_> {
                 None => Err("'focused' can only be used inside a box with v-model".into()),
             };
         }
-        for a in cx.rows_around() {
-            if a.index.as_deref() == Some(path) {
-                return Ok((Sym::Index(a.list), VarType::F32));
+        if let Some((a, named)) = cx.row_named(parts[0]) {
+            if named == RowName::Index {
+                return match parts[..] {
+                    [_] => Ok((Sym::Index(a.list), VarType::F32)),
+                    _ => Err(format!("'{path}': {} is a row's index, a number", parts[0])),
+                };
             }
-            if parts[0] == a.item {
-                let l = &cx.lists[a.list];
-                // `g.tasks.len`: how many items a nested list has.
-                let member = path[a.item.len()..].trim_start_matches('.');
-                if let Some(sub) = member.strip_suffix(".len") {
-                    if l.subs.iter().any(|x| x.0 == sub) {
-                        return Ok((
-                            Sym::Item {
-                                list: a.list,
-                                field: format!("{sub}.len"),
-                                ty: VarType::F32,
-                                access: Access::Num,
-                                call: true,
-                            },
-                            VarType::F32,
-                        ));
-                    }
-                }
-                if member.is_empty() {
-                    let names: Vec<&str> = l.members.iter().map(|m| m.name.as_str()).collect();
-                    return Err(format!(
-                        "'{path}' is an item; use one of its fields: {}",
-                        names.join(", ")
+            let l = &cx.lists[a.list];
+            // `g.tasks.len`: how many items a nested list has.
+            let member = path[parts[0].len()..].trim_start_matches('.');
+            if let Some(sub) = member.strip_suffix(".len") {
+                if l.subs.iter().any(|x| x.0 == sub) {
+                    return Ok((
+                        Sym::Item {
+                            list: a.list,
+                            field: format!("{sub}.len"),
+                            ty: VarType::F32,
+                            access: Access::Num,
+                            call: true,
+                        },
+                        VarType::F32,
                     ));
                 }
-                let m = l.members.iter().find(|m| m.name == member).ok_or_else(|| {
+            }
+            if member.is_empty() {
+                let names: Vec<&str> = l.members.iter().map(|m| m.name.as_str()).collect();
+                return Err(format!(
+                    "'{path}' is an item; use one of its fields: {}",
+                    names.join(", ")
+                ));
+            }
+            let m = l.members.iter().find(|m| m.name == member).ok_or_else(|| {
                     let names: Vec<&str> = l.members.iter().map(|m| m.name.as_str()).collect();
                     let subs = if l.subs.iter().any(|x| x.0 == member) {
                         format!("; '{member}' is a list: repeat it with v-for=\"x in {path}\", or count it with {path}.len")
@@ -98,17 +104,16 @@ impl Resolve for Scope<'_, '_, '_> {
                         names.join(", ")
                     )
                 })?;
-                return Ok((
-                    Sym::Item {
-                        list: a.list,
-                        field: m.name.clone(),
-                        ty: m.ty,
-                        access: m.access,
-                        call: m.call,
-                    },
-                    m.ty,
-                ));
-            }
+            return Ok((
+                Sym::Item {
+                    list: a.list,
+                    field: m.name.clone(),
+                    ty: m.ty,
+                    access: m.access,
+                    call: m.call,
+                },
+                m.ty,
+            ));
         }
         let full = cx.local(path);
         let path = full.as_str();

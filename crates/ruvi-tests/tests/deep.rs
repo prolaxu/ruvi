@@ -110,3 +110,14 @@ fn components_with_lists_of_their_own() {
 fn it_holds_against_random_use() {
     page().monkey(7, 400);
 }
+
+#[test]
+fn holds_up_under_stress() {
+    crate::stress::stress(page, |ui, n| match ui.page.areas.last_mut() {
+        Some(a) if n % 3 > 0 => match a.groups.first_mut() {
+            Some(g) if n % 5 > 0 => drop(g.tasks.pop()),
+            _ => a.groups.reverse(),
+        },
+        _ => ui.page.areas = page().ui().page.areas.clone(),
+    });
+}

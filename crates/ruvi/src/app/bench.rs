@@ -5,10 +5,11 @@
 
 use super::snapshot::{make_frame, wait_for_work};
 use super::{Control, Event, View, WindowConfig};
+use crate::clock::Instant;
 use crate::engine::Engine;
 use crate::render::Renderer;
 use crate::Error;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// How many frames, if asked for.
 pub(super) fn frames() -> Option<usize> {

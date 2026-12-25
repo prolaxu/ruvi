@@ -1,0 +1,22 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub clicks: u32,
+}
+</rscript>
+
+<template title="Buttons" height="224">
+    <col class="p-6 gap-4">
+        <row class="gap-3 flex-wrap items-center">
+            <btn label="Standard" @click="page.clicks += 1" />
+            <btn label="Unelevated" unelevated @click="page.clicks += 1" />
+            <btn label="Outline" outline @click="page.clicks += 1" />
+            <btn label="Flat" flat @click="page.clicks += 1" />
+            <btn label="Rounded" rounded @click="page.clicks += 1" />
+            <btn label="Square" square @click="page.clicks += 1" />
+        </row>
+        <text class="text-sm text-muted">Clicked {{ page.clicks }} times</text>
+    </col>
+</template>

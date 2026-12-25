@@ -5,5 +5,9 @@
         <card-section title="Title" caption="Caption"><text>Body</text></card-section>
         <card-section caption="Only a caption" />
         <card-section><text>Only a body</text></card-section>
+        <card-section horizontal>
+            <card-section><text>One side</text></card-section>
+            <card-section><text>Other side</text></card-section>
+        </card-section>
     </col>
 </template>

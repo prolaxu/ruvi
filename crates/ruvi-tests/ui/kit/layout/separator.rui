@@ -5,5 +5,8 @@
         <separator id="across" />
         <col class="w-40"><text>Over</text><separator id="spaced" spaced /><text>Under</text></col>
         <row class="h-10"><separator id="down" vertical /></row>
+        <separator id="inset" inset color="negative" size="3" />
+        <separator id="item" inset="item" />
+        <row class="h-10 w-40"><text>A</text><separator id="between" vertical inset spaced size="2" /><text>B</text></row>
     </col>
 </template>

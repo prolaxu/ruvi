@@ -4,5 +4,11 @@
     <col class="gap-4">
         <card-actions><box class="w-20"><text>Right</text></box></card-actions>
         <card-actions align="left"><box class="w-20"><text>Left</text></box></card-actions>
+        <card-actions align="center"><box class="w-20"><text>Middle</text></box></card-actions>
+        <card-actions align="between"><box class="w-20"><text>First</text></box><box class="w-20"><text>Last</text></box></card-actions>
+        <card-actions align="around"><box class="w-20"><text>Around</text></box></card-actions>
+        <card-actions align="evenly"><box class="w-20"><text>Evenly</text></box></card-actions>
+        <card-actions vertical><box class="w-20"><text>Top</text></box><box class="w-20"><text>Under</text></box></card-actions>
+        <card-actions vertical align="left"><box class="w-20"><text>Under left</text></box></card-actions>
     </col>
 </template>

@@ -1,18 +1,24 @@
-<!-- A padded part of a <card>, with an optional title. -->
+<!-- A padded part of a <card>, with an optional title. `horizontal`: without
+     padding, for sections side by side in it; on a phone, below each other. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// The title.
     #[ruvi(default = "")]
     pub title: String,
+    /// A smaller second line.
     #[ruvi(default = "")]
     pub caption: String,
+    /// Without padding: what is in it goes side by side, and below each other
+    /// in a window narrower than 640 px.
+    pub horizontal: bool,
 }
 </rscript>
 
 <template>
-    <col class="p-5 gap-3">
+    <col class="p-5 gap-3" :class="{ 'p-0 gap-0 sm:flex-row': horizontal }">
         <col class="gap-0.5" v-if="title != '' || caption != ''">
             <text class="h2" v-if="title != ''">{{ title }}</text>
             <text class="sub" v-if="caption != ''">{{ caption }}</text>

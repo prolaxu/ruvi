@@ -1,0 +1,19 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub a: String,
+    pub b: String,
+    #[ruvi(default = "still looking")]
+    pub c: String,
+}
+</rscript>
+
+<template title="Looks" height="250">
+    <col class="p-6 gap-3">
+        <search v-model="page.a" placeholder="Outlined" outlined color="info" />
+        <search v-model="page.b" placeholder="Square and filled" filled square />
+        <search v-model="page.c" loading />
+    </col>
+</template>

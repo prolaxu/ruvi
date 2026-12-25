@@ -1,0 +1,21 @@
+<import src="ruvi:kit" />
+
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = true)]
+    pub loading: bool,
+}
+</rscript>
+
+<template title="On its way" height="270">
+    <col class="p-6 gap-4">
+        <toggle v-model="page.loading" label="Loading" />
+        <markup-table :loading="page.loading">
+            <tr header><td label="Name" header /><td label="Stars" header align="right" /></tr>
+            <tr><td label="ruvi" /><td label="120" align="right" /></tr>
+            <tr><td label="wgpu" /><td label="13,000" align="right" /></tr>
+        </markup-table>
+    </col>
+</template>

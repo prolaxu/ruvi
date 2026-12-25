@@ -13,5 +13,13 @@ pub struct Page {
             <template #action><box class="w-20 py-1" @click="page.undone += 1"><text>Undo</text></box></template>
         </banner>
         <banner text="Slow" icon="warning" color="warning" dense />
+        <banner text="A longer text about what happened just now" :rounded="false" inline-actions>
+            <template #avatar><text>Me</text></template>
+            <template #action><box id="beside" class="w-40 py-1"><text>Beside</text></box></template>
+        </banner>
+        <banner text="Another text about what happened just now">
+            <template #action><box class="w-32 py-1"><text>Below</text></box></template>
+        </banner>
+        <banner><text>Inside</text></banner>
     </col>
 </template>

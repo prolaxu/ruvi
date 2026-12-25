@@ -260,6 +260,36 @@ pub enum NodeKind {
     List(ListNode),
 }
 
+impl Node {
+    /// It and its `md:...` variants, without what is in them.
+    pub fn alone(&self) -> Vec<(f32, Node)> {
+        let more = self.alts.iter().map(|(from, n)| (*from, n.bare()));
+        std::iter::once((0.0, self.bare())).chain(more).collect()
+    }
+
+    fn bare(&self) -> Node {
+        let kind = match &self.kind {
+            NodeKind::Container(c) => NodeKind::Container(Container {
+                children: Vec::new(),
+                bind_gap: c.bind_gap.clone(),
+                bind_padding: c.bind_padding.clone(),
+                ..*c
+            }),
+            NodeKind::Text(t) => NodeKind::Text(*t),
+            NodeKind::List(l) => return l.item.bare(),
+        };
+        Node {
+            kind,
+            width: self.width.clone(),
+            height: self.height.clone(),
+            show: None,
+            alts: Vec::new(),
+            free: self.free.clone(),
+            ..*self
+        }
+    }
+}
+
 impl Container {
     /// Whether a height more than its content's changes where children go.
     pub fn uses_height(&self) -> bool {
@@ -411,15 +441,30 @@ pub enum Place {
     Bottom,
     Left,
     Right,
+    TopLeft,
     TopRight,
+    BottomLeft,
     BottomRight,
     /// Under its parent element (a menu), or above it.
     Anchor,
     AnchorTop,
+    /// Beside it.
+    AnchorLeft,
+    AnchorRight,
     /// Where the right click was that opened it (a context menu).
     Pointer,
     /// Under the caret of the text box being typed in (suggestions).
     Caret,
+}
+
+impl Place {
+    /// Placed against its parent element.
+    pub fn anchored(self) -> bool {
+        matches!(
+            self,
+            Place::Anchor | Place::AnchorTop | Place::AnchorLeft | Place::AnchorRight
+        )
+    }
 }
 
 /// `<overlay v-if="..." position="center" @close="...">`: drawn above the
@@ -440,6 +485,14 @@ pub struct Overlay {
     pub place: Place,
     /// The box it is placed against, for `Anchor` places.
     pub anchor: Option<usize>,
+    /// Which of its sides is in line with that box's.
+    pub align: Align,
+    /// Pixels between the two.
+    pub gap: f32,
+    /// At least as wide as that box.
+    pub fit: bool,
+    /// The box in it with `autofocus`, which gets the keyboard when it opens.
+    pub focus: Option<usize>,
     /// A tooltip: shown while the pointer is over `anchor`; takes no clicks.
     pub hover: bool,
     /// A toast: takes only the clicks on it, so the page stays usable.
@@ -480,6 +533,11 @@ pub enum Step {
     LetItem(usize, ItemFrom),
     /// `:disabled="..."`: runs nothing after it while this holds.
     StopIf(Expr),
+    /// `open && page.close`: while this doesn't hold, the next so many steps
+    /// are left out.
+    When(Expr, usize),
+    /// In a `@keydown`: nothing here has a use for the key while this holds.
+    PassIf(Expr),
 }
 
 impl Step {
@@ -487,7 +545,7 @@ impl Step {
     pub fn expr(&self) -> Option<&Expr> {
         match self {
             Step::Set { value, .. } => Some(value),
-            Step::StopIf(e) | Step::Let(_, _, e) => Some(e),
+            Step::StopIf(e) | Step::Let(_, _, e) | Step::When(e, _) | Step::PassIf(e) => Some(e),
             Step::Call(_) | Step::LetItem(..) => None,
         }
     }
@@ -601,12 +659,30 @@ pub struct Input {
     pub submit: Option<Action>,
     /// `@change`: run after each edit that changes the text.
     pub change: Option<Action>,
+    /// `@focus` and `@blur`: run when it gets the keyboard, and when it
+    /// loses it.
+    pub focus: Option<Action>,
+    pub blur: Option<Action>,
+    /// `readonly`: it can be selected and copied, not changed.
+    pub readonly: Expr,
+    /// `accept="number"`: only what can be in a number.
+    pub digits: bool,
+    /// `debounce="300"`: the milliseconds without typing before `@change`; 0
+    /// is right away.
+    pub debounce: f32,
     /// `multiline`: Enter adds a line (Ctrl+Enter submits).
     pub multiline: bool,
     /// `caret`: the `ruvi::Sel` field that follows the caret, as written.
     pub caret: Option<String>,
     /// The text label inside that shows the value, for the caret.
     pub label: Option<usize>,
+}
+
+impl Input {
+    /// The `@change` that waits until the typing stops.
+    pub fn late(&self) -> Option<&Action> {
+        self.change.as_ref().filter(|_| self.debounce > 0.0)
+    }
 }
 
 /// A `<scroll>` box and what scrolls inside it.
@@ -631,6 +707,9 @@ pub struct Origin {
     pub col: u32,
     /// The element around it, by its place in `Ui::origins`.
     pub parent: Option<usize>,
+    /// How it lays out what is in it, from each window width on: for the box
+    /// model in the dev tools. Without its children.
+    pub layout: Vec<(f32, Node)>,
 }
 
 /// An `<img>`'s picture.
@@ -647,6 +726,8 @@ pub struct Img {
     pub src: ImgSrc,
     /// 0 cover, 1 contain, 2 fill.
     pub fit: u8,
+    /// `preload`: read before it is shown.
+    pub preload: bool,
 }
 
 /// As `ruvi::Look`.
@@ -878,7 +959,18 @@ impl Ui {
     /// Whether any overlay is placed against its parent.
     pub fn anchors(&self) -> bool {
         let mut all = self.overlays.iter();
-        all.any(|o| matches!(o.place, Place::Anchor | Place::AnchorTop))
+        all.any(|o| o.place.anchored())
+    }
+
+    /// Whether a text box has a `@change` that waits.
+    pub fn debounces(&self) -> bool {
+        self.inputs.iter().any(|i| i.late().is_some())
+    }
+
+    /// Whether a text box has a `@focus` or `@blur`.
+    pub fn tells(&self) -> bool {
+        let mut all = self.inputs.iter();
+        all.any(|i| i.focus.is_some() || i.blur.is_some())
     }
 
     /// Whether an overlay opens where the right click was.
@@ -898,7 +990,7 @@ impl Ui {
     /// Whether overlay `o` stays put when the page scrolls: it is placed
     /// against the window, or against something in an overlay that is.
     pub fn overlay_fixed(&self, o: &Overlay) -> bool {
-        !matches!(o.place, Place::Anchor | Place::AnchorTop)
+        !o.place.anchored()
             || self
                 .overlay_around(o)
                 .is_some_and(|p| self.overlay_fixed(p))

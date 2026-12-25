@@ -4,14 +4,18 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// Without a shadow.
     pub flat: bool,
+    /// A line around it.
     #[ruvi(default = true)]
     pub bordered: bool,
+    /// Without round corners.
+    pub square: bool,
 }
 </rscript>
 
 <template>
-    <col class="rounded-2xl bg-surface" :class="{ 'border border-line': bordered, 'shadow-card': !flat }">
+    <col class="rounded-2xl bg-surface" :class="{ 'border border-line': bordered, 'shadow-card': !flat, 'rounded-none': square }">
         <slot />
     </col>
 </template>

@@ -1,20 +1,44 @@
 <!-- A hint shown while the pointer is over its parent, which must be a <box>:
-     <box class="w-fit"><btn label="Save"/><tooltip text="Ctrl+S"/></box> -->
+     <box class="w-fit"><btn label="Save"/><tooltip text="Ctrl+S"/></box>.
+     More than a line of text goes inside. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// What it says.
+    #[ruvi(default = "")]
     pub text: String,
+    /// Above its parent, not below.
     #[ruvi(default = true)]
     pub above: bool,
+    /// Beside its parent instead: `left` or `right`.
+    #[ruvi(default = "")]
+    pub side: String,
+    /// Which side is in line with its parent's: `left`, `center` or `right`.
+    #[ruvi(default = "left")]
+    pub align: String,
+    /// Pixels between it and its parent.
+    #[ruvi(default = 6)]
+    pub offset: f32,
+    /// Its background.
+    #[ruvi(default = "$text")]
+    pub color: ruvi::Color,
+    /// The color of the text on it.
+    #[ruvi(default = "$bg")]
+    pub text_color: ruvi::Color,
+    /// Wider than this, in pixels, its text wraps.
+    #[ruvi(default = 320)]
+    pub max_width: f32,
 }
 </rscript>
 
 <template>
-    <overlay hover :position="above ? 'anchor-top' : 'anchor'">
-        <box class="w-fit max-w-[320] px-2.5 py-1.5 rounded-md bg-text shadow-card">
-            <text class="text-xs font-medium text-bg">{{ text }}</text>
+    <overlay hover :position="side == 'left' ? 'anchor-left' : side == 'right' ? 'anchor-right' : above ? 'anchor-top' : 'anchor'"
+             :align="side != '' || align == 'center' ? 'center' : align == 'right' ? 'end' : 'start'" :offset="offset">
+        <box class="w-fit px-2.5 py-1.5 rounded-md shadow-card" :max-width="max_width" :bg="color">
+            <text v-if="text != ''" class="text-xs font-medium" :color="text_color">{{ text }}</text>
+            <slot />
         </box>
     </overlay>
 </template>
