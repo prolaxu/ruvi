@@ -13,6 +13,8 @@
 - `View::set_scrolled` takes both axes.
 - A long press with a finger on something with a tooltip shows that, and is no click any more. A short tap doesn't show it, and a click hides it until the pointer has left.
 - `<select error-message>` and `hint` keep the room for a line under the field also while they are empty, as the other fields do.
+- A finger that moves sideways in an open `<drawer>`, towards its edge, pushes it out. `no-swipe-close` keeps it as it was.
+- Whether a `<btn-dropdown>` is open isn't in a store of its own any more (`ui.btn_dropdown_1.open`): give it a `v-model`.
 - In light mode, the default `thumb-color` of a slider is the brand color.
 
 ### Runs in a browser
@@ -39,11 +41,17 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - **Date, time**: `min`, `max`, the first day of the week, arrow keys, seconds. Dates with `range`, `multiple`, `today-btn`, marked days (`events`), and months and years to choose from; times with AM and PM (`:format24h="false"`) and `now-btn`.
 - **Overlays**: `persistent`, sides and alignment, `maximized` and `seamless` dialogs; menus with Home, End and typed letters; messages with an `action` that wait while you point at them.
 - **Menus in menus**: `<menu-item label="Share"><template #menu>...</template></menu-item>`, by mouse, finger and keyboard; `submenu` on an `<overlay>` of your own. `persistent` on `<context-menu>`, and the arrow keys in menus with `:auto-close="false"`.
+- New: **bottom-sheet**, a list or a grid of actions at the bottom of the window: `<bottom-sheet v-model="page.share" :actions="page.ways" @pick="page.send" />`, or with `<bottom-sheet-item>`s in it. It is dragged down to close it, by finger or mouse, and its handle is a button.
+- **Drawers go with a finger**: out of the window, and in from the edge with `swipe-open`. Those of a `<layout>` do both by themselves; `no-swipe-open` and `no-swipe-close` turn it off.
+- `@open` and `@close` on dialog, drawer, confirm, menu, context-menu, popover, tooltip, btn-dropdown, select, autocomplete, popup-edit and fab. `v-model` on btn-dropdown, and on tooltip to show one without the pointer.
 - **Tooltips** show for the keyboard too, and after a long press with a finger; `delay`, `hide-delay` and `anchor`. A click, Escape, typing and scrolling take them away.
+- **Messages** (`<notify>`): `type`, with an icon and a color for each and `ongoing` for something that goes on; `v-model:count` for the same one again, with a number on it; a `progress` line; a `timeout` that follows state; `@open` and `@close`. They never lie over each other, also from different corners on a phone.
 - **Tabs, steps, breadcrumbs, pagination**: vertical, dense and scrolling tabs; page numbers; steps with content, captions and errors.
 - **Tables**: `dense`, `separator`, `wrap-cells`, `loading`, and `min-width`, from which they scroll sideways.
 - New: **data-table**, rows and columns from the store: sorted by a click or a key, filtered, and in pages, or all of 10,000 rows with `virtual-scroll`. The columns are `ruvi::Column`s. Its rows are cards on a phone (`grid-below`), and its head and first column can stay (`sticky-header`, `sticky-column`). Rows open (`#expand`), the user chooses the columns (`column-chooser`), and a server can have the rows (`rows-number`, `@request`). Your list is neither copied nor reordered. Rows can be picked, one or many, all of a page, and with Shift a range. With slots for cells, heads, rows, the top, the bottom, no rows and loading.
 - New: **infinite-scroll**, which asks for more as the end of its content comes near: `<infinite-scroll @load="feed.more" :loading="feed.loading" :disable="feed.all">`, in a `<scroll>` or in the page. With `reverse` more comes at the top and what you read stays in place, as in a chat.
+- New: **slide-item**, a row that is dragged aside for something to do with it: `<slide-item right-icon="delete" right-label="Delete" @right="mail.delete(i)">`. Tab gets to these actions too, and screen readers have them as buttons.
+- New: **pull-to-refresh**: `<pull-to-refresh :loading="mail.loading" @refresh="mail.fetch">` in a `<scroll>` or in the page. It has a button for the keyboard and screen readers.
 - New: **popup-edit**, a value that a click opens a small form for, as in a table's cell: `<popup-edit v-model="row.name" title="Name" :rules="[required]" />`. Enter saves, Esc doesn't; `auto-save`, `buttons`, and a slot for a field of your own.
 - **Lists, trees, timelines, splitters, cards**: icons, `dense`, `disable`, more slots; panes above each other; cards whose parts go below each other on a phone.
 - All of them are tested down to 320 pixels, and with the keyboard and a screen reader's actions.
@@ -60,7 +68,9 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - New: **page-sticky**, **page-scroller** (back to the top) and **bar**.
 - **Grid**: `col-start-*`, `order-*`, `row-span-*`, `grid-cols-[200px_1fr]`, rows and columns in reverse.
 - **Classes**: single corners, dashed and dotted borders, `divide-*`, `ring-*`, `tracking-*`, `z-*`, `sticky`, `fixed`, `translate-*`, `scale-*`, `cursor-*`, `max-md:`, `min-[900px]:`, `landscape:` and `portrait:`.
-- **Gestures** on any box, by finger and by mouse: `@swipe`, `@pan` (`.horizontal`, `.down` and the like for one way only), `@hold` and `@click.repeat`. The first few pixels decide between them and scrolling. [More](docs/guide.md#gestures)
+- **Gestures** on any box, by finger and by mouse: `@swipe`, `@pan` (`.horizontal`, `.down` and the like for one way only), `@hold` and `@click.repeat`. The first few pixels decide between them and scrolling. `@pan.down.edge` waits until the list around it is at its top. [More](docs/guide.md#gestures)
+- `@focus` and `@blur` on any element, for when the keyboard comes to it or to something in it.
+- **`<overlay>`**: `swipe` and `swipe-open`, `pinned`, `@open` and `@closed`, a `:timeout` from state with `:restart`, and `animate-timeout` for a line that shows how much time is left.
 - **Events**: `@scroll`, `@resize`, `@visible`, `@mouseenter` and `@mouseleave`; `ruvi::scroll_to(id, y)` and `ruvi::scroll_around(y)` for stores.
 - [Layout and grid](docs/layout-grid.md) explains all of it, with live examples.
 
@@ -88,7 +98,7 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 
 - **`@wheel`**: the wheel over a box, for zooming and turning, and **`arc-from`** and **`arc-back`** for rings that start elsewhere than at the top.
 - **`@drop-files`** and **`@drag-files`** on any box, for files from outside the window: on Windows, macOS and X11. `ruvi::Files::open_here()` hands what is chosen to the same place, and `ruvi::paths(&text)` takes the text apart.
-- **`@timer`** with `timer="5"` runs an action every so many seconds while the element can be seen, and **`@focusin`** and **`@focusout`** tell where the keyboard is.
+- **`@timer`** with `timer="5"` runs an action every so many seconds while the element can be seen.
 - `$event.at` in `@scroll`: how far the element is below the top of what shows.
 - **`animate-beat`**, **`animate-stretch`** and **`animate-ping`**, and `animate-delay-200` for one after the other.
 - **`#[ruvi(each = "my-tab.name")]`** on a prop: what each `<my-tab>` in the component has there. `from` also takes a pub field of the store of the component around, and `each(page.people, 'name')` is a line for each item.
@@ -124,6 +134,8 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 
 ### Fixed
 
+- The chosen button of a `<btn-toggle>` and the current page of a `<pagination>` could hardly be read with the pointer on them.
+- What is in an `overflow-hidden` box inside a rounded one is cut off at the round corners too, where the inner box has none.
 - What opens beside its parent opens below it where neither side has room, and not over it.
 - A menu in a row of a list whose items have roles failed to compile when nothing else in the rows had one.
 - `<scroll class="flex-1">` in a column works, as the docs said, and a `<scroll sideways>` needs no height.

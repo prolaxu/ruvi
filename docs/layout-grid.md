@@ -221,6 +221,7 @@ Text wraps where it doesn't fit, and a word longer than the line breaks, so ther
 | `animate-pulse`, `animate-spin`, `animate-none` | fades out and in, or turns the `arc` of a ring |
 | `animate-beat`, `animate-stretch`, `animate-ping` | gets small and faint and back, low and high again, or grows from nothing and fades. The box itself, not what is in it |
 | `animate-delay-200` | so many milliseconds later than the others |
+| `animate-timeout` | as wide as there is time left, in an `<overlay timeout>` |
 | `ripple`, `ripple-accent/20`, `ripple-none` | on a click |
 | `cursor-pointer`, `-text`, `-grab`, `-wait`, `-not-allowed`, `-col-resize`, … | the pointer's shape: Tailwind's names |
 

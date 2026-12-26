@@ -74,6 +74,8 @@ const MODULES: &[(&str, &str)] = modules![
     "kit/lists/expansion-item",
     "kit/lists/tree-item",
     "kit/lists/infinite-scroll",
+    "kit/lists/slide-item",
+    "kit/lists/pull-to-refresh",
     "kit/display",
     "kit/display/avatar",
     "kit/display/badge",
@@ -120,6 +122,8 @@ const MODULES: &[(&str, &str)] = modules![
     "kit/overlays",
     "kit/overlays/dialog",
     "kit/overlays/drawer",
+    "kit/overlays/bottom-sheet",
+    "kit/overlays/bottom-sheet-item",
     "kit/overlays/menu",
     "kit/overlays/submenu",
     "kit/overlays/menu-item",
@@ -186,5 +190,28 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// An app that imports all of `ruvi:kit` has the types of every component
+    /// in one place.
+    #[test]
+    fn no_two_components_name_a_type_alike() {
+        let mut seen = std::collections::BTreeMap::new();
+        for (module, source) in super::MODULES {
+            let types = source.lines().filter_map(|l| {
+                let l = l.strip_prefix("pub ")?;
+                let l = l
+                    .strip_prefix("struct ")
+                    .or_else(|| l.strip_prefix("enum "))?;
+                l.split(|c: char| !c.is_alphanumeric()).next()
+            });
+            // These two are each component's own.
+            for name in types.filter(|n| !["Props", "Emits"].contains(n)) {
+                if let Some(other) = seen.insert(name, module) {
+                    panic!("{module} and {other} both have a type {name}");
+                }
+            }
+        }
+        assert!(seen.len() > 5, "it finds them: {seen:?}");
     }
 }

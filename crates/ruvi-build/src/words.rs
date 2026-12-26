@@ -10,6 +10,7 @@ pub const WORDS: &[(&str, usize)] = &[
     ("set", 0),
     ("search", 0),
     ("loading", 0),
+    ("refresh", 0),
     ("more", 0),
     ("remove", 1),
     ("resize", 0),

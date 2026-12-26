@@ -54,6 +54,10 @@ pub struct Props {
     pub mini_to_overlay: bool,
     /// Esc and a click beside it don't close a drawer that is over the page.
     pub persistent: bool,
+    /// A finger from the edge of the window doesn't pull in a drawer that is over the page.
+    pub no_swipe_open: bool,
+    /// And doesn't push it out.
+    pub no_swipe_close: bool,
     /// The header goes away while the page scrolls down, and comes back when it scrolls up.
     pub header_reveal: bool,
     /// The footer goes away while the page scrolls down, and comes back when it scrolls up or is at its end.
@@ -253,6 +257,8 @@ pub enum Emits {
         pub mini_width: f32,
         pub mini_to_overlay: bool,
         pub persistent: bool,
+        pub no_swipe_open: bool,
+        pub no_swipe_close: bool,
         pub header_reveal: bool,
         pub footer_reveal: bool,
         pub reveal_offset: f32,
@@ -342,10 +348,12 @@ pub enum Emits {
                 </ruvi-layout-column>
             </template>
         </ruvi-layout-parts>
-        <overlay v-if="has_left && left_behavior != 'desktop' && left && (left_behavior == 'mobile' || wide <= left_breakpoint)" position="left" :persistent="persistent" @close="left = false">
+        <overlay v-if="has_left && left_behavior != 'desktop' && left && (left_behavior == 'mobile' || wide <= left_breakpoint)" position="left" :persistent="persistent" @close="left = false"
+                 :swipe="!persistent && !no_swipe_close" :swipe-open="!no_swipe_open">
             <box role="navigation" :aria-label="left_aria_label" class="h-full bg-surface shadow-lift" :class="{ 'border-r border-line': bordered }" :width="left_width"><scroll class="h-full p-2 gap-1"><slot name="left" :over="true" :mini="false" /></scroll></box>
         </overlay>
-        <overlay v-if="has_right && right_behavior != 'desktop' && right && (right_behavior == 'mobile' || wide <= right_breakpoint)" position="right" :persistent="persistent" @close="right = false">
+        <overlay v-if="has_right && right_behavior != 'desktop' && right && (right_behavior == 'mobile' || wide <= right_breakpoint)" position="right" :persistent="persistent" @close="right = false"
+                 :swipe="!persistent && !no_swipe_close" :swipe-open="!no_swipe_open">
             <box role="navigation" :aria-label="right_aria_label" class="h-full bg-surface shadow-lift" :class="{ 'border-l border-line': bordered }" :width="right_width"><scroll class="h-full p-2 gap-1"><slot name="right" :over="true" :mini="false" /></scroll></box>
         </overlay>
     </box>
@@ -380,7 +388,7 @@ pub enum Emits {
                            :cut-right="letter(view, 6) == 'R' && (!$slots.header || header_reveal || letter(view, 1) == 'H' || letter(view, 2) == 'r') && (!$slots.footer || footer_reveal || letter(view, 9) == 'F' || letter(view, 10) == 'r')"
                            :left-width="left_width" :right-width="right_width" :left-breakpoint="left_breakpoint" :right-breakpoint="right_breakpoint"
                            :left-behavior="left_behavior" :right-behavior="right_behavior" :left-overlay="left_overlay" :right-overlay="right_overlay"
-                           :left-mini="left_mini" :right-mini="right_mini" :mini-width="mini_width" :mini-to-overlay="mini_to_overlay" :persistent="persistent"
+                           :left-mini="left_mini" :right-mini="right_mini" :mini-width="mini_width" :mini-to-overlay="mini_to_overlay" :persistent="persistent" :no-swipe-open="no_swipe_open" :no-swipe-close="no_swipe_close"
                            :left-aria-label="left_aria_label.is_some() ? left_aria_label : word('navigation')" :right-aria-label="right_aria_label.is_some() ? right_aria_label : word('more')"
                            :header-reveal="header_reveal" :footer-reveal="footer_reveal" :reveal-offset="reveal_offset" :bordered="bordered" :header-elevated="header_elevated" :footer-elevated="footer_elevated" :drawer-elevated="drawer_elevated" @reveal="$emit('reveal', $event)">
             <template #header><slot name="header" /></template>

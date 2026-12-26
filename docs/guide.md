@@ -291,9 +291,10 @@ The first few pixels decide what a press becomes, and it stays that until it is 
 - The innermost box with a gesture for that way gets it. Then nothing is clicked.
 - A finger scrolls instead when the way is one that the gesture doesn't name. So a row in a list takes `@pan.horizontal`, and the list still scrolls up and down.
 - A `<scroll>` inside the box goes first, as long as it can go further that way. At its top, `@pan.down` around it begins.
+- A gesture inside a `<scroll>` goes before scrolling. With `.edge` it waits until that is at its end: `@pan.down.edge` in a list begins only at the list's top.
 - `@drag`, and selecting text in a field with the mouse, go before any gesture.
 
-`@pan` counts from where it was told apart from a click, so what follows it doesn't jump. It always gets an `$event.end`, also when the system takes the finger away.
+`@pan` counts from where it was told apart from a click, so what follows it doesn't jump. What moves in the element goes along at once, also if it has a `transition`; that eases it back when it is let go. It always gets an `$event.end`, also when the system takes the finger away.
 
 A gesture can't be seen, and not everyone can make it. Whatever one does needs a button, a menu or a key too. In a test, `screen.swipe(from, to)` is a finger and `screen.drag_at(from, to)` the mouse; `screen.hold(from, to)`, `screen.wait(0.6)` and `screen.let_go()` do it slowly.
 

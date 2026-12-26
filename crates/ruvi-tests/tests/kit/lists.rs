@@ -8,6 +8,8 @@ page!(item_section, "item-section");
 page!(item_label, "item-label");
 page!(expansion_item, "expansion-item");
 page!(infinite_scroll, "infinite-scroll");
+page!(slide_item, "slide-item");
+page!(pull_to_refresh, "pull-to-refresh");
 
 #[test]
 fn list() {
@@ -285,6 +287,22 @@ fn tree_item_looks_and_disabled() {
     assert_eq!(deep[2], 320.0, "a long name is cut short");
 }
 
+#[test]
+fn a_row_with_a_clip_of_its_own_keeps_the_corners_of_the_list() {
+    let mut s = slide_item::screen();
+    let (x, y) = middle(&s, "In a list");
+    s.hold((x + 200.0, y), (x, y));
+    s.wait(1.0);
+    let list = by_id(&s, "round")[0].rect;
+    let red = |b: &&ruvi::BoxInstance| b.bg_color_start == [1.0, 0.0, 0.0, 1.0];
+    let row = s.drawn().iter().rfind(red).expect("the action");
+    assert!(
+        row.extra[1] >= 10.0 && near(row.clip[3], list[3] - 2.0),
+        "{:?}",
+        row.clip
+    );
+}
+
 /// The first and the last line that shows in the `<scroll>` with this `id`,
 /// and how far under its top the first is.
 fn shown(s: &Screen<infinite_scroll::UiState>, id: &str) -> (String, String, f32) {
@@ -475,4 +493,219 @@ fn infinite_scroll_in_the_page() {
     s.press(NamedKey::End);
     s.wait(2.0);
     assert!(s.ui().page.outer_asked > n, "the keyboard gets more too");
+}
+
+/// How far the text is from the left now, as drawn.
+fn drawn_x<V: ruvi::View>(s: &Screen<V>, text: &str) -> f32 {
+    let mut all = s.labels().iter();
+    all.find(|t| &*t.text == text).expect("shown").x
+}
+
+/// Where the middle of the text is.
+fn middle<V: ruvi::View>(s: &Screen<V>, text: &str) -> (f32, f32) {
+    let r = s.place_of(text).expect(text);
+    (r.x + r.w / 2.0, r.y + r.h / 2.0)
+}
+
+fn said(s: &mut Screen<slide_item::UiState>) -> Vec<String> {
+    std::mem::take(&mut s.ui_mut().page.said)
+}
+
+#[test]
+fn slide_item() {
+    let mut s = slide_item::screen();
+    s.resize(320.0, 600.0);
+    let (_, y) = middle(&s, "Both");
+    for mouse in [false, true] {
+        let mut drag = |by: f32| {
+            let x = if by > 0.0 { 20.0 } else { 300.0 };
+            let (from, to) = ((x, y), (x + by, y));
+            if mouse {
+                s.drag_at(from, to);
+            } else {
+                s.swipe(from, to);
+            }
+            s.wait(1.0);
+            assert_eq!(s.ui().page.opened, 0, "that is no click");
+            said(&mut s)
+        };
+        assert_eq!(drag(200.0), ["left", "did left"], "mouse: {mouse}");
+        assert_eq!(drag(-200.0), ["right", "did right"]);
+        assert!(drag(50.0).is_empty(), "not far enough");
+        assert!(drag(-50.0).is_empty());
+    }
+    // It goes with the pointer, over the color of that side, and goes back.
+    let at = drawn_x(&s, "Both");
+    s.hold((160.0, y), (220.0, y));
+    s.wait(1.0);
+    let by = drawn_x(&s, "Both") - at;
+    assert!((50.0..=60.0).contains(&by), "{by}");
+    let shows = |s: &Screen<slide_item::UiState>, c: [f32; 4]| {
+        let mut all = s.drawn().iter();
+        all.any(|b| b.bg_color_start == c)
+    };
+    assert!(shows(&s, [0.0, 1.0, 0.0, 1.0]) && !shows(&s, [1.0, 0.0, 0.0, 1.0]));
+    s.let_go();
+    s.wait(1.0);
+    assert_eq!(drawn_x(&s, "Both"), at);
+    assert!(!shows(&s, [0.0, 1.0, 0.0, 1.0]));
+    // What is behind it takes no clicks.
+    s.click("Both");
+    s.click_at(20.0, y);
+    s.click_at(300.0, y);
+    assert_eq!(s.ui().page.opened, 3);
+    assert!(said(&mut s).is_empty());
+    // Only to the side where there is something.
+    let (_, y) = middle(&s, "Only right");
+    s.hold((100.0, y), (300.0, y));
+    s.wait(1.0);
+    assert_eq!(drawn_x(&s, "Only right"), at);
+    s.let_go();
+    assert!(said(&mut s).is_empty());
+    s.swipe((250.0, y), (50.0, y));
+    assert_eq!(said(&mut s), ["gone"]);
+    s.check();
+}
+
+#[test]
+fn slide_item_by_keyboard_and_reader() {
+    let mut s = slide_item::screen();
+    let read = s.read_out();
+    for name in ["Done", "Delete", "Throw away", "Delete 3"] {
+        assert!(read.contains(&format!("button \"{name}\"")), "{read}");
+    }
+    let at = drawn_x(&s, "Both");
+    let tab = |s: &mut Screen<slide_item::UiState>| {
+        s.press(NamedKey::Tab);
+        s.wait(1.0);
+    };
+    tab(&mut s);
+    assert_eq!(drawn_x(&s, "Both"), at, "on the item itself");
+    tab(&mut s);
+    assert!(drawn_x(&s, "Both") > at + 30.0, "its action shows");
+    tab(&mut s);
+    assert!(drawn_x(&s, "Both") < at - 30.0, "the other one");
+    s.press(NamedKey::Enter);
+    s.wait(1.0);
+    assert_eq!(said(&mut s), ["right", "did right"]);
+    tab(&mut s);
+    assert_eq!(drawn_x(&s, "Both"), at, "and back");
+    s.reader_press("Done");
+    assert_eq!(said(&mut s), ["left", "did left"]);
+    // Backwards as well.
+    s.press_with(ruvi::ModifiersState::SHIFT, ruvi::Key::Named(NamedKey::Tab));
+    s.press_with(ruvi::ModifiersState::SHIFT, ruvi::Key::Named(NamedKey::Tab));
+    s.wait(1.0);
+    assert!(drawn_x(&s, "Both") > at + 30.0);
+    // Without any of it.
+    s.ui_mut().page.off = true;
+    s.update();
+    s.wait(1.0);
+    assert_eq!(drawn_x(&s, "Both"), at);
+    let (x, y) = middle(&s, "Both");
+    s.swipe((x, y), (x + 300.0, y));
+    assert!(said(&mut s).is_empty());
+}
+
+#[test]
+fn slide_items_in_a_list() {
+    let mut s = slide_item::screen();
+    s.resize(320.0, 600.0);
+    let (_, y) = middle(&s, "Mail 1");
+    s.swipe((250.0, y), (50.0, y));
+    s.wait(1.0);
+    assert!(!s.shows("Mail 1") && s.ui().page.mails.len() == 19);
+    let at = drawn_x(&s, "Mail 0");
+    assert_eq!(drawn_x(&s, "Mail 2"), at, "the next one is in its place");
+    // Up and down still scrolls.
+    s.swipe((160.0, y), (160.0, y - 60.0));
+    s.wait(1.0);
+    assert!(middle(&s, "Mail 2").1 < y - 20.0);
+    assert_eq!(s.ui().page.mails.len(), 19);
+    s.check();
+}
+
+#[test]
+fn pull_to_refresh() {
+    let mut s = pull_to_refresh::screen();
+    let blue = |s: &Screen<pull_to_refresh::UiState>| {
+        let mut all = s.drawn().iter();
+        let b = all.find(|b| b.bg_color_start == [0.0, 0.0, 1.0, 1.0]);
+        b.map(|b| b.rect[1])
+    };
+    let away = blue(&s).expect("a circle");
+    assert!(away <= -40.0, "out of sight: {away}");
+    for n in 1..=2 {
+        match n {
+            1 => s.swipe((150.0, 50.0), (150.0, 200.0)),
+            _ => s.drag_at((150.0, 50.0), (150.0, 200.0)),
+        }
+        s.update();
+        assert_eq!((s.ui().page.asked, s.ui().page.loading), (n, true));
+        s.wait(1.0);
+        assert!(blue(&s).unwrap() > 0.0, "it stays while that goes on");
+        assert!(s.read_out().contains("Loading"));
+        // Not twice.
+        s.swipe((150.0, 50.0), (150.0, 200.0));
+        assert_eq!(s.ui().page.asked, n);
+        s.ui_mut().page.loading = false;
+        s.update();
+        s.wait(1.0);
+        assert_eq!(blue(&s), Some(away));
+    }
+    // Too little, sideways and up.
+    s.swipe((150.0, 50.0), (150.0, 90.0));
+    s.swipe((50.0, 50.0), (250.0, 60.0));
+    assert_eq!((s.ui().page.asked, s.ui().page.clicks), (2, 0));
+    // In the middle of the list it scrolls.
+    s.swipe((150.0, 250.0), (150.0, 50.0));
+    s.wait(1.0);
+    let y = s.place_of("Row 12").unwrap().y;
+    s.swipe((150.0, 50.0), (150.0, 130.0));
+    s.wait(1.0);
+    assert!(s.place_of("Row 12").unwrap().y > y + 50.0);
+    assert_eq!(s.ui().page.asked, 2);
+    s.swipe((150.0, 50.0), (150.0, 290.0));
+    s.wait(1.0);
+    // What is over it, unseen, takes no clicks.
+    s.click_at(150.0, 10.0);
+    assert_eq!((s.ui().page.asked, s.ui().page.clicks), (2, 1));
+    // Around a <scroll> as well.
+    s.swipe((460.0, 250.0), (460.0, 100.0));
+    s.wait(1.0);
+    s.swipe((460.0, 50.0), (460.0, 80.0));
+    assert_eq!(s.ui().page.around, 0);
+    s.wait(1.0);
+    s.swipe((460.0, 20.0), (460.0, 295.0));
+    s.wait(1.0);
+    s.swipe((460.0, 50.0), (460.0, 200.0));
+    assert_eq!(s.ui().page.around, 1);
+    s.check();
+}
+
+#[test]
+fn pull_to_refresh_by_keyboard_and_reader() {
+    let mut s = pull_to_refresh::screen();
+    assert!(s.read_out().contains("button \"Refresh\""));
+    s.reader_press("Refresh");
+    assert_eq!(s.ui().page.asked, 1);
+    s.ui_mut().page.loading = false;
+    s.update();
+    s.press(NamedKey::Tab);
+    s.wait(1.0);
+    let mut all = s.drawn().iter();
+    let y = all.find(|b| b.bg_color_start == [0.0, 0.0, 1.0, 1.0]);
+    assert!(y.unwrap().rect[1] > 0.0, "it shows with the keyboard on it");
+    s.press(NamedKey::Enter);
+    assert_eq!(s.ui().page.asked, 2);
+    s.ui_mut().page.loading = false;
+    s.ui_mut().page.off = true;
+    s.update();
+    s.swipe((150.0, 50.0), (150.0, 200.0));
+    assert_eq!(s.ui().page.asked, 2);
+    assert_eq!(
+        s.read_out().matches("Refresh").count(),
+        1,
+        "that of the other"
+    );
 }

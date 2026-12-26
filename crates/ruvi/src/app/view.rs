@@ -169,6 +169,31 @@ pub trait View {
         let _ = layer;
         false
     }
+    /// How many seconds overlay `layer` stays, 0 for ever, and a number that
+    /// makes the time start again when it changes.
+    fn timeout(&self, layer: usize) -> [f32; 2] {
+        let _ = layer;
+        [0.0; 2]
+    }
+    /// Whether a finger can move overlay `layer` out of the window, if it is
+    /// `open`, or into it.
+    fn slides(&self, layer: usize, open: bool) -> bool {
+        let _ = (layer, open);
+        false
+    }
+    /// Whether tooltip `layer` shows without the pointer.
+    fn pinned(&self, layer: usize) -> bool {
+        let _ = layer;
+        false
+    }
+    /// Opens overlay `layer`.
+    fn pull(&mut self, layer: usize) {
+        let _ = layer;
+    }
+    /// Runs the `@open` or `@closed` of overlay `layer`, in this row of a list.
+    fn turned(&mut self, layer: usize, open: bool, item: Option<usize>) {
+        let _ = (layer, open, item);
+    }
     /// Which boxes are disabled; empty if none can be.
     fn off(&self) -> &[bool] {
         &[]
@@ -317,6 +342,21 @@ impl<V: View + ?Sized> View for Box<V> {
     }
     fn close(&mut self, layer: usize) -> bool {
         (**self).close(layer)
+    }
+    fn timeout(&self, layer: usize) -> [f32; 2] {
+        (**self).timeout(layer)
+    }
+    fn slides(&self, layer: usize, open: bool) -> bool {
+        (**self).slides(layer, open)
+    }
+    fn pinned(&self, layer: usize) -> bool {
+        (**self).pinned(layer)
+    }
+    fn pull(&mut self, layer: usize) {
+        (**self).pull(layer)
+    }
+    fn turned(&mut self, layer: usize, open: bool, item: Option<usize>) {
+        (**self).turned(layer, open, item)
     }
     fn off(&self) -> &[bool] {
         (**self).off()

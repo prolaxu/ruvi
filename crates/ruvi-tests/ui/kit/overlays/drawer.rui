@@ -3,16 +3,21 @@
 <rscript>
 #[derive(ruvi::Store)]
 pub struct Page {
+    pub opened: u32,
+    pub closed: u32,
     pub left: bool,
     pub right: bool,
     pub stuck: bool,
+    pub held: bool,
+    pub rows: u32,
 }
 </rscript>
 
 <template title="drawer">
     <col class="gap-4">
-        <drawer v-model="page.left"><text>Menu</text></drawer>
-        <drawer v-model="page.right" side="right" width="200"><text>Details</text></drawer>
+        <drawer v-model="page.left" swipe-open @open="page.opened += 1" @close="page.closed += 1"><text>Menu</text><box class="h-10" @click="page.rows += 1"><text>Row</text></box></drawer>
+        <drawer v-model="page.right" side="right" width="200" swipe-open><text>Details</text></drawer>
         <drawer v-model="page.stuck" persistent :bordered="false" elevated><text>Stuck</text></drawer>
+        <drawer v-model="page.held" no-swipe-close><text>Held</text></drawer>
     </col>
 </template>

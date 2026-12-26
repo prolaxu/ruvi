@@ -1,0 +1,47 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub loading: bool,
+    pub round: u32,
+    pub news: Vec<News>,
+}
+
+#[derive(ruvi::Item)]
+pub struct News {
+    pub name: String,
+    pub when: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.news = (1..=12).map(|n| News { name: format!("Message {n}"), when: format!("{n} hours ago") }).collect();
+    }
+    /// An app asks its server here, and sets `loading` back once it answered.
+    pub fn fetch(&mut self) {
+        self.loading = true;
+    }
+    pub fn came(&mut self) {
+        self.loading = false;
+        self.round += 1;
+        self.news.insert(0, News { name: format!("New message {}", self.round), when: "Now".into() });
+    }
+}
+</rscript>
+
+<template title="Pull it down at its top" height="420">
+    <col class="p-6 gap-3">
+        <scroll class="h-[300] rounded-xl border border-line bg-surface">
+            <pull-to-refresh :loading="page.loading" @refresh="page.fetch">
+                <list separator>
+                    <item v-for="n in page.news"><item-section><item-label :label="n.name" /><item-label caption :label="n.when" /></item-section></item>
+                </list>
+            </pull-to-refresh>
+        </scroll>
+        <row class="gap-3 items-center">
+            <btn label="Refresh" icon="refresh" outline :loading="page.loading" @click="page.fetch" />
+            <btn v-if="page.loading" flat label="Let it arrive" @click="page.came" />
+        </row>
+    </col>
+</template>

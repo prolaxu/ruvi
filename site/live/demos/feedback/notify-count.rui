@@ -1,0 +1,23 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub copies: u32,
+    pub sync: bool,
+    #[ruvi(default = "ongoing")]
+    pub how: String,
+}
+</rscript>
+
+<template title="Counted, and one that changes" height="260">
+    <col class="p-6 gap-3">
+        <row class="gap-3 flex-wrap">
+            <btn label="Copy" icon="copy" @click="page.copies += 1" />
+            <btn label="Sync" outline :disable="page.sync" @click="page.how = 'ongoing'; page.sync = true" />
+            <btn label="Finish" outline :disable="!page.sync || page.how != 'ongoing'" @click="page.how = 'positive'" />
+        </row>
+        <notify v-model:count="page.copies" message="Copied" position="bottom" progress />
+        <notify v-model="page.sync" :type="page.how" :message="page.how == 'ongoing' ? 'Syncing' : 'All notes are synced'" position="bottom" progress />
+    </col>
+</template>

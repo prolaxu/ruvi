@@ -154,7 +154,7 @@ function expand(u, t) {
     return sp(key, v);
   }
   if (head === 'opacity') return rest !== '' && +rest >= 0 && +rest <= 100 ? one('opacity', num(+rest / 100)) : undefined;
-  if (head === 'animate' && ['spin', 'pulse', 'beat', 'stretch', 'ping', 'none'].includes(rest)) return one('animate', rest);
+  if (head === 'animate' && ['spin', 'pulse', 'beat', 'stretch', 'ping', 'timeout', 'none'].includes(rest)) return one('animate', rest);
   if (head === 'animate' && /^delay-\[?\d+\]?$/.test(rest)) return one('animate-delay', rest.replace(/\D/g, ''));
   if (body === 'flex-wrap') return one('wrap', 'true');
   if (head === 'justify' && ['start', 'center', 'end', 'between'].includes(rest)) return one('justify', rest);

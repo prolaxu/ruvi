@@ -14,6 +14,8 @@ pub struct Page {
     #[ruvi(default = true)]
     pub right: bool,
     pub mini: bool,
+    /// Its drawers don't go with a finger.
+    pub stiff: bool,
     pub shown: String,
     pub up: i32,
 }
@@ -35,7 +37,7 @@ pub struct Page {
             <text>Main</text>
         </layout>
         <layout v-if="page.bare && page.kind == ''"><text>Only a page</text></layout>
-        <layout v-if="page.kind == 'both'" v-model:left="page.left" v-model:right="page.right" :left-mini="page.mini" :right-mini="page.mini" left-width="200" right-width="250" right-breakpoint="1100" mini-to-overlay bordered>
+        <layout v-if="page.kind == 'both'" v-model:left="page.left" v-model:right="page.right" :left-mini="page.mini" :right-mini="page.mini" left-width="200" right-width="250" right-breakpoint="1100" mini-to-overlay bordered :no-swipe-open="page.stiff" :no-swipe-close="page.stiff">
             <template #header><box id="both_head" class="h-12"><text>Head</text></box></template>
             <template #left="{ over, mini }"><box id="both_left" class="h-10" @click="page.up += 1; over && page.left = false"><text v-if="mini">small</text><text>Left</text></box></template>
             <template #right><box id="both_right" class="h-10"><text>Right</text></box></template>

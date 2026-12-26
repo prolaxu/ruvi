@@ -124,6 +124,51 @@ impl<V: View> Engine<V> {
         })
     }
 
+    /// An arrow key in the open menu: the next item, or where several are side
+    /// by side, the one on that side. False if it means nothing here.
+    fn menu_step(&mut self, key: NamedKey) -> bool {
+        let items = self.focusable();
+        let boxes = self.view.boxes();
+        let place = |k: usize| boxes[self.view.meta().interactive[k].index].rect;
+        let at = self.motion.focus.filter(|f| items.contains(f)).map(place);
+        let level = |r: [f32; 4]| at.is_some_and(|a| (a[1] - r[1]).abs() < 2.0 && a != r);
+        let beside = |k: &usize| level(place(*k));
+        let sideways = matches!(key, NamedKey::ArrowLeft | NamedKey::ArrowRight);
+        let back = matches!(key, NamedKey::ArrowLeft | NamedKey::ArrowUp);
+        let grid = items.iter().any(beside) || {
+            // The last line can have one only.
+            let lines = items.windows(2);
+            let mut lines = lines.map(|p| (place(p[0])[1] - place(p[1])[1]).abs() < 2.0);
+            lines.any(|same| same)
+        };
+        if sideways || !grid {
+            if sideways && !grid {
+                return false;
+            }
+            self.move_focus(back);
+            return true;
+        }
+        let Some([x, y, w, _]) = at else {
+            self.move_focus(back);
+            return true;
+        };
+        // The nearest in the next line that way.
+        let far = |k: &usize| {
+            let [bx, by, bw, _] = place(*k);
+            let down = if back { y - by } else { by - y };
+            (down > 2.0).then_some((down, (bx + bw / 2.0 - x - w / 2.0).abs()))
+        };
+        let near = items.iter().filter_map(|k| Some((far(k)?, *k)));
+        let to = near.min_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        match to {
+            Some((_, k)) => self.give_focus(k),
+            None => {
+                self.move_focus(back);
+            }
+        }
+        true
+    }
+
     /// The menu on top, if one is open: arrows move in it.
     fn open_menu(&self) -> Option<&'static crate::Layer> {
         let layers = self.view.meta().layers.iter().rev();
@@ -164,6 +209,42 @@ impl<V: View> Engine<V> {
                 self.enter(k);
                 self.enter_submenu(k);
             }
+        }
+    }
+
+    /// Runs the `@open` and `@closed` of overlays that opened or closed, and
+    /// shows what they did in this same frame.
+    pub(super) fn tell_turned(&mut self, fonts: &mut dyn Fonts) {
+        // One can open the next, but not for ever.
+        for _ in 0..4 {
+            let mut any = false;
+            for n in 0..self.turned.len() {
+                let (k, was) = self.turned[n];
+                let l = &self.view.meta().layers[k];
+                let open = match l.hover {
+                    Some(_) => self.tooltip_shown(l),
+                    None => self.is_open(l),
+                };
+                let now = match l.rows {
+                    true => self.view.open_row(k).filter(|_| open),
+                    false => open.then_some(0),
+                };
+                if now == was {
+                    continue;
+                }
+                self.turned[n].1 = now;
+                for (row, open) in [(was, false), (now, true)] {
+                    if row.is_some() {
+                        self.view.turned(k, open, row.filter(|_| l.rows));
+                        any = true;
+                    }
+                }
+            }
+            if !any {
+                return;
+            }
+            self.sync();
+            self.layout(fonts);
         }
     }
 
@@ -366,12 +447,12 @@ impl<V: View> Engine<V> {
             Key::Named(NamedKey::Tab) if plain && self.move_focus(self.modifiers.shift_key()) => {
                 return None;
             }
-            Key::Named(k @ (NamedKey::ArrowDown | NamedKey::ArrowUp))
-                if plain && self.open_menu().is_some() =>
-            {
-                self.move_focus(*k == NamedKey::ArrowUp);
-                return None;
-            }
+            Key::Named(
+                k @ (NamedKey::ArrowDown
+                | NamedKey::ArrowUp
+                | NamedKey::ArrowLeft
+                | NamedKey::ArrowRight),
+            ) if plain && self.open_menu().is_some() && self.menu_step(*k) => return None,
             Key::Named(k @ (NamedKey::Home | NamedKey::End))
                 if plain && self.open_menu().is_some() =>
             {

@@ -134,7 +134,18 @@ impl Region {
 fn clip_box(b: &mut BoxInstance, rect: [f32; 4], radius: f32) {
     if b.clip[2] > 0.0 {
         let to = Rect::new(rect[0], rect[1], rect[2], rect[3]);
-        let c = Rect::new(b.clip[0], b.clip[1], b.clip[2], b.clip[3]).intersect(to);
+        let within = Rect::new(b.clip[0], b.clip[1], b.clip[2], b.clip[3]);
+        // A box has one clip only. If the square one inside doesn't cut off
+        // more of it than this one, this one's round corners count.
+        if radius > 0.0 && b.extra[1] <= 0.0 && b.shadow_color[3] <= 0.0 {
+            let own = Rect::new(b.rect[0], b.rect[1], b.rect[2], b.rect[3]);
+            if own.intersect(within) == own.intersect(to) {
+                b.clip = rect;
+                b.extra[1] = radius;
+                return;
+            }
+        }
+        let c = within.intersect(to);
         b.clip = [c.x, c.y, c.w.max(0.01), c.h.max(0.01)];
     } else {
         b.clip = rect;

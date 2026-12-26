@@ -10,6 +10,8 @@ With `split`, the button does something itself (`@main`), and only the arrow ope
 
 [Example: A button and a menu](../../site/live/demos/buttons/btn-dropdown-split.rui)
 
+It opens and closes by itself. With `v-model` you can do it too, and `@open` and `@close` say when it did.
+
 ## API
 
 [API: btn-dropdown](../../crates/ruvi-build/kit/overlays/btn-dropdown.rui)

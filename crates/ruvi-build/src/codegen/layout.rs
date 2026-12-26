@@ -45,21 +45,14 @@ impl Gen {
         self.line(
             "    let size = ::ruvi::layout::stack(v, &mut cx, &root, ROOT_KIDS, width, Some(height));",
         );
-        // Messages at the same place go beside each other, not over.
+        // Messages go beside each other, not over.
         let toast = |o: &Overlay| {
             let edge = !o.place.anchored() && !matches!(o.place, Place::Pointer | Place::Caret);
             edge && o.passive && o.close.is_some()
         };
-        let mut piles: Vec<Place> = Vec::new();
-        for o in ui.overlays.iter().filter(|o| toast(o)) {
-            let same = ui
-                .overlays
-                .iter()
-                .filter(|x| toast(x) && x.place == o.place);
-            if same.count() > 1 && !piles.contains(&o.place) {
-                self.line(format!("    let mut pile{} = 0.0_f32;", piles.len()));
-                piles.push(o.place);
-            }
+        let several = ui.overlays.iter().filter(|o| toast(o)).count() > 1;
+        if several {
+            self.line("    let mut toasts = ::std::vec::Vec::new();");
         }
         // Overlays, against the window, after the page and the overlay they are in.
         for (at, (o, k)) in ui.overlays.iter().zip(overlay_fns).enumerate() {
@@ -151,17 +144,14 @@ impl Gen {
                     "[0.0; 2]".into()
                 }
             ));
-            if let Some(p) = piles.iter().position(|p| toast(o) && *p == o.place) {
-                // As long as there is room.
-                let sign = match o.place {
-                    Place::Bottom | Place::BottomLeft | Place::BottomRight => "-",
-                    _ => "+",
-                };
-                self.line(format!("        let oy = if pile{p} + osz[1] + 32.0 > height {{ oy }} else {{ oy {sign} pile{p} }};"));
-                let mut later = ui.overlays[at + 1..].iter();
-                if later.any(|x| toast(x) && x.place == o.place) {
-                    self.line(format!("        pile{p} += osz[1] + 8.0;"));
-                }
+            if several && toast(o) {
+                let up = matches!(
+                    o.place,
+                    Place::Bottom | Place::BottomLeft | Place::BottomRight
+                );
+                self.line(format!(
+                    "        let oy = ::ruvi::layout::beside(&mut toasts, [ox, oy, ow, osz[1]], {up}, height);"
+                ));
             }
             self.line(format!(
                 "        cx.shift({:?}, {:?}, ox, oy);",

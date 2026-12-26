@@ -1,0 +1,36 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub open: bool,
+    pub filter: bool,
+    pub did: String,
+    pub mine: bool,
+    pub done: bool,
+}
+</rscript>
+
+<template title="A grid, and content of your own" height="420">
+    <col class="p-6 gap-3">
+        <row class="gap-3 flex-wrap">
+            <btn label="Add" icon="add" @click="page.open = true" />
+            <btn label="Filter" outline @click="page.filter = true" />
+        </row>
+        <text class="text-sm text-muted">{{ page.did == '' ? 'Nothing added yet' : page.did + ' added' }}</text>
+        <bottom-sheet v-model="page.open" grid>
+            <bottom-sheet-item label="Picture" icon="image" @click="page.did = 'Picture'" />
+            <bottom-sheet-item label="File" icon="file" @click="page.did = 'File'" />
+            <bottom-sheet-item label="Place" icon="map" @click="page.did = 'Place'" />
+            <bottom-sheet-item label="Date" icon="calendar" @click="page.did = 'Date'" />
+            <bottom-sheet-item label="Person" icon="person" @click="page.did = 'Person'" />
+        </bottom-sheet>
+        <bottom-sheet v-model="page.filter" title="Filter" :auto-close="false" width="360">
+            <col class="px-3 pb-2 gap-2">
+                <checkbox v-model="page.mine" label="Only mine" />
+                <checkbox v-model="page.done" label="Also what is done" />
+                <btn label="Show" @click="page.filter = false" />
+            </col>
+        </bottom-sheet>
+    </col>
+</template>

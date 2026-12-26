@@ -250,6 +250,9 @@ mod tests {
             delay: (0, 0),
             timeout: 0.0,
             focus: None,
+            tells: false,
+            side: None,
+            pins: false,
         }
     }
 

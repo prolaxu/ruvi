@@ -10,6 +10,8 @@ pub struct Part {
 
 #[derive(ruvi::Store)]
 pub struct Page {
+    pub opened: u32,
+    pub closed: u32,
     pub name: String,
     pub note: String,
     pub stars: String,
@@ -53,7 +55,7 @@ impl Page {
 
 <template title="popup-edit" width="800" height="900">
     <col class="p-6 gap-6">
-        <popup-edit id="name" class="w-fit" v-model="page.name" title="Its name" label="Name" hint="Short" :maxlength="12"
+        <popup-edit id="name" class="w-fit" v-model="page.name" title="Its name" @open="page.opened += 1" @close="page.closed += 1" label="Name" hint="Short" :maxlength="12"
                     :rules="[required, min_length(3)]" @save="page.saved" @cancel="page.said += 'no;'" />
         <popup-edit class="w-fit" type="textarea" v-model="page.note" title="Note" placeholder="Nothing yet" buttons label-set="Keep" label-cancel="Leave" align="right" width="320" color="$positive" />
         <popup-edit class="w-fit" v-model="page.city" title="City" auto-save :rules="[required]"><text>In {{ page.city }}</text></popup-edit>

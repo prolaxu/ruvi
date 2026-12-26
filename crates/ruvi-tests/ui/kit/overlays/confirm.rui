@@ -4,6 +4,8 @@
 <rscript>
 #[derive(ruvi::Store)]
 pub struct Page {
+    pub opened: u32,
+    pub closed: u32,
     pub ask: bool,
     pub deleted: u32,
     pub stuck: bool,
@@ -15,7 +17,7 @@ pub struct Page {
 
 <template title="confirm">
     <col class="gap-4">
-        <confirm v-model="page.ask" title="Delete note?" message="For good." ok="Delete" cancel="Keep" color="negative" @ok="page.deleted += 1" />
+        <confirm v-model="page.ask" title="Delete note?" message="For good." ok="Delete" cancel="Keep" color="negative" @ok="page.deleted += 1" @open="page.opened += 1" @close="page.closed += 1" />
         <confirm v-model="page.stuck" title="Stay?" icon="warning" text-color="dark" width="300" cancel="No" persistent @cancel="page.kept += 1" />
         <confirm v-model="page.told" title="Told you" cancel="" :ok-disable="page.name == ''"><input v-model="page.name" label="Name" autofocus /></confirm>
     </col>

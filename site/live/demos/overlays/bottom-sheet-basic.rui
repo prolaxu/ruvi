@@ -1,0 +1,41 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub note: bool,
+    pub share: bool,
+    pub did: String,
+    pub ways: Vec<Way>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Way {
+    pub label: String,
+    pub caption: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let way = |label: &str, caption: &str| Way { label: label.into(), caption: caption.into() };
+        self.ways = vec![way("Ann", "ann@example.org"), way("Bob", "Seen 2 hours ago"), way("The whole team", "12 people")];
+    }
+}
+</rscript>
+
+<template title="Actions at the bottom" height="420">
+    <col class="p-6 gap-3">
+        <row class="gap-3 flex-wrap">
+            <btn label="Note" icon="more" @click="page.note = true" />
+            <btn label="Send to" outline @click="page.share = true" />
+        </row>
+        <text class="text-sm text-muted">{{ page.did == '' ? 'Nothing done yet' : page.did }}</text>
+        <bottom-sheet v-model="page.note" title="Shopping list">
+            <bottom-sheet-item label="Rename" icon="edit" @click="page.did = 'Renamed'" />
+            <bottom-sheet-item label="Copy" icon="copy" @click="page.did = 'Copied'" />
+            <separator />
+            <bottom-sheet-item label="Delete" icon="delete" color="negative" @click="page.did = 'Deleted'" />
+        </bottom-sheet>
+        <bottom-sheet v-model="page.share" title="Send to" message="They get a link to this note." :actions="page.ways" @pick="page.did = 'Sent to ' + $event" />
+    </col>
+</template>

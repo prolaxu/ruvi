@@ -83,6 +83,10 @@ pub struct Props {
 pub enum Emits {
     /// It was emptied with its button.
     Clear,
+    /// It is open now.
+    Open,
+    /// It isn't open any more, whatever did that.
+    Close,
 }
 
 /// Its own state: one copy per use.
@@ -113,7 +117,7 @@ pub struct RuviAutocomplete {
                 <text class="text-sm text-faint whitespace-nowrap" v-if="model == ''">{{ placeholder }}</text>
             </row>
         </field-frame>
-        <overlay role="listbox" v-if="open && !empty && !(options.is_some() && options.len == 0)" position="anchor" fit auto-close @close="open = false">
+        <overlay role="listbox" v-if="open && !empty && !(options.is_some() && options.len == 0)" position="anchor" fit auto-close @close="open = false" @open="$emit('open')" @closed="$emit('close')">
             <scroll class="w-fit min-w-[240] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift" :max-height="max_height">
                 <slot />
                 <col v-if="options.is_some()" class="gap-0.5">

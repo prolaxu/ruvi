@@ -1,26 +1,35 @@
 <!-- A message in a corner, over a page that stays usable, shown while `model` is true.
      It closes after `timeout` seconds (0: only when the user or you close it),
      but not while the pointer is on it:
-     <notify v-model="ui.saved" message="Saved" color="positive"/>.
-     Several at one position go beside each other. -->
+     <notify v-model="ui.saved" message="Saved" type="positive"/>.
+     Those that would be over each other go beside each other.
+     With v-model:count, each `ui.saves += 1` shows it, and it says how often. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
     /// Whether it shows.
+    #[ruvi(default = false)]
     pub model: bool,
+    /// How many times it was told: `v-model:count`. It shows from 1 on, says
+    /// the number from 2 on, and each new one starts its time again. Closing
+    /// it makes it 0.
+    pub count: Option<f32>,
     /// What it says.
     pub message: String,
     /// A smaller second line.
     #[ruvi(default = "")]
     pub caption: String,
-    /// An icon in front; empty for none.
-    #[ruvi(default = "check_circle")]
-    pub icon: String,
-    /// The color of its icon.
-    #[ruvi(default = "$primary")]
-    pub color: ruvi::Color,
+    /// What kind it is, which gives it an icon and a color: `positive`,
+    /// `negative`, `warning` or `info`. An `ongoing` one has a spinner and
+    /// stays until its type is another one, or it is closed.
+    #[ruvi(default = "")]
+    pub r#type: String,
+    /// An icon in front; empty for none. If not given, that of its `type`.
+    pub icon: Option<String>,
+    /// The color of its icon. If not given, that of its `type`.
+    pub color: Option<ruvi::Color>,
     /// Shows a spinner instead of the icon: something is going on.
     pub spinner: bool,
     /// The text of a button on it, like `Undo`. It closes the message too.
@@ -33,33 +42,51 @@ pub struct Props {
     /// `bottom-left`, `bottom` or `bottom-right`.
     #[ruvi(default = "top-right")]
     pub position: String,
-    /// The seconds until it goes away; 0 for never.
-    #[ruvi(default = 5)]
-    pub timeout: f32,
+    /// The seconds until it goes away; 0 for never. If not given, 5, and never
+    /// for an `ongoing` one. When it changes, the time starts again.
+    pub timeout: Option<f32>,
+    /// A line at the bottom that shows how much of that time is left.
+    pub progress: bool,
 }
 
 #[derive(ruvi::Emits)]
 pub enum Emits {
     /// Its `action` button was pressed.
     Action,
+    /// It shows now.
+    Open,
+    /// It went away, whatever did that.
+    Close,
 }
 </rscript>
 
 <template>
-    <overlay role="status" v-if="model" :position="position" passive :timeout="timeout" @close="model = false">
-        <row class="w-[340] px-4 py-3 gap-3 rounded-xl items-center bg-surface-2 border border-line shadow-lift">
-            <box v-if="spinner" class="w-4 h-4 animate-spin" arc="0.7" :border="'2 ' + color" />
-            <icon v-if="icon != '' && !spinner" :name="icon" class="text-lg" :color="color" />
+    <overlay role="status" v-if="model || count.is_some() && count > 0" :position="position" passive
+             :timeout="timeout.is_some() ? timeout : (type == 'ongoing' ? 0 : 5)" :restart="count.is_some() ? count : 0"
+             @close="model = false; count = 0" @open="$emit('open')" @closed="$emit('close')">
+        <row class="relative w-[340] px-4 py-3 gap-3 rounded-xl items-center bg-surface-2 border border-line shadow-lift">
+            <!-- One width for all of them, so that the texts of messages line up. -->
+            <box v-if="spinner || type == 'ongoing' || !icon.is_some() || icon != ''" class="w-5 h-5 justify-center items-center">
+                <box v-if="spinner || type == 'ongoing'" class="w-4 h-4 animate-spin" arc="0.7" :border="'2 ' + (color.is_some() ? color : $primary)" />
+                <icon v-if="!(spinner || type == 'ongoing')"
+                      :name="icon.is_some() ? icon : (type == 'negative' ? 'error' : type == 'warning' ? 'warning' : type == 'info' ? 'info' : 'check_circle')" class="text-lg"
+                      :color="color.is_some() ? color : (type == 'positive' ? $positive : type == 'negative' ? $negative : type == 'warning' ? $warning : type == 'info' ? $info : $primary)" />
+            </box>
             <col class="gap-0.5">
                 <text class="text-sm font-medium text-text">{{ message }}</text>
                 <text v-if="caption != ''" class="text-xs text-muted">{{ caption }}</text>
             </col>
-            <box v-if="action != ''" class="pressable w-fit h-8 px-2.5 rounded-lg justify-center hover:bg-wash/8" @click="model = false; $emit('action')">
+            <box v-if="count.is_some() && count > 1" class="w-fit min-w-5 h-5 px-1.5 rounded-full justify-center items-center bg-wash/12">
+                <text class="text-xs font-semibold text-text whitespace-nowrap">{{ count.is_some() ? count : 0 }}</text>
+            </box>
+            <box v-if="action != ''" class="pressable w-fit h-8 px-2.5 rounded-lg justify-center hover:bg-wash/8" @click="model = false; count = 0; $emit('action')">
                 <text class="text-sm font-semibold text-primary whitespace-nowrap">{{ action }}</text>
             </box>
-            <box v-if="close_btn" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-wash/8" :aria-label="word('close')" @click="model = false">
+            <box v-if="close_btn" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-wash/8" :aria-label="word('close')" @click="model = false; count = 0">
                 <icon name="close" class="text-xs text-muted" />
             </box>
+            <box v-if="progress && (timeout.is_some() ? timeout : (type == 'ongoing' ? 0 : 5)) > 0" class="absolute left-3 right-3 bottom-0 h-0.5 rounded-full animate-timeout"
+                 :bg="color.is_some() ? color : (type == 'positive' ? $positive : type == 'negative' ? $negative : type == 'warning' ? $warning : type == 'info' ? $info : $primary)" />
         </row>
     </overlay>
 </template>

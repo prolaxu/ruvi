@@ -33,6 +33,16 @@ fn resize(b: &mut crate::BoxInstance, by: [f32; 2]) {
     b.style[0] = b.style[0].min(nw.min(nh) / 2.0);
 }
 
+/// The time of an open overlay with a `timeout`.
+#[derive(Clone, Copy)]
+pub(super) struct Running {
+    since: Instant,
+    /// What `View::timeout` said.
+    asked: [f32; 2],
+    /// How much is left of it, from 1 to 0.
+    left: f32,
+}
+
 impl<V: View> Engine<V> {
     /// Applies opacity and animation to this frame. Returns true while
     /// something on screen is animated.
@@ -87,6 +97,15 @@ impl<V: View> Engine<V> {
                     resize(b, [1.0 - (1.0 - t) * (1.0 - t); 2]);
                     show *= 1.0 - t;
                     moving = true;
+                }
+                Some(Animate::Timeout) => {
+                    // The innermost it is in.
+                    let mut layers = self.view.meta().layers.iter();
+                    let k = layers.rposition(|l| l.has_box(e.index));
+                    let left = k.and_then(|k| self.opened[k]).map_or(1.0, |r| r.left);
+                    if let Some(b) = self.frame.boxes.get_mut(e.index) {
+                        b.rect[2] *= left;
+                    }
                 }
                 _ => {}
             }
@@ -149,32 +168,50 @@ impl<V: View> Engine<V> {
             }
         }
         for (k, l) in self.view.meta().layers.iter().enumerate() {
-            if l.timeout <= 0.0 {
+            if l.timeout == 0.0 {
+                continue;
+            }
+            let open = self.is_open(l);
+            let asked = match l.timeout < 0.0 {
+                true if open => self.view.timeout(k),
+                _ => [l.timeout, 0.0],
+            };
+            // State can hold any number, also none.
+            let secs = if asked[0] > 0.0 { asked[0] } else { 0.0 };
+            let asked = [secs.min(1.0e6), asked[1]];
+            if !open || asked[0] == 0.0 {
+                self.opened[k] = None;
                 continue;
             }
             // Not while the pointer or the keyboard is on it.
             let focus = self.motion.focus.filter(|_| self.motion.focus_visible);
             let focus = focus.map(|f| self.view.meta().interactive[f].index);
-            let held = self.is_open(l)
-                && ((l.boxes.0 + 1..l.boxes.1).any(|i| self.hit(i, self.cursor))
-                    || focus.is_some_and(|i| l.has_box(i)));
-            if !self.is_open(l) {
-                self.opened[k] = None;
-                continue;
-            }
-            let since = self.opened[k].get_or_insert(now);
-            if held {
-                *since = now;
-            }
-            let end = *since + Duration::from_secs_f32(l.timeout);
-            if end <= now {
+            let held = (l.boxes.0 + 1..l.boxes.1).any(|i| self.hit(i, self.cursor))
+                || focus.is_some_and(|i| l.has_box(i));
+            let new = Running {
+                since: now,
+                asked,
+                left: 1.0,
+            };
+            let was = self.opened[k].filter(|r| r.asked == asked && !held);
+            let run = was.unwrap_or(new);
+            let gone = now.saturating_duration_since(run.since).as_secs_f32();
+            let left = (1.0 - gone / asked[0]).max(0.0);
+            if left <= 0.0 {
                 self.opened[k] = None;
                 if self.view.close(k) {
                     self.sync();
                 }
-            } else {
-                next = Some(next.map_or(end, |n| n.min(end)));
+                continue;
             }
+            let mut effects = self.view.meta().effects.iter();
+            if effects.any(|e| e.animate == Some(Animate::Timeout) && l.has_box(e.index)) {
+                // The line in it gets shorter in every frame.
+                self.redraw |= self.opened[k].is_none_or(|r| r.left != left);
+            }
+            self.opened[k] = Some(Running { left, ..run });
+            let end = run.since + Duration::from_secs_f32(asked[0]);
+            next = Some(next.map_or(end, |n| n.min(end)));
         }
         next
     }

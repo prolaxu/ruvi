@@ -58,6 +58,8 @@
 
 - [List](components/list.md)
 - [Infinite scroll](components/infinite-scroll.md)
+- [Slide item](components/slide-item.md)
+- [Pull to refresh](components/pull-to-refresh.md)
 - [Expansion item](components/expansion-item.md)
 - [Tree](components/tree.md)
 - [Table](components/table.md)
@@ -81,6 +83,7 @@
 
 - [Dialog](components/dialog.md)
 - [Confirm](components/confirm.md)
+- [Bottom sheet](components/bottom-sheet.md)
 - [Drawer](components/drawer.md)
 - [Menu](components/menu.md)
 - [Context menu](components/context-menu.md)

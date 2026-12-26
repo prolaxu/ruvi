@@ -257,21 +257,28 @@ impl Gen {
             .iter()
             .map(|o| {
                 format!(
-                    "::ruvi::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, anchored: {}, hover: {:?}, delay: {:?}, host: {:?}, rows: {}, list: {:?}, passive: {}, auto_close: {}, submenu: {}, timeout: {:?}, focus: {:?} }}",
+                    "::ruvi::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, anchored: {}, hover: {:?}, delay: {:?}, pins: {}, host: {:?}, rows: {}, list: {:?}, passive: {}, auto_close: {}, submenu: {}, timeout: {:?}, focus: {:?}, tells: {}, side: {} }}",
                     o.boxes,
                     o.texts,
                     ui.overlay_fixed(o),
                     o.place.anchored(),
                     o.anchor.filter(|_| o.hover),
                     o.delay,
+                    o.pinned.is_some(),
                     o.anchor.map_or((0, 0), |a| ui.boxes[a].subtree.0),
                     o.list.is_some(),
                     o.anchor.filter(|_| o.list.is_some()).and_then(|a| self.innermost(a, false)),
                     o.passive,
                     o.auto_close,
                     o.submenu,
-                    o.timeout,
-                    o.focus
+                    // Asks `View::timeout`.
+                    if o.timeout_by.is_some() { -1.0 } else { o.timeout },
+                    o.focus,
+                    o.turned.iter().any(Option::is_some),
+                    match o.swipe.is_some() || o.pull.is_some() {
+                        true => format!("Some(::ruvi::Side::{:?})", o.place),
+                        false => "None".into(),
+                    }
                 )
             })
             .collect();

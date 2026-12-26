@@ -60,13 +60,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 "position",
                 "backdrop",
                 "@close",
+                "@open",
+                "@closed",
                 "auto-close",
                 "submenu",
                 "hover",
                 "delay",
                 "hide-delay",
+                "pinned",
                 "passive",
                 "timeout",
+                "restart",
+                "swipe",
+                "swipe-open",
                 "align",
                 "offset",
                 "fit",
@@ -81,7 +87,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             .contains(&base)
                 || ARIA_ATTRS.contains(&base);
             if !ok {
-                return Err(self.err(node, format!("unknown attribute '{}' on <overlay>; it takes v-if, position, align, offset, fit, backdrop, @close, persistent, no-esc-dismiss, backdrop-submits, no-backdrop-dismiss, auto-close, submenu, timeout, passive, hover, delay, hide-delay, role and aria-label", a.name)));
+                return Err(self.err(node, format!("unknown attribute '{}' on <overlay>; it takes v-if, position, align, offset, fit, backdrop, @close, @open, @closed, persistent, no-esc-dismiss, backdrop-submits, no-backdrop-dismiss, auto-close, submenu, timeout, restart, swipe, swipe-open, passive, hover, delay, hide-delay, pinned, role and aria-label", a.name)));
             }
         }
         if self.has(node, "v-if") && self.cond(node, "v-if")? == Expr::Bool(false) {
@@ -148,6 +154,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 .attr_number(node, key)?
                 .map_or(0, |n| n.max(0.0) as u32);
         }
+        let pinned = self
+            .holds(node, "pinned")?
+            .filter(|e| *e != Expr::Bool(false));
+        if pinned.is_some() && (!hover || self.is_copied()) {
+            return Err(self.err(node, "pinned shows a hover overlay (a tooltip) without the pointer; it can't be in the rows of a v-for"));
+        }
         // A toast: only what it shows takes clicks.
         // So are suggestions: typing goes on under them.
         let passive = self.fixed_flag(node, "passive")? || place == Place::Caret;
@@ -186,13 +198,28 @@ impl<'a, 'input> Ctx<'a, 'input> {
             self.opens_submenu(node, anchor.expect("anchored"), &open, opens)?;
             show = Some(open);
         }
-        let timeout = match self.attr_number(node, "timeout")? {
-            Some(t) if t > 0.0 && close.is_none() => {
-                return Err(self.err(node, "timeout needs @close, to know how to close it"));
+        let (timeout, timeout_by) = self.timeout(node)?;
+        if (timeout > 0.0 || timeout_by.is_some()) && close.is_none() {
+            return Err(self.err(node, "timeout needs @close, to know how to close it"));
+        }
+        let swipe = self.holds(node, "swipe")?;
+        let swipe = swipe.filter(|e| *e != Expr::Bool(false));
+        if swipe.is_some() {
+            let side = matches!(
+                place,
+                Place::Left | Place::Right | Place::Top | Place::Bottom
+            );
+            if !side || passive || close.is_none() {
+                return Err(self.err(node, "swipe moves an overlay out of the window at its side: position=\"left\", \"right\", \"top\" or \"bottom\", with a @close"));
             }
-            Some(t) => t.max(0.0),
-            None => 0.0,
-        };
+        }
+        let pull = self.pull(node, place, copied)?;
+        let mut turned = [None, None];
+        for (at, key) in turned.iter_mut().zip(["@open", "@closed"]) {
+            if let Some(src) = self.raw(node, key) {
+                *at = Some(self.action(node, key, &src)?).filter(|a| !a.steps.is_empty());
+            }
+        }
         let backdrop_color = match self.raw(node, "backdrop") {
             Some(v) => self.color(node, &v)?,
             None if anchored
@@ -291,6 +318,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             boxes: (b0, self.boxes.len()),
             texts: (t0, self.texts.len()),
             show,
+            turned,
             close: match &close {
                 Some(c) => Some(self.unless(node, c, &["persistent", "no-esc-dismiss"])?),
                 None => None,
@@ -305,15 +333,84 @@ impl<'a, 'input> Ctx<'a, 'input> {
             focus: focus.map(|i| b0 + i),
             hover,
             delay: delay.into(),
+            pinned,
             passive,
             auto_close: auto,
             submenu: submenu.is_some(),
             timeout,
+            timeout_by,
+            swipe,
+            pull,
         });
         if let Some(around) = around {
             self.go_back(around);
         }
         Ok(())
+    }
+
+    /// Whether `key` is given, or what it depends on.
+    fn holds(&self, node: XNode, key: &str) -> Result<Option<Expr>, Error> {
+        Ok(match self.raw(node, key).as_deref() {
+            None => None,
+            Some("" | "true") => Some(Expr::Bool(true)),
+            Some(v) => {
+                let src = binding(v).unwrap_or(v);
+                Some(self.expr_src(node, key, src, VarType::Bool)?.simplify())
+            }
+        })
+    }
+
+    /// `swipe-open`: a finger that comes from the edge of the window pulls it
+    /// in. That sets to true what `@close` sets to false.
+    fn pull(&self, node: XNode, place: Place, copied: bool) -> Result<Option<Pull>, Error> {
+        let key = "swipe-open";
+        let Some(allowed) = self.holds(node, key)?.filter(|e| *e != Expr::Bool(false)) else {
+            return Ok(None);
+        };
+        if !matches!(place, Place::Left | Place::Right) || copied {
+            return Err(self.err(node, "swipe-open is for an overlay with position=\"left\" or \"right\", outside of a v-for: a finger from that edge pulls it in"));
+        }
+        let close = self.raw(node, "@close").unwrap_or_default();
+        let steps = split_top(&close, ';');
+        let mut steps = steps.iter().filter_map(|s| assignment(s.trim()));
+        let Some((var, ..)) = steps.find(|(_, op, to)| op == "=" && to.trim() == "false") else {
+            return Err(self.err(
+                node,
+                "swipe-open sets to true what @close sets to false: @close=\"ui.nav = false\"",
+            ));
+        };
+        let read = self.writer(node, key, var)?.1;
+        let open = self.expr_src(node, key, &read, VarType::Bool)?;
+        let action = self.action(node, key, &format!("{var} = true"))?;
+        Ok(Some(Pull {
+            open,
+            allowed,
+            action,
+        }))
+    }
+
+    /// `timeout`: a number, or what it is worked out from, with `restart`.
+    fn timeout(&self, node: XNode) -> Result<(f32, Option<(Expr, Expr)>), Error> {
+        let number = |key: &str| match self.raw(node, key) {
+            None => Ok(None),
+            Some(v) => {
+                let src = binding(&v).unwrap_or(&v);
+                let e = self.expr_src(node, key, src, VarType::F32)?.simplify();
+                Ok(Some(e))
+            }
+        };
+        let restart = number("restart")?.filter(|e| !matches!(e, Expr::Num(_)));
+        match (number("timeout")?, restart) {
+            (None, _) if self.has(node, "restart") => Err(self.err(
+                node,
+                "restart is for an overlay with a timeout: that starts again when it changes",
+            )),
+            (None, _) => Ok((0.0, None)),
+            (Some(Expr::Num(n)), _) if n < 0.0 => Err(self.err(node, "timeout cannot be negative")),
+            (Some(Expr::Num(n)), None) => Ok((n, None)),
+            (Some(Expr::Num(0.0)), _) => Ok((0.0, None)),
+            (Some(e), again) => Ok((0.0, Some((e, again.unwrap_or(Expr::Num(0.0)))))),
+        }
     }
 
     /// Box `b` is an item that opens a menu of its own: with a click, and the

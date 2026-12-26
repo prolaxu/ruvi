@@ -64,6 +64,10 @@ pub enum Emits {
     Save(String, String),
     /// Closed without a change.
     Cancel,
+    /// It is open now.
+    Open,
+    /// It isn't open any more, whatever did that.
+    Close,
 }
 
 #[derive(ruvi::Store)]
@@ -98,7 +102,7 @@ impl RuviPopupEdit {
             <slot><text class="text-sm" :color="model == '' ? $faint : $text">{{ model != '' ? model : placeholder != '' ? placeholder : '–' }}</text></slot>
         </row>
         <overlay v-if="editing" role="dialog" :aria-label="title != '' ? title : label" position="anchor" :align="align == 'right' ? 'end' : align == 'center' ? 'center' : 'start'" :offset="4"
-                 :persistent="persistent" :backdrop-submits="auto_save && !persistent" @close="done(false, model); $emit('cancel')">
+                 :persistent="persistent" :backdrop-submits="auto_save && !persistent" @close="done(false, model); $emit('cancel')" @open="$emit('open')" @closed="$emit('close')">
             <col class="p-3 rounded-xl bg-surface-2 border border-line shadow-lift" :width="width">
                 <form @submit="done(true, model); changed && model = draft; changed && $emit('save', draft, before); !changed && $emit('cancel')">
                     <text v-if="title != ''" class="text-sm font-semibold text-text">{{ title }}</text>

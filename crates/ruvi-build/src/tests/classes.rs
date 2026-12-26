@@ -272,7 +272,13 @@ fn gestures_name_their_ways() {
         "@click.repeat=\"sys.load += 1\" @hold=\"sys.load = 0\"",
     ));
     assert!(out.contains("Watches::Repeat") && out.contains("Watches::Hold(600)"));
+    let out = code(&on("@pan.down.edge=\"sys.load = $event.y\""));
+    assert!(out.contains("Watches::Pan(24)"));
     for (attrs, want) in [
+        (
+            "@swipe.down.edge=\"sys.load = 1\"",
+            "'@swipe.down.edge' is not a way it goes",
+        ),
         (
             "@pan.side=\"sys.load = 1\"",
             "'@pan.side' is not a way it goes; there are @pan.left",

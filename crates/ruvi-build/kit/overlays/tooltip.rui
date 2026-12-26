@@ -6,6 +6,9 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// Shows it as long as this is true, also without the pointer.
+    #[ruvi(default = false)]
+    pub model: bool,
     /// What it says.
     #[ruvi(default = "")]
     pub text: String,
@@ -41,10 +44,18 @@ pub struct Props {
     #[ruvi(default = 320)]
     pub max_width: f32,
 }
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It is open now.
+    Open,
+    /// It isn't open any more, whatever did that.
+    Close,
+}
 </rscript>
 
 <template>
-    <overlay hover :delay="delay" :hide-delay="hide_delay" :offset="offset"
+    <overlay hover :pinned="model" @open="$emit('open')" @closed="$emit('close')" :delay="delay" :hide-delay="hide_delay" :offset="offset"
              :position="side == 'left' || anchor == 'center left' ? 'anchor-left'
                 : side == 'right' || anchor == 'center right' ? 'anchor-right'
                 : anchor == 'top left' || anchor == 'top middle' || anchor == 'top right' ? 'anchor-top'

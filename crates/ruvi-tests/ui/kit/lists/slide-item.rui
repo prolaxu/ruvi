@@ -1,0 +1,56 @@
+<import src="ruvi:kit/lists/slide-item" />
+<import src="ruvi:kit/lists/list" />
+<import src="ruvi:kit/lists/item" />
+<import src="ruvi:kit/lists/item-label" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub said: Vec<String>,
+    pub off: bool,
+    pub opened: u32,
+    #[ruvi(max = 30)]
+    pub mails: Vec<Mail>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Mail {
+    pub id: u32,
+    pub name: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.mails = (0..20).map(|id| Mail { id, name: format!("Mail {id}") }).collect();
+    }
+    pub fn say(&mut self, what: &str) {
+        self.said.push(what.into());
+    }
+    pub fn delete(&mut self, i: usize) {
+        self.mails.remove(i);
+    }
+}
+</rscript>
+
+<template title="slide-item">
+    <col class="gap-2">
+        <slide-item id="one" left-label="Done" left-icon="check" right-label="Delete" right-icon="delete" left-color="#00ff00" right-color="#ff0000" :disable="page.off" @left="page.say('left')" @right="page.say('right')" @action="page.say('did ' + $event)">
+            <item clickable @click="page.opened += 1"><item-label label="Both" /></item>
+        </slide-item>
+        <slide-item id="two" right-label="Throw away" @right="page.say('gone')">
+            <item><item-label label="Only right" /></item>
+            <template #right><icon name="delete" /></template>
+        </slide-item>
+        <scroll id="list" class="h-[200]">
+            <slide-item v-for="(m, i) in page.mails" :key="m.id" @right="page.delete(i)">
+                <item><item-label :label="m.name" /></item>
+                <template #right><text>{{ 'Delete ' + m.id }}</text></template>
+                <template #left><text>Read</text></template>
+            </slide-item>
+        </scroll>
+        <list id="round" bordered separator>
+            <slide-item right-label="Off" right-color="#ff0000"><item><item-label label="In a list" /></item></slide-item>
+            <item><item-label label="Under it" /></item>
+        </list>
+    </col>
+</template>

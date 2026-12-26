@@ -1,0 +1,77 @@
+<!-- Actions, or anything else, at the bottom of the window:
+     <bottom-sheet v-model="ui.share" title="Share" :actions="page.ways" @pick="page.send"/>,
+     or with <bottom-sheet-item label="Mail" icon="mail" @click="page.mail"/>s in it.
+     `grid` shows them beside each other. A finger or the mouse drags it down to
+     close it; so do its handle, Esc and a click outside. -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/overlays/bottom-sheet-item" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// Whether it is open.
+    pub model: bool,
+    /// A line at its top.
+    #[ruvi(default = "")]
+    pub title: String,
+    /// A smaller text under that.
+    #[ruvi(default = "")]
+    pub message: String,
+    /// What there is to choose from: a list of the store, whose items have a
+    /// `label`. They can have a `caption`, an `img` (the path of a picture), a
+    /// `value` for `@pick`, and `disable`. For ones with icons, put
+    /// `<bottom-sheet-item>`s in it.
+    pub actions: Option<Vec<_>>,
+    /// The actions beside each other, each under its icon.
+    pub grid: bool,
+    /// A click on anything in it closes it. Turn it off for a sheet with
+    /// fields in it.
+    #[ruvi(default = true)]
+    pub auto_close: bool,
+    /// Only you close it: no handle, and a click outside and Esc do nothing.
+    pub persistent: bool,
+    /// It can't be dragged down.
+    pub no_swipe_close: bool,
+    /// Its width, in pixels. In a narrow window it is as wide as there is room.
+    #[ruvi(default = "480")]
+    pub width: String,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// One of `actions` was chosen: its `value`, or its `label` if it has none.
+    Pick(String),
+    /// It is open now.
+    Open,
+    /// It isn't open any more, whatever did that.
+    Close,
+}
+</rscript>
+
+<template>
+    <overlay v-if="model" position="bottom" :role="auto_close ? 'menu' : 'dialog'" :aria-label="title" :auto-close="auto_close" :persistent="persistent"
+             :swipe="!persistent && !no_swipe_close" @close="model = false" @open="$emit('open')" @closed="$emit('close')">
+        <scroll class="max-h-screen rounded-2xl bg-surface border border-line shadow-lift" :width="width">
+            <col v-if="title != '' || message != ''" class="px-5 pb-2 gap-1" :class="{ 'pt-5': persistent }">
+                <text v-if="title != ''" class="h2">{{ title }}</text>
+                <text v-if="message != ''" class="body text-muted">{{ message }}</text>
+            </col>
+            <col v-if="!grid" class="px-2 pt-1 pb-2 gap-0.5" :class="{ 'pt-2': persistent && title == '' && message == '' }">
+                <slot />
+                <col v-if="actions.is_some()" class="gap-0.5">
+                    <bottom-sheet-item v-for="a in actions" :label="a.label" :img="a.img ?? ''" :caption="a.caption ?? ''" :disable="a.disable ?? false" @click="$emit('pick', a.value ?? a.label)" />
+                </col>
+            </col>
+            <col v-if="grid" class="px-2 pt-1 pb-3 gap-1" :class="{ 'pt-3': persistent && title == '' && message == '' }">
+                <box v-if="$slots.default" class="grid grid-cols-3 sm:grid-cols-4 gap-1"><slot /></box>
+                <box v-if="actions.is_some()" class="grid grid-cols-3 sm:grid-cols-4 gap-1">
+                    <bottom-sheet-item v-for="a in actions" :label="a.label" :img="a.img ?? ''" :caption="a.caption ?? ''" :disable="a.disable ?? false" @click="$emit('pick', a.value ?? a.label)" />
+                </box>
+            </col>
+            <!-- The last for the keyboard, and at the top. -->
+            <box v-if="!persistent" class="order-first sticky top-0 z-10 mt-px mx-px h-6 rounded-t-2xl justify-center items-center bg-surface cursor-pointer" :aria-label="word('close')" @click="model = false">
+                <box class="w-9 h-1 rounded-full bg-wash/25" />
+            </box>
+        </scroll>
+    </overlay>
+</template>

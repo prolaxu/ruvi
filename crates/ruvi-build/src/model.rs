@@ -649,6 +649,8 @@ pub struct Overlay {
     pub texts: (usize, usize),
     pub show: Option<Expr>,
     pub close: Option<Action>,
+    /// `@open` and `@closed`: what runs once it is open, and once it isn't.
+    pub turned: [Option<Action>; 2],
     /// In the rows of a list: it shows one of them, the first that has it
     /// open.
     pub list: Option<usize>,
@@ -669,6 +671,8 @@ pub struct Overlay {
     pub hover: bool,
     /// How many milliseconds one waits before it shows, and before it goes.
     pub delay: (u32, u32),
+    /// And whether it shows without that.
+    pub pinned: Option<Expr>,
     /// A toast: takes only the clicks on it, so the page stays usable.
     pub passive: bool,
     /// Any click inside also closes it.
@@ -677,6 +681,23 @@ pub struct Overlay {
     pub submenu: bool,
     /// Closes by itself after this many seconds; 0 stays open.
     pub timeout: f32,
+    /// The same if it follows state, and what makes the time start again.
+    pub timeout_by: Option<(Expr, Expr)>,
+    /// `swipe`: a finger can move it out of the window while this holds.
+    pub swipe: Option<Expr>,
+    /// `swipe-open`: and in from the edge.
+    pub pull: Option<Pull>,
+}
+
+/// What opens a drawer by a swipe.
+#[derive(Clone, Debug)]
+pub struct Pull {
+    /// The variable that says whether it is open.
+    pub open: Expr,
+    /// Whether it can be, besides that.
+    pub allowed: Expr,
+    /// Sets the variable.
+    pub action: Action,
 }
 
 /// What an event runs: `@click="todos.add"`, `@click="count += 1"`,

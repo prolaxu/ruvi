@@ -216,3 +216,32 @@ fn at_random() {
     }
     screen().check();
 }
+
+#[test]
+fn closes_with_the_menu_of_its_row() {
+    let mut s = screen();
+    s.click("Two");
+    s.click("Move");
+    assert!(s.shows("Up"));
+    // Not by a click: the app closes the menu around it.
+    s.ui_mut().page.rows[1].open = false;
+    s.update();
+    assert!(!s.shows("Up") && !s.shows("Move"));
+    s.click("Two");
+    assert!(s.shows("Move") && !s.shows("Up"));
+    // And another row's opens at the same time.
+    s.click("Move");
+    let rows = &mut s.ui_mut().page.rows;
+    (rows[1].open, rows[2].open) = (false, true);
+    s.update();
+    assert!(s.shows("Move") && !s.shows("Up"));
+    s.ui_mut().page.rows[2].open = false;
+    s.update();
+    s.click("Two");
+    assert!(s.shows("Move") && !s.shows("Up"));
+    // The row is gone with it.
+    s.click("Move");
+    s.ui_mut().page.rows.truncate(1);
+    s.update();
+    assert!(!s.shows("Move"));
+}

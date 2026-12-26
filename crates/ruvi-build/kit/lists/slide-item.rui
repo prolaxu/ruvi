@@ -1,0 +1,126 @@
+<!-- A row with something to do behind it, that comes out as it is dragged to
+     the side: <slide-item right-icon="delete" right-label="Delete" @right="mail.delete(i)">
+     <item>...</item></slide-item>. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// The color behind it at its left side.
+    #[ruvi(default = "$positive")]
+    pub left_color: ruvi::Color,
+    /// And at its right side.
+    #[ruvi(default = "$negative")]
+    pub right_color: ruvi::Color,
+    /// What is there at its left side, for a drag to the right. With the slot `left` instead, this is its name for screen readers.
+    #[ruvi(default = "")]
+    pub left_label: String,
+    /// The icon in front of that.
+    #[ruvi(default = "")]
+    pub left_icon: String,
+    /// And at its right side, for a drag to the left.
+    #[ruvi(default = "")]
+    pub right_label: String,
+    /// The icon in front of that.
+    #[ruvi(default = "")]
+    pub right_icon: String,
+    /// It stays where it is, and its actions can't be reached.
+    pub disable: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// What is at its left side was done: it was dragged to the right, or that was pressed.
+    Left,
+    /// What is at its right side was done: it was dragged to the left, or that was pressed.
+    Right,
+    /// One of the two was done: `left` or `right`.
+    Action(String),
+}
+
+#[derive(ruvi::Store)]
+pub struct RuviSlide {
+    /// How far it is to the right now.
+    pub at: f32,
+    /// The side that shows, or did: -1 is the left one, 1 the right one.
+    pub side: i32,
+    /// It goes with the finger.
+    pub held: bool,
+    /// How wide what is at each side is.
+    pub left_w: f32,
+    pub right_w: f32,
+    /// What to do now, if anything.
+    pub does: String,
+}
+
+impl RuviSlide {
+    pub fn pan(&mut self, x: f32, end: bool, left: bool, right: bool) {
+        let x = if x > 0.0 && !left || x < 0.0 && !right { 0.0 } else { x };
+        if x != 0.0 {
+            self.side = if x > 0.0 { -1 } else { 1 };
+        }
+        self.does = match self.ready(x) {
+            true if end => if x > 0.0 { "left" } else { "right" },
+            _ => "",
+        }
+        .into();
+        // Back to its place: if that did away with the row, there is none.
+        (self.at, self.held) = if end { (0.0, false) } else { (x, true) };
+    }
+
+    /// Whether it is far enough for what is there to be done.
+    fn ready(&self, x: f32) -> bool {
+        let size = if x > 0.0 { self.left_w } else { self.right_w };
+        x != 0.0 && x.abs() >= size + 40.0
+    }
+
+    /// How much of the way that is.
+    pub fn part(&self) -> f32 {
+        let size = if self.side < 0 { self.left_w } else { self.right_w };
+        ((self.at.abs() - 40.0) / size.max(1.0)).clamp(0.0, 1.0)
+    }
+
+    /// The keyboard came to one of the actions: that shows then.
+    pub fn show(&mut self, side: i32) {
+        self.side = side;
+        self.at = if side < 0 { self.left_w } else { -self.right_w };
+    }
+
+    /// And left it, maybe for the other one.
+    pub fn hide(&mut self, side: i32) {
+        if self.side == side {
+            self.at = 0.0;
+        }
+    }
+}
+</rscript>
+
+<template>
+    <box class="relative w-full overflow-hidden rounded-[10]"
+         @pan.horizontal="pan($event.x, $event.end, (left_label != '' || left_icon != '' || $slots.left) && !disable, (right_label != '' || right_icon != '' || $slots.right) && !disable); does == 'left' && $emit('left'); does == 'right' && $emit('right'); does != '' && $emit('action', does)">
+        <!-- First for the keyboard, and over the rest. -->
+        <col class="w-full z-10 bg-surface transition-200" :translate-x="at"><slot /></col>
+        <row v-if="(left_label != '' || left_icon != '' || $slots.left)" role="button" :aria-label="left_label" class="absolute left-0 right-0 top-0 bottom-0 items-center justify-start transition-200" :bg="left_color"
+             :opacity="side < 0 && at != 0 ? 1 : 0" :disabled="disable" @click="at = 0; $emit('left'); $emit('action', 'left')" @focus="show(-1)" @blur="hide(-1)">
+            <row class="relative w-fit h-full px-5 gap-2 items-center" :scale="held ? 0.7 + part * 0.3 : 1" @resize="left_w = $event.w">
+                <!-- The row cuts off the ring that the keyboard's focus has. -->
+                <box v-if="!held && at != 0" aria-hidden="true" class="absolute left-1.5 right-1.5 top-1.5 bottom-1.5 rounded-lg border-2 border-on-primary" />
+                <slot name="left">
+                    <icon v-if="left_icon != ''" :name="left_icon" class="text-on-primary" />
+                    <text v-if="left_label != ''" class="font-medium text-on-primary whitespace-nowrap">{{ left_label }}</text>
+                </slot>
+            </row>
+        </row>
+        <row v-if="(right_label != '' || right_icon != '' || $slots.right)" role="button" :aria-label="right_label" class="absolute left-0 right-0 top-0 bottom-0 items-center justify-end transition-200" :bg="right_color"
+             :opacity="side > 0 && at != 0 ? 1 : 0" :disabled="disable" @click="at = 0; $emit('right'); $emit('action', 'right')" @focus="show(1)" @blur="hide(1)">
+            <row class="relative w-fit h-full px-5 gap-2 items-center" :scale="held ? 0.7 + part * 0.3 : 1" @resize="right_w = $event.w">
+                <!-- The row cuts off the ring that the keyboard's focus has. -->
+                <box v-if="!held && at != 0" aria-hidden="true" class="absolute left-1.5 right-1.5 top-1.5 bottom-1.5 rounded-lg border-2 border-on-primary" />
+                <slot name="right">
+                    <icon v-if="right_icon != ''" :name="right_icon" class="text-on-primary" />
+                    <text v-if="right_label != ''" class="font-medium text-on-primary whitespace-nowrap">{{ right_label }}</text>
+                </slot>
+            </row>
+        </row>
+    </box>
+</template>

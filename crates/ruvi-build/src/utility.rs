@@ -766,7 +766,7 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
         ("h", n) => space(n).map(|v| ("height", num(v))),
         ("max", "h-screen") => Some(("max-height", "screen".into())),
         ("opacity", n) => opacity(n).map(|v| ("opacity", v)),
-        ("animate", a @ ("spin" | "pulse" | "beat" | "stretch" | "ping" | "none")) => {
+        ("animate", a @ ("spin" | "pulse" | "beat" | "stretch" | "ping" | "timeout" | "none")) => {
             Some(("animate", a.into()))
         }
         ("animate", a) if a.starts_with("delay-") => {

@@ -121,6 +121,9 @@ fn btn_option() {
     assert_eq!(s.ui().page.view, "grid");
     let primary = btn_option::colors::PRIMARY;
     assert_eq!(around(&s, "Grid").bg_color_start, primary, "picked");
+    s.hover("Grid");
+    s.wait(1.0);
+    assert_eq!(under(&s, "Grid"), primary, "under the pointer too");
     assert_eq!(around(&s, "List").bg_color_start, CLEAR);
     s.click("Map");
     assert_eq!(
