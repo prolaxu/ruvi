@@ -148,6 +148,8 @@ pub(super) struct Flow {
     pub(super) grid: bool,
     /// They take the height of their line.
     pub(super) stretch: bool,
+    /// From the right to the left, or from the bottom up.
+    pub(super) reverse: bool,
 }
 
 impl Flow {
@@ -160,6 +162,7 @@ impl Flow {
         line_gap: 0.0,
         grid: false,
         stretch: false,
+        reverse: false,
     };
 
     /// What `flex-1` and `items-stretch` mean for a child in this parent.
@@ -180,6 +183,88 @@ impl Flow {
     }
 }
 
+/// `divide-x` and `divide-y`.
+#[derive(Clone)]
+pub(super) struct Divide {
+    /// Its lines left and above: their width and color.
+    pub(super) lines: [Option<(f32, [f32; 4])>; 2],
+    /// Whether one before it shows.
+    pub(super) after: Expr,
+}
+
+/// An event of the runtime's that says what happened.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Told {
+    Drag,
+    Scroll,
+    Resize,
+    Visible,
+}
+
+impl Told {
+    pub(super) fn by(key: &str) -> Option<Told> {
+        match key {
+            "@drag" | "@drag.parent" => Some(Told::Drag),
+            "@scroll" => Some(Told::Scroll),
+            "@resize" => Some(Told::Resize),
+            "@visible" => Some(Told::Visible),
+            _ => None,
+        }
+    }
+
+    /// The fields of its `$event`, and whether each is true or false instead
+    /// of a number.
+    pub(super) fn fields(self) -> &'static [(&'static str, bool)] {
+        match self {
+            Told::Drag => &[
+                ("x", false),
+                ("y", false),
+                ("start", true),
+                ("dx", false),
+                ("dy", false),
+                ("end", true),
+            ],
+            Told::Scroll => &[
+                ("x", false),
+                ("y", false),
+                ("dx", false),
+                ("dy", false),
+                ("down", true),
+                ("turn", false),
+                ("size", false),
+                ("max", false),
+            ],
+            Told::Resize => &[("w", false), ("h", false)],
+            Told::Visible => &[("", true)],
+        }
+    }
+
+    fn says(self) -> &'static str {
+        match self {
+            Told::Drag => "a drag has $event.x and $event.y (0 to 1 across the box), $event.dx and $event.dy (pixels since the last one), $event.start and $event.end (true when it begins and ends)",
+            Told::Scroll => "@scroll has $event.x and $event.y (how far it is scrolled), $event.dx and $event.dy (since the last one), $event.down (true on the way to the end), $event.turn (where it last turned round), $event.size (how much shows) and $event.max (how far it can go)",
+            Told::Resize => "@resize has $event.w and $event.h",
+            Told::Visible => "@visible has only $event, which is true when it came into view",
+        }
+    }
+
+    /// What `$event.y` is.
+    pub(super) fn field(self, name: &str) -> Result<(Sym, VarType), String> {
+        let short = name.strip_prefix('.').unwrap_or(name);
+        let found = self.fields().iter().find(|(f, _)| *f == short);
+        let Some(&(field, flag)) = found else {
+            return Err(format!("$event{name}: {}", self.says()));
+        };
+        let field = if self == Told::Visible {
+            "visible"
+        } else {
+            field
+        };
+        let ty = if flag { VarType::Bool } else { VarType::F32 };
+        Ok((Sym::Event(field), ty))
+    }
+}
+
 /// What an element's classes set, and which class or utility set each.
 pub(super) type ClassAttrs = (HashMap<String, String>, HashMap<String, String>);
 
@@ -190,10 +275,13 @@ pub(super) struct Layout {
     pub(super) gap: f32,
     pub(super) line_gap: f32,
     pub(super) cols: usize,
+    pub(super) tracks: Vec<Track>,
+    pub(super) least: f32,
+    pub(super) reverse: bool,
     pub(super) stretch: bool,
     pub(super) grow: bool,
     pub(super) align_self: Option<Align>,
-    pub(super) span: usize,
+    pub(super) cell: Cell,
     pub(super) justify: Justify,
     pub(super) align: Align,
     pub(super) padding: Edges,
@@ -208,6 +296,8 @@ pub(super) struct Layout {
     pub(super) max_height: Option<MaxHeight>,
     pub(super) hidden: bool,
     pub(super) free: Option<(Spot, Spot)>,
+    pub(super) stay: Stay,
+    pub(super) moves: Option<Box<[Expr; 3]>>,
 }
 
 impl Layout {
@@ -225,6 +315,9 @@ impl Layout {
                 gap: self.gap,
                 line_gap: self.line_gap,
                 cols: self.cols,
+                tracks: self.tracks,
+                least: self.least,
+                reverse: self.reverse,
                 justify: self.justify,
                 align: self.align,
                 padding: self.padding,
@@ -242,11 +335,13 @@ impl Layout {
             max_height: self.max_height,
             show: None,
             hidden: self.hidden,
+            fixed: self.stay == Stay::Fixed,
+            moves: self.moves,
             free: self.free,
             grow: self.grow,
             wide: false,
             align_self: self.align_self,
-            span: self.span,
+            cell: self.cell,
             alts: Vec::new(),
             boxes,
             texts,
@@ -329,6 +424,14 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) raw_scripts: &'a [Vec<RawScript>],
     pub(super) load: Loader<'a>,
     pub(super) colors: HashMap<String, [f32; 4]>,
+    /// What those are in each mode, and colors made of them.
+    pub(super) palette: Palette,
+    /// `<theme mode="auto">`.
+    pub(super) mode: Option<String>,
+    /// `<font>`s: whether it is for `font-mono`, and the file.
+    pub(super) fonts: Vec<(bool, PathBuf)>,
+    /// `<defaults for="notify" position="top">`, by component and prop.
+    pub(super) defaults: HashMap<String, HashMap<String, String>>,
     pub(super) color_order: Vec<String>,
     pub(super) grads: HashMap<String, ([f32; 4], [f32; 4])>,
     pub(super) shadows: HashMap<String, Shadow>,
@@ -383,6 +486,11 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) owned: HashMap<String, rust::Struct>,
     /// How many instances of each component's state there are, for names.
     pub(super) instances: HashMap<String, usize>,
+    /// Those there were when what is in a slot was first shown, by where it
+    /// is: a file, a place in it, and the use of the component that has it.
+    pub(super) filled: HashMap<(usize, (usize, usize)), HashMap<String, usize>>,
+    /// Not 0 inside what a slot shows for the second time.
+    pub(super) again: usize,
     /// `<overlay>`s found so far.
     pub(super) overlays: Vec<Overlay>,
     /// Those in the rows of the list being parsed.
@@ -401,12 +509,15 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) clips: Vec<(usize, usize)>,
     /// The corner radius the element being parsed has from its parent's `*:rounded-…`.
     pub(super) child_radius: Option<f32>,
+    /// The lines between it and the one before from its parent's `divide-y`.
+    pub(super) divide: Option<Divide>,
     /// The effects the element being parsed may have.
     pub(super) effects: Effects,
     /// The first box of the `v-for` row being parsed.
     pub(super) row_box: usize,
-    /// Parsing a `@drag` handler, where `$event.x` and `$event.y` work.
-    pub(super) in_drag: std::cell::Cell<bool>,
+    /// The event whose handler is being parsed, if it is one of the runtime's
+    /// with an `$event`: `@drag`, `@scroll`.
+    pub(super) told: std::cell::Cell<Option<Told>>,
     /// Parsing the handler of an event with values: what `$event` is.
     pub(super) payload: std::cell::RefCell<Vec<Payload>>,
     /// Handlers made so far, for their ids.
@@ -442,6 +553,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
             raw_scripts,
             load,
             colors: HashMap::new(),
+            palette: Palette::default(),
+            mode: None,
+            fonts: Vec::new(),
+            defaults: HashMap::new(),
             color_order: Vec::new(),
             grads: HashMap::new(),
             shadows: HashMap::new(),
@@ -468,7 +583,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             overrides: HashSet::new(),
             bp: std::cell::Cell::new(0.0),
             handlers: std::cell::Cell::new(0),
-            in_drag: std::cell::Cell::new(false),
+            told: std::cell::Cell::new(None),
             row_box: 0,
             payload: std::cell::RefCell::new(Vec::new()),
             owned: HashMap::new(),
@@ -476,6 +591,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             scrolls: Vec::new(),
             clips: Vec::new(),
             child_radius: None,
+            divide: None,
             effects: Effects::default(),
             overlays: Vec::new(),
             apart: Vec::new(),
@@ -487,6 +603,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             declared: HashMap::new(),
             main_component: false,
             instances: HashMap::new(),
+            filled: HashMap::new(),
+            again: 0,
             cur_input: None,
             inputs: Vec::new(),
             autofocus: None,

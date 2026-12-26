@@ -1,0 +1,225 @@
+//! Tells handlers what happened to an element: `@scroll`, `@resize`,
+//! `@visible`, `@mouseenter` and `@mouseleave`. Looked at after each frame, and only if there are any.
+
+use super::*;
+use crate::{Notice, Watches};
+
+/// Rounds of telling and laying out again in one frame.
+const ROUNDS: usize = 4;
+/// Frames in a row in which a handler changes what it is told about. After
+/// so many, it waits for something else to happen: two sizes that each lead to
+/// the other would go on for ever.
+const FRAMES: u32 = 30;
+
+#[derive(Default)]
+pub(super) struct Watching {
+    /// One for each watch, in every row of the list it is in.
+    all: Vec<Told>,
+    /// Frames so far that ended with something still to tell.
+    busy: u32,
+}
+
+/// What a handler knows.
+struct Told {
+    watch: usize,
+    /// Its box.
+    index: usize,
+    /// The list item it was.
+    item: Option<usize>,
+    /// Nothing yet.
+    new: bool,
+    last: Notice,
+}
+
+impl Watching {
+    pub fn of(meta: &Meta) -> Self {
+        let watches = meta.watches.iter().enumerate();
+        let all = watches.flat_map(|(watch, w)| {
+            let copies = meta.copies(w.index, w.list).into_iter();
+            copies.map(move |index| Told {
+                watch,
+                index,
+                item: None,
+                new: true,
+                last: Notice::default(),
+            })
+        });
+        Watching {
+            all: all.collect(),
+            busy: 0,
+        }
+    }
+}
+
+impl<V: View> Engine<V> {
+    /// Runs the handlers of what changed in this frame, and brings the frame
+    /// up to date with what they did. True while something moves because of
+    /// that.
+    pub(super) fn tell(&mut self, fonts: &mut dyn Fonts) -> bool {
+        if self.watch.all.is_empty() {
+            return false;
+        }
+        let mut moving = false;
+        for _ in 0..ROUNDS {
+            if !self.tell_once() {
+                self.watch.busy = 0;
+                return moving;
+            }
+            self.redraw = false;
+            self.sync();
+            if std::mem::take(&mut self.redraw) {
+                self.layout(fonts);
+                self.reveal_asked();
+                self.leave_hidden();
+                moving |= self.fill_frame(0.0, fonts).0;
+            }
+            self.redraw |= moving;
+        }
+        self.watch.busy += 1;
+        // Else until something else happens.
+        self.redraw |= self.watch.busy < FRAMES;
+        moving
+    }
+
+    fn tell_once(&mut self) -> bool {
+        let meta = self.view.meta();
+        let mut any = false;
+        for k in 0..self.watch.all.len() {
+            let t = &self.watch.all[k];
+            let (w, index) = (&meta.watches[t.watch], t.index);
+            let now = match w.what {
+                Watches::Scroll => self.scrolling_of(index, &t.last),
+                Watches::Resize => self.size_of(index, &t.last, t.new),
+                Watches::Visible => self.seen_of(index, &t.last),
+                Watches::Enter | Watches::Leave => {
+                    let visible = self.points_at(index);
+                    if visible != t.last.visible && visible != (w.what == Watches::Enter) {
+                        // For the other one of the two to say.
+                        self.watch.all[k].last.visible = visible;
+                        continue;
+                    }
+                    (visible != t.last.visible).then(|| Notice {
+                        visible,
+                        ..Notice::default()
+                    })
+                }
+            };
+            // Another item took the row, in a virtual list that scrolls. What
+            // was in it isn't seen any more.
+            let item = match w.list {
+                Some(_) => self.item_of(index),
+                None => None,
+            };
+            let other = item != t.item && !t.new;
+            let gone = other && w.what == Watches::Visible && t.last.visible;
+            let ev = match (now, gone) {
+                (_, true) => Notice::default(),
+                (Some(ev), _) => ev,
+                (None, _) if other && w.what == Watches::Resize => t.last,
+                (None, _) => {
+                    self.watch.all[k].item = item;
+                    continue;
+                }
+            };
+            let t = &mut self.watch.all[k];
+            let of = if gone { t.item } else { item };
+            (t.last, t.item, t.new) = (ev, item, false);
+            self.view.notice(w.id, &ev, of);
+            any = true;
+        }
+        any
+    }
+
+    /// Whether the pointer is on box `i`, or on something in it. A finger
+    /// isn't: it only touches what it presses.
+    fn points_at(&self, i: usize) -> bool {
+        self.finger.is_none()
+            && self.hit(i, self.cursor)
+            && self.toast_at(self.cursor).is_none()
+            && self.reachable(i)
+            && self.uncovered(i, self.cover_at(self.cursor))
+    }
+
+    /// Whether a handler has to hear that the pointer is somewhere else.
+    pub(super) fn pointer_told(&self) -> bool {
+        let meta = self.view.meta();
+        self.watch.all.iter().all(|t| {
+            let what = meta.watches[t.watch].what;
+            !matches!(what, Watches::Enter | Watches::Leave)
+                || self.points_at(t.index) == t.last.visible
+        })
+    }
+
+    /// Where what box `i` is in, or is, is scrolled to, and how far it can be;
+    /// `None` if that is what `last` said.
+    fn scrolling_of(&self, i: usize, last: &Notice) -> Option<Notice> {
+        let scrolls = self.view.meta().scrolls;
+        let own = scrolls.iter().position(|a| a.index == i);
+        let area = own.or_else(|| self.areas_of(i).next());
+        let (s, sideways) = match area {
+            Some(k) => (&self.areas[k], scrolls[k].sideways),
+            None => (&self.scroll, false),
+        };
+        let [x, y] = s.moved(sideways);
+        let (dx, dy) = (x - last.x, y - last.y);
+        let by = dx + dy;
+        // The end of the way there counts, however short it is.
+        let moved = by.abs() >= 0.5 || by != 0.0 && s.offset == s.drawn_to();
+        let (size, max) = (s.view(), s.max());
+        let other = (size - last.size).abs() > 0.5 || (max - last.max).abs() > 0.5;
+        if size <= 0.0 || !moved && !other {
+            return None;
+        }
+        let down = if moved { by > 0.0 } else { last.down };
+        // Where it was when it began to go this way.
+        let turned = down != last.down;
+        let turn = if turned { last.x + last.y } else { last.turn };
+        Some(Notice {
+            x,
+            y,
+            dx,
+            dy,
+            down,
+            turn,
+            size,
+            max,
+            ..Notice::default()
+        })
+    }
+
+    /// How big box `i` is, if that isn't what it was. One that is hidden has
+    /// no size, and nothing to tell.
+    fn size_of(&self, i: usize, last: &Notice, new: bool) -> Option<Notice> {
+        let [_, _, w, h] = self.view.boxes().get(i)?.rect;
+        let shown = w > 0.0 || h > 0.0;
+        let other = new || (w - last.w).abs() > 0.5 || (h - last.h).abs() > 0.5;
+        (shown && other).then(|| Notice {
+            w,
+            h,
+            ..Notice::default()
+        })
+    }
+
+    /// Whether some of box `i` can be seen, if that changed.
+    fn seen_of(&self, i: usize, last: &Notice) -> Option<Notice> {
+        let b = self.frame.boxes.get(i)?;
+        let within = |[x, y, w, h]: [f32; 4], [ax, ay, aw, ah]: [f32; 4]| {
+            // Without a height it only marks a place, like the end of a list,
+            // and is at the very edge then.
+            let meets = |a: f32, l: f32, b: f32, m: f32| match l > 0.0 {
+                true => a < b + m && b < a + l,
+                false => (b - 0.5..=b + m + 0.5).contains(&a),
+            };
+            meets(x, w, ax, aw) && meets(y, h, ay, ah)
+        };
+        let window = [0.0, 0.0, self.size.0, self.size.1];
+        let visible = (b.rect[2] > 0.0 || b.rect[3] > 0.0)
+            && within(b.rect, window)
+            && (b.clip[2] <= 0.0 || within(b.rect, b.clip))
+            && self.view.boxes()[i].rect[2] > 0.0;
+        (visible != last.visible).then(|| Notice {
+            visible,
+            ..Notice::default()
+        })
+    }
+}

@@ -1,0 +1,11 @@
+<import src="ruvi:kit" />
+
+<template title="Drawers with the corners" height="320">
+    <layout view="lHr LpR lFf" bordered left-width="130" right-width="130" left-breakpoint="400" right-breakpoint="500">
+        <template #header><toolbar><toolbar-title title="Header" /></toolbar></template>
+        <template #left><text class="label">Left</text></template>
+        <template #right><text class="label">Right</text></template>
+        <page><text class="body">The drawers go up to the top. At the bottom, the left one has its corner and the footer has the right one.</text></page>
+        <template #footer><box class="px-4 py-3"><text class="sub">Footer</text></box></template>
+    </layout>
+</template>

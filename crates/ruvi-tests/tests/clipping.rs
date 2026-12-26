@@ -52,6 +52,22 @@ fn overflow_hidden_in_every_row() {
     }
 }
 
+/// The labels in a `<scroll>` are cut off by a box around it where that box
+/// is, not where they were before they scrolled.
+#[test]
+fn labels_scroll_in_what_cuts_them_off() {
+    let mut s = screen();
+    let [x, y, _, h] = drawn(&s, "card").rect;
+    s.point_at(x + 5.0, y + 5.0);
+    s.wheel(40.0);
+    s.wait(1.0);
+    let end = s.labels().iter().find(|t| t.text == "Card end");
+    let end = end.expect("the last one");
+    assert_eq!(end.y, y);
+    let clip = end.clip.expect("a clip");
+    assert_eq!((clip.y, clip.h), (y, h));
+}
+
 #[test]
 fn areas_scroll_inside_areas() {
     let mut s = screen();

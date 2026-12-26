@@ -92,11 +92,15 @@ impl<V: View> Engine<V> {
     pub fn context_pressed(&mut self) -> bool {
         let meta = self.view.meta();
         let toast = self.toast_at(self.cursor);
-        let found = meta.interactive.iter().rev().find(|it| {
+        let items = meta.interactive;
+        let on = |&k: &usize| {
+            let it = &items[k];
             it.context.is_some()
                 && self.hit(it.index, self.cursor)
                 && toast.map_or_else(|| self.reachable(it.index), |l| l.has_box(it.index))
-        });
+        };
+        let found = self.topmost(0..items.len(), |k| items[k].index, on);
+        let found = found.map(|k| &items[k]);
         let Some((id, index)) = found.and_then(|it| Some((it.context?, it.index))) else {
             return false;
         };
@@ -199,7 +203,10 @@ impl<V: View> Engine<V> {
         self.redraw |= tips != self.tips || hovered != self.motion.hovered;
         self.tips = tips;
         self.motion.hovered = hovered;
-        self.pointer = hovered.is_some_and(|k| meta.interactive[k].id.is_some());
+        if self.dragging.is_none() {
+            self.icon = self.icon_at(self.cursor, hovered);
+        }
+        self.redraw |= !self.pointer_told();
         let target = self.target_at(self.cursor);
         if target == self.hover {
             return None;

@@ -18,6 +18,7 @@
 //! plain Rust; nothing is interpreted at run time.
 
 use crate::model::VarType;
+use crate::theme::Palette;
 
 /// What a name in an expression refers to, resolved by the parser.
 #[derive(Clone, Debug, PartialEq)]
@@ -43,7 +44,7 @@ pub enum Sym {
     Focused(usize),
     /// In `@drag`: where the pointer is across the box, 0 to 1 (`$event.x`
     /// is 0, `$event.y` is 1).
-    Event(u8),
+    Event(&'static str),
     /// The width (0) or height (1) of what a freely placed element is in:
     /// `left="50%"`.
     Space(u8),
@@ -133,7 +134,11 @@ pub enum Func {
     Trim,
     /// `initials(name)`: `Ada Lovelace` -> `AL`.
     Initials,
+    /// `letter(text, n)`: the letter with that place, from 0; none is ''.
+    Letter,
     Hex,
+    /// `is_dark()`: whether the app is in its dark mode.
+    IsDark,
     /// `'1 ' + color` where the color follows state: a border, and only that.
     /// Its width as text, and its color.
     Border,
@@ -165,7 +170,9 @@ const FUNCS: &[(&str, &[VarType], VarType)] = {
         ("lower", &[String], String),
         ("trim", &[String], String),
         ("initials", &[String], String),
+        ("letter", &[String, F32], String),
         ("hex", &[Color], String),
+        ("is_dark", &[], Bool),
     ]
 };
 
@@ -185,10 +192,15 @@ pub enum Access {
     Text,
 }
 
+/// Begins a color for each mode, the light one first, as in CSS.
+pub const LIGHT_DARK: &str = "light-dark(";
+
 /// Resolves names while parsing: `$token` to a color and paths to symbols.
 pub trait Resolve {
     fn token(&self, name: &str) -> Result<[f32; 4], String>;
     fn path(&self, path: &str) -> Result<(Sym, VarType), String>;
+    /// Where the colors go that are made of tokens.
+    fn palette(&self) -> &Palette;
 }
 
 /// Stand-ins for `<` and `&` written raw inside `{...}`; see `parse::escape_exprs`.
@@ -521,7 +533,7 @@ impl Parser<'_> {
                 }
             }
             b'#' => {
-                let t = take(self, |c| c == b'#' || c.is_ascii_hexdigit());
+                let t = take(self, |c| c == b'#' || c == b'~' || c.is_ascii_hexdigit());
                 match crate::parse::parse_hex(t) {
                     Some(c) => Ok((Expr::Color(c), VarType::Color)),
                     None => self.err(format!("bad color '{t}'")),
@@ -544,10 +556,45 @@ impl Parser<'_> {
                         Err(e) => self.err(e),
                     };
                 }
+                // `$accent/20`: a fifth of it. A color can't be divided.
+                let digit = |p: &Self, i: usize| p.s.get(i).is_some_and(u8::is_ascii_digit);
+                let part = self.s.get(self.i) == Some(&b'/') && digit(self, self.i + 1);
+                if part {
+                    self.i += 1;
+                    while digit(self, self.i) || self.s.get(self.i) == Some(&b'.') {
+                        self.i += 1;
+                    }
+                }
+                let name = &self.src[start + 1..self.i];
                 match self.r.token(name) {
                     Ok(c) => Ok((Expr::Color(c), VarType::Color)),
                     Err(e) => self.err(e),
                 }
+            }
+            _ if self.src[start..].starts_with(LIGHT_DARK) => {
+                self.i += LIGHT_DARK.len();
+                let light = self.ternary()?;
+                let comma = self.eat(",");
+                let dark = match comma {
+                    true => self.ternary()?,
+                    false => return self.err("light-dark() takes two colors"),
+                };
+                if !self.eat(")") {
+                    return self.err("light-dark() takes two colors");
+                }
+                if (light.1, dark.1) != (VarType::Color, VarType::Color) {
+                    return self
+                        .err("light-dark() takes two colors, for the light and the dark mode");
+                }
+                let (light, dark) = (light.0.simplify(), dark.0.simplify());
+                let e = match (&light, &dark) {
+                    (Expr::Color(l), Expr::Color(d)) => Expr::Color(self.r.palette().pair(*l, *d)),
+                    _ => {
+                        let is_dark = Expr::Call(Func::IsDark, Vec::new());
+                        Expr::If(Box::new(is_dark), Box::new(dark), Box::new(light))
+                    }
+                };
+                Ok((e, VarType::Color))
             }
             c if c.is_ascii_alphabetic() || c == b'_' => {
                 let t = take(self, |c| {
@@ -657,9 +704,19 @@ impl Parser<'_> {
             "lower" => Func::Lower,
             "capitalize" => Func::Capitalize,
             "initials" => Func::Initials,
+            "letter" => Func::Letter,
             "hex" => Func::Hex,
+            "is_dark" => Func::IsDark,
             _ => Func::Mix,
         };
+        if func == Func::Mix {
+            let args: Vec<Expr> = args.iter().map(|a| a.clone().simplify()).collect();
+            if let [Expr::Color(a), Expr::Color(b), Expr::Num(t)] = args[..] {
+                if let Some(c) = self.r.palette().mixed(a, b, t) {
+                    return Ok((Expr::Color(c), ret));
+                }
+            }
+        }
         Ok((Expr::Call(func, args), ret))
     }
 
@@ -788,6 +845,16 @@ impl Expr {
                 (Expr::Color(c), Expr::Num(a)) => Expr::Color([c[0], c[1], c[2], a]),
                 _ => return None,
             },
+            // Worked out, so that a `v-if` on it costs nothing.
+            Expr::Call(Func::Letter, args) => match (args[0].fold()?, args[1].fold()?) {
+                (Expr::Str(s), Expr::Num(n)) => Expr::Str(
+                    s.chars()
+                        .nth(n as usize)
+                        .map(String::from)
+                        .unwrap_or_default(),
+                ),
+                _ => return None,
+            },
             Expr::Call(Func::Mix, args) => {
                 match (args[0].fold()?, args[1].fold()?, args[2].fold()?) {
                     (Expr::Color(a), Expr::Color(b), Expr::Num(t)) => {
@@ -880,16 +947,7 @@ impl Expr {
             Expr::Str(s) => s.clone(),
             Expr::Num(n) => format!("{n}"),
             Expr::Bool(b) => b.to_string(),
-            Expr::Color(c) => {
-                let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-                format!(
-                    "#{:02x}{:02x}{:02x}{:02x}",
-                    b(c[0]),
-                    b(c[1]),
-                    b(c[2]),
-                    b(c[3])
-                )
-            }
+            Expr::Color(c) => crate::theme::text(*c),
             _ => return None,
         })
     }
@@ -1010,11 +1068,16 @@ impl Expr {
                     Func::Lower => format!("{OWNED}(({}).to_lowercase())", a[0]),
                     Func::Trim => format!("{OWNED}(({}).trim().to_string())", a[0]),
                     Func::Border => unreachable!("borders are split into width and color"),
+                    Func::IsDark => "::ruvi::theme::is_dark()".into(),
                     Func::Hex => format!("{OWNED}(::ruvi::color::to_hex({}))", a[0]),
                     Func::Capitalize => {
                         format!("{OWNED}(::ruvi::fmt::capitalize(&{}))", a[0])
                     }
                     Func::Initials => format!("{OWNED}(::ruvi::fmt::initials(&{}))", a[0]),
+                    Func::Letter => format!(
+                        "{OWNED}(({}).chars().nth(({}) as usize).map(String::from).unwrap_or_default())",
+                        a[0], a[1]
+                    ),
                 }
             }
             Expr::Match(m, arms, other) => {

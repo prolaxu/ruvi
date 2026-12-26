@@ -1,0 +1,15 @@
+<import src="ruvi:theme" />
+
+<template title="Pushed aside" height="190">
+    <col class="p-4 gap-4">
+        <row class="gap-3 items-center">
+            <box class="w-fit p-2 rounded-lg bg-surface-2"><text>Name</text></box>
+            <box class="w-fit p-2 rounded-lg bg-surface-2"><text>Kind</text></box>
+            <box class="w-fit ml-auto p-2 rounded-lg bg-accent/20"><text>ml-auto</text></box>
+        </row>
+        <row class="gap-3 items-baseline">
+            <text class="text-3xl font-bold">42</text>
+            <text class="text-sm">on one line with it: items-baseline</text>
+        </row>
+    </col>
+</template>

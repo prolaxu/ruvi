@@ -1,0 +1,50 @@
+<!-- Corners, borders, rings, lines between, letters, pointers. -->
+<import src="ruvi:theme" />
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 6)]
+    pub items: Vec<Row>,
+    pub first: bool,
+    pub off: bool,
+    pub clicks: i32,
+}
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub n: i32,
+}
+impl Page {
+    pub fn init(&mut self) {
+        self.items = (1..4).map(|n| Row { n }).collect();
+    }
+}
+</rscript>
+<component name="stack">
+    <col id="slotted" class="divide-y divide-red-500"><slot /></col>
+</component>
+<template title="shapes" width="800" height="900" bg="$bg">
+    <col class="p-4 gap-4 items-start">
+        <box id="top" class="size-20 rounded-t-lg bg-sky-500" />
+        <box id="one" class="size-20 rounded-xl rounded-br-none bg-sky-500" />
+        <box id="turned" class="size-20 rounded-l-xl bg-gradient-to-r from-sky-500 to-red-500" />
+        <box id="dashed" class="size-20 border-2 border-dashed border-red-500 rounded-lg" />
+        <box id="dotted" class="size-20 border-4 border-dotted border-red-500" />
+        <box id="ringed" class="size-20 rounded-lg ring-2 ring-red-500 bg-sky-500" />
+        <box id="offset" class="size-20 ring-2 ring-offset-2 ring-red-500" />
+        <row id="cols" class="divide-x divide-red-500">
+            <box id="x1" class="size-10" /><box id="x2" class="size-10" /><box id="x3" class="size-10" />
+        </row>
+        <col id="rows" class="divide-y-2 divide-red-500 w-40">
+            <box v-if="page.first" id="y0" class="h-10" />
+            <box id="y1" class="h-10" />
+            <box v-for="i in page.items" id="y2" class="h-10"><text>{{ i.n }}</text></box>
+        </col>
+        <stack><box id="z1" class="h-5 w-10" /><box id="z2" class="h-5 w-10" /></stack>
+        <text id="wide" class="tracking-widest text-white">letters</text>
+        <text id="plain" class="text-white">letters</text>
+        <box class="w-40"><text id="just" class="text-justify text-white">words that take more than one line of these</text></box>
+        <box id="grab" class="size-10 cursor-grab bg-sky-500"><box id="inner" class="size-5 bg-red-500" @click="page.clicks += 1" /></box>
+        <box id="no" class="size-10 cursor-not-allowed bg-sky-500" @click="page.clicks += 1" />
+        <text class="select-none break-words text-white">kept</text>
+    </col>
+</template>

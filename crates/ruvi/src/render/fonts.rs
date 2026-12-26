@@ -14,7 +14,18 @@ struct Weights {
 }
 
 impl Weights {
+    fn of(system: &FontSystem) -> Self {
+        Self {
+            sans: weights_of(system, &glyphon::fontdb::Family::SansSerif),
+            mono: weights_of(system, &glyphon::fontdb::Family::Monospace),
+        }
+    }
+
     fn snap(&self, want: u16) -> u16 {
+        let (plain, spaced) = (want % 4000, want / 4000 * 4000);
+        if spaced > 0 {
+            return spaced + self.snap(plain);
+        }
         if let Some(want) = want.checked_sub(ITALIC) {
             return ITALIC + self.snap(want);
         }
@@ -42,7 +53,7 @@ fn style(
             look.leading.to_bits(),
             if wrap > 0.0 { look.lines } else { 0 },
         ),
-        highlight.map_or(0, |f| f.0 as usize),
+        highlight.map_or(0, Highlight::id),
     )
 }
 
@@ -56,7 +67,7 @@ pub(super) struct Shaped {
 }
 
 /// Font size (as bits), weight, wrap width (as bits), alignment, line height
-/// (as bits) and most lines, and the address of what colors it.
+/// (as bits) and most lines, and what colors it.
 type Style = (u32, u16, u32, u8, (u32, u8), usize);
 
 /// The fonts, and every text shaped with them lately.
@@ -77,15 +88,48 @@ impl Text {
         let mut system = font_system();
         pick_families(&mut system);
         Self {
-            weights: Weights {
-                sans: weights_of(&system, &glyphon::fontdb::Family::SansSerif),
-                mono: weights_of(&system, &glyphon::fontdb::Family::Monospace),
-            },
+            weights: Weights::of(&system),
             system,
             cache: HashMap::new(),
             pass: 1,
             measured: false,
         }
+    }
+
+    /// Takes the app's own fonts for `font-sans` and `font-mono`. Letters they
+    /// don't have still come from the system's.
+    pub fn use_own(&mut self, fonts: &'static [crate::theme::Font]) {
+        if fonts.is_empty() {
+            return;
+        }
+        let mut own = Vec::new();
+        for mono in [false, true] {
+            let db = self.system.db_mut();
+            let before = own.len();
+            for font in fonts.iter().filter(|f| f.mono == mono) {
+                // Read from the binary, not copied to the heap.
+                let data = std::sync::Arc::new(font.data);
+                own.extend(db.load_font_source(glyphon::fontdb::Source::Binary(data)));
+            }
+            let first = own
+                .get(before)
+                .and_then(|id| db.face(*id)?.families.first());
+            let Some((family, _)) = first.cloned() else {
+                continue;
+            };
+            // Not mixed with another version of it that is installed.
+            let same = |f: &&glyphon::fontdb::FaceInfo| {
+                !own.contains(&f.id) && f.families.iter().any(|(n, _)| *n == family)
+            };
+            let installed: Vec<_> = db.faces().filter(same).map(|f| f.id).collect();
+            installed.into_iter().for_each(|id| db.remove_face(id));
+            match mono {
+                true => db.set_monospace_family(family),
+                false => db.set_sans_serif_family(family),
+            }
+        }
+        self.weights = Weights::of(&self.system);
+        self.cache.clear();
     }
 
     /// Ends a frame. After a new layout, forgets the text that neither it nor
@@ -226,6 +270,7 @@ fn shape(
     // A little slack so text measured at width w fits again in w.
     let width = (wrap > 0.0).then_some(wrap + 0.5);
     buffer.set_size(width, None);
+    let (weight, spaced) = super::types::tracked(weight);
     let (weight, slant) = match weight.checked_sub(ITALIC) {
         Some(w) => (w, glyphon::Style::Italic),
         None => (weight, glyphon::Style::Normal),
@@ -243,15 +288,20 @@ fn shape(
             .weight(Weight(weight))
     };
     let attrs = attrs.style(slant);
+    let attrs = match spaced == 0.0 {
+        true => attrs,
+        false => attrs.letter_spacing(spaced),
+    };
     let align = match align {
         0 => None,
         1 => Some(glyphon::cosmic_text::Align::Center),
+        3 => Some(glyphon::cosmic_text::Align::Justified),
         _ => Some(glyphon::cosmic_text::Align::Right),
     };
     match highlight.map(|f| spans(text, (f.0)(text))) {
         Some(spans) => {
             let spans = spans.into_iter().map(|(t, c)| match c {
-                Some(c) => (t, attrs.clone().color(color(c))),
+                Some(c) => (t, attrs.clone().color(color(crate::theme::now(c)))),
                 None => (t, attrs.clone()),
             });
             buffer.set_rich_text(spans, &attrs, Shaping::Advanced, align);
@@ -493,6 +543,48 @@ mod tests {
         assert_eq!(snap_weight(&w, 900), 700);
         assert_eq!(snap_weight(&w, 700), 700);
         assert_eq!(snap_weight(&[], 600), 600);
+    }
+
+    /// A font of the website's examples.
+    fn own(mono: bool, file: &str) -> crate::theme::Font {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../site/live/fonts/");
+        let data = std::fs::read(format!("{folder}{file}")).expect("the font");
+        crate::theme::Font {
+            mono,
+            data: data.leak(),
+        }
+    }
+
+    #[test]
+    fn the_apps_own_fonts() {
+        let mut t = Text::new();
+        let all = vec![
+            own(false, "Inter-Regular.ttf"),
+            own(false, "Inter-Bold.ttf"),
+            own(true, "JetBrainsMono-Regular.ttf"),
+        ];
+        t.use_own(all.leak());
+        let mut used = |text: &str, weight: u16| {
+            let shaped = t.shape(text, 14.0, weight, 0.0, Look::PLAIN, None);
+            let runs: Vec<_> = shaped.buffer.layout_runs().collect();
+            let id = runs[0].glyphs[0].font_id;
+            let face = t.system.db().face(id).expect("a font");
+            (face.families[0].0.clone(), face.weight.0)
+        };
+        assert_eq!(used("a", 400), ("Inter".into(), 400));
+        assert_eq!(used("a", 600), ("Inter".into(), 700), "the nearest it has");
+        assert_eq!(used("a", crate::MONO + 400).0, "JetBrains Mono");
+        // One font for both, and one that is broken.
+        let mut t = Text::new();
+        let file = "JetBrainsMono-Regular.ttf";
+        t.use_own(vec![own(false, file), own(true, file)].leak());
+        assert!(t.shape("a", 14.0, 400, 0.0, Look::PLAIN, None).width > 1.0);
+        let broken = crate::theme::Font {
+            mono: false,
+            data: b"not a font",
+        };
+        t.use_own(vec![broken].leak());
+        assert!(t.shape("a", 14.0, 400, 0.0, Look::PLAIN, None).width > 1.0);
     }
 
     #[test]

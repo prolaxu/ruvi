@@ -20,14 +20,16 @@
 //! - `text`: text fields, the caret and the clipboard
 //! - `motion`: transitions, hover and press states, ripples
 //! - `effects`: opacity, animations and timeouts
+//! - `watch`: `@scroll`, `@resize` and `@visible`
 //! - `scroll`: one scrolling thing: the page or an area
 
 use crate::clock::Instant;
-use crate::render::Frame;
+use crate::render::{Frame, Groups};
 use crate::{Control, Event, Meta, TextLabel, View};
 use motion::Motion;
 use scroll::Scroll;
 use winit::keyboard::ModifiersState;
+use winit::window::CursorIcon;
 
 mod access;
 mod audit;
@@ -45,6 +47,7 @@ mod sound;
 mod text;
 mod touch;
 mod undo;
+mod watch;
 
 pub(crate) use touch::{Phase, LONG_PRESS};
 
@@ -77,8 +80,8 @@ pub(crate) struct Engine<V> {
     pub frame: Frame,
     /// Something changed: draw a new frame.
     pub redraw: bool,
-    /// The pointer is over something clickable (show a hand).
-    pub pointer: bool,
+    /// The pointer's shape: a hand over something clickable.
+    pub icon: CursorIcon,
     pub modifiers: ModifiersState,
     /// Window size in logical pixels.
     size: (f32, f32),
@@ -93,6 +96,13 @@ pub(crate) struct Engine<V> {
     areas: Vec<Scroll>,
     /// What scrolls and clips which boxes.
     regions: Vec<regions::Region>,
+    /// What is `sticky`, `fixed` or translated in this frame.
+    shifts: Vec<regions::Shift>,
+    /// What is painted over what.
+    groups: Groups,
+    watch: watch::Watching,
+    /// Where the last click was, for `ruvi::scroll_around`.
+    clicked: (f32, f32),
     cursor: (f32, f32),
     hover: Target,
     press_target: Target,
@@ -130,17 +140,24 @@ pub(crate) struct Engine<V> {
     dev: inspect::Dev,
     /// What `ruvi::reveal` asked for, until the next layout.
     reveal_next: Option<crate::asks::Reveal>,
+    /// And `ruvi::scroll_to`: an area, or the page, and how far.
+    scroll_next: Option<(Option<usize>, f32)>,
     /// What the text box that has the keyboard had before.
     undo: undo::Undo,
     /// The caret moved: scroll it into view.
     follow: bool,
     /// Text an input method is composing: shown at the caret, not yet typed.
     preedit: String,
+    theme: crate::theme::Shown,
 }
 
 impl<V: View> Engine<V> {
     /// `reduced`: no animations.
-    pub fn new(view: V, size: (f32, f32), reduced: bool) -> Self {
+    pub fn new(mut view: V, size: (f32, f32), reduced: bool) -> Self {
+        crate::theme::enter(view.meta().theme);
+        if crate::theme::changed() {
+            view.restyle();
+        }
         Self {
             motion: Motion::new(view.meta(), reduced),
             scroll: Scroll::new(reduced),
@@ -151,12 +168,16 @@ impl<V: View> Engine<V> {
                 .map(|_| Scroll::new(reduced))
                 .collect(),
             regions: regions::Region::all(view.meta()),
+            shifts: Vec::new(),
+            groups: Groups::of(view.meta()),
+            watch: watch::Watching::of(view.meta()),
+            clicked: NOWHERE,
             opened: vec![None; view.meta().layers.len()],
             edited: None,
             view,
             frame: Frame::default(),
             redraw: true,
-            pointer: false,
+            icon: CursorIcon::Default,
             modifiers: ModifiersState::empty(),
             size,
             resized: true,
@@ -179,9 +200,11 @@ impl<V: View> Engine<V> {
             sought: Default::default(),
             dev: inspect::Dev::default(),
             reveal_next: None,
+            scroll_next: None,
             undo: undo::Undo::default(),
             follow: false,
             preedit: String::new(),
+            theme: crate::theme::Shown::new(),
         }
     }
 
@@ -206,7 +229,8 @@ impl<V: View> Engine<V> {
         handler: &mut dyn FnMut(&mut V, Event<'_>, &mut Control),
     ) -> Control {
         let mut control = Control::default();
-        if let Event::Click { target, item, .. } = event {
+        if let Event::Click { target, item, x, y } = event {
+            self.clicked = (x, y);
             self.view.action(target.unwrap_or(""), item);
         }
         handler(&mut self.view, event, &mut control);
@@ -238,8 +262,19 @@ impl<V: View> Engine<V> {
             self.reveal_next = Some(ask);
             self.redraw = true;
         }
+        if let Some((id, y)) = crate::asks::take_scroll() {
+            let area = match &id {
+                Some(id) if id.is_empty() => None,
+                Some(id) => self.area_named(id),
+                None => self.area_at(self.clicked),
+            };
+            let named = id.as_ref().is_some_and(|id| !id.is_empty());
+            self.scroll_next = (area.is_some() || !named).then_some((area, y));
+            self.redraw = true;
+        }
         // A change of colors only is drawn without laying out again.
         self.redraw |= self.view.sync();
+        self.retheme();
         self.redraw |= self.view.dirty();
         // A text box that is disabled while typed in stops taking keys.
         if self.view.off().contains(&true) {
@@ -249,6 +284,32 @@ impl<V: View> Engine<V> {
                 self.redraw |= self.view.sync();
             }
         }
+    }
+
+    /// From now on it is this window's turn.
+    pub fn its_turn(&self) {
+        crate::theme::enter(self.meta().theme);
+    }
+
+    /// Takes over a change of the theme.
+    pub fn retheme(&mut self) {
+        self.its_turn();
+        if self.theme.is_old() {
+            self.view.restyle();
+            self.theme.turn(self.meta().theme);
+            self.redraw = true;
+        }
+    }
+
+    /// The theme's colors as they will be, at once.
+    pub fn skip_theme(&mut self) {
+        self.retheme();
+        self.theme.go_to_end();
+    }
+
+    /// What the theme's colors are in this frame.
+    pub fn colors(&self) -> crate::theme::Paint<'_> {
+        self.theme.paint(self.meta().theme)
     }
 
     /// Runs the generated layout if the size or the state changed.
@@ -302,7 +363,7 @@ impl<V: View> Engine<V> {
             self.place(fonts, true);
             moving |= self.fill_frame(0.0, fonts).0;
         }
-        moving
+        moving | self.tell(fonts)
     }
 
     /// True while something moves, and true if what is at the caret has to.
@@ -311,7 +372,10 @@ impl<V: View> Engine<V> {
         let meta = self.view.meta();
         self.motion.allow(self.view.effects());
         let reduced = self.motion.reduced();
-        let mut moving = self.motion.step(dt, self.view.boxes(), meta);
+        let turning = self.theme.step(dt, reduced);
+        let paint = self.theme.paint(meta.theme);
+        let boxes = self.view.boxes();
+        let mut moving = turning | self.motion.step(dt, boxes, meta, paint, turning);
         for s in std::iter::once(&mut self.scroll).chain(&mut self.areas) {
             s.reduced = reduced;
             moving |= s.step(dt);
@@ -321,6 +385,7 @@ impl<V: View> Engine<V> {
         self.motion.compose(
             self.view.texts(),
             meta,
+            paint,
             &mut self.frame.boxes,
             &mut self.frame.texts,
         );
@@ -334,8 +399,9 @@ impl<V: View> Engine<V> {
         );
         self.apply_regions();
         moving |= self.apply_effects(dt);
+        let paint = self.theme.paint(meta.theme);
         self.motion
-            .decorate(meta, &self.frame.boxes, &mut self.frame.extras);
+            .decorate(meta, paint, &self.frame.boxes, &mut self.frame.extras);
         self.frame.extras.sort_by_key(|e| e.after);
         let caret_moved = self.place_caret(fonts);
         self.draw_outlines();

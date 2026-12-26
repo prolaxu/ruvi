@@ -84,6 +84,10 @@ fn item() {
     let hot = around(&s, "Hot");
     assert!(same(hot.bg_color_start, tint(item::colors::NEGATIVE)));
     assert!(hot.rect[3] < around(&s, "Active").rect[3], "dense");
+    // In a drawer of icons: the text is past its edge, on one line.
+    let (strip, whole) = (by_id(&s, "strip")[0].rect, by_id(&s, "whole")[0].rect);
+    assert_eq!((strip[2], strip[3]), (41.0, whole[3]));
+    assert!(label(&s, "Some words").x > strip[0] + 48.0);
     assert_eq!(label(&s, "Without").x, label(&s, "With one").x, "inset");
     assert_eq!(label(&s, "Small without").x, label(&s, "Small one").x);
     let out = s.read_out();

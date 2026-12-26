@@ -27,7 +27,7 @@ pub struct Props {
     #[ruvi(default = "")]
     pub unchecked_icon: String,
     /// The color of the icon.
-    #[ruvi(default = "$surface")]
+    #[ruvi(default = "$on-knob")]
     pub icon_color: ruvi::Color,
     /// `xs`, `sm`, `md`, `lg` or `xl`.
     #[ruvi(default = "md")]
@@ -44,9 +44,9 @@ pub struct Props {
         <text v-if="label != '' && left_label" class="text-sm text-text" :class="{ 'text-xs': size == 'xs', 'text-base': size == 'lg', 'text-lg': size == 'xl' }">{{ label }}</text>
         <row class="w-[38] h-[22] p-[3] rounded-full transition"
              :class="{ 'w-[26] h-4 p-0.5': size == 'xs', 'w-8 h-[18] p-0.5': size == 'sm', 'w-[46] h-[26]': size == 'lg', 'w-[58] h-8 p-1': size == 'xl' }"
-             :bg="model ? color : keep_color ? alpha(color, 0.35) : $track">
+             :bg="model ? color : keep_color ? alpha(color, 0.35) : light-dark(alpha($text, 0.4), $track)">
             <box class="h-0" :width="model ? (size == 'xs' ? 10 : size == 'sm' ? 14 : size == 'lg' ? 20 : size == 'xl' ? 26 : 16) : 0" />
-            <box class="w-4 h-4 rounded-full bg-text justify-center items-center" :class="{ 'w-3 h-3': size == 'xs', 'w-3.5 h-3.5': size == 'sm', 'w-5 h-5': size == 'lg', 'w-6 h-6': size == 'xl' }">
+            <box :bg="model && icon == '' && checked_icon == '' ? $knob-on : $knob" class="w-4 h-4 rounded-full justify-center items-center" :class="{ 'w-3 h-3': size == 'xs', 'w-3.5 h-3.5': size == 'sm', 'w-5 h-5': size == 'lg', 'w-6 h-6': size == 'xl' }">
                 <icon v-if="icon != '' || checked_icon != '' || unchecked_icon != ''" class="text-[10]" :class="{ 'text-[8]': size == 'xs', 'text-[9]': size == 'sm', 'text-xs': size == 'lg', 'text-sm': size == 'xl' }"
                       :name="model ? (checked_icon != '' ? checked_icon : icon) : unchecked_icon != '' ? unchecked_icon : icon" :color="icon_color" />
             </box>

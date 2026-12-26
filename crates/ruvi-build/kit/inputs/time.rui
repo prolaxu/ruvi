@@ -129,7 +129,7 @@ fn seconds_of(text: &str) -> u32 {
         <box role="combobox" :aria-label="label" :aria-expanded="open" :aria-readonly="readonly" :aria-invalid="error"
              :aria-description="error && error_message != '' ? error_message : hint" class="pressable"
              :class="{
-                 'px-3.5 rounded-[10] border border-line bg-surface-2 hover:border-[#3a4a75]': !(hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square),
+                 'px-3.5 rounded-[10] border border-line-field bg-surface-2 hover:border-line-hover': !(hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square),
                  'border-negative': error && !(hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square)
              }"
              :disabled="disable || readonly" :opacity="disable ? 0.5 : 1" @click="from = model; limits(with_seconds, min, max); read()">

@@ -59,15 +59,21 @@ These go on `row`, `col` and `box`, or in a `<class>`. Attributes on the element
 | `min-width`, `max-width` | Numbers. In a wrapping row, `min-width` is where the element wraps; it never pushes content past the window edge. |
 | `height` | Default: the content height. Also a number, `:height="x"`, `fill`: a share of the parent's leftover height, and at least the content (a `<scroll>` takes just its share), or `screen`: as tall as the window. |
 | `left`, `top` | Takes the element out of the flow and puts it there, from where the content of its parent starts: a number, `50%`, or bound. It takes no room, is as wide as its content unless it has a `width`, and covers what comes before it. A percentage of the height needs a parent with a `height`. As classes, `left-4` and `top-[30]`. |
+| `right`, `bottom` | The same from the other sides. With `left` and `right` it is as wide as what is between them. |
+| `position` | `absolute`: out of the flow, where it would have been. `sticky`, in a `<scroll>`: with `top` or `bottom`, it stays at that edge while what it is in scrolls by. `fixed`: its `left`, `top`, `right` and `bottom` are places in what the `<scroll>` around it shows, or the window. As classes, `absolute`, `sticky` and `fixed`. |
+| `z` | 0 to 999, `z-10` as a class: over its siblings that have less, wherever they are written. |
+| `translate-x`, `translate-y`, `scale` | Drawn that many pixels further, or bigger by that factor, with all in it. The layout stays as it is. Bound: `:translate-y="page.open ? 0 : 40"`. |
 | `min-height` | Number. Content shorter than it is lined up in it by `justify` / `align`. |
 | `max-height` | On a `<scroll>`: a number, or `screen`. |
 | `overflow` | `hidden` cuts everything inside off at the rounded edge. |
 | `child-radius` | The corner radius of its children, over their own: `*:rounded-none`. |
 | `padding`, `margin` | 1–4 numbers, as in CSS. The padding can follow state: `:padding="n"`, or a text to pick, `:padding="small ? '4 8' : '12 16'"`; so can one side, `:padding-left="depth * 16"`. |
 | `gap` | Space between children, or `gap-x` and `gap-y`. Bound: `:gap="small ? 4 : 12"`, but not around the rows of a `v-for`. |
-| `justify` | Main axis: `start`, `center`, `end`, `between`. |
-| `align` | Cross axis: `start`, `center`, `end`. |
+| `justify` | Main axis: `start`, `center`, `end`, `between`, `around`, `evenly`. |
+| `align` | Cross axis: `start`, `center`, `end`, `stretch`, `baseline`. |
 | `wrap` | `true` on a `<row>`. |
+
+For the grid, order, automatic margins and the rest, use [classes](layout-grid.md#all-classes).
 
 ## Style attributes
 
@@ -99,6 +105,7 @@ Any of these makes a box interactive:
 | `@click` | An action: `store.name`, or with what the method takes, `store.name(i, 'text', n + 1)`. See [Stores](guide.md#stores-are-rust). |
 | `@drag` | Runs while the pointer is pressed on the box: `$event.x` and `$event.y` are 0 to 1 across it, `$event.dx` and `$event.dy` are how many pixels it moved since the last time. `$event.start` is true when it begins and `$event.end` when it is let go; a handler without `$event.end` isn't run for that. `@drag.parent` measures across its parent instead, for a handle that moves in it. |
 | `@keydown.<key>` | Runs when the key is pressed while this element, or one in it, has the focus: `@keydown.enter`, `@keydown.ctrl.s`. The page's outermost element also hears keys when nothing has the focus, so shortcuts go there. Keys are `a`-`z`, `0`-`9`, `left`, `right`, `up`, `down`, `home`, `end`, `page-up`, `page-down`, `enter`, `space`, `esc`, `delete`, `backspace`, `insert` and `tab`, after any of `ctrl.`, `alt.` and `shift.`. A text field keeps the keys it uses itself, unless the name ends in `.capture`: `@keydown.tab.capture`. A method that returns `false` lets the key through. |
+| `cursor` | The pointer's shape over it: `cursor-grab` as a class. |
 | `@contextmenu` | Runs on a right click, like `@click`. |
 | `:disabled` | A condition: while it is true, the element takes no clicks, drags, keys or focus, and doesn't react to the pointer. |
 
@@ -118,6 +125,19 @@ A button inside such a box leaves it the keyboard if it had it.
 In an action, `condition && statement` runs the statement only while the condition holds: `@click="!page.busy && page.save"`. In a `@keydown`, a key that none of its conditions holds for goes on to what is around the element.
 
 An interactive box with an `id` or `@click` is clickable. It shows a pointer cursor and is reachable with Tab. It has no effects but those you give it, and they change at once unless it has a `transition`.
+
+### Where things are
+
+| Attribute | Values |
+| --- | --- |
+| `@scroll` | On a `<scroll>`, or on something in one: when it scrolls, when it first shows, and when its size or its content's changes. `$event.x`, `$event.y`: how far it is scrolled. `$event.dx`, `$event.dy`: since the last time. `$event.size`: how much of it shows. `$event.max`: how far it can go. `$event.down`: true on the way to the end. `$event.turn`: where it last turned round. |
+| `@resize` | When it gets its size, and when that changes: `$event.w` and `$event.h`. |
+| `@visible` | When it comes into view (`$event` is true) and when it leaves it, by scrolling or otherwise. In a `v-for` too, `virtual` or not. |
+| `@mouseenter`, `@mouseleave` | When the pointer comes onto it, or something in it, and when it leaves. Not for a finger. |
+
+They run after the layout, before it is drawn, so what they change shows in the same frame. A handler that changes the size it is told about is told again, a few times a frame at most. Nothing is worked out for elements without them.
+
+From a store, `ruvi::scroll_to("list", y)` scrolls the `<scroll id="list">` to a place, 0 to `f32::MAX` for its end, and `ruvi::scroll_around(y)` the one that the clicked element is in.
 
 ### Turning effects off
 
@@ -179,6 +199,32 @@ The [guide](guide.md#screen-readers) has an example.
 
 A weight the font doesn't have falls back to the nearest one it does, as in CSS. Colors are sRGB: `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`.
 
+## Theme
+
+In a `<style>`; [Your look](theming.md) explains them.
+
+| | |
+| --- | --- |
+| `<color name value light>` | A color token, `$name`. `value` in dark mode, and in light mode too without `light`. Both can be `#hex`, another token, `$token/20` or `light-dark()`. |
+| `<theme mode>` | `dark` (the default), `light`, or `auto`: the system's. Once in an app. |
+| `<font name src>` | A `.ttf` or `.otf` file for `sans` (all text) or `mono` (`font-mono`), put in the binary. One per weight. |
+| `<defaults for="notify" position="top">` | Props of every `<notify>` that doesn't give them. |
+
+| Where a color goes | |
+| --- | --- |
+| `$token/20` | With 20% of its opacity. |
+| `light-dark(a, b)` | `a` in light mode, `b` in dark mode. |
+| `dark:bg-line`, `light:text-faint` | A utility for one mode, for colors: background, text, border, shadow, ripple; before or after `hover:` and `press:`. It wins over the same utility without a mode. |
+| `is_dark()` | In an expression: whether the app is dark now. |
+
+| `ruvi::theme` | |
+| --- | --- |
+| `set(Mode::Auto)`, `mode()`, `is_dark()` | The mode: `Dark`, `Light` or `Auto`. |
+| `set_color("primary", color)?` | Another value for a token, in both modes. |
+| `reset_color("primary")?`, `reset_colors()` | The value of the `<style>` again. |
+| `color("primary")` | What a token is now. |
+| `ruvi::color::contrast(a, b)` | How well one can be read on the other, 1 to 21. |
+
 ## Generated API
 
 | From | You get |
@@ -186,7 +232,7 @@ A weight the font doesn't have falls back to the nearest one it does, as in CSS.
 | the main `<template>` | `ui::WINDOW` and `ui::UiState::new()` |
 | a store `Notes` | a `pub notes: Notes` field on `UiState` |
 | a `Vec` field `all` | `Notes::ALL_MAX` |
-| `<color>` tokens | `ui::colors::NAME`, as `[f32; 4]` |
+| `<color>` tokens | `ui::colors::NAME`, as `[f32; 4]`: the token, which follows the theme wherever it is shown |
 | an `id` | `ui::BOX_ID` / `ui::TEXT_ID` (outside lists) |
 | `v-model` fields | `ui.focus(Some("notes.title"))`, `ui.focused_input()` |
 | a store that is a field of `Notes` | `ui.notes.<field>` |

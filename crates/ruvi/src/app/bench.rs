@@ -24,7 +24,6 @@ pub(super) fn run<V: View>(
     handler: &mut dyn FnMut(&mut V, Event<'_>, &mut Control),
 ) -> Result<(), Error> {
     let mut r = Renderer::offscreen(engine.size(), 1.0)?;
-    r.set_background(config.background);
     r.set_meta(engine.meta());
     engine.deliver(Event::Start, handler);
     wait_for_work(&mut engine);
@@ -36,7 +35,7 @@ pub(super) fn run<V: View>(
         let start = Instant::now();
         engine.deliver(Event::Tick, handler);
         let ticked = Instant::now();
-        make_frame(&mut engine, &mut r, 1.0 / 60.0);
+        make_frame(&mut engine, &mut r, config, 1.0 / 60.0);
         let laid_out = Instant::now();
         r.draw_and_wait(&engine.frame, &target)?;
         let done = Instant::now();

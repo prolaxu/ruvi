@@ -68,6 +68,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let mut out = Vec::new();
         // In a v-if chain: that none of its conditions so far held.
         let mut chain: Option<Expr> = None;
+        // For `divide-y`: whether any so far shows.
+        // What fills a slot goes by the element that the slot is in.
+        let (lines, mut before_it) = match self.divide.take() {
+            Some(d) => (Some(d.lines), d.after),
+            None => (self.divides(node)?, Expr::Bool(false)),
+        };
         for c in node.children().filter(XNode::is_element) {
             let tag = c.tag_name().name();
             if tag == "template" && slot_name(c).is_some() {
@@ -140,6 +146,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 _ => {}
             }
             let before = self.overlays_so_far();
+            if let Some(lines) = lines {
+                let after = before_it.clone();
+                before_it = match &show {
+                    Some(s) => or(after.clone(), s.clone()),
+                    None => Expr::Bool(true),
+                };
+                self.divide = Some(Divide { lines, after });
+            }
             let mut nodes = if tag == "slot" {
                 self.fill_slot(c, clip, flow)?
             } else {
@@ -159,7 +173,23 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
             out.append(&mut nodes);
         }
+        self.divide = None;
         Ok(out)
+    }
+
+    /// `divide-x` and `divide-y` of what holds the elements being parsed.
+    #[allow(clippy::type_complexity)]
+    fn divides(&self, node: XNode) -> Result<Option<[Option<(f32, [f32; 4])>; 2]>, Error> {
+        if self.components.contains_key(node.tag_name().name()) {
+            return Ok(None); // its own root has them
+        }
+        let mut lines = [None, None];
+        for (line, key) in lines.iter_mut().zip(["divide-x", "divide-y"]) {
+            if let Some(v) = self.attr(node, key) {
+                *line = Some(self.border(node, &v)?).filter(|l| l.0 > 0.0);
+            }
+        }
+        Ok(lines.iter().any(Option::is_some).then_some(lines))
     }
 
     /// A label with `text-center` or `text-right`.
@@ -181,6 +211,97 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ))
             }
         })
+    }
+
+    /// Its place among the others: `col-span-2`, `order-1`, `ml-auto`.
+    fn cell(&self, node: XNode) -> Result<Cell, Error> {
+        let few = |key: &str, least: usize| -> Result<Option<usize>, Error> {
+            let n = self.count(node, key)?;
+            match n.filter(|n| *n > MAX_COLS && key != "span") {
+                Some(n) => Err(self.err(node, format!("{key} is at most {MAX_COLS}, not {n}"))),
+                None => Ok(n.map(|n| n.max(least))),
+            }
+        };
+        let order = self.signed_attr(node, "order")?.unwrap_or(0.0);
+        if order.fract() != 0.0 || order.abs() > 999.0 {
+            return Err(self.err(
+                node,
+                format!("order is a whole number from -999 to 999, not {order}"),
+            ));
+        }
+        let mut auto = [false; 4];
+        for side in self
+            .attr(node, "margin-auto")
+            .unwrap_or_default()
+            .split_whitespace()
+        {
+            let sides = ["top", "right", "bottom", "left"];
+            match sides.iter().position(|s| *s == side) {
+                Some(i) => auto[i] = true,
+                None => {
+                    return Err(self.err(
+                        node,
+                        format!("margin-auto takes top, right, bottom and left, not '{side}'"),
+                    ))
+                }
+            }
+        }
+        let shrink = self.attr(node, "shrink").is_some();
+        Ok(Cell {
+            span: few("span", 1)?.unwrap_or(1).min(99),
+            start: few("col-start", 1)?.unwrap_or(0),
+            offset: match self.attr(node, "col-offset").as_deref() {
+                Some("0") => 0,
+                _ => few("col-offset", 1)?.unwrap_or(0),
+            },
+            rows: few("row-span", 1)?.unwrap_or(1),
+            order: order as i32,
+            auto,
+            shrink: match shrink {
+                true => Some(self.flag(node, "shrink")?),
+                false => None,
+            },
+        })
+    }
+
+    /// A grid's `cols`: how many, or how wide each is: `200 1fr auto`.
+    fn tracks(&self, node: XNode) -> Result<Vec<Track>, Error> {
+        let Some(v) = self.attr(node, "cols") else {
+            return Ok(Vec::new());
+        };
+        let many = |n: usize| match n {
+            1..=MAX_COLS => Ok(()),
+            _ => Err(self.err(
+                node,
+                format!("a grid with columns of its own widths has 1 to {MAX_COLS}, not {n}"),
+            )),
+        };
+        let words: Vec<&str> = v.split_whitespace().collect();
+        if let [one] = words.as_slice() {
+            if one.parse::<f32>().is_ok() {
+                let n = self.count(node, "cols")?.unwrap_or(1);
+                if n > MAX_ALIKE {
+                    return Err(self.err(
+                        node,
+                        format!("a grid has 1 to {MAX_ALIKE} columns, not {n}"),
+                    ));
+                }
+                return Ok(vec![Track::Share(1.0); n]);
+            }
+        }
+        many(words.len())?;
+        let size = |w: &str| self.number(node, "cols", w).map(|n| n.max(0.0));
+        words
+            .into_iter()
+            .map(|w| {
+                Ok(match (w.strip_suffix("fr"), w.strip_suffix('%')) {
+                    _ if w == "auto" => Track::Auto,
+                    (Some(n), _) => Track::Share(size(n)?),
+                    (_, Some(n)) => Track::Percent(size(n)?),
+                    _ => Track::Px(size(w.strip_suffix("px").unwrap_or(w))?),
+                })
+            })
+            .collect()
     }
 
     /// A whole number from 1 on.
@@ -223,37 +344,34 @@ impl<'a, 'input> Ctx<'a, 'input> {
         };
         Node {
             free: Some(free),
-            grow: false,
-            wide: false,
-            align_self: None,
-            span: 1,
             kind: NodeKind::Container(Container {
-                row: false,
-                wrap: false,
-                gap: 0.0,
-                line_gap: 0.0,
-                cols: 0,
-                justify: Justify::Start,
-                align: Align::Start,
-                padding: Edges::default(),
-                bind_gap: None,
-                bind_padding: None,
                 box_index: Some(b),
-                children: Vec::new(),
+                ..Node::EMPTY.stack()
             }),
-            margin: Edges::default(),
             width,
             height,
-            min_width: 0.0,
-            max_width: None,
-            min_height: 0.0,
-            max_height: None,
-            show: None,
-            hidden: false,
-            alts: Vec::new(),
             boxes: (b, b + 1),
             texts: (t, t),
+            ..Node::EMPTY
         }
+    }
+
+    /// `ring-2`: a border around what the element is, `by` pixels out.
+    fn ring(&mut self, (w, color): (f32, [f32; 4]), radius: f32, by: f32) -> Node {
+        let mut n = self.edge(0, (0.0, [0.0; 4]));
+        let out = by + w;
+        if let Some(b) = self.boxes.last_mut() {
+            b.border = (w, color);
+            b.radius = if radius > 0.0 { radius + out } else { 0.0 };
+        }
+        let wide = |axis| {
+            let all = Box::new(Expr::Ref(Sym::Space(axis)));
+            Expr::Bin(BinOp::Add, all, Box::new(Expr::Num(2.0 * out)))
+        };
+        let at = || Spot::Start(Expr::Num(-out));
+        n.free = Some((at(), at()));
+        (n.width, n.height) = (Width::Expr(wide(0)), Height::Expr(wide(1)));
+        n
     }
 
     /// A `v-if` / `v-show` / `v-else-if` condition.
@@ -349,37 +467,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 self.overlay(node, clip)?;
                 let (b, t) = (self.boxes.len(), self.texts.len());
                 Ok(Node {
-                    free: None,
-                    grow: false,
-                    wide: false,
-                    align_self: None,
-                    span: 1,
-                    kind: NodeKind::Container(Container {
-                        row: false,
-                        wrap: false,
-                        gap: 0.0,
-                        line_gap: 0.0,
-                        cols: 0,
-                        justify: Justify::Start,
-                        align: Align::Start,
-                        padding: Edges::default(),
-                bind_gap: None,
-                bind_padding: None,
-                        box_index: None,
-                        children: Vec::new(),
-                    }),
-                    margin: Edges::default(),
                     width: Width::Px(0.0),
                     height: Height::Px(0.0),
-                    min_width: 0.0,
-                    max_width: None,
-                    min_height: 0.0,
-                    max_height: None,
-                    show: None,
                     hidden: true,
-                    alts: Vec::new(),
                     boxes: (b, b),
                     texts: (t, t),
+                    ..Node::EMPTY
                 })
             }
             "list" if !self.components.contains_key("list") => Err(self.err(node, "<list> is gone: put v-for on the element to repeat, like <row v-for=\"p in table.procs\">")),
@@ -395,27 +488,20 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let tag = node.tag_name().name();
         let boxes_start = self.boxes.len();
         let texts_start = self.texts.len();
+        let divide = self.divide.take();
         if tag == "text" || tag == "icon" {
+            if divide.is_some() {
+                return Err(self.err(node, format!("divide-x and divide-y draw their lines on elements that hold others; put this <{tag}> in a <row> or <box>")));
+            }
             let index = self.text(node, clip)?;
             let mut n = Node {
-                free: None,
-                grow: false,
-                wide: false,
                 align_self: self.align_self(node)?,
-                span: self.count(node, "span")?.unwrap_or(1),
+                cell: self.cell(node)?,
                 kind: NodeKind::Text(index),
-                margin: Edges::default(),
-                width: Width::Auto,
-                height: Height::Auto,
-                min_width: 0.0,
-                max_width: None,
-                min_height: 0.0,
-                max_height: None,
-                show: None,
                 hidden: self.hidden(node),
-                alts: Vec::new(),
                 boxes: (boxes_start, boxes_start),
                 texts: (index, index + 1),
+                ..Node::EMPTY
             };
             // `md:hidden`, `md:block`: only visibility changes by window width.
             let base = self.class_attrs(node).map(|a| a.0).unwrap_or_default();
@@ -424,18 +510,21 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 let here = self.class_attrs(node).map(|a| a.0).unwrap_or_default();
                 let hidden = self.hidden(node);
                 self.bp.set(0.0);
-                if let Some(k) = ["size", "color", "weight"]
-                    .iter()
-                    .find(|k| here.get(**k) != base.get(**k))
-                {
+                if let Some(k) = differs(&here, &base, &PLACE_ATTRS) {
                     return Err(self.err(
                         node,
                         format!(
-                            "<text> {k} can't change with window width; only hidden / block can"
+                            "<text> {k} can't change with window width; only hidden / block can, and its place"
                         ),
                     ));
                 }
                 let mut alt = n.clone();
+                self.bp.set(bp);
+                let place = self
+                    .cell(node)
+                    .and_then(|cell| Ok((cell, self.align_self(node)?)));
+                self.bp.set(0.0);
+                (alt.cell, alt.align_self) = place?;
                 alt.hidden = hidden;
                 alt.alts.clear();
                 n.alts.push((bp, alt));
@@ -454,6 +543,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             "disabled",
             "key",
         ]);
+        allowed.extend(WATCH_ATTRS);
         if tag == "scroll" {
             allowed.push("sideways");
         }
@@ -489,6 +579,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             line_gap: base.line_gap,
             grid,
             stretch: base.stretch || grid && self.attr(node, "align").is_none(),
+            reverse: base.reverse,
         };
 
         let bg = self.attr(node, "bg");
@@ -528,6 +619,20 @@ impl<'a, 'input> Ctx<'a, 'input> {
             None => None,
         };
         let listens = keys.is_some() || context.is_some();
+        let watches = self.watches(node)?;
+        let cursor = self.cursor(node)?;
+        let z = self.attr_number(node, "z")?.unwrap_or(0.0);
+        if z.fract() != 0.0 || z > 999.0 {
+            return Err(self.err(node, format!("z is a whole number from 0 to 999, not {z}")));
+        }
+        let mut stay = base.stay.clone();
+        if let Stay::Sticky { within, .. } = &mut stay {
+            *within = clip;
+        }
+        // What is sticky stays in what it is directly in.
+        let holds = node
+            .children()
+            .any(|c| c.is_element() && self.attr(c, "position").as_deref() == Some("sticky"));
         let opacity = self
             .share(node, "opacity")?
             .filter(|e| *e != Expr::Num(1.0));
@@ -600,6 +705,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
             || listens
             || aria.is_some()
             || base.free.is_some()
+            || base.moves.is_some()
+            || stay != Stay::No
+            || z > 0.0
+            || cursor.is_some()
+            || !watches.is_empty()
+            || holds
             // Where the rows of a virtual list are is read from their boxes.
             || self.has(node, "virtual")
             || interactive;
@@ -627,8 +738,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 Some(v) => (self.border(node, v)?, None),
                 None => ((0.0, [0.0; 4]), None),
             };
+            let mut corners = None;
             let (radius, bind_radius) = match self.attr(node, "radius") {
                 _ if self.child_radius.is_some() => (self.child_radius.unwrap_or(0.0), None),
+                Some(v) if v.split_whitespace().count() == 4 => {
+                    let (r, which) = self.corners(node, &v)?;
+                    corners = which;
+                    (r, None)
+                }
                 Some(v) if binding(&v).is_some() => {
                     match self.expr_of(node, "radius", &v, VarType::F32)? {
                         Expr::Num(r) => (r, None),
@@ -684,6 +801,23 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 arc,
                 line: None,
                 raised: base.free.is_some(),
+                corners,
+                dash: match self.attr(node, "border-style").as_deref() {
+                    None | Some("solid") => 0,
+                    Some("dashed") => 1,
+                    Some("dotted") => 2,
+                    Some(v) => {
+                        return Err(self.err(
+                            node,
+                            format!("border-style is solid, dashed or dotted, not '{v}'"),
+                        ))
+                    }
+                },
+                stay,
+                z: z as u16,
+                moves: base.moves.clone(),
+                cursor,
+                watches,
                 off,
                 keys,
                 context,
@@ -729,12 +863,46 @@ impl<'a, 'input> Ctx<'a, 'input> {
             let line = self.border(node, &v)?;
             children.push(self.edge(i, line));
         }
+        if let Some(d) = divide {
+            for (line, side) in d.lines.into_iter().zip([3, 0]) {
+                let Some(line) = line else { continue };
+                if tag == "scroll" {
+                    return Err(self.err(node, "divide-x and divide-y can't draw on a <scroll>, it would scroll away; put the <scroll> in a <box>"));
+                }
+                let mut after = d.after.clone();
+                if let Some(a) = self.alias.as_ref().filter(|_| self.for_node == Some(node)) {
+                    let first = Box::new(Expr::Num(0.0));
+                    let row = Expr::Ref(Sym::Index(a.list));
+                    after = or(after, Expr::Bin(BinOp::Gt, Box::new(row), first));
+                }
+                match after.fold() {
+                    Some(Expr::Bool(false)) => continue,
+                    Some(Expr::Bool(true)) => children.push(self.edge(side, line)),
+                    _ => {
+                        let mut n = self.edge(side, line);
+                        n.show = Some(after);
+                        children.push(n);
+                    }
+                }
+            }
+        }
         if let (Some(k), Some(b)) = (scroll, box_index) {
             self.scrolls[k].boxes = (b + 1, self.boxes.len());
             self.scrolls[k].texts = (texts_start, self.texts.len());
         }
         if let (true, Some(b)) = (clips, box_index) {
             self.clips.push((b, self.boxes.len()));
+        }
+        if let Some(v) = self.attr(node, "ring") {
+            if tag == "scroll" {
+                return Err(self.err(node, "a ring can't go on a <scroll>, it would scroll away; put the <scroll> in a <box> that has it"));
+            }
+            let line = self.border(node, &v)?;
+            let by = self.attr_number(node, "ring-offset")?.unwrap_or(0.0);
+            let radius = box_index.map_or(0.0, |b| self.boxes[b].radius);
+            if line.0 > 0.0 {
+                children.push(self.ring(line, radius, by));
+            }
         }
         self.cur_input = outer_input;
         if let Some(k) = input {
@@ -788,16 +956,26 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
         }
         // `md:` variants: the same element laid out again at each breakpoint.
+        let fixed = self.class_attrs(node).map(|a| a.0).unwrap_or_default();
         for bp in self.breakpoints(node) {
             self.bp.set(bp);
             let alt = self.layout(node);
+            let here = self.class_attrs(node).map(|a| a.0).unwrap_or_default();
             self.bp.set(0.0);
             let alt = alt?;
-            if has_list && alt.cols == 0 && (alt.row, alt.gap, alt.align) != (row, gap, align) {
+            if let Some(k) = differs(&here, &fixed, &LAYOUT_ATTRS) {
+                return Err(self.err(node, format!("{k} can't change with the window's width, only size, place and what is shown can; write two elements, one with md:hidden and one with hidden md:block")));
+            }
+            if has_list
+                && alt.cols == 0
+                && (alt.row, alt.gap, alt.align, alt.reverse) != (row, gap, align, flow.reverse)
+            {
                 return Err(self.err(node, "a v-for list here lays out like this element's base direction, gap and align, which md: can't change; wrap the v-for in its own <row> or <col>"));
             }
             let mut alt = alt.node(box_index, Vec::new(), boxes, texts);
-            alt.free = n.free.clone();
+            if alt.free.is_some() != n.free.is_some() {
+                return Err(self.err(node, "whether left, top, right or bottom place it can't change with the window's width, only how far; write absolute without md:"));
+            }
             if alt.free.is_some() && alt.width == Width::Auto {
                 alt.width = Width::Fit;
             }
@@ -856,18 +1034,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         node: XNode,
         src: &str,
     ) -> Result<(PathBuf, (f32, f32)), Error> {
-        let d = self.doc_of(node);
-        if self.names[d].starts_with("ruvi:") {
-            return Err(self.err(node, "a built-in component can't embed a file; pass :src"));
-        }
-        let dir = self.paths[d]
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_default();
-        let path = normalize(&dir.join(src.trim()));
-        let path = std::path::absolute(&path).unwrap_or(path);
-        let bytes = std::fs::read(&path)
-            .map_err(|e| self.err(node, format!("cannot read '{}': {e}", path.display())))?;
+        let (path, bytes) = self.embedded(node, src)?;
         let Some(size) = picture_size(&bytes) else {
             return Err(self.err(
                 node,
@@ -881,6 +1048,23 @@ impl<'a, 'input> Ctx<'a, 'input> {
         Ok((path, size))
     }
 
+    /// The file `src` next to the one `node` is in, for the binary.
+    pub(super) fn embedded(&self, node: XNode, src: &str) -> Result<(PathBuf, Vec<u8>), Error> {
+        let d = self.doc_of(node);
+        if self.names[d].starts_with("ruvi:") {
+            return Err(self.err(node, "a built-in component can't embed a file; pass :src"));
+        }
+        let dir = self.paths[d]
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        let path = normalize(&dir.join(src.trim()));
+        let path = std::path::absolute(&path).unwrap_or(path);
+        let bytes = std::fs::read(&path)
+            .map_err(|e| self.err(node, format!("cannot read '{}': {e}", path.display())))?;
+        Ok((path, bytes))
+    }
+
     pub(super) fn hidden(&self, node: XNode) -> bool {
         self.attr(node, "hidden").as_deref() == Some("true")
     }
@@ -888,16 +1072,33 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// How a row, col or box is laid out (at the breakpoint in `self.bp`).
     pub(super) fn layout(&self, node: XNode) -> Result<Layout, Error> {
         let dir = self.attr(node, "dir");
-        let cols = match (dir.as_deref(), self.count(node, "cols")?) {
-            (Some("row" | "col"), _) => 0,
-            (Some(_), n) => n.unwrap_or(1),
-            (None, n) => n.unwrap_or(0),
+        let (dir, reverse) = match dir.as_deref() {
+            None => (None, false),
+            Some(d) => match d.strip_suffix("-reverse") {
+                Some(d) => (Some(d), true),
+                None => (Some(d), false),
+            },
         };
-        let row = match dir.as_deref() {
+        let least = self.attr_number(node, "min-col")?.unwrap_or(0.0);
+        let tracks = self.tracks(node)?;
+        let cols = match dir {
+            Some("row" | "col") => 0,
+            _ if least > 0.0 => MAX_ALIKE,
+            Some(_) => tracks.len().max(1),
+            None => tracks.len(),
+        };
+        let row = match dir {
             _ if cols > 0 => false,
             Some("row") => true,
             Some("col") => false,
             _ => node.tag_name().name() == "row",
+        };
+        // Columns that are all alike need no list of them.
+        let alike = tracks.iter().all(|t| *t == Track::Share(1.0));
+        let tracks = if alike || cols == 0 || least > 0.0 {
+            Vec::new()
+        } else {
+            tracks
         };
         let wrap = match self.attr(node, "wrap").as_deref() {
             None | Some("false") => false,
@@ -937,16 +1138,52 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let place = |key: &str| self.length(node, key);
         let [left, right] = [place("left")?, place("right")?];
         let [top, bottom] = [place("top")?, place("bottom")?];
-        let absolute = match self.attr(node, "position").as_deref() {
-            None => false,
-            Some("absolute") => true,
+        let (absolute, mut stay) = match self.attr(node, "position").as_deref() {
+            None => (false, Stay::No),
+            Some("absolute") => (true, Stay::No),
+            Some("fixed") => (true, Stay::Fixed),
+            Some("sticky") => (
+                false,
+                Stay::Sticky {
+                    top: None,
+                    bottom: None,
+                    within: None,
+                },
+            ),
             Some(v) => {
                 return Err(self.err(
                     node,
-                    format!("position is absolute, or left out, not '{v}'"),
+                    format!("position is absolute, fixed or sticky, or left out, not '{v}'"),
                 ))
             }
         };
+        if let Stay::Sticky {
+            top: t, bottom: b, ..
+        } = &mut stay
+        {
+            if left.is_some() || right.is_some() {
+                return Err(self.err(node, "sticky stops at the top or the bottom, so left and right do nothing; write sticky top-0"));
+            }
+            let far = |p: &Option<(Expr, bool)>| match p {
+                None => Ok(None),
+                Some((Expr::Num(n), false)) => Ok(Some(*n)),
+                Some(_) => Err(self.err(
+                    node,
+                    "how far from the edge something sticky stops is a fixed number, like top-0",
+                )),
+            };
+            (*t, *b) = (far(&top)?, far(&bottom)?);
+            if t.is_none() && b.is_none() {
+                return Err(self.err(
+                    node,
+                    "sticky needs top or bottom: where it stops, like sticky top-0",
+                ));
+            }
+        }
+        let moves = self.moves(node)?;
+        if moves.is_some() && stay == Stay::Fixed {
+            return Err(self.err(node, "translate and scale can't go on the element that is fixed; put them on one inside it"));
+        }
         let (mut width, mut height) = (self.width(node)?, self.height(node)?);
         let aspect = match self.attr(node, "aspect") {
             None => None,
@@ -956,6 +1193,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             height = Height::Aspect(a);
         }
         let any = [&left, &right, &top, &bottom].iter().any(|p| p.is_some());
+        let any = any && !matches!(stay, Stay::Sticky { .. });
         let free = (any || absolute).then(|| {
             // Between two sides, unless it has a size: all that is left.
             let between = |a: Expr, b: Expr, axis: u8| {
@@ -999,10 +1237,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
             row,
             wrap,
             cols,
+            tracks,
+            least,
+            reverse,
             stretch: self.attr(node, "align").as_deref() == Some("stretch"),
             grow: self.flag(node, "grow")?,
             align_self: self.align_self(node)?,
-            span: self.count(node, "span")?.unwrap_or(1),
+            cell: self.cell(node)?,
             gap,
             line_gap,
             bind_gap,
@@ -1029,7 +1270,76 @@ impl<'a, 'input> Ctx<'a, 'input> {
             },
             hidden: self.hidden(node),
             free,
+            stay,
+            moves,
         })
+    }
+
+    /// `translate-x`, `translate-y` and `scale`, which can follow state.
+    fn moves(&self, node: XNode) -> Result<Option<Box<[Expr; 3]>>, Error> {
+        let mut out = [Expr::Num(0.0), Expr::Num(0.0), Expr::Num(1.0)];
+        for (e, key) in out.iter_mut().zip(["translate-x", "translate-y", "scale"]) {
+            match self.length(node, key)? {
+                None => {}
+                Some((_, true)) => {
+                    return Err(self.err(node, format!("{key} is a number, not a percentage")))
+                }
+                Some((v, _)) => *e = v,
+            }
+        }
+        let still = [Expr::Num(0.0), Expr::Num(0.0), Expr::Num(1.0)];
+        Ok((out != still).then(|| Box::new(out)))
+    }
+
+    /// `radius="8 8 0 0"`: the radius, and which corners have it.
+    fn corners(&self, node: XNode, v: &str) -> Result<(f32, Option<u8>), Error> {
+        let mut all = [0.0; 4];
+        for (r, v) in all.iter_mut().zip(v.split_whitespace()) {
+            *r = self.number(node, "radius", v)?.max(0.0);
+        }
+        let most = all.iter().copied().fold(0.0, f32::max);
+        if all.iter().any(|r| *r != 0.0 && *r != most) {
+            return Err(self.err(
+                node,
+                "the corners of an element are as round as each other, or not at all; use one size for all of them",
+            ));
+        }
+        let which: u8 = all
+            .iter()
+            .enumerate()
+            .map(|(i, r)| u8::from(*r > 0.0) << i)
+            .sum();
+        Ok((most, (which != 0 && which != 15).then_some(which)))
+    }
+
+    /// `cursor-grab`.
+    fn cursor(&self, node: XNode) -> Result<Option<&'static str>, Error> {
+        let Some(v) = self.attr(node, "cursor") else {
+            return Ok(None);
+        };
+        if v == "auto" {
+            return Ok(None);
+        }
+        match CURSORS.iter().find(|(n, _)| *n == v) {
+            Some((_, name)) => Ok(Some(name)),
+            None => {
+                let hint = utility::hint(&v, CURSORS.iter().map(|(n, _)| *n));
+                Err(self.err(node, format!("there is no cursor '{v}'{hint}")))
+            }
+        }
+    }
+
+    /// `@scroll`, `@resize`, `@visible`, `@mouseenter` and `@mouseleave`.
+    fn watches(&self, node: XNode) -> Result<Vec<Watch>, Error> {
+        let mut out = Vec::new();
+        let names = ["Scroll", "Resize", "Visible", "Enter", "Leave"];
+        for (key, name) in WATCH_ATTRS.iter().zip(names) {
+            if let Some(src) = self.raw(node, key) {
+                let a = self.event(node, key, &src)?;
+                out.push((name, self.handler_id(), a));
+            }
+        }
+        Ok(out)
     }
 
     /// `<line x1 y1 x2 y2 stroke="2 $accent" curve>`: a line between two
@@ -1119,35 +1429,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let id = self.id(node)?;
         self.boxes.push(GenBox {
             id,
-            bg: ([0.0; 4], [0.0; 4]),
-            way: 0.0,
-            radius: 0.0,
-            shadow: Shadow::default(),
             border,
-            transition: 0.0,
-            bind_bg: None,
             bind_border,
-            bind_radius: None,
-            bind_shadow: None,
-            interact: None,
-            action: None,
-            drag: None,
-            drag_back: 0,
-            image: None,
-            input: None,
-            in_list: false,
-            copy: false,
-            opacity: None,
-            animate: None,
             subtree: ((b, b + 1), (t, t)),
-            arc: None,
             line: Some(line.simplify()),
-            raised: false,
-            off: None,
-            keys: None,
-            context: None,
-            aria: None,
             origin: self.origin,
+            ..GenBox::default()
         });
         let mut n = self
             .layout(node)?
@@ -1158,6 +1445,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         ));
         n.width = Width::Expr(long(&at[0], &at[2]));
         n.height = Height::Expr(long(&at[1], &at[3]));
+        (n.fixed, n.moves) = (false, None);
         Ok(n)
     }
 
@@ -1166,10 +1454,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
             None | Some("start" | "stretch") => Align::Start,
             Some("center") => Align::Center,
             Some("end") => Align::End,
+            Some("baseline") => Align::Baseline,
             Some(v) => {
                 return Err(self.err(
                     node,
-                    format!("align must be start, center, end or stretch, not '{v}'"),
+                    format!("align must be start, center, end, baseline or stretch, not '{v}'"),
                 ))
             }
         })
@@ -1391,15 +1680,30 @@ impl<'a, 'input> Ctx<'a, 'input> {
             true => weight + ITALIC,
             false => weight,
         };
+        let weight = match self.attr(node, "tracking") {
+            None => weight,
+            Some(v) => match TRACKING.iter().position(|t| *t == v) {
+                Some(2) => weight,
+                // `normal` is left out of the runtime's.
+                Some(k) => weight + SPACED * (if k < 2 { k + 1 } else { k }) as u16,
+                None => {
+                    return Err(self.err(
+                        node,
+                        format!("tracking is {}, not '{v}'", TRACKING.join(", ")),
+                    ))
+                }
+            },
+        };
         let look = Look {
             align: match self.attr(node, "text-align").as_deref() {
                 None | Some("left") => 0,
                 Some("center") => 1,
                 Some("right") => 2,
+                Some("justify") => 3,
                 Some(v) => {
                     return Err(self.err(
                         node,
-                        format!("text-align is left, center or right, not '{v}'"),
+                        format!("text-align is left, center, right or justify, not '{v}'"),
                     ))
                 }
             },
@@ -1439,7 +1743,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     }
                 },
             },
-            None => (DEFAULT_TEXT_COLOR, None),
+            None => {
+                let c = (self.palette).pair(DEFAULT_TEXT_LIGHT, DEFAULT_TEXT_COLOR);
+                (c, None)
+            }
         };
         let wrap = self.attr(node, "wrap");
         let cut = !icon && wrap.as_deref() == Some("cut");
@@ -1633,4 +1940,16 @@ fn mentions(e: &Expr, name: &Sym) -> bool {
     let mut any = false;
     e.each_sym(&mut |s| any |= s == name);
     any
+}
+
+/// The first of the attributes that differ between two window widths and may
+/// not: only `may` can.
+fn differs<'k>(
+    a: &'k HashMap<String, String>,
+    b: &'k HashMap<String, String>,
+    may: &[&str],
+) -> Option<&'k str> {
+    let keys = a.keys().chain(b.keys()).map(String::as_str);
+    keys.filter(|k| !may.contains(k) && a.get(*k) != b.get(*k))
+        .min()
 }

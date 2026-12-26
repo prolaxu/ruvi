@@ -126,6 +126,7 @@ mod tests {
     struct Page([BoxInstance; 2]);
 
     static META: Meta = Meta {
+        theme: &crate::theme::Theme::NONE,
         aria: &[],
         box_ids: &[None, None],
         transitions: &[0.0, 0.0],
@@ -136,6 +137,10 @@ mod tests {
         scrolls: &[],
         clips: &[],
         raised: &[],
+        stays: &[],
+        lifts: &[],
+        cursors: &[],
+        watches: &[],
         images: &[],
         effects: &[
             Effect {

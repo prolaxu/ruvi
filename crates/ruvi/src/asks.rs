@@ -16,7 +16,12 @@ struct Asks {
     /// And whether all of its text gets selected.
     focus: Option<(String, bool)>,
     reveal: Option<Reveal>,
+    scroll: Option<Where>,
 }
+
+/// A `<scroll>` by its `id`, or the one around what was clicked, and how far
+/// to scroll it.
+pub(crate) type Where = (Option<String>, f32);
 
 /// The `id` of a `<scroll>`, and what of its content to show.
 pub(crate) type Reveal = (String, f32, f32);
@@ -69,6 +74,27 @@ pub fn focus_all(path: impl Into<String>) {
 /// ```
 pub fn reveal(id: impl Into<String>, top: f32, bottom: f32) {
     ASKS.with_borrow_mut(|a| a.reveal = Some((id.into(), top, bottom)));
+}
+
+/// Scrolls the `<scroll>` with this `id` so that what is `y` pixels from the
+/// start of its content is at its top (or left), or as far as it goes: 0 is the
+/// start and `f32::MAX` the end. An empty `id` is the page itself, in a window
+/// whose content scrolls without a `<scroll>`. It eases there. Call it in an
+/// action, on the UI's thread.
+///
+/// ```ignore
+/// // <scroll id="list" class="flex-1" @scroll="view.top = $event.y"> ... </scroll>
+/// ruvi::scroll_to("list", self.saved_top);
+/// ```
+pub fn scroll_to(id: impl Into<String>, y: f32) {
+    ASKS.with_borrow_mut(|a| a.scroll = Some((Some(id.into()), y)));
+}
+
+/// Like [`scroll_to`], for the `<scroll>` that the clicked element is in, or
+/// the page: for a button that goes back to the top, wherever it is used. In
+/// a `@click` only.
+pub fn scroll_around(y: f32) {
+    ASKS.with_borrow_mut(|a| a.scroll = Some((None, y)));
 }
 
 /// Ends the app and closes all its windows, like [`crate::Control::exit`]: for
@@ -245,6 +271,10 @@ pub(crate) fn take_preloads() -> Vec<String> {
 
 pub(crate) fn take_focus() -> Option<(String, bool)> {
     ASKS.with_borrow_mut(|a| a.focus.take())
+}
+
+pub(crate) fn take_scroll() -> Option<Where> {
+    ASKS.with_borrow_mut(|a| a.scroll.take())
 }
 
 pub(crate) fn take_reveal() -> Option<Reveal> {

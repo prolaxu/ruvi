@@ -1,0 +1,15 @@
+<import src="ruvi:theme" />
+
+<template title="Another order" height="230">
+    <col class="p-4 gap-4">
+        <row class="gap-3">
+            <box class="order-last sm:order-none p-3 rounded-lg bg-accent/20"><text>First, last on a phone</text></box>
+            <box class="p-3 rounded-lg bg-surface-2"><text>Second</text></box>
+            <box class="p-3 rounded-lg bg-surface-2"><text>Third</text></box>
+        </row>
+        <row class="gap-3 flex-row-reverse">
+            <box class="p-3 rounded-lg bg-surface-2"><text>First</text></box>
+            <box class="p-3 rounded-lg bg-surface-2"><text>Second</text></box>
+        </row>
+    </col>
+</template>

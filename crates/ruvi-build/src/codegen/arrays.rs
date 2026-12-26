@@ -46,8 +46,8 @@ impl Gen {
                 arr(bx.border.1),
                 bx.border.0,
                 1.0 - fixed(&bx.opacity, 1.0),
-                match bx.way > 0.0 && bx.line.is_none() && bx.arc.is_none() {
-                    true => bx.way,
+                match bx.line.is_none() && bx.arc.is_none() {
+                    true => shape(bx),
                     false => fixed(if bx.line.is_some() { &bx.line } else { &bx.arc }, 0.0),
                 },
             ));
@@ -246,6 +246,7 @@ impl Gen {
         self.line("        transitions: transitions.leak(),");
         self.line("        interactive: interactive.leak(),");
         self.line(format!("        focus_color: {},", arr(ui.focus_color)));
+        self.line("        theme: &THEME,");
         self.line(format!("        lists: &[{}],", lists.join(", ")));
         let layers: Vec<String> = ui
             .overlays
@@ -285,7 +286,10 @@ impl Gen {
             .iter()
             .map(|&(i, end)| {
                 let list = self.innermost(i, false);
-                format!("::ruvi::ClipBox {{ index: {i}, end: {end}, list: {list:?} }}")
+                // Those the layout can't clip: see `moves_between`.
+                let moves = ui.moving().any(|(b, _)| i < b && b < end);
+                let texts = if moves { ui.boxes[i].subtree.1 } else { (0, 0) };
+                format!("::ruvi::ClipBox {{ index: {i}, end: {end}, texts: {texts:?}, list: {list:?} }}")
             })
             .collect();
         self.line(format!("        clips: &[{}],", clips.join(", ")));
@@ -326,8 +330,75 @@ impl Gen {
             .collect();
         self.line(format!("        scrolls: &[{}],", scrolls.join(", ")));
         self.line(format!("        effects: &[{}],", effects.join(", ")));
+        let first = || ui.boxes.iter().enumerate().filter(|(_, b)| !b.copy);
+        let list = |i: usize| self.innermost(i, false);
+        let stays: Vec<String> = first()
+            .filter(|(_, b)| b.stay != Stay::No || b.moves.is_some())
+            .map(|(i, b)| {
+                let how = match &b.stay {
+                    Stay::No => "Moved".to_string(),
+                    Stay::Fixed => "Fixed".to_string(),
+                    Stay::Sticky { top, bottom, within } => format!(
+                        "Sticky {{ top: {top:?}, bottom: {bottom:?}, within: {:?} }}",
+                        within.map(|w| (w, list(w)))
+                    ),
+                };
+                let (boxes, texts) = b.subtree;
+                format!(
+                    "::ruvi::Stay {{ index: {i}, boxes: {boxes:?}, texts: {texts:?}, list: {:?}, moves: {}, how: ::ruvi::How::{how} }}",
+                    list(i),
+                    b.moves.is_some()
+                )
+            })
+            .collect();
+        let lifts: Vec<String> = first()
+            .filter(|(_, b)| b.stay != Stay::No || b.z > 0)
+            .map(|(i, b)| {
+                let (boxes, texts) = b.subtree;
+                format!(
+                    "::ruvi::Lift {{ boxes: {boxes:?}, texts: {texts:?}, list: {:?}, z: {} }}",
+                    list(i),
+                    b.z
+                )
+            })
+            .collect();
+        let cursors: Vec<String> = first()
+            .filter_map(|(i, b)| {
+                Some(format!(
+                    "::ruvi::Pointing {{ boxes: {:?}, list: {:?}, icon: ::ruvi::CursorIcon::{} }}",
+                    b.subtree.0,
+                    list(i),
+                    b.cursor?
+                ))
+            })
+            .collect();
+        let watches: Vec<String> = first()
+            .flat_map(|(i, b)| b.watches.iter().map(move |w| (i, w)))
+            .map(|(i, (what, id, _))| {
+                format!(
+                    "::ruvi::Watch {{ index: {i}, list: {:?}, id: {id:?}, what: ::ruvi::Watches::{what} }}",
+                    list(i)
+                )
+            })
+            .collect();
+        self.line(format!("        stays: &[{}],", stays.join(", ")));
+        self.line(format!("        lifts: &[{}],", lifts.join(", ")));
+        self.line(format!("        cursors: &[{}],", cursors.join(", ")));
+        self.line(format!("        watches: &[{}],", watches.join(", ")));
         self.line("    }");
         self.line("});");
         self.line("");
     }
+}
+
+/// What the renderer has to know of a box besides its colors, as
+/// `BoxInstance::extra` keeps it: which way its gradient goes (6 to 8), or
+/// from 9 on 8 and a bit for each round corner, with 16 times that way less 5
+/// and 64 for a dashed border or 128 for a dotted one.
+fn shape(b: &GenBox) -> f32 {
+    if b.corners.is_none() && b.dash == 0 {
+        return b.way;
+    }
+    let way = (b.way - 5.0).max(0.0);
+    8.0 + b.corners.unwrap_or(15) as f32 + 16.0 * way + 64.0 * b.dash as f32
 }

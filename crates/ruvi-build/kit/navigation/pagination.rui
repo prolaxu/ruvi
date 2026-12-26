@@ -46,7 +46,7 @@ pub struct Props {
 
 <!-- An arrow, to page `to`; faint when that is this one. -->
 <component name="ruvi-page-arrow" props="model to icon label round dense disable">
-    <box class="pressable w-9 h-9 rounded-lg justify-center items-center border border-line hover:bg-white/5 press:scale-95"
+    <box class="pressable w-9 h-9 rounded-lg justify-center items-center border border-line hover:bg-wash/5 press:scale-95"
          :class="{ 'w-7 h-7': dense, 'rounded-full': round }" :aria-label="label" :disabled="disable" @click="model = to">
         <icon :name="icon" class="text-xs" :color="model != to ? $text : $faint" />
     </box>
@@ -54,7 +54,7 @@ pub struct Props {
 
 <!-- The button of page `to`, or "…" for the pages up to there. -->
 <component name="ruvi-page-button" props="model to dots color ink round dense disable">
-    <box class="pressable w-fit min-w-9 h-9 px-1 rounded-lg justify-center items-center hover:bg-white/5 press:scale-95"
+    <box class="pressable w-fit min-w-9 h-9 px-1 rounded-lg justify-center items-center hover:bg-wash/5 press:scale-95"
          :class="{ 'min-w-7 h-7': dense, 'rounded-full': round }" :aria-label="'Page ' + to" :aria-selected="model == to"
          :disabled="disable" :bg="model == to ? color : #00000000" @click="model = to">
         <text class="text-sm whitespace-nowrap" :color="model == to ? ink : $text">{{ dots ? '…' : '' + to }}</text>
@@ -101,7 +101,7 @@ impl RuviPageInput {
     }
 }
     </rscript>
-    <box v-model="typed" aria-label="Page" class="w-24 px-2 rounded-lg justify-center border border-line bg-surface-2 hover:border-[#3a4a75] transition-160 focus:bg-surface"
+    <box v-model="typed" aria-label="Page" class="w-24 px-2 rounded-lg justify-center border border-line-field bg-surface-2 hover:border-line-hover transition-160 focus:bg-surface"
          :height="dense ? 28 : 36" :disabled="disable" maxlength="8"
          @submit="model = wanted >= min && wanted <= max ? wanted : model; typed = ''">
         <row class="justify-center">

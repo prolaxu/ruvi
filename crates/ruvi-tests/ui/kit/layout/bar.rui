@@ -1,0 +1,11 @@
+<import src="ruvi:kit/layout/bar" />
+
+<template title="bar">
+    <col class="gap-4">
+        <bar id="usual"><text>Window</text></bar>
+        <bar id="low" dense><text>Low</text></bar>
+        <box class="bg-dark"><bar id="on_dark" dark><text class="text-on-dark">On dark</text></bar></box>
+        <bar id="on_light" :dark="false"><text>On light</text></bar>
+        <bar id="own" color="surface"><text class="truncate">A title that is much longer than the window it is in could ever be, so that some of it is cut off at the end</text></bar>
+    </col>
+</template>

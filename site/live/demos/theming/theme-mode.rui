@@ -1,0 +1,34 @@
+<import src="ruvi:kit" />
+
+<rscript>
+use ruvi::theme;
+
+#[derive(ruvi::Store)]
+pub struct Look {
+    #[ruvi(default = "dark")]
+    pub mode: String,
+    #[ruvi(default = true)]
+    pub on: bool,
+}
+
+impl Look {
+    pub fn picked(&mut self) {
+        theme::set(self.mode.parse().unwrap_or_default());
+    }
+}
+</rscript>
+
+<template title="Dark and light" height="260" bg="$bg">
+    <col class="p-6 gap-4">
+        <btn-toggle>
+            <btn-option v-model="look.mode" value="dark" @update:model="look.picked" label="Dark" />
+            <btn-option v-model="look.mode" value="light" @update:model="look.picked" label="Light" />
+            <btn-option v-model="look.mode" value="auto" @update:model="look.picked" label="Auto" />
+        </btn-toggle>
+        <card>
+            <card-section title="Tonight" :caption="is_dark() ? 'Shown dark' : 'Shown light'">
+                <toggle v-model="look.on" label="Remind me" />
+            </card-section>
+        </card>
+    </col>
+</template>

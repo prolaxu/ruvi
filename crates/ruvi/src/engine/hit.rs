@@ -70,36 +70,70 @@ impl<V: View> Engine<V> {
         self.view.off().get(i) == Some(&true)
     }
 
+    /// The last painted of `all` that is `on`; `box_of` is the box of each.
+    pub(super) fn topmost(
+        &self,
+        all: std::ops::Range<usize>,
+        box_of: impl Fn(usize) -> usize,
+        on: impl Fn(&usize) -> bool,
+    ) -> Option<usize> {
+        match self.groups.plain() {
+            true => all.rev().find(on),
+            false => all.filter(on).max_by_key(|&k| self.groups.place(box_of(k))),
+        }
+    }
+
+    /// The lifted element on top at `at` with a color of its own, which covers
+    /// what is under it: its boxes.
+    pub(super) fn cover_at(&self, at: (f32, f32)) -> Option<(usize, usize)> {
+        let filled = |i: usize| {
+            let b = self.view.boxes().get(i);
+            b.is_some_and(|b| b.bg_color_start[3].max(b.bg_color_end[3]) > 0.0)
+        };
+        let lifted = self.groups.lifted();
+        lifted
+            .filter(|&(i, _)| filled(i) && self.hit(i, at) && self.reachable(i))
+            .max_by_key(|&(i, _)| self.groups.place(i))
+    }
+
+    /// Whether nothing `cover` is painted over box `i`, unless that is around
+    /// it: then what is on it is part of it.
+    pub(super) fn uncovered(&self, i: usize, cover: Option<(usize, usize)>) -> bool {
+        let Some((from, to)) = cover else {
+            return true;
+        };
+        let around = || {
+            let mut all = self.view.meta().interactive.iter();
+            all.any(|it| it.index == i && it.boxes.0 <= from && to <= it.boxes.1)
+        };
+        (from..to).contains(&i) || self.groups.place(i) > self.groups.place(from) || around()
+    }
+
     fn target_box(&self, at: (f32, f32)) -> Option<usize> {
         let meta = self.view.meta();
         // Something always disabled has no id left, but still takes the click.
-        let id_of = |i: usize| {
+        let named = |i: usize| {
             let some = meta.box_ids.get(i).is_some_and(|id| id.is_some());
-            (some || self.is_off(i)).then_some(i)
+            some || self.is_off(i)
         };
+        let cover = self.cover_at(at);
+        let on = |i: usize| self.hit(i, at) && self.uncovered(i, cover);
         if let Some(l) = self.toast_at(at) {
-            return (l.boxes.0 + 1..l.boxes.1)
-                .rev()
-                .filter(|&i| self.hit(i, at))
-                .find_map(id_of);
+            let own = l.boxes.0 + 1..l.boxes.1;
+            return self.topmost(own, |i| i, |&i| named(i) && on(i));
         }
         let Some(l) = self.top_layer() else {
-            return (0..self.view.boxes().len())
-                .rev()
-                .filter(|&i| self.hit(i, at) && self.reachable(i))
-                .find_map(id_of);
+            let all = 0..self.view.boxes().len();
+            return self.topmost(all, |i| i, |&i| named(i) && on(i) && self.reachable(i));
         };
         let backdrop = l.boxes.0;
-        let mut covered = false;
-        (backdrop + 1..l.boxes.1)
-            .rev()
-            .filter(|&i| self.hit(i, at) && self.reachable(i))
-            .inspect(|_| covered = true)
-            .find_map(id_of)
-            .or_else(|| {
-                let through = !covered || l.auto_close;
-                (through && self.hit(backdrop, at)).then(|| id_of(backdrop))?
-            })
+        let own = || backdrop + 1..l.boxes.1;
+        let there = |i: usize| on(i) && self.reachable(i);
+        let found = self.topmost(own(), |i| i, |&i| named(i) && there(i));
+        found.or_else(|| {
+            let through = l.auto_close || !own().any(there);
+            (through && self.hit(backdrop, at) && named(backdrop)).then_some(backdrop)
+        })
     }
 
     /// The topmost interactive element (`Meta::interactive` index) at window
@@ -107,13 +141,41 @@ impl<V: View> Engine<V> {
     pub(super) fn interactive_at(&self, at: (f32, f32)) -> Option<usize> {
         let items = self.view.meta().interactive;
         let toast = self.toast_at(at);
-        let at = (0..items.len()).rev().find(|&k| {
+        let cover = self.cover_at(at);
+        let on = |&k: &usize| {
             let i = items[k].index;
             !items[k].listens()
                 && self.hit(i, at)
+                && self.uncovered(i, cover)
                 && toast.map_or_else(|| self.reachable(i), |l| l.has_box(i))
-        });
+        };
+        let at = self.topmost(0..items.len(), |k| items[k].index, on);
         at.filter(|&k| !self.is_off(items[k].index))
+    }
+
+    /// The shape the pointer has at `at`.
+    pub(super) fn icon_at(&self, at: (f32, f32), hovered: Option<usize>) -> CursorIcon {
+        let meta = self.view.meta();
+        let hand = hovered.map(|k| &meta.interactive[k]);
+        let hand = hand.filter(|it| it.id.is_some()).map(|it| it.index);
+        let cover = match meta.cursors.is_empty() {
+            true => None,
+            false => self.cover_at(at),
+        };
+        // The innermost; copies in the rows of a list aren't in each other.
+        let own = meta.cursors.iter().flat_map(|c| {
+            let copies = meta.copies(c.boxes.0, c.list).into_iter();
+            copies.map(|i| (i, c.icon))
+        });
+        let on = own.filter(|&(i, _)| {
+            self.hit(i, at) && self.reachable(i) && self.uncovered(i, cover) && !self.is_off(i)
+        });
+        let own = on.max_by_key(|&(i, _)| self.groups.place(i));
+        match (own, hand) {
+            (Some((i, icon)), hand) if hand.is_none_or(|h| h <= i) => icon,
+            (_, Some(_)) => CursorIcon::Pointer,
+            _ => CursorIcon::Default,
+        }
     }
 
     /// The list item box `index` shows, counting a virtual list's window.

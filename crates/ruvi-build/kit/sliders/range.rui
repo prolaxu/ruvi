@@ -39,9 +39,8 @@ pub struct Props {
     /// How thick the track is.
     #[ruvi(default = 6)]
     pub track_size: f32,
-    /// The color of the knobs.
-    #[ruvi(default = "$text")]
-    pub thumb_color: ruvi::Color,
+    /// The color of the knobs; without it `color` in light mode, and that of text in dark.
+    pub thumb_color: Option<ruvi::Color>,
     /// How big the knobs are.
     #[ruvi(default = 16)]
     pub thumb_size: f32,
@@ -129,8 +128,8 @@ impl RuviRange {
                 <box :height="track_size" :width="clamp(percent(lo - min, max - min), 0, 100) + '%'" />
                 <row class="rounded-full items-center justify-between" :height="track_size" :bg="color"
                      :width="clamp(percent(clamp(hi, min, max) - clamp(lo, min, max), max - min), 0, 100) + '%'">
-                    <box class="rounded-full shadow-card" :width="thumb_size" :height="thumb_size" :bg="thumb_color" />
-                    <box class="rounded-full shadow-card" :width="thumb_size" :height="thumb_size" :bg="thumb_color" />
+                    <box class="rounded-full shadow-card" :width="thumb_size" :height="thumb_size" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)" />
+                    <box class="rounded-full shadow-card" :width="thumb_size" :height="thumb_size" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)" />
                 </row>
             </row>
         </box>

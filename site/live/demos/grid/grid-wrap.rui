@@ -1,0 +1,11 @@
+<import src="ruvi:theme" />
+
+<template title="A row that wraps" height="190">
+    <col class="p-4">
+        <row class="flex-wrap gap-3">
+            <box class="min-w-40 p-3 rounded-lg bg-surface-2"><text>At least 160 px</text></box>
+            <box class="min-w-40 p-3 rounded-lg bg-surface-2"><text>At least 160 px</text></box>
+            <box class="min-w-40 p-3 rounded-lg bg-surface-2"><text>At least 160 px</text></box>
+        </row>
+    </col>
+</template>

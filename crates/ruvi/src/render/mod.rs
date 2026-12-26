@@ -37,10 +37,10 @@ mod shelf;
 mod types;
 
 pub(crate) use drivers::select_vulkan_drivers;
-pub(crate) use frame::{Extra, Frame, Paint};
+pub(crate) use frame::{Extra, Frame, Groups, Paint};
 pub(crate) use image::decode;
 pub use image::{ImageMeta, ImageSrc};
-pub use types::{BoxInstance, Highlight, Look, Rect, TextLabel, ITALIC, LINE, MONO};
+pub use types::{BoxInstance, Highlight, Look, Rect, TextLabel, ITALIC, LINE, MONO, TRACKING};
 
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
@@ -84,9 +84,9 @@ pub(crate) struct Renderer {
     /// Some of it had no room on the GPU.
     left_out: bool,
     /// Box and label ranges drawn after everything else, in order.
-    layers: &'static [crate::Layer],
     /// `Meta::raised`.
     raised: &'static [crate::Raised],
+    groups: Groups,
     images: image::Images,
     /// The window it draws to; `None` for screenshots.
     shown: Option<Shown>,
@@ -136,7 +136,8 @@ fn middle(b: &BoxInstance, least: f32) -> Option<[f32; 4]> {
     let ([x, y, w, h], [radius, blur, dx, dy]) = (b.rect, b.style);
     let [border, clip_radius, _, turns] = b.extra;
     // Not of lines, arcs and gradients that aren't from top to bottom.
-    if turns != 0.0 {
+    let plain = turns > 8.5 && (turns - 8.0) as u8 & 48 == 0;
+    if turns != 0.0 && !plain {
         return None;
     }
     let radius = radius.clamp(0.0, (w.min(h) / 2.0).max(0.0));
@@ -361,8 +362,8 @@ impl Renderer {
             text: Vec::new(),
             written: None,
             left_out: false,
-            layers: &[],
             raised: &[],
+            groups: Groups::default(),
             images,
             _alone: None,
             covered: [0; 4],
@@ -502,10 +503,12 @@ impl Renderer {
         Ok(self.fault().is_none())
     }
 
-    /// What is drawn above the rest: overlays, and elements placed freely.
+    /// The app's own fonts, and what is drawn above the rest: overlays, and
+    /// elements placed freely.
     pub fn set_meta(&mut self, meta: &crate::Meta) {
-        self.layers = meta.layers;
+        self.fonts.use_own(meta.theme.fonts);
         self.raised = meta.raised;
+        self.groups = Groups::of(meta);
     }
 
     fn draw(&mut self, frame: &Frame, target: &wgpu::TextureView) -> Result<(), Error> {
@@ -530,12 +533,13 @@ impl Renderer {
                 t.y + h * t.scale > t.clip.map_or(0.0, |c| c.y.max(0.0))
             }
         };
-        // The labels to draw, each with the overlay it is in.
-        let mut labels: Vec<(usize, Option<usize>)> = texts
+        // The labels to draw, each with what it is painted with.
+        let groups = &self.groups;
+        let mut labels: Vec<(usize, usize)> = texts
             .iter()
             .enumerate()
             .filter(|(_, t)| visible(t))
-            .map(|(i, _)| (i, self.layers.iter().rposition(|l| l.has_text(i))))
+            .map(|(i, _)| (i, groups.of_text(i)))
             .collect();
 
         // Logical -> physical pixels, and sRGB -> linear when the surface needs it.
@@ -546,7 +550,6 @@ impl Renderer {
             let m = b.style[1] * 2.0 + b.style[2].abs() + b.style[3].abs();
             w > 0.0 && h > 0.0 && x - m < lw && y - m < lh && x + w + m > 0.0 && y + h + m > 0.0
         };
-        let layers = self.layers;
         let convert = |b: &BoxInstance| {
             let mut b = *b;
             for v in b
@@ -611,7 +614,7 @@ impl Renderer {
         // When labels are drawn: (boxes before them, which).
         let mut writes: Vec<(usize, Vec<usize>)> = Vec::new();
         let mut raised = self.raised.iter().peekable();
-        frame.paint(layers, &mut |step| match step {
+        frame.paint(groups, &mut |step| match step {
             Paint::Box(index, b) => {
                 if !on_screen(b) {
                     return;
@@ -621,8 +624,8 @@ impl Renderer {
                     // It covers labels that come before it: they go first.
                     if let Some(up) = raised.peek().filter(|r| r.boxes.0 == i) {
                         let first = up.texts.0;
-                        let layer = layers.iter().rposition(|l| l.has_box(i));
-                        let under = |l: &(usize, Option<usize>)| l.0 < first && l.1 == layer;
+                        let group = groups.of_box(i);
+                        let under = |l: &(usize, usize)| l.0 < first && l.1 == group;
                         if labels.iter().any(|l| under(l) && covers(b, &texts[l.0])) {
                             let now = labels.iter().filter(|l| under(l)).map(|l| l.0);
                             let now: Vec<usize> = now.collect();
@@ -648,19 +651,19 @@ impl Renderer {
                     splits.push((scratch.len(), k));
                 }
             }
-            Paint::Labels(layer) => {
+            Paint::Labels(group) => {
                 let now: Vec<usize> = labels
                     .iter()
-                    .filter(|l| l.1 == layer)
+                    .filter(|l| l.1 == group)
                     .map(|l| l.0)
                     .collect();
-                labels.retain(|l| l.1 != layer);
+                labels.retain(|l| l.1 != group);
                 if !now.is_empty() {
                     let at = scratch.len();
                     lines(&now, scratch);
                     writes.push((at, now));
                 }
-                // The overlays start again among the boxes.
+                // What comes next starts again among the boxes.
                 raised = self.raised.iter().peekable();
             }
         });

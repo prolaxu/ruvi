@@ -48,7 +48,7 @@ pub enum Emits {
 <template>
     <box role="search" v-model="model" class="transition-160"
          :class="{
-             'px-3.5 rounded-full border border-line bg-surface-2 hover:border-[#3a4a75] focus:bg-surface focus:border-primary': !(color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || square)
+             'px-3.5 rounded-full border border-line-field bg-surface-2 hover:border-line-hover focus:bg-surface focus:border-primary': !(color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || square)
          }"
          :maxlength="maxlength" :readonly="readonly" :disabled="disable" :opacity="disable ? 0.5 : 1">
         <field-frame :drawn="color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || square" :active="focused" :color="color" :bg-color="bg_color" :loading="loading"

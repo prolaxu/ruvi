@@ -1,28 +1,364 @@
-<!-- An app frame as tall as the window: <template #header>, <template #drawer>
-     (a side column, shown from md up), the page in the default slot, and
-     <template #footer>. The page and the drawer scroll on their own; the rest
-     stays in place. Make it the outermost element. -->
+<!-- An app frame as tall as the window: <template #header>, <template #left>
+     and <template #right> (drawers at the sides), the page in the default slot,
+     and <template #footer>. A drawer's slot gives `over`, whether it is over the
+     page now, to close it after a click, and `mini`. Only the page and the drawers scroll, unless `view`
+     says otherwise. Make it the outermost element. -->
 <import src="ruvi:theme" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
-    /// The width of the side column, in pixels.
+    /// Who has the corners, and what stays while the page scrolls: the top row,
+    /// the middle and the bottom row, three letters each. At the corners, `h` or
+    /// `f` for the header or footer and `l` or `r` for the drawer. In the
+    /// middle of each, and for the drawers, a capital letter stays.
+    #[ruvi(default = "hHh LpR fFf")]
+    pub view: String,
+    /// Whether the left drawer is open: `v-model:left`. Without a model it opens
+    /// and closes by itself where `left-breakpoint` says.
+    #[ruvi(default = true)]
+    pub left: bool,
+    /// Whether the right drawer is open: `v-model:right`.
+    #[ruvi(default = true)]
+    pub right: bool,
+    /// The width of the left drawer, in pixels.
+    #[ruvi(default = 300)]
+    pub left_width: f32,
+    /// The width of the right drawer, in pixels.
+    #[ruvi(default = 300)]
+    pub right_width: f32,
+    /// Up to this width of the layout, the left drawer closes and opens over the page.
+    #[ruvi(default = 1023)]
+    pub left_breakpoint: f32,
+    /// Up to this width of the layout, the right drawer closes and opens over the page.
+    #[ruvi(default = 1023)]
+    pub right_breakpoint: f32,
+    /// `default`; `desktop`: the left drawer is always beside the page; `mobile`: always over it.
+    #[ruvi(default = "default")]
+    pub left_behavior: String,
+    /// `default`; `desktop`: the right drawer is always beside the page; `mobile`: always over it.
+    #[ruvi(default = "default")]
+    pub right_behavior: String,
+    /// In a wide window, the left drawer lies over the page and takes no room.
+    pub left_overlay: bool,
+    /// In a wide window, the right drawer lies over the page and takes no room.
+    pub right_overlay: bool,
+    /// The left drawer shows only its icons, or `#left-mini`.
+    pub left_mini: bool,
+    /// The right drawer shows only its icons, or `#right-mini`.
+    pub right_mini: bool,
+    /// The width of a drawer that shows only its icons.
+    #[ruvi(default = 57)]
+    pub mini_width: f32,
+    /// While the pointer is on a mini drawer, all of it lies over the page.
+    pub mini_to_overlay: bool,
+    /// Esc and a click beside it don't close a drawer that is over the page.
+    pub persistent: bool,
+    /// The header goes away while the page scrolls down, and comes back when it scrolls up.
+    pub header_reveal: bool,
+    /// The footer goes away while the page scrolls down, and comes back when it scrolls up or is at its end.
+    pub footer_reveal: bool,
+    /// How far down the page the first of that happens.
+    #[ruvi(default = 250)]
+    pub reveal_offset: f32,
+    /// Lines between the header, the drawers, the page and the footer.
+    pub bordered: bool,
+    /// A shadow under the header.
+    pub header_elevated: bool,
+    /// A shadow over the footer.
+    pub footer_elevated: bool,
+    /// Shadows beside the drawers.
+    pub drawer_elevated: bool,
+    /// What a screen reader calls the left drawer.
+    #[ruvi(default = "Navigation")]
+    pub left_aria_label: String,
+    /// What a screen reader calls the right drawer.
+    #[ruvi(default = "More")]
+    pub right_aria_label: String,
+    /// As tall as what it is in, not as the window: for one in a dialog or a card.
+    pub container: bool,
+    /// For `#drawer`, the column of one that has no other of these: its width, in pixels.
     #[ruvi(default = "240")]
     pub drawer_width: String,
-    /// The side column's place: `left` or `right`.
+    /// The place of that column: `left` or `right`.
     #[ruvi(default = "left")]
     pub drawer_side: String,
-    /// Lines between the header, the side column, the page and the footer.
-    pub bordered: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// A header or footer that hides came back (true) or went away (false).
+    Reveal(bool),
 }
 </rscript>
 
+<!-- A drawer beside the page, or above it without taking room. `size` of its
+     `width` shows. -->
+<component name="ruvi-layout-column">
+    <rscript>
+    #[derive(ruvi::Props)]
+    pub struct Props {
+        pub side: String,
+        pub size: f32,
+        pub width: f32,
+        pub top: f32,
+        pub bottom: f32,
+        pub up: f32,
+        /// `<item>` asks for it.
+        pub mini: bool,
+        pub bordered: bool,
+        pub elevated: bool,
+        pub over: bool,
+        pub aria: String,
+    }
+    </rscript>
+    <box role="navigation" :aria-label="aria" class="absolute z-20 bg-surface overflow-hidden duration-200" :class="{ 'left-0': side == 'left', 'right-0': side == 'right', 'border-r border-line': bordered && side == 'left', 'border-l border-line': bordered && side == 'right', 'shadow-lift': over || elevated }"
+         :top="top" :bottom="bottom" :width="size" :translate-y="up">
+        <scroll v-if="!$slots.mini || !mini" class="h-full p-2 gap-1" :width="mini ? size : width"><slot /></scroll>
+        <scroll v-if="$slots.mini && mini" class="h-full py-2 gap-1 items-center"><slot name="mini" /></scroll>
+    </box>
+</component>
+
+<!-- The part of the page's area that nothing is over: <page-sticky> asks. -->
+<component name="ruvi-layout-page">
+    <rscript>
+    #[derive(ruvi::Props)]
+    pub struct Props {
+        pub area_top: f32,
+        pub area_bottom: f32,
+        pub area_left: f32,
+        pub area_right: f32,
+        pub pad_top: f32,
+        pub pad_bottom: f32,
+    }
+    </rscript>
+    <col height="fill" :padding-top="pad_top" :padding-bottom="pad_bottom" :padding-left="area_left" :padding-right="area_right"><slot /></col>
+</component>
+
+<!-- What is in it, once `view` and the drawers' state are worked out. In `view`,
+     the drawers have the corners `tl`, `tr`, `bl` and `br`. The header and the
+     footer are `out` of what scrolls, or move with the page. The page's area is
+     `cut` at the sides where nothing ever comes over it. `lw` and `rw`: the
+     room the drawers take. -->
+<component name="ruvi-layout-parts">
+    <rscript>
+    #[derive(ruvi::Props)]
+    pub struct Props {
+        pub tl: bool,
+        pub tr: bool,
+        pub bl: bool,
+        pub br: bool,
+        pub has_header: bool,
+        pub has_footer: bool,
+        pub head_out: bool,
+        pub foot_out: bool,
+        pub cut_top: bool,
+        pub cut_bottom: bool,
+        pub cut_left: bool,
+        pub cut_right: bool,
+        pub lw: f32,
+        pub rw: f32,
+        pub header_reveal: bool,
+        pub footer_reveal: bool,
+        pub reveal_offset: f32,
+        pub bordered: bool,
+        pub header_elevated: bool,
+        pub footer_elevated: bool,
+        /// The heights of the header and the footer.
+        pub head: f32,
+        pub foot: f32,
+        /// How far the page is from its start and from its end.
+        pub y: f32,
+        pub rest: f32,
+        /// The header and the footer are away.
+        pub tucked: bool,
+        pub low: bool,
+    }
+
+    #[derive(ruvi::Emits)]
+    pub enum Emits {
+        Reveal(bool),
+    }
+    </rscript>
+    <!-- Each of its parts takes the clicks on it, and what is in the page stays under them. -->
+    <box class="absolute inset-0">
+        <scroll class="absolute z-0" :top="cut_top ? head : 0" :bottom="cut_bottom ? foot : 0" :left="cut_left ? lw : 0" :right="cut_right ? rw : 0"
+                @scroll="!head_out && y = $event.y; !foot_out && rest = $event.max - $event.y;
+                         header_reveal && tucked != ($event.down && $event.y > reveal_offset && $event.y - $event.turn >= 100) && $emit('reveal', tucked);
+                         header_reveal && tucked = $event.down && $event.y > reveal_offset && $event.y - $event.turn >= 100;
+                         footer_reveal && !header_reveal && low != ($event.down && $event.y - $event.turn >= 100 && $event.max - $event.y >= foot) && $emit('reveal', low);
+                         footer_reveal && low = $event.down && $event.y - $event.turn >= 100 && $event.max - $event.y >= foot">
+            <col height="fill">
+                <col v-if="has_header && !head_out" :padding-left="tl && !cut_left ? lw : 0" :padding-right="tr && !cut_right ? rw : 0" @resize="head = $event.h">
+                    <slot name="header" />
+                    <box v-if="bordered" class="h-px bg-line" />
+                </col>
+                <ruvi-layout-page :pad-top="head_out && !cut_top ? head : 0" :pad-bottom="foot_out && !cut_bottom ? foot : 0"
+                                  :area-top="cut_top ? 0 : head_out ? (tucked ? 0 : head) : max(head - y, 0)" :area-bottom="cut_bottom ? 0 : foot_out ? (low ? 0 : foot) : max(foot - rest, 0)"
+                                  :area-left="cut_left ? 0 : lw" :area-right="cut_right ? 0 : rw"><slot /></ruvi-layout-page>
+                <col v-if="has_footer && !foot_out" :padding-left="bl && !cut_left ? lw : 0" :padding-right="br && !cut_right ? rw : 0" @resize="foot = $event.h">
+                    <box v-if="bordered" class="h-px bg-line" />
+                    <slot name="footer" />
+                </col>
+                <slot name="along" />
+            </col>
+        </scroll>
+        <col v-if="has_header && head_out" class="absolute top-0 z-30 bg-surface duration-200" :class="{ 'shadow-card': header_elevated }" :left="tl ? lw : 0" :right="tr ? rw : 0" :translate-y="tucked ? 0 - head : 0" @resize="head = $event.h">
+            <slot name="header" />
+            <box v-if="bordered" class="h-px bg-line" />
+        </col>
+        <col v-if="has_footer && foot_out" class="absolute bottom-0 z-30 bg-surface duration-200" :class="{ 'shadow-card': footer_elevated }" :left="bl ? lw : 0" :right="br ? rw : 0" :translate-y="low ? foot : 0" @resize="foot = $event.h">
+            <box v-if="bordered" class="h-px bg-line" />
+            <slot name="footer" />
+        </col>
+        <slot name="beside" />
+    </box>
+</component>
+
+<!-- One with drawers that open and close, or parts that move: its state. -->
+<component name="ruvi-layout-frame">
+    <rscript>
+    #[derive(ruvi::Props)]
+    pub struct Props {
+        pub left: bool,
+        pub right: bool,
+        pub has_left: bool,
+        pub has_right: bool,
+        pub has_header: bool,
+        pub has_footer: bool,
+        pub tl: bool,
+        pub tr: bool,
+        pub bl: bool,
+        pub br: bool,
+        pub head_out: bool,
+        pub foot_out: bool,
+        pub cut_top: bool,
+        pub cut_bottom: bool,
+        pub cut_left: bool,
+        pub cut_right: bool,
+        pub l_stays: bool,
+        pub r_stays: bool,
+        pub left_width: f32,
+        pub right_width: f32,
+        pub left_breakpoint: f32,
+        pub right_breakpoint: f32,
+        pub left_behavior: String,
+        pub right_behavior: String,
+        pub left_overlay: bool,
+        pub right_overlay: bool,
+        pub left_mini: bool,
+        pub right_mini: bool,
+        pub has_left_mini: bool,
+        pub has_right_mini: bool,
+        pub left_aria_label: String,
+        pub right_aria_label: String,
+        pub mini_width: f32,
+        pub mini_to_overlay: bool,
+        pub persistent: bool,
+        pub header_reveal: bool,
+        pub footer_reveal: bool,
+        pub reveal_offset: f32,
+        pub bordered: bool,
+        pub header_elevated: bool,
+        pub footer_elevated: bool,
+        pub drawer_elevated: bool,
+    }
+
+    #[derive(ruvi::Emits)]
+    pub enum Emits {
+        Reveal(bool),
+    }
+
+    #[derive(ruvi::Store)]
+    pub struct RuviLayoutFrame {
+        /// How wide it is. Drawers are beside the page until that is known.
+        #[ruvi(default = 1000000)]
+        pub wide: f32,
+        pub head: f32,
+        pub foot: f32,
+        pub y: f32,
+        pub rest: f32,
+        pub tucked: bool,
+        pub low: bool,
+        /// Whether a drawer was open before there was no room beside the page.
+        pub left_was: bool,
+        pub right_was: bool,
+        /// The pointer is on a mini drawer.
+        pub left_on: bool,
+        pub right_on: bool,
+    }
+    </rscript>
+    <box class="overflow-hidden" height="fill"
+         @resize="has_left && left_behavior == 'default' && wide > left_breakpoint && $event.w <= left_breakpoint && left_was = left;
+                  has_left && left_behavior == 'default' && wide > left_breakpoint && $event.w <= left_breakpoint && left = false;
+                  has_left && left_behavior == 'default' && wide <= left_breakpoint && $event.w > left_breakpoint && left = left || left_was;
+                  has_right && right_behavior == 'default' && wide > right_breakpoint && $event.w <= right_breakpoint && right_was = right;
+                  has_right && right_behavior == 'default' && wide > right_breakpoint && $event.w <= right_breakpoint && right = false;
+                  has_right && right_behavior == 'default' && wide <= right_breakpoint && $event.w > right_breakpoint && right = right || right_was;
+                  wide = $event.w"
+         @keydown.esc="left_overlay && !persistent && left && left = false; right_overlay && !persistent && right && right = false">
+        <ruvi-layout-parts :tl="tl" :tr="tr" :bl="bl" :br="br" :has-header="has_header" :has-footer="has_footer" :head-out="head_out" :foot-out="foot_out"
+                           :cut-top="cut_top" :cut-bottom="cut_bottom" :cut-left="cut_left" :cut-right="cut_right"
+                           :lw="has_left && left && left_behavior != 'mobile' && (left_behavior == 'desktop' || wide > left_breakpoint) && !left_overlay ? (left_mini ? mini_width : left_width) : 0"
+                           :rw="has_right && right && right_behavior != 'mobile' && (right_behavior == 'desktop' || wide > right_breakpoint) && !right_overlay ? (right_mini ? mini_width : right_width) : 0"
+                           :header-reveal="header_reveal" :footer-reveal="footer_reveal" :reveal-offset="reveal_offset" :bordered="bordered" :header-elevated="header_elevated" :footer-elevated="footer_elevated"
+                           v-model:head="head" v-model:foot="foot" v-model:y="y" v-model:rest="rest" v-model:tucked="tucked" v-model:low="low" @reveal="$emit('reveal', $event)">
+            <template #header><slot name="header" /></template>
+            <template #footer><slot name="footer" /></template>
+            <slot />
+            <!-- These move with the page, and are as tall. -->
+            <template #along>
+                <ruvi-layout-column v-if="has_left && !l_stays && left_behavior != 'mobile' && left && (left_behavior == 'desktop' || wide > left_breakpoint)"
+                                    side="left" :size="left_mini && !left_on ? mini_width : left_width" :width="left_width" :mini="left_mini && !left_on"
+                                    :top="!tl && !cut_top ? head : 0" :bottom="!bl && !cut_bottom ? foot : 0" :up="0"
+                                    :bordered="bordered" :elevated="drawer_elevated" :over="left_overlay || left_on" :aria="left_aria_label"
+                                    @mouseenter="mini_to_overlay && left_mini && left_on = true" @mouseleave="mini_to_overlay && left_on = false">
+                    <slot name="left" :over="false" :mini="left_mini && !left_on" />
+                    <template v-if="has_left_mini" #mini><slot name="left-mini" /></template>
+                </ruvi-layout-column>
+                <ruvi-layout-column v-if="has_right && !r_stays && right_behavior != 'mobile' && right && (right_behavior == 'desktop' || wide > right_breakpoint)"
+                                    side="right" :size="right_mini && !right_on ? mini_width : right_width" :width="right_width" :mini="right_mini && !right_on"
+                                    :top="!tr && !cut_top ? head : 0" :bottom="!br && !cut_bottom ? foot : 0" :up="0"
+                                    :bordered="bordered" :elevated="drawer_elevated" :over="right_overlay || right_on" :aria="right_aria_label"
+                                    @mouseenter="mini_to_overlay && right_mini && right_on = true" @mouseleave="mini_to_overlay && right_on = false">
+                    <slot name="right" :over="false" :mini="right_mini && !right_on" />
+                    <template v-if="has_right_mini" #mini><slot name="right-mini" /></template>
+                </ruvi-layout-column>
+            </template>
+            <template #beside>
+                <ruvi-layout-column v-if="has_left && l_stays && left_behavior != 'mobile' && left && (left_behavior == 'desktop' || wide > left_breakpoint)"
+                                    side="left" :size="left_mini && !left_on ? mini_width : left_width" :width="left_width" :mini="left_mini && !left_on"
+                                    :top="tl ? 0 : head_out ? head : max(head - y, 0)" :bottom="(bl ? 0 : foot_out ? (low ? 0 : foot) : max(foot - rest, 0)) - (!tl && tucked ? head : 0)" :up="!tl && tucked ? 0 - head : 0"
+                                    :bordered="bordered" :elevated="drawer_elevated" :over="left_overlay || left_on" :aria="left_aria_label"
+                                    @mouseenter="mini_to_overlay && left_mini && left_on = true" @mouseleave="mini_to_overlay && left_on = false">
+                    <slot name="left" :over="false" :mini="left_mini && !left_on" />
+                    <template v-if="has_left_mini" #mini><slot name="left-mini" /></template>
+                </ruvi-layout-column>
+                <ruvi-layout-column v-if="has_right && r_stays && right_behavior != 'mobile' && right && (right_behavior == 'desktop' || wide > right_breakpoint)"
+                                    side="right" :size="right_mini && !right_on ? mini_width : right_width" :width="right_width" :mini="right_mini && !right_on"
+                                    :top="tr ? 0 : head_out ? head : max(head - y, 0)" :bottom="(br ? 0 : foot_out ? (low ? 0 : foot) : max(foot - rest, 0)) - (!tr && tucked ? head : 0)" :up="!tr && tucked ? 0 - head : 0"
+                                    :bordered="bordered" :elevated="drawer_elevated" :over="right_overlay || right_on" :aria="right_aria_label"
+                                    @mouseenter="mini_to_overlay && right_mini && right_on = true" @mouseleave="mini_to_overlay && right_on = false">
+                    <slot name="right" :over="false" :mini="right_mini && !right_on" />
+                    <template v-if="has_right_mini" #mini><slot name="right-mini" /></template>
+                </ruvi-layout-column>
+            </template>
+        </ruvi-layout-parts>
+        <overlay v-if="has_left && left_behavior != 'desktop' && left && (left_behavior == 'mobile' || wide <= left_breakpoint)" position="left" :persistent="persistent" @close="left = false">
+            <box role="navigation" :aria-label="left_aria_label" class="h-full bg-surface shadow-lift" :class="{ 'border-r border-line': bordered }" :width="left_width"><scroll class="h-full p-2 gap-1"><slot name="left" :over="true" :mini="false" /></scroll></box>
+        </overlay>
+        <overlay v-if="has_right && right_behavior != 'desktop' && right && (right_behavior == 'mobile' || wide <= right_breakpoint)" position="right" :persistent="persistent" @close="right = false">
+            <box role="navigation" :aria-label="right_aria_label" class="h-full bg-surface shadow-lift" :class="{ 'border-l border-line': bordered }" :width="right_width"><scroll class="h-full p-2 gap-1"><slot name="right" :over="true" :mini="false" /></scroll></box>
+        </overlay>
+    </box>
+</component>
+
 <template>
-    <col class="h-screen">
-        <slot name="header" />
-        <box v-if="bordered && $slots.header" class="h-px bg-line" />
-        <row height="fill">
+    <col class="h-screen" :class="{ 'h-full': container }">
+        <!-- A header, a column, the page and a footer: nothing in it needs measuring. -->
+        <slot v-if="!($slots.left || $slots.right || view != 'hHh LpR fFf' || header_reveal || footer_reveal || header_elevated || footer_elevated)" name="header" />
+        <box v-if="!($slots.left || $slots.right || view != 'hHh LpR fFf' || header_reveal || footer_reveal || header_elevated || footer_elevated) && bordered && $slots.header" class="h-px bg-line" />
+        <row v-if="!($slots.left || $slots.right || view != 'hHh LpR fFf' || header_reveal || footer_reveal || header_elevated || footer_elevated)" height="fill">
             <scroll v-if="$slots.drawer && drawer_side != 'right'" class="hidden md:flex h-full p-3 gap-1" :width="drawer_width">
                 <slot name="drawer" />
             </scroll>
@@ -33,7 +369,29 @@ pub struct Props {
                 <slot name="drawer" />
             </scroll>
         </row>
-        <box v-if="bordered && $slots.footer" class="h-px bg-line" />
-        <slot name="footer" />
+        <box v-if="!($slots.left || $slots.right || view != 'hHh LpR fFf' || header_reveal || footer_reveal || header_elevated || footer_elevated) && bordered && $slots.footer" class="h-px bg-line" />
+        <slot v-if="!($slots.left || $slots.right || view != 'hHh LpR fFf' || header_reveal || footer_reveal || header_elevated || footer_elevated)" name="footer" />
+        <!-- `view` is taken apart here, when the app is built. -->
+        <ruvi-layout-frame v-if="$slots.left || $slots.right || view != 'hHh LpR fFf' || header_reveal || footer_reveal || header_elevated || footer_elevated" v-model:left="left" v-model:right="right" :has-left="$slots.left || $slots.drawer && drawer_side != 'right'" :has-right="$slots.right || $slots.drawer && drawer_side == 'right'" :has-header="$slots.header" :has-footer="$slots.footer"
+                           :has-left-mini="$slots['left-mini']" :has-right-mini="$slots['right-mini']"
+                           :tl="letter(view, 0) == 'l'" :tr="letter(view, 2) == 'r'" :bl="letter(view, 8) == 'l'" :br="letter(view, 10) == 'r'" :l-stays="letter(view, 4) == 'L'" :r-stays="letter(view, 6) == 'R'"
+                           :head-out="header_reveal || letter(view, 1) == 'H'" :foot-out="footer_reveal || letter(view, 9) == 'F'"
+                           :cut-top="$slots.header && !header_reveal && letter(view, 1) == 'H' && (letter(view, 4) == 'L' || letter(view, 0) == 'h') && (letter(view, 6) == 'R' || letter(view, 2) == 'h')"
+                           :cut-bottom="$slots.footer && !footer_reveal && letter(view, 9) == 'F' && (letter(view, 4) == 'L' || letter(view, 8) == 'f') && (letter(view, 6) == 'R' || letter(view, 10) == 'f')"
+                           :cut-left="letter(view, 4) == 'L' && (!$slots.header || header_reveal || letter(view, 1) == 'H' || letter(view, 0) == 'l') && (!$slots.footer || footer_reveal || letter(view, 9) == 'F' || letter(view, 8) == 'l')"
+                           :cut-right="letter(view, 6) == 'R' && (!$slots.header || header_reveal || letter(view, 1) == 'H' || letter(view, 2) == 'r') && (!$slots.footer || footer_reveal || letter(view, 9) == 'F' || letter(view, 10) == 'r')"
+                           :left-width="left_width" :right-width="right_width" :left-breakpoint="left_breakpoint" :right-breakpoint="right_breakpoint"
+                           :left-behavior="left_behavior" :right-behavior="right_behavior" :left-overlay="left_overlay" :right-overlay="right_overlay"
+                           :left-mini="left_mini" :right-mini="right_mini" :mini-width="mini_width" :mini-to-overlay="mini_to_overlay" :persistent="persistent"
+                           :left-aria-label="left_aria_label" :right-aria-label="right_aria_label"
+                           :header-reveal="header_reveal" :footer-reveal="footer_reveal" :reveal-offset="reveal_offset" :bordered="bordered" :header-elevated="header_elevated" :footer-elevated="footer_elevated" :drawer-elevated="drawer_elevated" @reveal="$emit('reveal', $event)">
+            <template #header><slot name="header" /></template>
+            <template #footer><slot name="footer" /></template>
+            <template #left="{ over, mini }"><slot name="left" :over="over" :mini="mini"><slot v-if="drawer_side != 'right'" name="drawer" /></slot></template>
+            <template #right="{ over, mini }"><slot name="right" :over="over" :mini="mini"><slot v-if="drawer_side == 'right'" name="drawer" /></slot></template>
+            <template #left-mini><slot name="left-mini" /></template>
+            <template #right-mini><slot name="right-mini" /></template>
+            <slot />
+        </ruvi-layout-frame>
     </col>
 </template>

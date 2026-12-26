@@ -153,7 +153,12 @@ impl<V: View> Engine<V> {
 
     /// How `o` lays out what is in it in a window as wide as this one.
     fn layout_of(&self, o: &'static Origin) -> Option<&'static Layout> {
-        o.layout.iter().rev().find(|l| l.from <= self.size.0)
+        let (w, h) = self.size;
+        let holds = |from: f32| match from >= crate::layout::LANDSCAPE {
+            true => w > h && w >= from - crate::layout::LANDSCAPE,
+            false => w >= from,
+        };
+        o.layout.iter().rev().find(|l| holds(l.from))
     }
 
     /// Every element, parents first: what it is, where it was written, where
@@ -193,29 +198,41 @@ impl<V: View> Engine<V> {
             let mut looks = Vec::new();
             if let Some(b) = boxes[n].and_then(|i| self.frame.boxes.get(i)) {
                 if b.bg_color_start[3] > 0.0 {
-                    looks.push(format!("bg {}", to_hex(b.bg_color_start)));
+                    looks.push(format!("bg {}", self.named(b.bg_color_start)));
                 }
                 if b.extra[0] > 0.0 && b.border_color[3] > 0.0 {
-                    looks.push(format!("border {} {}", b.extra[0], to_hex(b.border_color)));
+                    looks.push(format!(
+                        "border {} {}",
+                        b.extra[0],
+                        self.named(b.border_color)
+                    ));
                 }
                 if b.style[0] > 0.0 {
                     looks.push(format!("radius {}", b.style[0]));
                 }
                 if b.shadow_color[3] > 0.0 && b.style[1] > 0.0 {
-                    looks.push(format!("shadow {} {}", b.style[1], to_hex(b.shadow_color)));
+                    looks.push(format!(
+                        "shadow {} {}",
+                        b.style[1],
+                        self.named(b.shadow_color)
+                    ));
                 }
             }
             if let Some(t) = texts[n].and_then(|i| self.frame.texts.get(i)) {
                 if t.weight == 0 {
-                    looks.push(format!("icon {} {}", t.size, to_hex(t.color)));
+                    looks.push(format!("icon {} {}", t.size, self.named(t.color)));
                 } else {
                     node.push(("text".into(), crate::clip(&t.text, 60).into()));
-                    let mono = if t.weight >= crate::MONO { "mono " } else { "" };
+                    let mono = if t.weight % 2000 >= crate::MONO {
+                        "mono "
+                    } else {
+                        ""
+                    };
                     let weight = t.weight % crate::MONO;
                     looks.push(format!(
                         "text {} {mono}{weight} {}",
                         t.size,
-                        to_hex(t.color)
+                        self.named(t.color)
                     ));
                 }
             }
@@ -382,6 +399,14 @@ impl<V: View> Engine<V> {
         let n = self.dev.peeked.unwrap_or(self.dev.outlined);
         if n > 0 {
             self.outline_one(info, n);
+        }
+    }
+
+    /// A color, and the token that it is.
+    fn named(&self, c: crate::color::Color) -> String {
+        match self.colors().name_of(c) {
+            Some(name) => format!("{} ${name}", to_hex(c)),
+            None => to_hex(c),
         }
     }
 

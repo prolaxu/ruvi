@@ -387,7 +387,12 @@ pub mod fmt {
 // ------------------------------------------------------------------ colors
 
 /// Colors as the `[r, g, b, a]` sRGB arrays that color state holds.
+///
+/// A color token, like `ui::colors::ACCENT`, is what it is in the theme now:
+/// see [`crate::theme`].
 pub mod color {
+    use crate::theme::now;
+
     pub type Color = [f32; 4];
 
     pub const TRANSPARENT: Color = [0.0; 4];
@@ -438,7 +443,7 @@ pub mod color {
 
     /// `#rrggbb`, or `#rrggbbaa` if it isn't solid.
     pub fn to_hex(c: Color) -> String {
-        let [r, g, b, a] = c.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+        let [r, g, b, a] = now(c).map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
         match a {
             255 => format!("#{r:02x}{g:02x}{b:02x}"),
             _ => format!("#{r:02x}{g:02x}{b:02x}{a:02x}"),
@@ -465,7 +470,8 @@ pub mod color {
     }
 
     /// The hue (0 to 360), saturation and brightness (0 to 1) of a color.
-    pub fn to_hsv([r, g, b, _]: Color) -> [f32; 3] {
+    pub fn to_hsv(color: Color) -> [f32; 3] {
+        let [r, g, b, _] = now(color);
         let (max, min) = (r.max(g).max(b), r.min(g).min(b));
         let d = max - min;
         let hue = if d <= 0.0 {
@@ -487,13 +493,39 @@ pub mod color {
 
     /// Linear blend from `a` (t = 0) to `b` (t = 1).
     pub fn mix(a: Color, b: Color, t: f32) -> Color {
-        let t = t.clamp(0.0, 1.0);
+        let (a, b) = match crate::theme::changed() {
+            true => (now(a), now(b)),
+            false => (a, b),
+        };
+        between(a, b, t.clamp(0.0, 1.0))
+    }
+
+    pub(crate) fn between(a: Color, b: Color, t: f32) -> Color {
         [
             a[0] + (b[0] - a[0]) * t,
             a[1] + (b[1] - a[1]) * t,
             a[2] + (b[2] - a[2]) * t,
             a[3] + (b[3] - a[3]) * t,
         ]
+    }
+
+    /// How well one color can be read on the other: 1 to 21. Text needs 4.5,
+    /// and what one has to see otherwise, like an icon, 3 (WCAG).
+    pub fn contrast(a: Color, b: Color) -> f32 {
+        apart(now(a), now(b))
+    }
+
+    /// [`contrast`] of colors that are no tokens.
+    pub(crate) fn apart(a: Color, b: Color) -> f32 {
+        let light = |c: Color| {
+            let [r, g, b, _] = c.map(|v| match v <= 0.04045 {
+                true => v / 12.92,
+                false => ((v + 0.055) / 1.055).powf(2.4),
+            });
+            0.2126 * r + 0.7152 * g + 0.0722 * b
+        };
+        let (a, b) = (light(a), light(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
     }
 
     /// Picks a color by thresholds: `steps(v, LOW, &[(50.0, MID), (80.0, HIGH)])`

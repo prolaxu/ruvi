@@ -301,7 +301,7 @@ function index(raw, file, out = emptyIndex(), main = true) {
     const name = attrOf(attrs, 'name');
     const at = nameOffset(m);
     if (parent === 'style' && name) {
-      if (tag === 'color') out.colors.push({ name, at, file, value: attrOf(attrs, 'value') });
+      if (tag === 'color') out.colors.push({ name, at, file, value: [attrOf(attrs, 'value'), attrOf(attrs, 'light')].filter(Boolean).join(', light ') });
       if (tag === 'gradient') out.gradients.push({ name, at, file, value: `${attrOf(attrs, 'from')} → ${attrOf(attrs, 'to')}` });
       if (tag === 'shadow') out.shadows.push({ name, at, file, value: ['x', 'y', 'blur', 'color'].map((k) => attrOf(attrs, k) ?? '0').join(' ') });
       if (tag === 'class') out.classes.push({ name, at, file, value: attrs.replace(/\s*name\s*=\s*"[^"]*"/, '').trim().replace(/\s+/g, ' ') });
@@ -617,7 +617,8 @@ function tokenItems(idx, kind) {
   if (kind === 'fill') add(idx.gradients, vscode.CompletionItemKind.Constant, 'Gradient');
   if (kind === 'shadow') add(idx.shadows, vscode.CompletionItemKind.Constant, 'Shadow');
   out.forEach((it) => {
-    if (it.kind === vscode.CompletionItemKind.Color && /^#[0-9a-f]{3,8}$/i.test(it.detail)) it.documentation = it.detail;
+    const hex = it.kind === vscode.CompletionItemKind.Color && /^#[0-9a-f]{3,8}\b/i.exec(it.detail);
+    if (hex) it.documentation = hex[0];
   });
   return out;
 }
@@ -643,7 +644,7 @@ function nearFiles(dir, ext) {
   return out;
 }
 
-const SELF_CLOSING = ['color', 'gradient', 'shadow', 'class', 'import', 'slot'];
+const SELF_CLOSING = ['color', 'gradient', 'shadow', 'class', 'theme', 'font', 'defaults', 'import', 'slot'];
 
 function elementItems(ctx, idx, range) {
   const names = schema.children(ctx.parent, ctx.grandparent);
@@ -736,7 +737,7 @@ function classItems(ctx, idx, pos) {
   const parts = word.split(':');
   const prefix = parts.slice(0, -1);
   const last = prefix[prefix.length - 1];
-  const variant = last && !utility.BREAKPOINTS[last] ? last : undefined;
+  const variant = last && !utility.BREAKPOINTS[last] && !utility.MODES.includes(last) ? last : undefined;
   const lead = prefix.length ? `${prefix.join(':')}:` : '';
   const out = [];
   const add = (label, kind, detail, doc, sort) => {
@@ -752,7 +753,7 @@ function classItems(ctx, idx, pos) {
   if (!variant) {
     for (const v of utility.VARIANTS) {
       if (prefix.includes(v)) continue;
-      const doc = utility.BREAKPOINTS[v] ? `When the window is at least ${utility.BREAKPOINTS[v]} px wide.` : v === '*' ? 'The corners of its children: `*:rounded-none`.' : v === 'focus' ? 'While the text field (`v-model` box) has the keyboard.' : `While ${v === 'hover' ? 'hovered' : 'pressed'}.`;
+      const doc = utility.BREAKPOINTS[v] ? `When the window is at least ${utility.BREAKPOINTS[v]} px wide.` : utility.MODES.includes(v) ? `In ${v} mode. For colors.` : v === '*' ? 'The corners of its children: `*:rounded-none`.' : v === 'focus' ? 'While the text field (`v-model` box) has the keyboard.' : `While ${v === 'hover' ? 'hovered' : 'pressed'}.`;
       const it = item(`${lead}${v}:`, vscode.CompletionItemKind.Keyword, doc, 'variant');
       it.range = range;
       it.filterText = it.label;
@@ -761,7 +762,8 @@ function classItems(ctx, idx, pos) {
       out.push(it);
     }
   }
-  for (const n of utility.names(variant, t)) {
+  const mode = prefix.some((p) => utility.MODES.includes(p));
+  for (const n of utility.names(variant, t, mode)) {
     const label = `${lead}${n}`;
     const e = utility.expand(label, t);
     if (e) add(label, vscode.CompletionItemKind.Value, utility.describe(e), undefined, 1);

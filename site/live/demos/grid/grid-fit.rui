@@ -1,0 +1,13 @@
+<import src="ruvi:theme" />
+
+<template title="As many as fit" height="230">
+    <box class="p-4">
+        <box class="grid grid-fit-32 gap-3">
+            <box class="p-3 rounded-lg bg-surface-2"><text>One</text></box>
+            <box class="p-3 rounded-lg bg-surface-2"><text>Two</text></box>
+            <box class="p-3 rounded-lg bg-surface-2"><text>Three</text></box>
+            <box class="p-3 rounded-lg bg-surface-2"><text>Four</text></box>
+            <box class="p-3 rounded-lg bg-surface-2"><text>Five</text></box>
+        </box>
+    </box>
+</template>

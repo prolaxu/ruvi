@@ -468,6 +468,9 @@ fn the_app_can_be_shown_another_way() {
         [r#"{"do":"changes","on":true}"#]
     );
     assert_eq!(choose("Slow motion"), [r#"{"do":"speed","to":0.2}"#]);
+    assert_eq!(choose("Light mode"), [r#"{"do":"mode","to":"light"}"#]);
+    assert_eq!(choose("Dark mode"), [r#"{"do":"mode","to":"dark"}"#]);
+    assert_eq!(choose("Dark mode"), [r#"{"do":"mode","to":""}"#], "its own");
     assert_eq!(choose("375, a phone"), [r#"{"do":"size","w":375}"#]);
 }
 

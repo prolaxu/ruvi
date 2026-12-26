@@ -49,14 +49,14 @@ pub struct RuviSplitter {
         <box v-else class="absolute inset-x-0 top-0 pb-1.5 overflow-hidden" :height="clamp(model, min, max)"><slot name="before" /></box>
         <!-- With `reverse`, a screen reader hears where the bar is: "more" moves it on, like the Right key. -->
         <box v-if="!horizontal" role="slider" :aria-label="separator_aria_label" :aria-valuenow="reverse ? (unit == 'px' ? max : 100) - clamp(model, min, max) : clamp(model, min, max)" :aria-valuemin="unit == 'px' && !reverse ? min : 0" :aria-valuemax="unit != 'px' ? 100 : reverse ? max - min : max"
-             class="w-3 h-full min-h-10 items-center justify-center rounded hover:bg-white/8 transition-160" :disabled="disable"
+             class="w-3 h-full min-h-10 items-center justify-center rounded hover:bg-wash/8 transition-160" :disabled="disable"
              @keydown.left="model = clamp(model - (unit == 'px' ? 16 : 5) * (reverse ? -1 : 1), min, max)" @keydown.right="model = clamp(model + (unit == 'px' ? 16 : 5) * (reverse ? -1 : 1), min, max)"
              @keydown.home="model = reverse ? max : min" @keydown.end="model = reverse ? min : max"
              @drag.parent="to = unit == 'px' ? ($event.start ? model : to) + $event.dx * (reverse ? -1 : 1) : reverse ? 100 - $event.x * 100 : $event.x * 100; model = clamp(to, min, max)">
             <slot name="separator"><box class="w-px h-full bg-line" /></slot>
         </box>
         <box v-else-if="unit == '%'" role="slider" :aria-label="separator_aria_label" :aria-valuenow="reverse ? 100 - clamp(model, min, max) : clamp(model, min, max)" aria-valuemin="0" aria-valuemax="100"
-             class="absolute inset-x-0 h-3 -mt-1.5 items-center justify-center rounded hover:bg-white/8 transition-160" :top="(reverse ? 100 - clamp(model, min, max) : clamp(model, min, max)) + '%'" :disabled="disable"
+             class="absolute inset-x-0 h-3 -mt-1.5 items-center justify-center rounded hover:bg-wash/8 transition-160" :top="(reverse ? 100 - clamp(model, min, max) : clamp(model, min, max)) + '%'" :disabled="disable"
              @keydown.up="model = clamp(model - (reverse ? -5 : 5), min, max)" @keydown.down="model = clamp(model + (reverse ? -5 : 5), min, max)"
              @keydown.left="model = clamp(model - (reverse ? -5 : 5), min, max)" @keydown.right="model = clamp(model + (reverse ? -5 : 5), min, max)"
              @keydown.home="model = reverse ? max : min" @keydown.end="model = reverse ? min : max"
@@ -64,7 +64,7 @@ pub struct RuviSplitter {
             <slot name="separator"><box class="h-px bg-line" /></slot>
         </box>
         <box v-else-if="reverse" role="slider" :aria-label="separator_aria_label" :aria-valuenow="max - clamp(model, min, max)" aria-valuemin="0" :aria-valuemax="max - min"
-             class="absolute inset-x-0 h-3 -mb-1.5 items-center justify-center rounded hover:bg-white/8 transition-160" :bottom="clamp(model, min, max)" :disabled="disable"
+             class="absolute inset-x-0 h-3 -mb-1.5 items-center justify-center rounded hover:bg-wash/8 transition-160" :bottom="clamp(model, min, max)" :disabled="disable"
              @keydown.up="model = clamp(model + 16, min, max)" @keydown.down="model = clamp(model - 16, min, max)"
              @keydown.left="model = clamp(model + 16, min, max)" @keydown.right="model = clamp(model - 16, min, max)"
              @keydown.home="model = max" @keydown.end="model = min"
@@ -72,7 +72,7 @@ pub struct RuviSplitter {
             <slot name="separator"><box class="h-px bg-line" /></slot>
         </box>
         <box v-else role="slider" :aria-label="separator_aria_label" :aria-valuenow="clamp(model, min, max)" :aria-valuemin="min" :aria-valuemax="max"
-             class="absolute inset-x-0 h-3 -mt-1.5 items-center justify-center rounded hover:bg-white/8 transition-160" :top="clamp(model, min, max)" :disabled="disable"
+             class="absolute inset-x-0 h-3 -mt-1.5 items-center justify-center rounded hover:bg-wash/8 transition-160" :top="clamp(model, min, max)" :disabled="disable"
              @keydown.up="model = clamp(model - 16, min, max)" @keydown.down="model = clamp(model + 16, min, max)"
              @keydown.left="model = clamp(model - 16, min, max)" @keydown.right="model = clamp(model + 16, min, max)"
              @keydown.home="model = min" @keydown.end="model = max"

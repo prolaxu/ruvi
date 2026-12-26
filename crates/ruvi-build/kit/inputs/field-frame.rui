@@ -104,7 +104,7 @@ pub enum Emits {
                 <col v-if="label != ''" class="w-0 h-[14]" />
                 <text class="text-sm whitespace-nowrap" :color="standout && active ? $on-primary : $muted">{{ suffix }}</text>
             </col>
-            <box v-if="clearable" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-white/8" aria-label="Clear" @click="$emit('clear')">
+            <box v-if="clearable" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-wash/8" aria-label="Clear" @click="$emit('clear')">
                 <icon name="close" class="text-xs" :color="standout && active ? $on-primary : $muted" />
             </box>
             <box v-if="loading" class="w-4 h-4 animate-spin" arc="0.7" :border="'2 ' + (standout && active ? $on-primary : color)" />

@@ -92,7 +92,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 }
             }
         }
-        for node in decls("style") {
+        let styles = decls("style");
+        self.color_tokens(&styles)?;
+        for node in styles {
             self.tokens(node)?;
         }
         self.scripts(&roots)?;
@@ -118,6 +120,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
         }
         self.check_from(module_ok)?;
+        for node in decls("style") {
+            self.defaults(node, !module_ok)?;
+        }
 
         let (title, width, height, min_width, min_height, resizable, background, focus_color);
         let (mut app_id, mut icon) = (None, None);
@@ -151,11 +156,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
             background = match root.attribute("bg") {
                 Some(v) => self.color(root, v)?,
-                None => [0.059, 0.090, 0.165, 1.0],
+                None => (self.palette).pair([0.973, 0.980, 0.988, 1.0], [0.059, 0.090, 0.165, 1.0]),
             };
             focus_color = match root.attribute("focus-color") {
                 Some(v) => self.color(root, v)?,
-                None => [0.506, 0.549, 0.973, 1.0],
+                None => (self.palette).pair([0.310, 0.275, 0.898, 1.0], [0.506, 0.549, 0.973, 1.0]),
             };
             let off = |key: &str| match self.raw(root, key).as_deref() {
                 None | Some("false") => Ok(Expr::Bool(false)),
@@ -185,6 +190,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             resizable,
             focus_color,
             no_effects,
+            tokens: self.palette.all(),
+            mode: self.mode.take(),
+            fonts: std::mem::take(&mut self.fonts),
             colors: self
                 .color_order
                 .iter()
@@ -445,7 +453,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         Ok(())
     }
 
-    /// The `<color>`, `<gradient>` and `<shadow>` tokens of a `<style>`.
+    /// The `<gradient>` and `<shadow>` tokens of a `<style>`, its `<theme>` and
+    /// `<font>`s.
     pub(super) fn tokens(&mut self, node: XNode) -> Result<(), Error> {
         self.check_attrs(node, &[])?;
         self.check_stray_text(node)?;
@@ -454,13 +463,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
             if tag == "class" {
                 continue;
             }
-            let name = self.required(t, "name")?;
-            if !is_token_name(&name) {
-                return Err(self.err(
-                    t,
-                    format!("token name '{name}' must start with a letter and use only letters, digits, - and _"),
-                ));
+            match tag {
+                "color" | "defaults" => continue, // see `look.rs`
+                "theme" => {
+                    self.theme_mode(t)?;
+                    continue;
+                }
+                "font" => {
+                    self.font(t)?;
+                    continue;
+                }
+                _ => {}
             }
+            let name = self.token_name(t)?;
             if self.overridden(t, "token", &name) {
                 continue;
             }
@@ -471,25 +486,6 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 return Err(self.err(t, format!("token '${name}' is declared twice")));
             }
             match tag {
-                "color" => {
-                    self.check_attrs(t, &["name", "value"])?;
-                    let c = self.hex(t, &self.required(t, "value")?)?;
-                    if self
-                        .color_order
-                        .iter()
-                        .any(|n| const_name(n) == const_name(&name))
-                    {
-                        return Err(self.err(
-                            t,
-                            format!(
-                                "color '${name}' clashes with another color's Rust name colors::{}",
-                                const_name(&name)
-                            ),
-                        ));
-                    }
-                    self.colors.insert(name.clone(), c);
-                    self.color_order.push(name);
-                }
                 "gradient" => {
                     self.check_attrs(t, &["name", "from", "to"])?;
                     let from = self.color(t, &self.required(t, "from")?)?;
@@ -513,7 +509,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     return Err(self.err(
                         t,
                         format!(
-                        "<style> holds <color>, <gradient>, <shadow> and <class>, found <{other}>"
+                        "<style> holds <color>, <gradient>, <shadow>, <class>, <theme>, <font> and <defaults>, found <{other}>"
                     ),
                     ))
                 }

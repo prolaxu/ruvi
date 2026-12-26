@@ -10,6 +10,7 @@
 <import src="pages/virtual-list-page.rui" />
 <import src="pages/display-page.rui" />
 <import src="pages/navigation-page.rui" />
+<import src="pages/layout-page.rui" />
 <import src="pages/overlays-page.rui" />
 <import src="pages/data-page.rui" />
 
@@ -20,6 +21,14 @@ pub struct Nav {
     #[ruvi(default = "all")]
     pub at: String,
 }
+
+impl Nav {
+    /// Dark if it is light, and the other way round.
+    pub fn turn(&mut self) {
+        use ruvi::theme::{is_dark, set, Mode};
+        set(if is_dark() { Mode::Light } else { Mode::Dark });
+    }
+}
 </rscript>
 
 <template title="ruvi kit" width="1100" height="1700" bg="$bg">
@@ -29,7 +38,8 @@ pub struct Nav {
                 <img src="assets/logo.png" class="w-8 h-8" />
                 <toolbar-title title="Gallery" />
                 <space />
-                <btn flat label="Docs" />
+                <btn flat round :icon="is_dark() ? 'light_mode' : 'dark_mode'" aria-label="Dark or light" @click="nav.turn" />
+                <box class="hidden sm:block w-fit"><btn flat label="Docs" /></box>
                 <btn label="Get started" rounded />
             </toolbar>
         </template>
@@ -44,6 +54,7 @@ pub struct Nav {
             <nav-item v-model="nav.at" name="virtual" label="Virtual list" icon="file" />
             <nav-item v-model="nav.at" name="display" label="Display" icon="star" />
             <nav-item v-model="nav.at" name="navigation" label="Navigation" icon="arrow_forward" />
+            <nav-item v-model="nav.at" name="layout" label="Layout" icon="copy" />
             <nav-item v-model="nav.at" name="overlays" label="Overlays" icon="info" />
             <nav-item v-model="nav.at" name="data" label="Data" icon="table" />
         </template>
@@ -64,6 +75,7 @@ pub struct Nav {
             <virtual-list-page v-if="nav.at == 'all' || nav.at == 'virtual'" />
             <display-page v-if="nav.at == 'all' || nav.at == 'display'" />
             <navigation-page v-if="nav.at == 'all' || nav.at == 'navigation'" />
+            <layout-page v-if="nav.at == 'all' || nav.at == 'layout'" />
             <overlays-page v-if="nav.at == 'all' || nav.at == 'overlays'" />
             <data-page v-if="nav.at == 'all' || nav.at == 'data'" />
         </page>

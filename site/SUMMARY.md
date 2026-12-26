@@ -4,6 +4,8 @@
 
 - [Getting started](start.md)
 - [Guide](guide.md)
+- [Layout, grid and classes](layout-grid.md)
+- [Your look](theming.md)
 - [Reference](reference.md)
 
 # Components
@@ -84,6 +86,9 @@
 - [Card](components/card.md)
 - [Toolbar](components/toolbar.md)
 - [Layout and page](components/layout.md)
+- [Page sticky](components/page-sticky.md)
+- [Page scroller](components/page-scroller.md)
+- [Bar](components/bar.md)
 - [Separator](components/separator.md)
 - [Splitter](components/splitter.md)
 

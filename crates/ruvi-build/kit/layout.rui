@@ -1,4 +1,4 @@
-<!-- ruvi:kit/layout: page, layout, toolbar, separators and headings. Part of ruvi:kit; import it alone with
+<!-- ruvi:kit/layout: page, layout, what sticks to it, toolbar, bar, separators and headings. Part of ruvi:kit; import it alone with
      <import src="ruvi:kit/layout"/>. -->
 <import src="ruvi:theme" />
 <import src="ruvi:kit/buttons" />
@@ -11,3 +11,6 @@
 <import src="ruvi:kit/layout/heading" />
 <import src="ruvi:kit/layout/section" />
 <import src="ruvi:kit/layout/splitter" />
+<import src="ruvi:kit/layout/page-sticky" />
+<import src="ruvi:kit/layout/page-scroller" />
+<import src="ruvi:kit/layout/bar" />

@@ -11,8 +11,25 @@ pub(super) const STYLE_ATTRS: &[&str] = &[
     "align-self",
     "grow",
     "span",
+    "col-start",
+    "col-offset",
+    "row-span",
+    "order",
+    "margin-auto",
+    "shrink",
+    "z",
+    "translate-x",
+    "translate-y",
+    "scale",
+    "cursor",
+    "border-style",
+    "ring",
+    "ring-offset",
+    "divide-x",
+    "divide-y",
     "aspect",
     "cols",
+    "min-col",
     "border-top",
     "border-right",
     "border-bottom",
@@ -71,7 +88,70 @@ pub(super) const TEXT_STYLE_ATTRS: &[&str] = &[
     "leading",
     "align-self",
     "span",
+    "col-start",
+    "col-offset",
+    "row-span",
+    "order",
+    "margin-auto",
+    "shrink",
+    "tracking",
 ];
+/// Those that can differ from one window width to another: where a label is.
+pub(super) const PLACE_ATTRS: [&str; 9] = [
+    "align-self",
+    "span",
+    "col-start",
+    "col-offset",
+    "row-span",
+    "order",
+    "margin-auto",
+    "shrink",
+    "hidden",
+];
+/// And how a box is laid out.
+pub(super) const LAYOUT_ATTRS: [&str; 36] = [
+    "align-self",
+    "span",
+    "col-start",
+    "col-offset",
+    "row-span",
+    "order",
+    "margin-auto",
+    "shrink",
+    "hidden",
+    "dir",
+    "grow",
+    "aspect",
+    "cols",
+    "min-col",
+    "width",
+    "height",
+    "min-width",
+    "max-width",
+    "min-height",
+    "max-height",
+    "padding",
+    "padding-top",
+    "padding-right",
+    "padding-bottom",
+    "padding-left",
+    "margin",
+    "gap",
+    "gap-x",
+    "gap-y",
+    "align",
+    "justify",
+    "wrap",
+    "left",
+    "top",
+    "right",
+    "bottom",
+];
+/// The most columns with widths of their own; `ruvi::layout` has room for
+/// this many.
+pub(super) const MAX_COLS: usize = 24;
+/// And the most that are all as wide.
+pub(super) const MAX_ALIKE: usize = 64;
 /// Attributes every layout element takes besides its style.
 pub(super) const ELEMENT_ATTRS: &[&str] = &[
     "id",
@@ -223,6 +303,42 @@ pub(super) const INTERACTION_ATTRS: &[&str] = &[
     "@drag.parent",
     "@contextmenu",
 ];
+/// Events that tell where an element is, not what is done to it.
+pub(super) const WATCH_ATTRS: &[&str] = &[
+    "@scroll",
+    "@resize",
+    "@visible",
+    "@mouseenter",
+    "@mouseleave",
+];
+/// The pointer's shapes, as `winit::window::CursorIcon` has them.
+pub(super) const CURSORS: &[(&str, &str)] = &[
+    ("default", "Default"),
+    ("pointer", "Pointer"),
+    ("text", "Text"),
+    ("wait", "Wait"),
+    ("progress", "Progress"),
+    ("help", "Help"),
+    ("move", "Move"),
+    ("grab", "Grab"),
+    ("grabbing", "Grabbing"),
+    ("crosshair", "Crosshair"),
+    ("not-allowed", "NotAllowed"),
+    ("no-drop", "NoDrop"),
+    ("copy", "Copy"),
+    ("cell", "Cell"),
+    ("context-menu", "ContextMenu"),
+    ("vertical-text", "VerticalText"),
+    ("all-scroll", "AllScroll"),
+    ("col-resize", "ColResize"),
+    ("row-resize", "RowResize"),
+    ("ew-resize", "EwResize"),
+    ("ns-resize", "NsResize"),
+    ("nesw-resize", "NeswResize"),
+    ("nwse-resize", "NwseResize"),
+    ("zoom-in", "ZoomIn"),
+    ("zoom-out", "ZoomOut"),
+];
 /// The keys of `@keydown.<key>`, besides letters and digits.
 pub(super) const KEYS: &[&str] = &[
     "left",
@@ -248,8 +364,12 @@ pub(super) const CAPTURE: &str = "capture:";
 pub(super) const MONO: u16 = 1000;
 /// And for slanted text (`ruvi::ITALIC`).
 pub(super) const ITALIC: u16 = 2000;
+/// And so many times for the entries of `ruvi::TRACKING`.
+pub(super) const SPACED: u16 = 4000;
 
 pub(super) const DEFAULT_TEXT_SIZE: f32 = 16.0;
+/// The same in light mode.
+pub(super) const DEFAULT_TEXT_LIGHT: [f32; 4] = [0.059, 0.090, 0.165, 1.0];
 pub(super) const DEFAULT_TEXT_COLOR: [f32; 4] = [0.973, 0.980, 0.988, 1.0];
 /// The color of a plain `ripple`.
 pub(super) const DEFAULT_RIPPLE: [f32; 4] = [1.0, 1.0, 1.0, 0.22];
@@ -361,3 +481,6 @@ pub(super) const COLOR_PROPS: &[&str] = &["color", "text_color", "tone", "fg", "
 /// `<component>`, `<template>`), as in a Vue single-file component. XML
 /// wants one root, so the text is wrapped in this before parsing.
 pub(super) const WRAP: &str = "<ruvi-file>";
+/// The values of `tracking`, as in Tailwind: 0.05 and 0.025 of the letters'
+/// size closer together, and 0.025, 0.05 and 0.1 further apart.
+pub(crate) const TRACKING: [&str; 6] = ["tighter", "tight", "normal", "wide", "wider", "widest"];

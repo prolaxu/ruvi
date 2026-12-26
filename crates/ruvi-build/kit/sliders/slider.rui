@@ -41,9 +41,8 @@ pub struct Props {
     /// How thick the track is.
     #[ruvi(default = 6)]
     pub track_size: f32,
-    /// The color of the knob.
-    #[ruvi(default = "$text")]
-    pub thumb_color: ruvi::Color,
+    /// The color of the knob; without it `color` in light mode, and that of text in dark.
+    pub thumb_color: Option<ruvi::Color>,
     /// How big the knob is.
     #[ruvi(default = 16)]
     pub thumb_size: f32,
@@ -80,7 +79,7 @@ pub enum Emits {
              @drag="model = clamp(snap(min + (reverse ? 1 - $event.x : $event.x) * (max - min), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $event.end && $emit('change')">
             <row class="rounded-full" :class="{ 'justify-end': reverse }" :height="track_size" :bg="track_color">
                 <row class="rounded-full items-center justify-end" :class="{ 'justify-start': reverse }" :height="track_size" :bg="color" :width="clamp(percent(model - min, max - min), 0, 100) + '%'">
-                    <box class="rounded-full shadow-card" :width="thumb_size" :height="thumb_size" :bg="thumb_color" />
+                    <box class="rounded-full shadow-card" :width="thumb_size" :height="thumb_size" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)" />
                 </row>
             </row>
         </box>
@@ -98,7 +97,7 @@ pub enum Emits {
                 <col class="rounded-full" :width="track_size" :bg="color" :height="clamp(percent(model - min, max - min), 0, 100) / 100 * length">
                     <!-- Placed, as it is wider than what it is in. -->
                     <box class="rounded-full shadow-card" :left="(track_size - thumb_size) / 2"
-                         :top="reverse ? clamp(percent(model - min, max - min), 0, 100) / 100 * length - thumb_size : 0" :width="thumb_size" :height="thumb_size" :bg="thumb_color" />
+                         :top="reverse ? clamp(percent(model - min, max - min), 0, 100) / 100 * length - thumb_size : 0" :width="thumb_size" :height="thumb_size" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)" />
                 </col>
             </col>
         </box>

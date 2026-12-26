@@ -91,7 +91,7 @@ pub struct Props {
              'w-6': round && size == 'xs',
              'w-12': round && size == 'lg',
              'w-14': round && size == 'xl',
-             'hover:lift-0 hover:bg-white/6': flat || outline,
+             'hover:lift-0 hover:bg-wash/6': flat || outline,
              'hover:lift-0': unelevated,
              'h-full': stretch,
              'w-full': spread || vertical,

@@ -50,7 +50,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <col role="tab" :aria-selected="model == name" class="pressable w-fit gap-0 hover:bg-white/4 rounded-lg press:scale-97"
+    <col role="tab" :aria-selected="model == name" class="pressable w-fit gap-0 hover:bg-wash/4 rounded-lg press:scale-97"
          :class="{ 'w-full': vertical || align == 'justify' && !vertical, 'flex-row items-center': vertical }"
          @click="model = name" :disabled="disable" :opacity="disable ? 0.5 : 1">
         <row class="w-fit px-4 py-2.5 gap-2 items-center"

@@ -3,7 +3,10 @@
 use crate::Background;
 use std::cell::RefCell;
 use std::collections::VecDeque;
-#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
+#[cfg(all(
+    feature = "dialogs",
+    not(any(target_os = "android", target_os = "ios", target_family = "wasm"))
+))]
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Weak;
@@ -119,14 +122,23 @@ impl Files {
         self.dialog(kind, to);
     }
 
-    /// Phones and browsers have no dialogs that give a path.
-    #[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
+    /// Phones and browsers have no dialogs that give a path, and an app may be
+    /// built without the feature `dialogs`.
+    #[cfg(any(
+        not(feature = "dialogs"),
+        target_os = "android",
+        target_os = "ios",
+        target_family = "wasm"
+    ))]
     fn dialog(self, _: Kind, to: &Background<Vec<PathBuf>>) {
         crate::util::say("there are no file dialogs here");
         to.sender().send(Vec::new());
     }
 
-    #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
+    #[cfg(all(
+        feature = "dialogs",
+        not(any(target_os = "android", target_os = "ios", target_family = "wasm"))
+    ))]
     fn dialog(self, kind: Kind, to: &Background<Vec<PathBuf>>) {
         let mut d = rfd::AsyncFileDialog::new();
         if let Some(t) = self.title {
@@ -154,7 +166,10 @@ impl Files {
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
+#[cfg(all(
+    feature = "dialogs",
+    not(any(target_os = "android", target_os = "ios", target_family = "wasm"))
+))]
 fn wait<T: 'static>(
     to: &Background<Vec<PathBuf>>,
     dialog: impl Future<Output = Option<T>> + Send + 'static,

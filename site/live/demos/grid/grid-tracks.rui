@@ -1,0 +1,12 @@
+<import src="ruvi:theme" />
+
+<template title="Fixed widths and tall cells" height="260">
+    <box class="p-4">
+        <box class="grid grid-cols-[100px_1fr_2fr] gap-3">
+            <box class="row-span-2 p-3 rounded-lg bg-accent/20"><text>100 px, two rows</text></box>
+            <box class="p-3 rounded-lg bg-surface-2"><text>1 part</text></box>
+            <box class="p-3 rounded-lg bg-surface-2"><text>2 parts</text></box>
+            <box class="col-span-2 p-3 rounded-lg bg-surface-2"><text>Both of them</text></box>
+        </box>
+    </box>
+</template>

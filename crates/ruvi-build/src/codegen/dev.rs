@@ -8,7 +8,7 @@ use super::*;
 /// there is nothing to say.
 fn layout(all: &[(f32, Node)]) -> String {
     let all: Vec<String> = all.iter().map(|(from, n)| describe(*from, n)).collect();
-    let plain = describe(0.0, &PLAIN);
+    let plain = describe(0.0, &Node::EMPTY);
     if all.iter().all(|l| *l == plain) {
         return "&[]".into();
     }
@@ -16,52 +16,13 @@ fn layout(all: &[(f32, Node)]) -> String {
 }
 
 /// A `<col>` with no classes: not worth a line in the table.
-const PLAIN: Node = Node {
-    kind: NodeKind::Container(Container {
-        row: false,
-        wrap: false,
-        gap: 0.0,
-        line_gap: 0.0,
-        cols: 0,
-        justify: Justify::Start,
-        align: Align::Start,
-        padding: NONE,
-        bind_gap: None,
-        bind_padding: None,
-        box_index: None,
-        children: Vec::new(),
-    }),
-    margin: NONE,
-    width: Width::Auto,
-    height: Height::Auto,
-    min_width: 0.0,
-    max_width: None,
-    min_height: 0.0,
-    max_height: None,
-    show: None,
-    hidden: false,
-    alts: Vec::new(),
-    free: None,
-    grow: false,
-    wide: false,
-    align_self: None,
-    span: 1,
-    boxes: (0, 0),
-    texts: (0, 0),
-};
-const NONE: Edges = Edges {
-    top: 0.0,
-    right: 0.0,
-    bottom: 0.0,
-    left: 0.0,
-};
 const BOUND: &str = "follows state";
 
 fn describe(from: f32, n: &Node) -> String {
     let edges = |e: &Edges| format!("[{:?}, {:?}, {:?}, {:?}]", e.top, e.right, e.bottom, e.left);
     let mut limits = Vec::new();
     let mut flow = "text";
-    let (mut padding, mut gap) = (NONE, [0.0, 0.0]);
+    let (mut padding, mut gap) = (Edges::NONE, [0.0, 0.0]);
     let (mut justify, mut align) = ("start", "start");
     if let NodeKind::Container(c) = &n.kind {
         flow = match (c.cols, c.row, c.wrap) {
@@ -83,6 +44,7 @@ fn describe(from: f32, n: &Node) -> String {
             Align::Start => "start",
             Align::Center => "center",
             Align::End => "end",
+            Align::Baseline => "baseline",
         };
         for (what, bound) in [
             ("padding", c.bind_padding.is_some()),

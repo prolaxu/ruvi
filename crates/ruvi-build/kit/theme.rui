@@ -1,30 +1,46 @@
 <!-- ruvi:theme: the kit's colors and styles. Redeclare any token or class in
-     your own <style> to replace it, e.g. <color name="accent" value="#f472b6"/>. -->
+     your own <style> to replace it, e.g. <color name="primary" value="#f472b6"/>. -->
 <style>
-    <color name="bg" value="#0b1020" />
-    <color name="surface" value="#131a2b" />
-    <color name="surface-2" value="#1a2236" />
-    <color name="line" value="#242e48" />
-    <color name="track" value="#ffffff12" />
-    <color name="text" value="#e8ecf6" />
-    <color name="muted" value="#9ca7c1" />
-    <color name="faint" value="#7f8ba8" />
-    <color name="accent" value="#8b9bff" />
-    <color name="on-accent" value="#0b1020" />
-    <color name="ok" value="#34d399" />
-    <color name="warn" value="#fbbf24" />
-    <color name="danger" value="#f87171" />
-    <!-- Quasar's color names: color="primary" on any kit component. -->
-    <color name="primary" value="#8b9bff" />
-    <color name="secondary" value="#a78bfa" />
-    <color name="positive" value="#34d399" />
-    <color name="negative" value="#f87171" />
-    <color name="warning" value="#fbbf24" />
-    <color name="info" value="#38bdf8" />
+    <!-- `value` is the dark one, which an app has if it doesn't say, and
+         `light` the one of light mode: <theme mode="light"/>, or "auto". -->
+    <color name="bg" value="#0b1020" light="#f5f7fb" />
+    <color name="surface" value="#131a2b" light="#ffffff" />
+    <color name="surface-2" value="#1a2236" light="#f0f3f9" />
+    <color name="line" value="#242e48" light="#dbe1ec" />
+    <!-- Around a field, and around what the pointer is on. -->
+    <color name="line-field" value="$line" light="#7a879f" />
+    <color name="line-hover" value="#3a4a75" light="#56637d" />
+    <!-- Lies thinly over what the pointer is on: hover:bg-wash/8. -->
+    <color name="wash" value="#ffffff" light="#0b1020" />
+    <color name="track" value="#ffffff12" light="#0b10201f" />
+    <color name="text" value="#e8ecf6" light="#131a2b" />
+    <color name="muted" value="#9ca7c1" light="#465069" />
+    <color name="faint" value="#7f8ba8" light="#536079" />
+    <!-- The brand, with Quasar's names: color="primary" on any kit component.
+         Those of light mode can be read on all of the above, also when they
+         are on a tint of themselves, like in a badge. -->
+    <color name="primary" value="#8b9bff" light="#4c43df" />
+    <color name="on-primary" value="#0b1020" light="#ffffff" />
+    <color name="secondary" value="#a78bfa" light="#7033e0" />
+    <color name="positive" value="#34d399" light="#036a4b" />
+    <color name="negative" value="#f87171" light="#b21b1b" />
+    <color name="warning" value="#fbbf24" light="#8f4a07" />
+    <color name="info" value="#38bdf8" light="#0a6394" />
+    <!-- These follow the brand until they are redeclared. -->
+    <color name="accent" value="$primary" />
+    <color name="on-accent" value="$on-primary" />
+    <color name="ok" value="$positive" />
+    <color name="warn" value="$warning" />
+    <color name="danger" value="$negative" />
+    <!-- Dark in both modes. -->
     <color name="dark" value="#1a2236" />
-    <color name="on-primary" value="#0b1020" />
-    <shadow name="card" x="0" y="8" blur="24" color="#00000059" />
-    <shadow name="lift" x="0" y="14" blur="32" color="#00000073" />
+    <color name="on-dark" value="$text" light="#e8ecf6" />
+    <!-- What slides in a toggle, what is on it, and that of one that is on. -->
+    <color name="knob" value="$text" light="#ffffff" />
+    <color name="on-knob" value="$surface" light="$text" />
+    <color name="knob-on" value="$text" light="$on-primary" />
+    <shadow name="card" x="0" y="8" blur="24" color="light-dark(#1f2a4417, #00000059)" />
+    <shadow name="lift" x="0" y="14" blur="32" color="light-dark(#1f2a4433, #00000073)" />
 
     <!-- How every clickable part of the kit answers a press. For an app
          without some of it, redeclare this, or put no-ripple or no-animation
@@ -43,14 +59,14 @@
 
     <class name="btn" apply="w-fit h-10 px-4.5 rounded-[10] justify-center items-center hover:lift-1 press:scale-96 ripple transition-160" />
     <class name="btn-text" apply="text-sm font-semibold" />
-    <class name="chip" apply="w-fit h-8 px-3.5 rounded-full justify-center border border-line hover:border-[#3a4a75] press:scale-95 ripple transition-160" />
+    <class name="chip" apply="w-fit h-8 px-3.5 rounded-full justify-center border border-line hover:border-line-hover press:scale-95 ripple transition-160" />
     <class name="chip-text" apply="text-[13] font-medium" />
 
-    <class name="input" apply="h-[42] px-3.5 rounded-[10] justify-center border border-line hover:border-[#3a4a75] transition-160" />
+    <class name="input" apply="h-[42] px-3.5 rounded-[10] justify-center border border-line-field hover:border-line-hover transition-160" />
     <class name="input-text" apply="text-sm text-text" />
     <class name="input-placeholder" apply="text-sm text-faint" />
 
-    <class name="list-row" apply="px-3 py-2.5 rounded-[10] gap-3 items-center hover:bg-white/4 press:scale-[99.5] ripple-accent/18 transition-160" />
+    <class name="list-row" apply="px-3 py-2.5 rounded-[10] gap-3 items-center hover:bg-wash/4 press:scale-[99.5] ripple-accent/18 transition-160" />
     <class name="meter" apply="h-1.5 rounded-full bg-track" />
     <class name="divider" apply="h-px bg-line" />
     <class name="banner" apply="px-4 py-3 rounded-xl gap-3 items-center" />

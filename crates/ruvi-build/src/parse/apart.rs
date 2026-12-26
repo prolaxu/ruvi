@@ -86,6 +86,12 @@ impl Ctx<'_, '_> {
         for mut p in std::mem::take(&mut self.apart) {
             let by = (self.boxes.len(), self.texts.len());
             for b in &mut p.boxes {
+                if let Stay::Sticky {
+                    within: Some(w), ..
+                } = &mut b.stay
+                {
+                    *w += by.0;
+                }
                 (b.subtree.0, b.subtree.1) = moved(b.subtree, by);
                 if let Some(it) = &mut b.interact {
                     (it.boxes, it.texts) = moved((it.boxes, it.texts), by);

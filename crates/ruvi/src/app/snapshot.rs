@@ -6,6 +6,7 @@ use crate::background::Bell;
 use crate::clock::Instant;
 use crate::engine::{Engine, Fonts};
 use crate::render::Renderer;
+use crate::theme::Mode;
 use crate::Error;
 use std::ffi::OsString;
 use std::time::Duration;
@@ -22,6 +23,8 @@ pub(super) struct Snapshot {
     cursor: Option<(f32, f32)>,
     /// `RUVI_SNAPSHOT_SCALE=2`: as on a HiDPI screen.
     scale: Option<f32>,
+    /// `RUVI_SNAPSHOT_THEME=light`, or `dark`: whatever the app is set to.
+    theme: Option<Mode>,
 }
 
 impl Snapshot {
@@ -34,6 +37,13 @@ impl Snapshot {
             scroll: number("RUVI_SNAPSHOT_SCROLL"),
             area: number("RUVI_SNAPSHOT_AREA"),
             scale: number("RUVI_SNAPSHOT_SCALE").filter(|s| (0.1..=8.0).contains(s)),
+            theme: var("RUVI_SNAPSHOT_THEME").and_then(|v| match v.parse() {
+                Ok(mode) => Some(mode),
+                Err(e) => {
+                    crate::util::say(&format!("RUVI_SNAPSHOT_THEME: {e}"));
+                    None
+                }
+            }),
             cursor: var("RUVI_SNAPSHOT_CURSOR").and_then(|v| pair(&v, ',')),
         })
     }
@@ -56,8 +66,11 @@ impl Snapshot {
         handler: &mut dyn FnMut(&mut V, Event<'_>, &mut Control),
     ) -> Result<(), Error> {
         let mut r = Renderer::offscreen(engine.size(), self.scale.unwrap_or(1.0))?;
+        crate::theme::force(self.theme);
         engine.deliver(Event::Start, handler);
         wait_for_work(&mut engine);
+        // Not on the way there from the other mode.
+        engine.skip_theme();
         self.set_up(&mut engine, r.fonts());
         shoot(&mut r, config, &mut engine, self.path.as_ref())
     }
@@ -79,16 +92,21 @@ pub(crate) fn shoot<V: View>(
     engine: &mut Engine<V>,
     path: &std::path::Path,
 ) -> Result<(), Error> {
-    r.set_background(config.background);
     r.set_meta(engine.meta());
-    make_frame(engine, r, 0.0);
+    make_frame(engine, r, config, 0.0);
     r.capture(&engine.frame)?.write(path)
 }
 
 /// Makes a frame `dt` seconds after the last one and hands the renderer its
 /// pictures. Returns true while something is moving.
-pub(super) fn make_frame<V: View>(engine: &mut Engine<V>, r: &mut Renderer, dt: f32) -> bool {
+pub(super) fn make_frame<V: View>(
+    engine: &mut Engine<V>,
+    r: &mut Renderer,
+    config: &WindowConfig,
+    dt: f32,
+) -> bool {
     let moving = engine.frame(dt, r.fonts());
+    r.set_background(engine.colors().of(config.background));
     r.begin_images();
     engine.images(|index, src, fit| r.show_image(index, src, fit));
     engine.preloads(|src| r.preload_image(src));

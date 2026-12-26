@@ -68,7 +68,11 @@ fn builtin_kit_and_overrides() {
     .replace("<template>", r##"<import src="ruvi:kit" /><style><color name="accent" value="#ff00ff" /></style><template>"##));
     assert_eq!(ui.inputs.len(), 1);
     let accent = ui.colors.iter().find(|(n, _)| n == "accent").unwrap().1;
-    assert_eq!(accent, [1.0, 0.0, 1.0, 1.0], "the app's own token wins");
+    assert_eq!(
+        plain(accent),
+        [1.0, 0.0, 1.0, 1.0],
+        "the app's own token wins"
+    );
     let (msg, _) = fail(
         &app("<page><btn label=\"Go\" @click=\"sys.nope\" /></page>")
             .replace("<template>", "<import src=\"ruvi:kit\" /><template>"),
@@ -163,7 +167,7 @@ fn components_like_vue() {
         "header fallback, default slot, footer given"
     );
     assert_eq!(
-        ui.texts[0].color,
+        plain(ui.texts[0].color),
         [1.0, 0.0, 0.0, 1.0],
         "color=\"primary\" is $primary"
     );

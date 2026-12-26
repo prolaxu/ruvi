@@ -42,7 +42,7 @@ fn utility_classes() {
         b.radius, 10.0,
         "a class's own attribute wins over its apply"
     );
-    assert_eq!(b.border, (2.0, [1.0; 4]));
+    assert_eq!((b.border.0, plain(b.border.1)), (2.0, [1.0; 4]));
     assert_eq!(b.shadow.blur, 8.0);
     let it = b.interact.as_ref().unwrap();
     assert_eq!((it.press_scale, it.hover_lift), (0.95, 2.0));

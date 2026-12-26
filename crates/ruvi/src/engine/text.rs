@@ -210,12 +210,7 @@ impl<V: View> Engine<V> {
             t.color,
             0.75,
         ));
-        self.frame.marks_in = self
-            .view
-            .meta()
-            .layers
-            .iter()
-            .rposition(|ly| ly.has_text(l));
+        self.frame.marks_in = Some(l);
         let t = &self.frame.texts[l];
         let at = [t.x + cx, t.y + cy, 0.0, ch].map(f32::round);
         self.view.set_caret(at)

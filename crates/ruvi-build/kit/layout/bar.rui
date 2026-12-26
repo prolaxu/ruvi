@@ -1,0 +1,23 @@
+<!-- The thin bar at the top of a window or a dialog, for its title and small
+     icons: <bar><text>Notes</text><space/><icon name="close"/></bar>. It is a
+     little darker than what it is on, or lighter. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// Lower.
+    pub dense: bool,
+    /// Whether it is on something dark, and so lighter than that. Not given: as the app is.
+    pub dark: Option<bool>,
+    /// What it is filled with instead.
+    pub color: Option<ruvi::Color>,
+}
+</rscript>
+
+<template>
+    <row role="toolbar" class="h-8 px-3 gap-2 items-center overflow-hidden" :class="{ 'h-6 px-2 gap-1.5': dense }"
+         :bg="color.is_some() ? color : dark.is_some() ? (dark ? #ffffff26 : #00000033) : alpha($wash, 0.12)">
+        <slot />
+    </row>
+</template>

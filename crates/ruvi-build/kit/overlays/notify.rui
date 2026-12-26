@@ -54,10 +54,10 @@ pub enum Emits {
                 <text class="text-sm font-medium text-text">{{ message }}</text>
                 <text v-if="caption != ''" class="text-xs text-muted">{{ caption }}</text>
             </col>
-            <box v-if="action != ''" class="pressable w-fit h-8 px-2.5 rounded-lg justify-center hover:bg-white/8" @click="model = false; $emit('action')">
+            <box v-if="action != ''" class="pressable w-fit h-8 px-2.5 rounded-lg justify-center hover:bg-wash/8" @click="model = false; $emit('action')">
                 <text class="text-sm font-semibold text-primary whitespace-nowrap">{{ action }}</text>
             </box>
-            <box v-if="close_btn" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-white/8" aria-label="Close" @click="model = false">
+            <box v-if="close_btn" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-wash/8" aria-label="Close" @click="model = false">
                 <icon name="close" class="text-xs text-muted" />
             </box>
         </row>

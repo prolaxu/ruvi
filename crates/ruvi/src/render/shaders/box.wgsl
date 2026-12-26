@@ -8,8 +8,9 @@ struct Globals {
 };
 @group(0) @binding(0) var<uniform> globals: Globals;
 
-// Whether this is for boxes that are arcs, lines or have a gradient that isn't
-// from top to bottom. Few are, and without all that the others are cheaper.
+// Whether this is for boxes that are arcs, lines, or have a gradient that isn't
+// from top to bottom, some corners that aren't round, or a dashed border. Few
+// are, and without all that the others are cheaper.
 override FANCY: bool;
 
 struct BoxInstance {
@@ -24,7 +25,9 @@ struct BoxInstance {
     @location(6) clip: vec4<f32>,
     // border width, clip radius, arc start and length in turns (0: no arc;
     // 2 to 5: a line across the box, see `sd_line`; 6 to 8: a gradient to
-    // the right, the bottom right and the bottom left)
+    // the right, the bottom right and the bottom left; from 9 on 8 and a bit
+    // for each round corner, 16 to 48 for such a gradient, 64 or 128 for a
+    // dashed or dotted border)
     @location(7) extra: vec4<f32>,
     // left, top, right, bottom of the part to leave out
     @location(8) middle: vec4<f32>,
@@ -46,6 +49,7 @@ struct VertexOut {
     // Border width, clip radius.
     @location(8) @interpolate(flat) extra: vec2<f32>,
     // Arc start and length, 16 bits each: GPUs pass on 31 numbers at most.
+    // Without a length it is `extra.w`, if that is more than a line's.
     @location(9) @interpolate(flat) arc: u32,
 };
 
@@ -91,6 +95,19 @@ fn sd_line(p: vec2<f32>, half: vec2<f32>, kind: f32) -> f32 {
         last = next;
     }
     return best;
+}
+
+// Whether `p`, on the border of a box, is on a dash (1) or between two (0). They
+// are as long as makes both ends of a side a dash.
+fn dash(p: vec2<f32>, half: vec2<f32>, border: f32, dots: bool) -> f32 {
+    let far = half - abs(p);
+    let across = far.y < far.x;
+    let long = 2.0 * select(half.y, half.x, across);
+    let at = select(p.y, p.x, across) + long * 0.5;
+    let one = border * select(3.0, 1.0, dots);
+    let step = (long - one) / max(round((long - one) / (border * select(5.0, 2.0, dots))), 1.0);
+    let off = abs(at - one * 0.5 - step * round((at - one * 0.5) / max(step, 0.001)));
+    return 1.0 - smoothstep(-0.5, 0.5, off - one * 0.5);
 }
 
 // Two numbers from 0 to 1 in one, and back. WGSL has functions for it, but
@@ -171,9 +188,9 @@ fn vs_main(@builtin(vertex_index) v_idx: u32, inst: BoxInstance) -> VertexOut {
     // A line has no arc and no corners: its kind goes in the radius.
     let line = inst.extra.w > 1.5 && inst.extra.w < 5.5;
     out.arc = select(in_one(inst.extra.zw), 0u, line || inst.extra.w == 0.0);
-    // Nor has a gradient: its way goes in the start, with no length.
+    // Nor has a gradient or the like, whose kind goes there instead.
     if (inst.extra.w > 5.5) {
-        out.arc = in_one(vec2<f32>((9.0 - inst.extra.w) / 4.0, 0.0));
+        out.arc = u32(inst.extra.w + 0.5);
     }
     out.style.x = select(inst.style.x, -inst.extra.w, line);
     return out;
@@ -181,19 +198,35 @@ fn vs_main(@builtin(vertex_index) v_idx: u32, inst: BoxInstance) -> VertexOut {
 
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
-    let radius = min(max(in.style.x, 0.0), min(in.half_size.x, in.half_size.y));
+    var radius = min(max(in.style.x, 0.0), min(in.half_size.x, in.half_size.y));
     let border = in.extra.x;
+    // A gradient (1 to 3), and from 4 on dashes (4) or dots (8).
+    var kind = 0u;
+    if (FANCY && in.arc > 5u && in.arc < 0x10000u) {
+        kind = in.arc - 5u;
+        if (in.arc > 8u) {
+            kind = (in.arc - 8u) >> 4u;
+            let low = select(0u, 2u, in.local_pos.y > 0.0);
+            let side = select(0u, 1u, in.local_pos.x > 0.0);
+            // From the top left, clockwise.
+            let corner = select(side, 3u - side, low > 0u);
+            radius = select(0.0, radius, (((in.arc - 8u) >> corner) & 1u) == 1u);
+        }
+    }
 
     let d_box = sd_rounded_box(in.local_pos, in.half_size, radius);
     let box_alpha = 1.0 - smoothstep(-0.5, 0.5, d_box);
 
-    let arc = two_of(in.arc);
+    var arc = vec2<f32>(0.0);
+    if (FANCY) {
+        arc = two_of(in.arc);
+    }
     let at = clamp((in.local_pos + in.half_size) / (in.half_size * 2.0), vec2<f32>(0.0), vec2<f32>(1.0));
     var t = at.y;
-    if (FANCY && arc.y == 0.0 && arc.x > 0.1) {
-        if (arc.x > 0.6) {
+    if (FANCY && (kind & 3u) > 0u) {
+        if ((kind & 3u) == 1u) {
             t = at.x;
-        } else if (arc.x > 0.4) {
+        } else if ((kind & 3u) == 2u) {
             t = (at.x + at.y) * 0.5;
         } else {
             t = (1.0 - at.x + at.y) * 0.5;
@@ -210,7 +243,10 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
         let stroke = premul(in.border_color) * (1.0 - smoothstep(-0.5, 0.5, d_arc)) * drawn;
         fill = stroke + fill * (1.0 - stroke.a);
     } else if (border > 0.0) {
-        let inside = 1.0 - smoothstep(-0.5, 0.5, d_box + border);
+        var inside = 1.0 - smoothstep(-0.5, 0.5, d_box + border);
+        if (FANCY && kind > 3u) {
+            inside = 1.0 - (1.0 - inside) * dash(in.local_pos, in.half_size, border, kind > 7u);
+        }
         fill = mix(premul(in.border_color), fill, inside);
     }
     fill = fill * box_alpha;

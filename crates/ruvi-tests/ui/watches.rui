@@ -1,0 +1,80 @@
+<!-- @scroll, @resize and @visible, and scrolling from a store. -->
+<import src="ruvi:theme" />
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 10000)]
+    pub rows: Vec<Row>,
+    pub y: f32,
+    pub max: f32,
+    pub size: f32,
+    pub down: bool,
+    pub turn: f32,
+    pub inner: f32,
+    pub told: i32,
+    pub w: f32,
+    pub h: f32,
+    pub sizes: i32,
+    pub tall: bool,
+    pub end: bool,
+    pub seen: Vec<i32>,
+    #[ruvi(default = 20.0)]
+    pub grow: f32,
+    pub wild: bool,
+    pub flips: i32,
+    pub narrow: bool,
+    pub on: i32,
+    pub left: i32,
+    pub row_on: i32,
+}
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub n: i32,
+}
+impl Page {
+    pub fn init(&mut self) {
+        self.rows = (0..1000).map(|n| Row { n }).collect();
+    }
+    pub fn scrolled(&mut self, y: f32, down: bool, turn: f32) {
+        self.told += 1;
+        (self.y, self.down, self.turn) = (y, down, turn);
+    }
+    pub fn sized(&mut self, w: f32, h: f32) {
+        self.sizes += 1;
+        (self.w, self.h) = (w, h);
+    }
+    pub fn seen(&mut self, i: usize, on: bool) {
+        let n = self.rows[i].n;
+        self.seen.retain(|x| *x != n);
+        if on {
+            self.seen.push(n);
+        }
+    }
+    pub fn flip(&mut self) {
+        self.flips += 1;
+        self.narrow = !self.narrow;
+    }
+    pub fn top(&mut self) {
+        ruvi::scroll_around(0.0);
+    }
+    pub fn to(&mut self) {
+        ruvi::scroll_to("list", 300.0);
+    }
+}
+</rscript>
+<template title="watches" width="600" height="400" bg="$bg">
+    <row class="h-screen">
+        <scroll id="list" class="w-40 h-full" @scroll="page.scrolled($event.y, $event.down, $event.turn); page.max = $event.max; page.size = $event.size">
+            <box id="mark" @scroll="page.inner = $event.y" class="h-10" @click="page.top"><text class="text-white">top</text></box>
+            <row v-for="(r, i) in page.rows" virtual class="h-8" @visible="page.seen(i, $event)" @mouseenter="page.row_on = r.n"><text class="text-white">row {{ r.n }}</text></row>
+            <box @visible="page.end = $event" class="h-0" />
+        </scroll>
+        <col class="flex-1">
+            <box id="sized" class="w-1/2" :height="page.tall ? 80 : 40" @resize="page.sized($event.w, $event.h)" />
+            <box id="grows" :height="page.grow" @resize="$event.h < 60 && page.grow = $event.h + 10" />
+            <box v-if="page.wild" class="h-5" :width="page.narrow ? 50 : 60" @resize="page.flip" />
+            <box id="over" class="h-10" @mouseenter="page.on += 1" @mouseleave="page.left += 1"><box id="inner" class="h-5 w-20" @click="page.on += 100" /></box>
+            <box id="to" @click="page.to"><text class="text-white">to</text></box>
+        </col>
+    </row>
+</template>

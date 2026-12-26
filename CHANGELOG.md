@@ -7,6 +7,11 @@
 - Content given to a component that has no `<slot />` is an error. Before, it silently wasn't there.
 - A wrong key in the `#[ruvi(...)]` of a prop is an error.
 - `ruvi::Event::Hover` may come after a layout, when what is under the pointer moved.
+- The items of a `v-for` in a grid flow on with the grid's other children.
+- An attribute that can't differ between window widths is an error with `md:` and the like.
+- `mx-auto` and `m-auto` are real automatic margins.
+- `View::set_scrolled` takes both axes.
+- In light mode, the default `thumb-color` of a slider is the brand color.
 
 ### Runs in a browser
 
@@ -29,6 +34,15 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - **Lists, trees, timelines, splitters, cards**: icons, `dense`, `disable`, more slots; panes above each other; cards whose parts go below each other on a phone.
 - All of them are tested down to 320 pixels, and with the keyboard and a screen reader's actions.
 
+### Layout and grid
+
+- **`<layout>` as in Quasar**: a left and a right drawer at once, `mini` drawers with icons only, a `breakpoint` of your own, a header and a footer that hide while you scroll (`reveal`), and `view="hHh LpR fFf"`. A `<layout>` with only what 0.2.0 had looks as before.
+- New: **page-sticky**, **page-scroller** (back to the top) and **bar**.
+- **Grid**: `col-start-*`, `order-*`, `row-span-*`, `grid-cols-[200px_1fr]`, rows and columns in reverse.
+- **Classes**: single corners, dashed and dotted borders, `divide-*`, `ring-*`, `tracking-*`, `z-*`, `sticky`, `fixed`, `translate-*`, `scale-*`, `cursor-*`, `max-md:`, `min-[900px]:`, `landscape:` and `portrait:`.
+- **Events**: `@scroll`, `@resize`, `@visible`, `@mouseenter` and `@mouseleave`; `ruvi::scroll_to(id, y)` and `ruvi::scroll_around(y)` for stores.
+- [Layout and grid](docs/layout-grid.md) explains all of it, with live examples.
+
 ### Language
 
 - **Named slots, as in Vue**: `<slot name="header">`, `<template #header>`, `v-if="$slots.header"`, and slots that hand values over, `<template #row="{ item }">`.
@@ -39,10 +53,22 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - Misspelled props, events and components: the error names the closest one.
 - `ruvi::reveal(id, top, bottom)` scrolls a `<scroll>` just enough to show a part of it.
 
+### Dark, light, and your own look
+
+- **Dark and light mode**: `<theme mode="auto">` in a `<style>` follows the system, `ruvi::theme::set(Mode::Light)` changes it while the app runs, and a color has a value for each mode: `<color name="bg" value="#0b1020" light="#f5f7fb"/>`. Without a `<theme>` an app is dark, as before. New apps are `auto`.
+- **For one mode**: `dark:bg-line` and `light:shadow-card`, `light-dark(#fff, #000)`, and `is_dark()`.
+- **Brand colors at run time**: `ruvi::theme::set_color("primary", color)`. All that is made of it follows, and the text on it stays readable.
+- **The kit has a light palette**: text has a contrast of at least 4.5 on its backgrounds. The colors its components had as numbers are tokens now: `line-field`, `line-hover`, `wash`, `on-dark` and `knob-on`.
+- **`<font name="sans" src="Inter.ttf"/>`**: the app's own font, in the binary.
+- **`<defaults for="notify" position="bottom"/>`**: props for every use of a component that doesn't say.
+- A token can name another one, `value="$primary"`, and an opacity goes in expressions and attributes too: `$primary/20`.
+- The kit's `accent`, `on-accent`, `ok`, `warn` and `danger` follow `primary`, `on-primary`, `positive`, `warning` and `negative`. **If you redeclared one of these five and not the other name, the other name now follows it**; declare it to keep its color.
+- [Your look](docs/theming.md) explains all of it.
+
 ### `ruvi dev`
 
 - **It leaves the computer usable while it builds**: the lowest priority, at most half the cores, and one job for every 2 GB of free memory. `-j`, `CARGO_BUILD_JOBS` and `RUVI_DEV_NICE` change that. Quick saves are one build, and a new save stops the build of an old one.
-- **The tools window is new**, and usable from 480 pixels: elements as a tree that folds, with their props, events and box model; state that is edited in place, also as JSON; events with the values before and after, and a way back to each; errors with their source; why each frame was drawn; outlines, slow motion and window widths.
+- **The tools window is new**, and usable from 480 pixels: elements as a tree that folds, with their props, events and box model; state that is edited in place, also as JSON; events with the values before and after, and a way back to each; errors with their source; why each frame was drawn; outlines, slow motion, dark and light mode, and window widths. A color shows the token it is.
 - First support for Windows. It compiles there, but nobody has tried it yet.
 - An app that waits in a debugger no longer blocks it, and an app no longer stays frozen when `ruvi dev` quits.
 - `ruvi new`: the app's release builds are smaller, as below.
@@ -55,6 +81,8 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 
 ### Fixed
 
+- Text in a `<scroll>` inside an `overflow-hidden` box vanished after scrolling.
+- A long `<toolbar>` title shared its room with a `<space/>` next to it.
 - A crash with text that has a paragraph separator (U+2029).
 - The caret in right-to-left text, in emoji of several parts and after a carriage return.
 - Computers that only have OpenGL 3.3: a shader needed 4.2.
@@ -66,6 +94,7 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 
 - Release builds are 13 to 15% smaller, and a typical frame takes as long as before: the libraries that hardly matter for speed are built for size. New apps have this; for yours, copy the `[profile.release]` parts from the `Cargo.toml` of a new one.
 - The dev tools' code is no longer in release builds.
+- File dialogs and screen readers are the features `dialogs` and `screen-readers`, on by default, for apps that want to be without them.
 - The biggest example, `mission-control`, uses 9 MB less memory of its own.
 - Memory used to send a big frame to the GPU is given back.
 - A hidden window isn't drawn.

@@ -26,8 +26,8 @@ pub struct ConfirmButton {
 
 <template>
     <row class="w-fit gap-2">
-        <action-button v-if="!asking" :label="label" @click="asking = true" tone="#f8717126" fg="$danger" />
+        <action-button v-if="!asking" :label="label" @click="asking = true" tone="$danger/15" fg="$danger" />
         <action-button v-if="asking" :label="ask" @click="asking = false; $emit('confirmed')" tone="$danger" />
-        <action-button v-if="asking" label="No" @click="asking = false" tone="#ffffff12" fg="$text" />
+        <action-button v-if="asking" label="No" @click="asking = false" tone="$wash/7" fg="$text" />
     </row>
 </template>

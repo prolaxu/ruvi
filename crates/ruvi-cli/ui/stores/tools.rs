@@ -76,6 +76,8 @@ pub struct Tools {
     pub outlines: bool,
     pub redraws: bool,
     pub slowly: bool,
+    /// `dark` or `light`; empty for what the app itself says.
+    pub mode: String,
     /// The size of the app's window.
     pub window: String,
 
@@ -650,6 +652,12 @@ impl Tools {
         self.slowly = !self.slowly;
         let speed = if self.slowly { SLOWLY } else { 1.0 };
         self.tell([("do", "speed".into()), ("to", speed.into())]);
+    }
+
+    /// Shows the app in this mode, or in its own again.
+    pub fn show_mode(&mut self, mode: &str) {
+        self.mode = if self.mode == mode { "" } else { mode }.into();
+        self.tell([("do", "mode".into()), ("to", self.mode.clone().into())]);
     }
 
     /// Makes the app's window this wide, as a phone or a tablet is.

@@ -1,4 +1,5 @@
 <import src="ruvi:kit/layout/layout" />
+<import src="ruvi:kit/layout/page-sticky" />
 
 <rscript>
 #[derive(ruvi::Store)]
@@ -6,12 +7,21 @@ pub struct Page {
     pub tall: bool,
     pub other: bool,
     pub bare: bool,
+    /// Which of the ones with drawers of tests/frames.rs shows, if any.
+    pub kind: String,
+    #[ruvi(default = true)]
+    pub left: bool,
+    #[ruvi(default = true)]
+    pub right: bool,
+    pub mini: bool,
+    pub shown: String,
+    pub up: i32,
 }
 </rscript>
 
 <template title="layout">
     <col>
-        <layout v-if="!page.other && !page.bare" drawer-width="300">
+        <layout v-if="!page.other && !page.bare && page.kind == ''" drawer-width="300">
             <template #header><text>Header</text></template>
             <template #drawer><text>Drawer</text></template>
             <text>Page</text>
@@ -19,11 +29,65 @@ pub struct Page {
             <text>End</text>
             <template #footer><text>Footer</text></template>
         </layout>
-        <layout v-if="page.other" drawer-width="300" drawer-side="right" bordered>
+        <layout v-if="page.other && page.kind == ''" drawer-width="300" drawer-side="right" bordered>
             <template #header><text>Head</text></template>
             <template #drawer><text>Right</text></template>
             <text>Main</text>
         </layout>
-        <layout v-if="page.bare"><text>Only a page</text></layout>
+        <layout v-if="page.bare && page.kind == ''"><text>Only a page</text></layout>
+        <layout v-if="page.kind == 'both'" v-model:left="page.left" v-model:right="page.right" :left-mini="page.mini" :right-mini="page.mini" left-width="200" right-width="250" right-breakpoint="1100" mini-to-overlay bordered>
+            <template #header><box id="both_head" class="h-12"><text>Head</text></box></template>
+            <template #left="{ over, mini }"><box id="both_left" class="h-10" @click="page.up += 1; over && page.left = false"><text v-if="mini">small</text><text>Left</text></box></template>
+            <template #right><box id="both_right" class="h-10"><text>Right</text></box></template>
+            <box id="both_body" class="h-[2000]"><text>Body</text></box>
+            <template #footer><box id="both_foot" class="h-8"><text>Foot</text></box></template>
+        </layout>
+        <layout v-if="page.kind == 'reveal'" left-width="200" header-reveal footer-reveal reveal-offset="150" header-elevated footer-elevated @reveal="page.shown = $event ? 'back' : 'away'">
+            <template #header><box id="reveal_head" class="h-12"><text>Head</text></box></template>
+            <template #left><box id="reveal_left" class="h-10"><text>Left</text></box></template>
+            <box id="reveal_body" class="h-[2000]"><text>Body</text></box>
+            <page-sticky position="top-left" offset-x="10" offset-y="5"><box id="reveal_top" class="size-5" /></page-sticky>
+            <page-sticky offset-x="10" offset-y="5"><box id="reveal_low" class="size-5" /></page-sticky>
+            <template #footer><box id="reveal_foot" class="h-8"><text>Foot</text></box></template>
+        </layout>
+        <layout v-if="page.kind == 'corners'" view="lHr LpR lFf" left-width="200" right-width="250">
+            <template #header><box id="corners_head" class="h-12"><text>Head</text></box></template>
+            <template #left><box id="corners_left" class="h-10"><text>Left</text></box></template>
+            <template #right><box id="corners_right" class="h-10"><text>Right</text></box></template>
+            <box id="corners_body" class="h-[2000]"><text>Body</text></box>
+            <template #footer><box id="corners_foot" class="h-8"><text>Foot</text></box></template>
+        </layout>
+        <layout v-if="page.kind == 'moves'" view="hhh lpR lff" left-width="200" right-width="250">
+            <template #header><box id="moves_head" class="h-12"><text>Head</text></box></template>
+            <template #left><box id="moves_left" class="h-10"><text>Left</text></box></template>
+            <template #right><box id="moves_right" class="h-10"><text>Right</text></box></template>
+            <box id="moves_body" class="h-[2000]"><text>Body</text></box>
+            <page-sticky position="top-right" offset-x="10" offset-y="5"><box id="moves_top" class="size-5" /></page-sticky>
+            <page-sticky position="bottom-left"><box id="moves_low" class="size-5" /></page-sticky>
+            <template #footer><box id="moves_foot" class="h-8"><text>Foot</text></box></template>
+        </layout>
+        <layout v-if="page.kind == 'over'" v-model:left="page.left" v-model:right="page.right" left-overlay left-behavior="desktop" right-behavior="mobile" left-width="200" right-width="250" drawer-elevated>
+            <template #left><box id="over_left" class="h-10" @click="page.up += 1"><text>Left</text></box></template>
+            <template #right><box id="over_right" class="h-10"><text>Right</text></box></template>
+            <box id="over_body" class="h-[2000]" @click="page.up += 100"><text>Body</text></box>
+        </layout>
+        <layout v-if="page.kind == 'mini'" left-mini right-mini left-width="200" right-width="250" mini-width="40" right-overlay left-aria-label="Pages" right-aria-label="Notes">
+            <template #left><box id="mini_left" class="h-10"><text>Left</text></box></template>
+            <template #left-mini><box id="mini_small" class="size-5" /></template>
+            <template #right><box id="mini_right" class="h-10"><text>Right</text></box></template>
+            <template #right-mini><box id="mini_little" class="size-5" /></template>
+            <box id="mini_body" class="h-[2000]"><text>Body</text></box>
+        </layout>
+        <box v-if="page.kind == 'inside'" id="inside_card" class="h-80 w-[500]">
+            <layout container persistent v-model:left="page.left" left-width="200" left-breakpoint="600">
+                <template #left><box id="inside_left" class="h-10"><text>Left</text></box></template>
+                <box id="inside_body" class="h-[2000]"><text>Body</text></box>
+            </layout>
+        </box>
+        <layout v-if="page.kind == 'old'" header-reveal drawer-side="right">
+            <template #header><box id="old_head" class="h-12"><text>Head</text></box></template>
+            <template #drawer><box id="old_right" class="h-10"><text>Right</text></box></template>
+            <box id="old_body" class="h-[2000]"><text>Body</text></box>
+        </layout>
     </col>
 </template>

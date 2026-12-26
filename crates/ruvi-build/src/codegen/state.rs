@@ -116,6 +116,8 @@ impl Gen {
 
         self.line("/// What the UI showed last, to find what changed.");
         self.line("#[derive(Clone)]");
+        // A store can be all methods, like one that only sets the theme.
+        self.line("#[allow(dead_code)]");
         self.line("struct RuviPrev {");
         fields(self, "");
         if !ui.inputs.is_empty() {
@@ -172,7 +174,10 @@ impl Gen {
         }
         if ui.anchors() {
             self.line("    /// How far each overlay's anchor has been scrolled.");
-            self.line(format!("    ruvi_scrolled: [f32; {}],", ui.overlays.len()));
+            self.line(format!(
+                "    ruvi_scrolled: [[f32; 2]; {}],",
+                ui.overlays.len()
+            ));
         }
         if ui.overlays.iter().any(|o| o.list.is_some()) {
             let n = ui.overlays.len();
@@ -250,7 +255,7 @@ impl Gen {
         }
         if ui.anchors() {
             self.line(format!(
-                "            ruvi_scrolled: [0.0; {}],",
+                "            ruvi_scrolled: [[0.0; 2]; {}],",
                 ui.overlays.len()
             ));
         }
@@ -434,6 +439,13 @@ impl Gen {
         self.image_fn(ui);
         self.aria_fn(ui);
         self.effects_fn(ui);
+        self.line("    fn restyle(&mut self) {");
+        if !self.fixed(ui).is_empty() {
+            self.line("        self.ruvi_start();");
+        }
+        self.line(format!("        self.ruvi_apply(&[true; {n}]);"));
+        self.line("        self.ruvi_dirty = true;");
+        self.line("    }");
         self.window_fns(ui);
         self.popup_fns(ui);
         self.background(ui);
@@ -446,8 +458,8 @@ impl Gen {
             self.line("    }");
         }
         if ui.anchors() {
-            self.line("    fn set_scrolled(&mut self, layer: usize, y: f32) {");
-            self.line("        self.ruvi_scrolled[layer] = y;");
+            self.line("    fn set_scrolled(&mut self, layer: usize, by: [f32; 2]) {");
+            self.line("        self.ruvi_scrolled[layer] = by;");
             self.line("    }");
         }
         self.key(ui);

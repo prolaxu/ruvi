@@ -1,0 +1,15 @@
+<import src="ruvi:theme" />
+
+<template title="Twelve columns" height="330">
+    <box class="p-4">
+        <box class="grid grid-cols-12 gap-3">
+            <box class="col-span-12 p-3 rounded-lg bg-accent/20"><text>12</text></box>
+            <box class="col-span-12 sm:col-span-8 p-3 rounded-lg bg-surface-2"><text>12, then 8</text></box>
+            <box class="col-span-12 sm:col-span-4 p-3 rounded-lg bg-surface-2"><text>12, then 4</text></box>
+            <box class="col-span-6 md:col-span-3 p-3 rounded-lg bg-surface-2"><text>6, then 3</text></box>
+            <box class="col-span-6 md:col-span-3 p-3 rounded-lg bg-surface-2"><text>6, then 3</text></box>
+            <box class="col-span-6 md:col-span-3 p-3 rounded-lg bg-surface-2"><text>6, then 3</text></box>
+            <box class="col-span-6 md:col-span-3 p-3 rounded-lg bg-surface-2"><text>6, then 3</text></box>
+        </box>
+    </box>
+</template>

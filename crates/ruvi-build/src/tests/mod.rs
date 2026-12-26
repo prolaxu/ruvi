@@ -4,6 +4,7 @@
 use crate::model::*;
 use crate::{compile_str, parse, Error};
 
+mod classes;
 mod components;
 mod fields;
 mod lists;
@@ -13,6 +14,7 @@ mod slots;
 mod stores;
 mod styles;
 mod syntax;
+mod themes;
 
 fn ui(src: &str) -> Ui {
     parse::parse(src, "test.rui").unwrap_or_else(|e| panic!("{e}"))
@@ -20,6 +22,12 @@ fn ui(src: &str) -> Ui {
 
 fn code(src: &str) -> String {
     compile_str(src, "test.rui").unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// The numbers of a color as written: one of a token is off by less than a
+/// screen can show, see `theme.rs`.
+fn plain(c: [f32; 4]) -> [f32; 4] {
+    c.map(|v| (v * 25500.0).round() / 25500.0)
 }
 
 /// The message and line of a schema error.

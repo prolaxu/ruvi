@@ -1,0 +1,26 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = true)]
+    pub mini: bool,
+}
+</rscript>
+
+<template title="A mini drawer" height="320">
+    <layout :left-mini="page.mini" mini-to-overlay bordered left-width="190" left-behavior="desktop">
+        <template #header>
+            <toolbar>
+                <btn flat round dense icon="menu" aria-label="Icons only" @click="page.mini = !page.mini" />
+                <toolbar-title title="Files" />
+            </toolbar>
+        </template>
+        <template #left>
+            <item clickable active><item-section avatar><icon name="home" /></item-section><item-label label="Home" /></item>
+            <item clickable><item-section avatar><icon name="folder" /></item-section><item-label label="Projects" /></item>
+            <item clickable><item-section avatar><icon name="star" /></item-section><item-label label="Starred" /></item>
+        </template>
+        <page><heading title="Home" sub="Point at the icons: the drawer opens over the page" /></page>
+    </layout>
+</template>

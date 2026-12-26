@@ -64,6 +64,16 @@ impl Scroll {
         };
     }
 
+    /// Where it is on its way to.
+    pub fn drawn_to(&self) -> f32 {
+        self.target
+    }
+
+    /// How much of the content shows.
+    pub fn view(&self) -> f32 {
+        self.view_h
+    }
+
     pub fn max(&self) -> f32 {
         self.max
     }
@@ -174,7 +184,7 @@ impl Scroll {
         let long = (along * along / self.content_h).max(24.0).min(along);
         let at = (along - long) * self.offset / self.max + 3.0;
         let long = (long - 6.0).max(4.0);
-        let c = [1.0, 1.0, 1.0, alpha];
+        let c = bar_color(alpha);
         Some(BoxInstance {
             rect: match sideways {
                 true => [ax + at, ay + ah - 7.0, long, 4.0],
@@ -225,7 +235,7 @@ impl Scroll {
             let alpha = 0.45 * (self.bar_left / BAR_FADE).min(1.0);
             let h = (self.view_h * self.view_h / self.content_h).max(32.0);
             let y = (self.view_h - h) * self.offset / self.max;
-            let c = [1.0, 1.0, 1.0, alpha];
+            let c = bar_color(alpha);
             boxes.push(BoxInstance {
                 rect: [view_w - 9.0, y + 3.0, 5.0, h - 6.0],
                 bg_color_start: c,
@@ -234,6 +244,14 @@ impl Scroll {
                 ..Default::default()
             });
         }
+    }
+}
+
+/// Light on a dark app, and dark on a light one.
+fn bar_color(alpha: f32) -> [f32; 4] {
+    match crate::theme::is_dark() {
+        true => [1.0, 1.0, 1.0, alpha],
+        false => [0.0, 0.0, 0.0, alpha],
     }
 }
 

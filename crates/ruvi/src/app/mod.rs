@@ -18,13 +18,14 @@ mod bench;
 // Nothing in a browser starts it.
 #[cfg_attr(target_family = "wasm", allow(dead_code))]
 mod link;
+mod reader;
 mod snapshot;
 pub(crate) mod system;
 pub(crate) use snapshot::shoot;
 mod view;
 mod window;
 
-pub use view::{Drag, Effects, View};
+pub use view::{Drag, Effects, Notice, View};
 #[cfg(target_family = "wasm")]
 pub(crate) use window::serve;
 pub(crate) use window::{shell, Win};

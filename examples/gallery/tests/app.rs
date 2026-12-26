@@ -164,6 +164,30 @@ fn overlays_open_and_close() {
 }
 
 #[test]
+fn all_of_it_can_be_read_in_both_modes() {
+    for width in [390.0, 1100.0] {
+        let mut s = Screen::with_size(ui::UiState::new(), width, 9000.0);
+        for mode in ["dark", "light"] {
+            ruvi::theme::set(mode.parse().expect("a mode"));
+            s.update();
+            let all = s.issues();
+            let hard: Vec<_> = all.iter().filter(|i| i.kind == "contrast").collect();
+            assert!(hard.is_empty(), "{mode}: {hard:#?}");
+        }
+    }
+}
+
+#[test]
+fn the_button_in_the_header_changes_the_mode() {
+    let mut s = Screen::new(ui::UiState::new());
+    assert!(ruvi::theme::is_dark());
+    s.reader_press("Dark or light");
+    assert!(!ruvi::theme::is_dark());
+    s.reader_press("Dark or light");
+    assert!(ruvi::theme::is_dark());
+}
+
+#[test]
 fn every_component_is_shown() {
     let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut page = String::new();
@@ -210,6 +234,7 @@ fn the_sidebar_switches_sections() {
         ("Virtual list", "Row 0"),
         ("Display", "Saved a moment ago"),
         ("Navigation", "Overview panel"),
+        ("Layout", "Window"),
         ("Overlays", "Confirm"),
         ("Data", "Mathematician"),
     ];

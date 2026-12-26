@@ -153,6 +153,15 @@ pub struct Edges {
     pub left: f32,
 }
 
+impl Edges {
+    pub const NONE: Edges = Edges {
+        top: 0.0,
+        right: 0.0,
+        bottom: 0.0,
+        left: 0.0,
+    };
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Width {
     /// Fills the available width; flexible in a row.
@@ -210,6 +219,73 @@ pub enum Align {
     Start,
     Center,
     End,
+    /// Their first lines of text on one line, in a row.
+    Baseline,
+}
+
+/// A column of a grid.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Track {
+    Px(f32),
+    Percent(f32),
+    /// `1fr`: so many shares of what the others leave.
+    Share(f32),
+    /// As wide as the widest thing in it.
+    Auto,
+}
+
+/// Where a child goes among the others.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cell {
+    /// `col-span-2`: the cells of a grid it takes.
+    pub span: usize,
+    /// `col-start-3`: the column it starts in; 0 is the next free one.
+    pub start: usize,
+    /// `col-offset-2`: the cells left free before it.
+    pub offset: usize,
+    /// `row-span-2`: the lines of a grid it takes.
+    pub rows: usize,
+    /// `order-2`: after those with less, whatever comes first in the file.
+    pub order: i32,
+    /// `mt-auto`, `mr-auto`, `mb-auto` and `ml-auto`: it takes the room that
+    /// is left on that side.
+    pub auto: [bool; 4],
+    /// `shrink` and `shrink-0`: whether it gives way in a full row.
+    pub shrink: Option<bool>,
+}
+
+/// What an element holds on to while the page scrolls.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Stay {
+    /// It scrolls with the rest.
+    #[default]
+    No,
+    /// `fixed`: its place in what the `<scroll>` around it, or the window,
+    /// shows.
+    Fixed,
+    /// `sticky`: it stops so far from the top or the bottom of that, as long
+    /// as the box `within` around it is in view.
+    Sticky {
+        top: Option<f32>,
+        bottom: Option<f32>,
+        within: Option<usize>,
+    },
+}
+
+/// `@scroll`, `@resize`, `@visible` and the like: what `ruvi::Watches` calls it, an id
+/// of its own, and the handler.
+pub type Watch = (&'static str, String, Action);
+
+impl Cell {
+    pub const ONE: Cell = Cell {
+        span: 1,
+        start: 0,
+        offset: 0,
+        rows: 1,
+        order: 0,
+        auto: [false; 4],
+        shrink: None,
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -239,6 +315,10 @@ pub struct Node {
     pub alts: Vec<(f32, Node)>,
     /// `left`, `top`, `right` and `bottom`: out of the flow.
     pub free: Option<(Spot, Spot)>,
+    /// `fixed`: `free` is a place in what the `<scroll>` around it shows.
+    pub fixed: bool,
+    /// `translate-x`, `translate-y` and `scale`.
+    pub moves: Option<Box<[Expr; 3]>>,
     /// `flex-1`: takes what is left over, in a row or a column.
     pub grow: bool,
     /// A label with `text-center` or `text-right` in a column: it takes all
@@ -246,8 +326,7 @@ pub struct Node {
     pub wide: bool,
     /// `self-center`: its place across what it is in.
     pub align_self: Option<Align>,
-    /// `col-span-2`: the cells of a grid it takes.
-    pub span: usize,
+    pub cell: Cell,
     /// Box and label index ranges of this subtree.
     pub boxes: (usize, usize),
     pub texts: (usize, usize),
@@ -261,6 +340,54 @@ pub enum NodeKind {
 }
 
 impl Node {
+    /// How [`Node::EMPTY`] lays out what is in it.
+    pub fn stack(self) -> Container {
+        match self.kind {
+            NodeKind::Container(c) => c,
+            _ => Node::EMPTY.stack(),
+        }
+    }
+
+    /// Holds nothing, and is as wide as what it is in.
+    pub const EMPTY: Node = Node {
+        kind: NodeKind::Container(Container {
+            row: false,
+            wrap: false,
+            gap: 0.0,
+            line_gap: 0.0,
+            cols: 0,
+            tracks: Vec::new(),
+            least: 0.0,
+            reverse: false,
+            justify: Justify::Start,
+            align: Align::Start,
+            padding: Edges::NONE,
+            bind_gap: None,
+            bind_padding: None,
+            box_index: None,
+            children: Vec::new(),
+        }),
+        margin: Edges::NONE,
+        width: Width::Auto,
+        height: Height::Auto,
+        min_width: 0.0,
+        max_width: None,
+        min_height: 0.0,
+        max_height: None,
+        show: None,
+        hidden: false,
+        alts: Vec::new(),
+        free: None,
+        fixed: false,
+        moves: None,
+        grow: false,
+        wide: false,
+        align_self: None,
+        cell: Cell::ONE,
+        boxes: (0, 0),
+        texts: (0, 0),
+    };
+
     /// It and its `md:...` variants, without what is in them.
     pub fn alone(&self) -> Vec<(f32, Node)> {
         let more = self.alts.iter().map(|(from, n)| (*from, n.bare()));
@@ -273,6 +400,7 @@ impl Node {
                 children: Vec::new(),
                 bind_gap: c.bind_gap.clone(),
                 bind_padding: c.bind_padding.clone(),
+                tracks: c.tracks.clone(),
                 ..*c
             }),
             NodeKind::Text(t) => NodeKind::Text(*t),
@@ -285,6 +413,8 @@ impl Node {
             show: None,
             alts: Vec::new(),
             free: self.free.clone(),
+            fixed: self.fixed,
+            moves: self.moves.clone(),
             ..*self
         }
     }
@@ -316,6 +446,8 @@ pub struct ListNode {
     pub wrap: bool,
     /// In the cells of a grid.
     pub grid: bool,
+    /// From the right to the left, or from the bottom up.
+    pub reverse: bool,
     pub gap: f32,
     pub line_gap: f32,
     pub align: Align,
@@ -404,6 +536,12 @@ pub struct Container {
     pub line_gap: f32,
     /// A grid's columns; 0 when it isn't one.
     pub cols: usize,
+    /// How wide each is, if they aren't all as wide.
+    pub tracks: Vec<Track>,
+    /// `grid-fit-60`: as many columns as fit when each is at least so wide.
+    pub least: f32,
+    /// From the right to the left, or from the bottom up.
+    pub reverse: bool,
     pub justify: Justify,
     pub align: Align,
     pub padding: Edges,
@@ -785,6 +923,20 @@ pub struct GenBox {
     pub line: Option<Expr>,
     /// Placed by `left` and `top`, so it can cover what comes before it.
     pub raised: bool,
+    /// The corners that are round, from the top left clockwise, a bit for
+    /// each. `None`: all.
+    pub corners: Option<u8>,
+    /// `border-dashed` is 1, `border-dotted` 2.
+    pub dash: u8,
+    pub stay: Stay,
+    /// `z-10`: over what has less.
+    pub z: u16,
+    /// `translate-x`, `translate-y` and `scale`: drawn away from where it is
+    /// laid out.
+    pub moves: Option<Box<[Expr; 3]>>,
+    /// `cursor-grab`: a `winit::window::CursorIcon`.
+    pub cursor: Option<&'static str>,
+    pub watches: Vec<Watch>,
     /// `:disabled`: takes no input while this holds.
     pub off: Option<Expr>,
     /// `@keydown.left="..."`: an id of their own, and each key's handler.
@@ -920,6 +1072,12 @@ pub struct Ui {
     pub focus_color: [f32; 4],
     /// The window's `no-ripple` and `no-animation`.
     pub no_effects: [Expr; 2],
+    /// Every color token, those that classes and expressions made too.
+    pub tokens: Vec<crate::theme::Token>,
+    /// `dark`, `light` or `auto`, if a `<style>` says.
+    pub mode: Option<String>,
+    /// The app's own fonts: whether it is for `font-mono`, and the file.
+    pub fonts: Vec<(bool, std::path::PathBuf)>,
     /// Color tokens in declaration order, exported as `colors::NAME`.
     pub colors: Vec<(String, [f32; 4])>,
     pub stores: Vec<Store>,
@@ -985,6 +1143,22 @@ impl Ui {
     /// Whether anything can be disabled.
     pub fn any_off(&self) -> bool {
         self.boxes.iter().any(|b| b.off.is_some())
+    }
+
+    /// The boxes that move after the layout, or what is in them does, with the
+    /// labels in them: `<scroll>`s, and what is `sticky`, `fixed` or moved.
+    pub fn moving(&self) -> impl Iterator<Item = (usize, (usize, usize))> + '_ {
+        let stay = |b: &GenBox| b.stay != Stay::No || b.moves.is_some();
+        let boxes = self.boxes.iter().enumerate();
+        let stays = boxes.filter(move |(_, b)| stay(b));
+        let stays = stays.map(|(i, b)| (i, b.subtree.1));
+        self.scrolls.iter().map(|s| (s.index, s.texts)).chain(stays)
+    }
+
+    /// Whether label `text` moves in box `clip`, which is around it.
+    pub fn moves_between(&self, clip: usize, text: usize) -> bool {
+        self.moving()
+            .any(|(b, t)| clip < b && (t.0..t.1).contains(&text))
     }
 
     /// Whether overlay `o` stays put when the page scrolls: it is placed

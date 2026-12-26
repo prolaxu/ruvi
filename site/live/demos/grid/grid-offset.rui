@@ -1,0 +1,12 @@
+<import src="ruvi:theme" />
+
+<template title="Places and offsets" height="230">
+    <box class="p-4">
+        <box class="grid grid-cols-12 gap-3">
+            <box class="col-span-4 p-3 rounded-lg bg-surface-2"><text>4</text></box>
+            <box class="col-span-4 offset-4 p-3 rounded-lg bg-accent/20"><text>4, after 4</text></box>
+            <box class="col-start-4 col-span-6 p-3 rounded-lg bg-accent/20"><text>6, from the 4th</text></box>
+            <box class="col-span-3 offset-9 p-3 rounded-lg bg-surface-2"><text>3</text></box>
+        </box>
+    </box>
+</template>

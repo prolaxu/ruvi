@@ -1,0 +1,36 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = true)]
+    pub left: bool,
+    #[ruvi(default = true)]
+    pub right: bool,
+    pub at: String,
+}
+</rscript>
+
+<template title="Two drawers" height="380">
+    <layout v-model:left="page.left" v-model:right="page.right" bordered
+            left-width="150" right-width="170" left-breakpoint="420" right-breakpoint="560">
+        <template #header>
+            <toolbar>
+                <btn flat round dense icon="menu" aria-label="Mailboxes" @click="page.left = !page.left" />
+                <toolbar-title title="Mail" />
+                <space />
+                <btn flat round dense icon="info" aria-label="Details" @click="page.right = !page.right" />
+            </toolbar>
+        </template>
+        <template #left="{ over }">
+            <item clickable :active="page.at == ''" @click="page.at = ''; over && page.left = false"><item-label label="Inbox" /></item>
+            <item clickable :active="page.at == 'Sent'" @click="page.at = 'Sent'; over && page.left = false"><item-label label="Sent" /></item>
+        </template>
+        <template #right><text class="label">Details</text><text class="sub">From Ada, this morning.</text></template>
+        <page>
+            <heading :title="page.at == '' ? 'Inbox' : page.at" sub="Both buttons open and close a drawer" />
+            <text class="body">Make this narrower than 560 pixels, and the right drawer lies over the page. Below 420, so does the left one.</text>
+        </page>
+        <template #footer><box class="px-4 py-2"><text class="sub">2 messages</text></box></template>
+    </layout>
+</template>

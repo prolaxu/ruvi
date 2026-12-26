@@ -1,0 +1,42 @@
+<import src="ruvi:kit" />
+
+<rscript>
+use ruvi::{color, theme};
+
+#[derive(ruvi::Store)]
+pub struct Brand {
+    pub done: f32,
+}
+
+impl Brand {
+    pub fn init(&mut self) {
+        self.done = 0.6;
+    }
+
+    /// `on-primary`, the text on it, turns black or white if it has to.
+    pub fn pick(&mut self, hex: &str) {
+        let _ = theme::set_color("primary", color::hex(hex));
+    }
+
+    pub fn back(&mut self) {
+        let _ = theme::reset_color("primary");
+    }
+}
+</rscript>
+
+<template title="A brand of the user's" height="230" bg="$bg">
+    <col class="p-6 gap-4">
+        <row class="gap-2 flex-wrap items-center">
+            <box class="pressable w-8 h-8 rounded-full" bg="#e11d48" aria-label="Red" @click="brand.pick('#e11d48')" />
+            <box class="pressable w-8 h-8 rounded-full" bg="#facc15" aria-label="Yellow" @click="brand.pick('#facc15')" />
+            <box class="pressable w-8 h-8 rounded-full" bg="#0d9488" aria-label="Teal" @click="brand.pick('#0d9488')" />
+            <btn flat size="sm" label="As it was" @click="brand.back" />
+        </row>
+        <row class="gap-3 flex-wrap items-center">
+            <btn label="Save" icon="check" />
+            <btn outline label="Later" />
+            <badge label="new" color="primary" />
+        </row>
+        <linear-progress :value="brand.done" />
+    </col>
+</template>

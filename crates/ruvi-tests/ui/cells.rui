@@ -1,0 +1,63 @@
+<!-- Grids: the twelve columns, spans, places, widths of their own. -->
+<import src="ruvi:theme" />
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 12)]
+    pub items: Vec<Row>,
+    #[ruvi(default = true)]
+    pub on: bool,
+}
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub n: i32,
+}
+impl Page {
+    pub fn init(&mut self) {
+        self.items = (0..5).map(|n| Row { n }).collect();
+    }
+}
+</rscript>
+<template title="cells" width="1200" height="1000" bg="$bg">
+    <col class="p-4 gap-4">
+        <box id="g12" class="grid grid-cols-12 gap-3">
+            <box id="a1" class="col-span-12 sm:col-span-6 lg:col-span-3 h-5" />
+            <box id="a2" class="col-span-12 sm:col-span-6 lg:col-span-9 h-5" />
+            <box id="a3" class="col-span-4 h-5" />
+            <box id="a4" class="col-span-4 col-start-9 h-5" />
+            <box id="a5" class="col-span-3 col-offset-2 h-5" />
+            <box id="a6" class="offset-1 col-span-6 h-5" />
+        </box>
+        <box id="own" class="grid grid-cols-[200px_1fr_2fr_10%] gap-2.5">
+            <box id="b1" class="h-5" />
+            <box id="b2" class="h-5" />
+            <box id="b3" class="h-5" />
+            <box id="b4" class="h-5" />
+            <box id="b5" class="col-span-2 h-5" />
+        </box>
+        <box id="auto" class="grid grid-cols-[auto_1fr] gap-2">
+            <text id="t1">Name</text><box id="c1" class="h-5" />
+            <text>A longer name</text><box id="c2" class="h-5" />
+        </box>
+        <box id="rows" class="grid grid-cols-3 gap-2">
+            <box id="d1" class="row-span-2" />
+            <box id="d2" class="h-10" />
+            <box id="d3" class="h-10" />
+            <box id="d4" class="h-10 col-span-2" />
+            <box id="d5" class="h-10" />
+        </box>
+        <box id="fit" class="grid grid-fit-60 gap-4">
+            <box v-for="i in page.items" id="e" class="h-5"><text>{{ i.n }}</text></box>
+        </box>
+        <box id="mixed" class="grid grid-cols-4 gap-2">
+            <box id="f0" class="h-5" />
+            <box v-for="i in page.items" id="f" class="h-5" />
+            <box id="f9" class="h-5" />
+        </box>
+        <box id="ordered" class="grid grid-cols-3 gap-2">
+            <box id="h1" class="h-5 order-last" />
+            <box id="h2" class="h-5 order-2" />
+            <box id="h3" class="h-5 -order-1 md:order-3" />
+        </box>
+    </col>
+</template>

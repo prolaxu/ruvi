@@ -9,6 +9,9 @@ page!(space, "space");
 page!(separator, "separator");
 page!(heading, "heading");
 page!(section, "section");
+page!(page_sticky, "page-sticky");
+page!(page_scroller, "page-scroller");
+page!(bar, "bar");
 
 #[test]
 fn page() {
@@ -287,4 +290,116 @@ fn splitter_panel_and_reverse() {
     assert!(near(x, 700.0), "{x}");
     s.drag_at((694.0, y), (400.0, y));
     assert!(near(s.ui().page.back, 60.0), "{}", s.ui().page.back);
+}
+
+/// Where the box with this `id` is drawn.
+fn drawn<V: ruvi::View>(s: &Screen<V>, id: &str) -> [f32; 4] {
+    let ids = s.ui().meta().box_ids;
+    let i = ids.iter().position(|b| *b == Some(id)).expect(id);
+    s.drawn()[i].rect
+}
+
+#[test]
+fn page_sticky() {
+    let mut s = page_sticky::screen();
+    let places = |s: &Screen<page_sticky::UiState>| {
+        let all = [
+            "top_left",
+            "top",
+            "top_right",
+            "left",
+            "center",
+            "right",
+            "bottom_left",
+            "bottom",
+            "bottom_right",
+        ];
+        all.map(|p| {
+            let [x, y, w, h] = drawn(s, &format!("p_{p}"));
+            assert_eq!((w, h), (40.0, 40.0), "{p}");
+            (x, y)
+        })
+    };
+    let at = places(&s);
+    assert_eq!(at[..3], [(10.0, 20.0), (150.0, 20.0), (290.0, 20.0)]);
+    assert_eq!(at[3..6], [(10.0, 180.0), (150.0, 180.0), (290.0, 180.0)]);
+    assert_eq!(at[6..], [(0.0, 360.0), (150.0, 340.0), (300.0, 360.0)]);
+    s.point_at(100.0, 100.0);
+    s.wheel(700.0);
+    assert!(s.place_of("Text").unwrap().y < -600.0);
+    assert_eq!(places(&s), at, "while the rest scrolls");
+    s.click("Add");
+    assert_eq!(s.ui().page.added, 1);
+}
+
+#[test]
+fn page_sticky_from_side_to_side() {
+    let mut s = page_sticky::screen();
+    s.ui_mut().page.wide = true;
+    s.update();
+    let y = drawn(&s, "wide")[1];
+    assert_eq!(drawn(&s, "w_top"), [5.0, y, 330.0, 20.0]);
+    assert_eq!(drawn(&s, "w_bottom"), [0.0, y + 180.0, 340.0, 20.0]);
+    assert_eq!(drawn(&s, "w_left"), [0.0, y + 30.0, 20.0, 170.0]);
+    assert_eq!(drawn(&s, "w_right"), [318.0, y, 20.0, 170.0]);
+}
+
+#[test]
+fn page_scroller() {
+    let mut s = page_scroller::screen();
+    assert!(!s.read_out().contains("Back to top"));
+    s.point_at(100.0, 100.0);
+    s.wheel(300.0);
+    assert!(!s.read_out().contains("Back to top"), "not beyond it yet");
+    s.wheel(200.0);
+    assert!(s.read_out().contains("Back to top"), "{}", s.read_out());
+    // In the corner, 18 from both sides, however far it scrolls.
+    s.click_at(300.0 - 18.0 - 20.0, 400.0 - 18.0 - 20.0);
+    s.wait(2.0);
+    assert_eq!((s.ui().page.y, s.ui().page.times), (0.0, 1));
+    assert!(!s.read_out().contains("Back to top"));
+    s.wheel(900.0);
+    s.click_at(100.0, 400.0 - 18.0 - 20.0);
+    s.wait(2.0);
+    assert!(s.ui().page.y > 800.0, "beside the button is no button");
+    s.reader_press("Back to top");
+    s.wait(2.0);
+    assert_eq!(s.ui().page.y, 0.0);
+}
+
+#[test]
+fn page_scroller_to_the_end() {
+    let mut s = page_scroller::screen();
+    // There from the start: the end is far.
+    let new = drawn(&s, "newest");
+    assert_eq!(new, [8.0, 700.0 - 4.0 - 32.0, 284.0, 32.0]);
+    s.reader_press("Newest");
+    s.wait(2.0);
+    assert_eq!(s.ui().page.chat, 1700.0);
+    assert!(!s.shows("New messages"));
+}
+
+#[test]
+fn bar() {
+    let mut s = bar::screen();
+    assert_eq!((drawn(&s, "usual")[3], drawn(&s, "low")[3]), (32.0, 24.0));
+    let bg = |s: &Screen<bar::UiState>, id: &str| {
+        let ids = s.ui().meta().box_ids;
+        let i = ids.iter().position(|b| *b == Some(id)).expect(id);
+        s.drawn()[i].bg_color_start
+    };
+    assert!(bg(&s, "on_dark")[0] > 0.9 && bg(&s, "on_light")[0] < 0.1);
+    assert_eq!(bg(&s, "own"), bar::colors::SURFACE);
+    let dark = bg(&s, "usual");
+    ruvi::theme::set(ruvi::theme::Mode::Light);
+    s.update();
+    s.wait(1.0);
+    assert!(
+        dark[0] > 0.9 && bg(&s, "usual")[0] < 0.1,
+        "darker in light mode"
+    );
+    ruvi::theme::set(ruvi::theme::Mode::Dark);
+    s.resize(320.0, 800.0);
+    assert_eq!(drawn(&s, "own")[2], 320.0);
+    assert!(s.read_out().contains("toolbar"), "{}", s.read_out());
 }

@@ -189,6 +189,7 @@ impl Link {
             return;
         }
         (self.frozen, self.picking, self.speed) = (false, false, 1.0);
+        crate::theme::force(None);
         engine.outline(0);
         engine.show_outlines(false);
         engine.show_changes(false);
@@ -253,6 +254,10 @@ impl Link {
             "speed" => {
                 let speed = m.num("to") as f32;
                 self.speed = if speed > 0.0 { speed.min(1.0) } else { 1.0 };
+            }
+            "mode" => {
+                crate::theme::force(m.text("to").parse().ok());
+                engine.retheme();
             }
             "size" => {
                 let side = |key| (m.num(key) as f32).clamp(100.0, 8_000.0);

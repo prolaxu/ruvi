@@ -84,7 +84,7 @@ pub struct RuviAutocomplete {
     <box role="combobox" :aria-expanded="open && !empty" :aria-invalid="error" :aria-description="error && error_message != '' ? error_message : hint"
          v-model="model" class="justify-center transition-160"
          :class="{
-             'px-3.5 rounded-[10] border border-line bg-surface-2 hover:border-[#3a4a75] focus:bg-surface': !(hint.is_some() || error_message.is_some() || bg_color.is_some()),
+             'px-3.5 rounded-[10] border border-line-field bg-surface-2 hover:border-line-hover focus:bg-surface': !(hint.is_some() || error_message.is_some() || bg_color.is_some()),
              'rounded-full': rounded && !(hint.is_some() || error_message.is_some() || bg_color.is_some()), 'rounded-none': square && !(hint.is_some() || error_message.is_some() || bg_color.is_some()),
              'bg-transparent': (outlined || borderless) && !(hint.is_some() || error_message.is_some() || bg_color.is_some()), 'border-0': (filled || borderless) && !(hint.is_some() || error_message.is_some() || bg_color.is_some()),
              'border-negative': error && !filled && !borderless && !(hint.is_some() || error_message.is_some() || bg_color.is_some())

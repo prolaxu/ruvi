@@ -30,6 +30,7 @@
 use crate::expr::{self, Access, Resolve};
 use crate::model::*;
 use crate::rust::{self, Read, RustTy};
+use crate::theme::Palette;
 use crate::utility;
 use crate::Error;
 use roxmltree::{Document, Node as XNode};
@@ -45,6 +46,7 @@ mod document;
 mod element;
 mod input;
 mod list;
+mod look;
 mod names;
 mod overlay;
 mod prepare;
@@ -53,6 +55,7 @@ mod slots;
 mod stores;
 
 pub use attrs::{const_name, parse_hex};
+pub(crate) use names::TRACKING;
 // Helpers the modules share.
 use apart::*;
 use attrs::*;

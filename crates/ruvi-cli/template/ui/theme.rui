@@ -1,8 +1,12 @@
-<!-- The look of the app. ruvi:kit brings a dark theme; a color or class
-     declared here with the same name replaces the kit's everywhere. -->
+<!-- The look of the app. ruvi:kit brings a theme for dark and light mode; a
+     color or class declared here with the same name replaces the kit's
+     everywhere. -->
 <import src="ruvi:kit" />
 
 <style>
-    <color name="accent" value="#8b9bff" />
+    <!-- dark, light, or auto: what the system has. -->
+    <theme mode="auto" />
+    <!-- Your brand: `value` in dark mode, `light` in light mode. -->
+    <color name="primary" value="#8b9bff" light="#4c43df" />
     <class name="done-box" apply="w-5 h-5 rounded-md border border-line" />
 </style>

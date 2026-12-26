@@ -7,8 +7,8 @@
 
 const values = {
   bool: ['true', 'false'],
-  align: ['start', 'center', 'end'],
-  justify: ['start', 'center', 'end', 'between'],
+  align: ['start', 'center', 'end', 'stretch', 'baseline'],
+  justify: ['start', 'center', 'end', 'between', 'around', 'evenly'],
   width: ['fill', 'fit'],
   height: ['fill', 'screen'],
   weight: ['normal', 'medium', 'semibold', 'bold', '100', '200', '300', '400', '500', '600', '700', '800', '900'],
@@ -27,6 +27,11 @@ const layout = {
   'min-height': { doc: 'Smallest height.', kind: 'number' },
   left: { doc: 'Places the element freely, this far from where the content of its parent starts: pixels, `50%`, or bound. It takes no room.', kind: 'text' },
   top: { doc: 'Places the element freely, this far down from where the content of its parent starts: pixels, `50%`, or bound. It takes no room.', kind: 'text' },
+  right: { doc: 'Like `left`, from the right side of its parent.', kind: 'text' },
+  bottom: { doc: 'Like `top`, from the bottom of its parent.', kind: 'text' },
+  z: { doc: 'What it is drawn over: `z="10"` is over what has less, in the same element. 0 to 999; as a class, `z-10`.', kind: 'number' },
+  'translate-x': { doc: 'Moves it sideways without a change to the layout. Bound: `:translate-x="page.open ? 0 : -200"`.', kind: 'number' },
+  'translate-y': { doc: 'Moves it down without a change to the layout. Bound: `:translate-y="page.open ? 0 : 40"`.', kind: 'number' },
   'max-height': { doc: 'On a `<scroll>`: as tall as its content up to this, a number or `screen`.', kind: 'text' },
   overflow: { doc: '`hidden` cuts what is inside off at the rounded edge.', kind: 'enum', values: ['hidden', 'visible'] },
   'child-radius': { doc: 'Corner radius of its children, over their own (`*:rounded-none`).', kind: 'number' },
@@ -115,6 +120,11 @@ const events = {
   '@submit': { doc: 'With `v-model`: the action to call on Enter.', kind: 'action' },
   '@change': { doc: 'With `v-model`: the action to call after each edit that changes the text.', kind: 'action' },
   disabled: { doc: 'While true, it takes no clicks, drags, keys or focus: `:disabled="saving"`.', bare: true },
+  '@scroll': { doc: 'On a `<scroll>`, or in one: runs when it scrolls, at the start, and when its size changes. `$event.x` and `$event.y` are how far it is, `$event.max` how far it can go, `$event.size` how much of it shows, `$event.dx` and `$event.dy` what changed, `$event.down` whether it goes toward the end, `$event.turn` where it last turned round.', kind: 'action' },
+  '@resize': { doc: 'Runs when the element gets its size and when that changes: `$event.w` and `$event.h`.', kind: 'action' },
+  '@visible': { doc: 'Runs when the element comes into view (`$event` is true) and when it leaves it: `@visible="$event && feed.more"`.', kind: 'action' },
+  '@mouseenter': { doc: 'Runs when the pointer comes onto the element, or something in it.', kind: 'action' },
+  '@mouseleave': { doc: 'Runs when the pointer leaves the element.', kind: 'action' },
   '@contextmenu': { doc: 'Runs on a right click. Open a `<context-menu>` with it.', kind: 'action' },
   ...Object.fromEntries(['enter', 'esc', 'space', 'left', 'right', 'up', 'down', 'home', 'end', 'page-up', 'page-down', 'delete', 'tab', 'ctrl.s', 'enter.capture'].map((k) => [
     `@keydown.${k}`,
@@ -146,6 +156,7 @@ const container = {
 };
 
 const LAYOUT = ['row', 'col', 'box', 'text', 'icon', 'img', 'line', 'scroll', 'overlay'];
+const STYLES = ['color', 'gradient', 'shadow', 'class', 'theme', 'font', 'defaults'];
 const SECTIONS = ['import', 'rscript', 'style', 'component', 'template'];
 
 const windowAttrs = {
@@ -176,9 +187,9 @@ const elements = {
     children: [],
   },
   style: {
-    doc: 'Design tokens (`<color>`, `<gradient>`, `<shadow>`, used as `$name`) and reusable `<class>`es.',
+    doc: 'Design tokens (`<color>`, `<gradient>`, `<shadow>`, used as `$name`), reusable `<class>`es, and the app\'s `<theme>`, `<font>`s and `<defaults>`.',
     attrs: {},
-    children: ['color', 'gradient', 'shadow', 'class'],
+    children: STYLES,
   },
   import: {
     doc: 'Brings in another `.rui` file: its styles, stores and components. A file whose `<template>` has `props` is a component named after the file. `ruvi:kit` is the built-in kit.',
@@ -198,7 +209,10 @@ const elements = {
     attrs: { name: { doc: 'Its name: `<template #name>` fills it. Test it with `$slots.name`.' } },
     children: LAYOUT,
   },
-  color: { doc: 'A color token. Also generates `ui::colors::NAME` for Rust.', attrs: { name: { doc: 'Token name.' }, value: { doc: '`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`.', kind: 'color' } }, children: [] },
+  color: { doc: 'A color token. Also generates `ui::colors::NAME` for Rust.', attrs: { name: { doc: 'Token name.' }, value: { doc: '`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` or another `$token`. In dark mode, and without `light` in both.', kind: 'color' }, light: { doc: 'What it is in light mode.', kind: 'color' } }, children: [] },
+  theme: { doc: 'Whether the app is dark or light. Without it: dark. A store changes it with `ruvi::theme::set(Mode::Light)`.', attrs: { mode: { doc: '`dark`, `light`, or `auto`: what the system has.', kind: 'enum', values: ['dark', 'light', 'auto'] } }, children: [] },
+  font: { doc: 'A font of the app\'s own, put in the binary. One for each weight.', attrs: { name: { doc: '`sans` for all text, `mono` for `font-mono`.', kind: 'enum', values: ['sans', 'mono'] }, src: { doc: 'A `.ttf` or `.otf` file, relative to this one.' } }, children: [] },
+  defaults: { doc: 'Props of every use of a component that doesn\'t give them: `<defaults for="notify" position="bottom"/>`.', attrs: { for: { doc: 'The component\'s name.' } }, children: [] },
   gradient: { doc: 'A gradient token, usable as a `bg`.', attrs: { name: { doc: 'Token name.' }, from: { doc: 'Start color.', kind: 'color' }, to: { doc: 'End color.', kind: 'color' } }, children: [] },
   shadow: {
     doc: 'A shadow token.',
@@ -289,6 +303,7 @@ const functions = {
   bytes: { sig: 'bytes(n) -> string', doc: 'A byte count, readable: `1536` → `1.5 KB`.' },
   thousands: { sig: 'thousands(n) -> string', doc: 'Groups digits: `1234567` → `1,234,567`.' },
   duration: { sig: 'duration(secs) -> string', doc: 'A length of time: `3h 2m`.' },
+  letter: { sig: 'letter(text, n) -> string', doc: 'The character at place `n`, from 0; empty where there is none.' },
   hex: { sig: 'hex(color) -> string', doc: 'A color as `#rrggbb`.' },
   trim: { sig: 'trim(text) -> string', doc: 'Without the spaces around it.' },
   fixed: { sig: 'fixed(n, decimals) -> string', doc: 'A number with that many decimals (a literal 0–9).' },
@@ -302,11 +317,13 @@ const functions = {
   clamp: { sig: 'clamp(x, low, high) -> f32', doc: '`x`, kept between `low` and `high`.' },
   alpha: { sig: 'alpha(color, a) -> color', doc: 'The color with opacity `a` (0–1).' },
   mix: { sig: 'mix(a, b, t) -> color', doc: 'Between colors `a` (t = 0) and `b` (t = 1).' },
+  'light-dark': { sig: 'light-dark(light, dark) -> color', doc: 'The first color in light mode, the second in dark mode.' },
+  is_dark: { sig: 'is_dark() -> bool', doc: 'Whether the app is dark now.' },
 };
 
 /** The element definition for `tag` inside `parent`. */
 function element(tag, parent) {
-  if (['color', 'gradient', 'shadow', 'class'].includes(tag) && parent !== 'style') return undefined;
+  if (STYLES.includes(tag) && parent !== 'style') return undefined;
   return elements[tag];
 }
 

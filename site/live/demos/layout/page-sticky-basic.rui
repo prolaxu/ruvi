@@ -1,0 +1,19 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub added: i32,
+}
+</rscript>
+
+<template title="In a corner" height="260">
+    <scroll class="h-full p-4 gap-3">
+        <text class="body">{{ page.added }} notes added. Scroll: the button keeps its place, and so does the line at the top.</text>
+        <box class="h-[600] rounded-lg bg-surface-2" />
+        <page-sticky position="top" expand><box class="h-1 bg-primary" /></page-sticky>
+        <page-sticky offset-x="18" offset-y="18">
+            <btn round icon="add" aria-label="Add a note" @click="page.added += 1" />
+        </page-sticky>
+    </scroll>
+</template>

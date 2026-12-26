@@ -264,10 +264,14 @@ pub struct Props {
         with_files(&main, &[("app/bar.rui", part)])
     };
     let ok = |attrs: &str| used(attrs).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(ok("").boxes[0].bg.0, [1.0, 0.0, 0.0, 1.0], "the default");
+    assert_eq!(
+        plain(ok("").boxes[0].bg.0),
+        [1.0, 0.0, 0.0, 1.0],
+        "the default"
+    );
     let ui = ok("track-color=\"good\" label-color=\"danger\"");
-    assert_eq!(ui.boxes[0].bg.0, [0.0, 1.0, 0.0, 1.0]);
-    assert_eq!(ui.texts[0].color, [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(plain(ui.boxes[0].bg.0), [0.0, 1.0, 0.0, 1.0]);
+    assert_eq!(plain(ui.texts[0].color), [1.0, 0.0, 0.0, 1.0]);
     ok("track-color=\"#123\" label-color=\"$good\"");
     let e = used("track-color=\"goood\"")
         .map(|_| ())

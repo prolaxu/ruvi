@@ -28,7 +28,8 @@ and was never tried on a real one.
 
 The button with the sliders changes how the app is shown, until you turn it off
 again: a line around every element, a mark on what each redraw changes, and
-animations at a fifth of their speed. It also sets the app's window to 320, 375,
+animations at a fifth of their speed, and in dark or light mode whatever the app
+says. It also sets the app's window to 320, 375,
 768 or 1280 wide.
 
 Opening a file uses `cursor` or `code`; set `RUVI_EDITOR` to another program

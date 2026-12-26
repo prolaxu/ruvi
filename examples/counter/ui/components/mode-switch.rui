@@ -1,0 +1,31 @@
+<!-- <mode-switch /> : dark, light, or as the system is. -->
+<import src="../theme.rui" />
+
+<rscript>
+use ruvi::theme::{self, Mode};
+
+/// The mode itself is ruvi's, for the whole app.
+#[derive(ruvi::Store)]
+pub struct ModeSwitch {}
+
+impl ModeSwitch {
+    pub fn mode(&self) -> &str {
+        theme::mode().name()
+    }
+
+    pub fn next(&mut self) {
+        theme::set(match theme::mode() {
+            Mode::Auto => Mode::Light,
+            Mode::Light => Mode::Dark,
+            Mode::Dark => Mode::Auto,
+        });
+    }
+}
+</rscript>
+
+<template>
+    <box class="w-fit h-8 px-3 rounded-lg justify-center bg-wash/7 hover:bg-wash/12 transition"
+         :aria-label="'Theme: ' + mode" @click="next">
+        <text class="text-xs font-semibold text-muted">Theme: {{ mode }}</text>
+    </box>
+</template>

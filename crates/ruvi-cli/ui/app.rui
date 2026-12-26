@@ -32,11 +32,13 @@
             <col><text class="text-xs text-muted truncate">{{ tools.status }}</text></col>
             <box class="hidden md:block w-fit"><text class="text-xs text-faint whitespace-nowrap">{{ tools.frames }}</text></box>
             <box class="w-fit">
-                <tool-btn icon="tune" label="How the app is shown" :on="tools.outlines || tools.redraws || tools.slowly || tools.view" @click="tools.view = true" />
+                <tool-btn icon="tune" label="How the app is shown" :on="tools.outlines || tools.redraws || tools.slowly || tools.mode != '' || tools.view" @click="tools.view = true" />
                 <menu v-model="tools.view">
                     <menu-item :icon="tools.outlines ? 'check' : 'crosshairs'" label="Outline every element" @click="tools.turn_outlines" />
                     <menu-item :icon="tools.redraws ? 'check' : 'flash'" label="Mark what changes" @click="tools.turn_redraws" />
                     <menu-item :icon="tools.slowly ? 'check' : 'hourglass'" label="Slow motion" @click="tools.turn_slowly" />
+                    <menu-item :icon="tools.mode == 'dark' ? 'check' : 'dark_mode'" label="Dark mode" @click="tools.show_mode('dark')" />
+                    <menu-item :icon="tools.mode == 'light' ? 'check' : 'light_mode'" label="Light mode" @click="tools.show_mode('light')" />
                     <box class="px-3 pt-2 pb-1"><text class="heading">Width of the app's window{{ tools.window == '' ? '' : ', now ' + tools.window }}</text></box>
                     <menu-item icon="mobile" label="320, a small phone" @click="tools.set_width(320)" />
                     <menu-item icon="mobile" label="375, a phone" @click="tools.set_width(375)" />

@@ -1,0 +1,33 @@
+<import src="ruvi:kit/layout/page-sticky" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub added: i32,
+    pub wide: bool,
+}
+</rscript>
+
+<template title="page-sticky">
+    <col>
+        <scroll id="area" class="h-[400] w-[340]">
+            <box class="h-[2000]"><text>Text</text></box>
+            <page-sticky position="top-left" offset-x="10" offset-y="20"><box id="p_top_left" class="size-10" /></page-sticky>
+            <page-sticky position="top" offset-y="20"><box id="p_top" class="size-10" /></page-sticky>
+            <page-sticky position="top-right" offset-x="10" offset-y="20"><box id="p_top_right" class="size-10" /></page-sticky>
+            <page-sticky position="left" offset-x="10"><box id="p_left" class="size-10" /></page-sticky>
+            <page-sticky position="center"><box id="p_center" class="size-10" /></page-sticky>
+            <page-sticky position="right" offset-x="10"><box id="p_right" class="size-10" /></page-sticky>
+            <page-sticky position="bottom-left"><box id="p_bottom_left" class="size-10" /></page-sticky>
+            <page-sticky position="bottom" offset-y="20"><box id="p_bottom" class="size-10" /></page-sticky>
+            <page-sticky><box id="p_bottom_right" class="size-10" @click="page.added += 1"><text>Add</text></box></page-sticky>
+        </scroll>
+        <scroll v-if="page.wide" id="wide" class="h-[200] w-[340]">
+            <box class="h-[2000]" />
+            <page-sticky position="top" expand offset-x="5"><box id="w_top" class="h-5" /></page-sticky>
+            <page-sticky position="bottom" expand><box id="w_bottom" class="h-5" /></page-sticky>
+            <page-sticky position="left" expand area-top="30"><box id="w_left" class="w-5" /></page-sticky>
+            <page-sticky position="right" expand area-bottom="30" area-left="1" area-right="2"><box id="w_right" class="w-5" /></page-sticky>
+        </scroll>
+    </col>
+</template>

@@ -21,6 +21,12 @@ pub struct Row {
         <box id="row" v-for="r in page.rows" class="w-20 h-5 rounded-lg overflow-hidden">
             <box id="cell" class="w-40 h-4 bg-[#444444]"><text>{{ r.name }}</text></box>
         </box>
+        <box id="card" class="h-10 overflow-hidden">
+            <scroll id="within" class="h-10">
+                <box class="h-10 bg-[#333333]"><text>Card top</text></box>
+                <box class="h-10 bg-[#333333]"><text>Card end</text></box>
+            </scroll>
+        </box>
         <scroll id="outer" class="h-40">
             <box class="h-10"><text>Outer top</text></box>
             <scroll id="nested" class="h-20">

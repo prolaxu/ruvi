@@ -12,6 +12,23 @@ A new app's `Cargo.toml` already asks for a small binary: `lto`, one codegen uni
 
 The hot reload link and the inspector are left out of release builds.
 
+### Leave out what you don't need
+
+Three parts of ruvi are features, on unless you say otherwise:
+
+| Feature | What it is for |
+| --- | --- |
+| `dialogs` | `ruvi::Files`: the desktop's dialogs to open and save files. Without it they answer at once, with nothing chosen. |
+| `screen-readers` | Tells screen readers what is on screen, and lets them use it. Leave it in if anybody but you will use the app: without it, blind people can't. |
+| `system-theme` | On Linux: `<theme mode="auto">` asks the desktop whether it is dark. Without it, `auto` is dark there. Shares its library with `screen-readers`. |
+
+An app that never asks for a file:
+
+```toml
+[dependencies]
+ruvi = { version = "0.2", default-features = false, features = ["screen-readers", "system-theme"] }
+```
+
 ## Name it
 
 ```html

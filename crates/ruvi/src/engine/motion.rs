@@ -6,6 +6,7 @@
 //! ring.
 
 use crate::render::Extra;
+use crate::theme::Paint;
 use crate::{BoxInstance, Effects, Meta, Rect, TextLabel};
 
 const RIPPLE_SECONDS: f32 = 0.55;
@@ -32,6 +33,8 @@ struct Ripple {
 
 pub(crate) struct Motion {
     shown: Vec<BoxInstance>,
+    /// They were put where they belong since the last step.
+    snapped: bool,
     hover: Vec<f32>,
     press: Vec<Spring>,
     ripples: Vec<Ripple>,
@@ -52,6 +55,7 @@ impl Motion {
         let n = meta.interactive.len();
         Self {
             shown: Vec::new(),
+            snapped: false,
             hover: vec![0.0; n],
             press: vec![Spring::default(); n],
             ripples: Vec::new(),
@@ -85,6 +89,7 @@ impl Motion {
     pub fn retarget(&mut self, target: &[BoxInstance], snap: bool) {
         if snap || self.shown.len() != target.len() {
             target.clone_into(&mut self.shown);
+            self.snapped = true;
         }
     }
 
@@ -121,14 +126,32 @@ impl Motion {
     }
 
     /// Advances every animation by `dt` seconds. Returns true while anything is still moving.
-    pub fn step(&mut self, dt: f32, target: &[BoxInstance], meta: &Meta) -> bool {
+    pub fn step(
+        &mut self,
+        dt: f32,
+        target: &[BoxInstance],
+        meta: &Meta,
+        paint: Paint<'_>,
+        turning: bool,
+    ) -> bool {
         let mut moving = false;
         if self.shown.len() != target.len() {
             target.clone_into(&mut self.shown);
+            self.snapped = true;
         }
+        // In the colors of the theme, not on the way to them.
+        let turning = std::mem::take(&mut self.snapped) | turning;
 
         // Transitions toward the layout's targets.
         for (i, (shown, goal)) in self.shown.iter_mut().zip(target).enumerate() {
+            let themed;
+            let goal = match paint.is_plain() {
+                true => goal,
+                false => {
+                    themed = paint.boxed(goal);
+                    &themed
+                }
+            };
             let t = meta.transitions.get(i).copied().unwrap_or(0.0);
             if t <= 0.0 || self.reduced {
                 *shown = *goal;
@@ -144,7 +167,17 @@ impl Motion {
             // size, colors and shadow ease.
             shown.rect[0] = goal.rect[0];
             shown.rect[1] = goal.rect[1];
-            shown.clip = goal.clip;
+            // Without a width it isn't one, but says where the box moves to.
+            if goal.clip[2] > 0.0 || shown.clip[2] > 0.0 {
+                shown.clip = goal.clip;
+            }
+            if turning {
+                // The theme's colors ease by themselves, all at one pace.
+                shown.bg_color_start = goal.bg_color_start;
+                shown.bg_color_end = goal.bg_color_end;
+                shown.shadow_color = goal.shadow_color;
+                shown.border_color = goal.border_color;
+            }
             let a = ease_factor(dt, t);
             let s: &mut [f32; 32] = bytemuck::cast_mut(shown);
             let g: &[f32; 32] = bytemuck::cast_ref(goal);
@@ -232,6 +265,7 @@ impl Motion {
         &self,
         texts: &[TextLabel],
         meta: &Meta,
+        paint: Paint<'_>,
         out_boxes: &mut Vec<BoxInstance>,
         out_texts: &mut Vec<TextLabel>,
     ) {
@@ -244,6 +278,11 @@ impl Motion {
             out_texts.clear();
             out_texts.extend_from_slice(texts);
         }
+        if !paint.is_plain() {
+            for t in out_texts.iter_mut() {
+                t.color = paint.of(t.color);
+            }
+        }
 
         for (k, it) in meta.interactive.iter().enumerate() {
             let h = self.hover[k];
@@ -252,29 +291,29 @@ impl Motion {
                 continue;
             };
             if let Some((a, z)) = it.hover_bg {
-                b.bg_color_start = mix4(b.bg_color_start, a, h);
-                b.bg_color_end = mix4(b.bg_color_end, z, h);
+                b.bg_color_start = mix4(b.bg_color_start, paint.of(a), h);
+                b.bg_color_end = mix4(b.bg_color_end, paint.of(z), h);
             }
             if let Some((a, z)) = it.press_bg {
                 let p = p.clamp(0.0, 1.0);
-                b.bg_color_start = mix4(b.bg_color_start, a, p);
-                b.bg_color_end = mix4(b.bg_color_end, z, p);
+                b.bg_color_start = mix4(b.bg_color_start, paint.of(a), p);
+                b.bg_color_end = mix4(b.bg_color_end, paint.of(z), p);
             }
             if let Some(s) = it.hover_shadow {
-                b.shadow_color = mix4(b.shadow_color, s.color, h);
+                b.shadow_color = mix4(b.shadow_color, paint.of(s.color), h);
                 b.style[1] += (s.blur - b.style[1]) * h;
                 b.style[2] += (s.x - b.style[2]) * h;
                 b.style[3] += (s.y - b.style[3]) * h;
             }
             if let Some(c) = it.hover_border {
-                b.border_color = mix4(b.border_color, c, h);
+                b.border_color = mix4(b.border_color, paint.of(c), h);
             }
 
             if h > 0.0 && (it.hover_text.is_some() || it.hover_opacity != 1.0) {
                 let show = 1.0 + (it.hover_opacity - 1.0) * h;
                 for t in &mut out_texts[it.texts.0..it.texts.1] {
                     if let Some(c) = it.hover_text {
-                        t.color = mix4(t.color, c, h);
+                        t.color = mix4(t.color, paint.of(c), h);
                     }
                     t.color[3] *= show;
                 }
@@ -320,12 +359,19 @@ impl Motion {
     /// Click ripples and the keyboard focus ring, around `boxes` as they are
     /// drawn (after scrolling). They are kept out of the box list, whose
     /// indexes everything else goes by.
-    pub fn decorate(&self, meta: &Meta, boxes: &[BoxInstance], out: &mut Vec<Extra>) {
+    pub fn decorate(
+        &self,
+        meta: &Meta,
+        paint: Paint<'_>,
+        boxes: &[BoxInstance],
+        out: &mut Vec<Extra>,
+    ) {
         for r in &self.ripples {
             let it = &meta.interactive[r.interactive];
             let (Some(color), Some(host)) = (it.ripple, boxes.get(it.index)) else {
                 continue;
             };
+            let color = paint.of(color);
             let [x, y, w, h] = host.rect;
             let (px, py) = (x + r.u * w, y + r.v * h);
             let far = [(x, y), (x + w, y), (x, y + h), (x + w, y + h)]
@@ -348,6 +394,7 @@ impl Motion {
             // Right above its box, under the box's children.
             out.push(Extra {
                 after: it.index,
+                over: false,
                 instance: BoxInstance {
                     rect: [px - radius, py - radius, radius * 2.0, radius * 2.0],
                     bg_color_start: c,
@@ -371,12 +418,13 @@ impl Motion {
             return;
         }
         let grow = 3.0 + 2.0 * (1.0 - self.focus_amount);
-        let mut c = meta.focus_color;
+        let mut c = paint.of(meta.focus_color);
         c[3] *= self.focus_amount;
         let [x, y, w, h] = host.rect;
         // Above the element and everything in it.
         out.push(Extra {
             after: it.boxes.1.max(it.index + 1) - 1,
+            over: false,
             instance: BoxInstance {
                 rect: [x - grow, y - grow, w + grow * 2.0, h + grow * 2.0],
                 style: [host.style[0] + grow, 0.0, 0.0, 0.0],
@@ -411,6 +459,8 @@ fn mix4(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const PLAIN: Paint = Paint::PLAIN;
     use crate::Interactive;
 
     static ITEMS: [Interactive; 1] = [Interactive {
@@ -438,6 +488,7 @@ mod tests {
         context: None,
     }];
     static META: Meta = Meta {
+        theme: &crate::theme::Theme::NONE,
         aria: &[],
         box_ids: &[Some("go"), None],
         transitions: &[0.0, 0.3],
@@ -449,6 +500,10 @@ mod tests {
         scrolls: &[],
         clips: &[],
         raised: &[],
+        stays: &[],
+        lifts: &[],
+        cursors: &[],
+        watches: &[],
         effects: &[],
     };
 
@@ -491,19 +546,19 @@ mod tests {
 
     fn settle(m: &mut Motion, target: &[BoxInstance]) -> usize {
         (0..600)
-            .take_while(|_| m.step(1.0 / 60.0, target, &META))
+            .take_while(|_| m.step(1.0 / 60.0, target, &META, PLAIN, false))
             .count()
     }
 
     fn compose(m: &Motion) -> (Vec<BoxInstance>, Vec<TextLabel>) {
         let (mut b, mut t) = (Vec::new(), Vec::new());
-        m.compose(&label(), &META, &mut b, &mut t);
+        m.compose(&label(), &META, PLAIN, &mut b, &mut t);
         (b, t)
     }
 
     fn decorate(m: &Motion) -> Vec<Extra> {
         let mut out = Vec::new();
-        m.decorate(&META, &compose(m).0, &mut out);
+        m.decorate(&META, PLAIN, &compose(m).0, &mut out);
         out
     }
 
@@ -511,7 +566,7 @@ mod tests {
     fn hover_eases_in_and_lifts_the_subtree() {
         let mut m = motion();
         m.hovered = Some(0);
-        m.step(1.0 / 60.0, &boxes(), &META);
+        m.step(1.0 / 60.0, &boxes(), &META, PLAIN, false);
         let (b, _) = compose(&m);
         let partly = b[0].bg_color_start[0];
         assert!(partly > 0.0 && partly < 1.0, "eases, not jumps: {partly}");
@@ -542,7 +597,7 @@ mod tests {
         m.release();
         let mut widest: f32 = 0.0;
         for _ in 0..120 {
-            m.step(1.0 / 60.0, &boxes(), &META);
+            m.step(1.0 / 60.0, &boxes(), &META, PLAIN, false);
             widest = widest.max(compose(&m).0[0].rect[2]);
         }
         assert!(widest > 100.0, "overshoots on release: {widest}");
@@ -557,7 +612,7 @@ mod tests {
         let mut m = motion();
         m.press(&META, 0, (0.25, 0.5));
         m.release();
-        m.step(0.1, &boxes(), &META);
+        m.step(0.1, &boxes(), &META, PLAIN, false);
         let (b, _) = compose(&m);
         assert_eq!(b.len(), 2, "the box list keeps its indexes");
         let extras = decorate(&m);
@@ -575,7 +630,7 @@ mod tests {
         let mut target = boxes();
         target[1].rect[2] = 80.0;
         m.retarget(&target, false);
-        m.step(1.0 / 60.0, &target, &META);
+        m.step(1.0 / 60.0, &target, &META, PLAIN, false);
         let w = compose(&m).0[1].rect[2];
         assert!(w > 20.0 && w < 80.0, "box 1 has a transition: {w}");
         settle(&mut m, &target);
@@ -596,17 +651,17 @@ mod tests {
             ..on
         });
         assert!(decorate(&m).is_empty(), "the ripple under way too");
-        m.step(0.5, &boxes(), &META);
+        m.step(0.5, &boxes(), &META, PLAIN, false);
         assert!(compose(&m).0[0].rect[2] < 95.0, "it still gives way");
         m.allow(Effects {
             animation: false,
             ..on
         });
-        m.step(0.001, &boxes(), &META);
+        m.step(0.001, &boxes(), &META, PLAIN, false);
         assert_eq!(compose(&m).0[0].rect[2], 100.0, "nothing moves");
         m.allow(on);
         m.press(&META, 0, (0.5, 0.5));
-        m.step(0.1, &boxes(), &META);
+        m.step(0.1, &boxes(), &META, PLAIN, false);
         assert!(!decorate(&m).is_empty());
     }
 
@@ -625,12 +680,42 @@ mod tests {
     }
 
     #[test]
+    fn a_new_place_comes_in_the_themes_colors() {
+        // The first token is marked with 1 or with 0, whichever it is.
+        let red = |n: u32| {
+            [
+                f32::from_bits(1.0f32.to_bits() & !crate::theme::BITS | n),
+                0.0,
+                0.0,
+                1.0,
+            ]
+        };
+        let green = [0.0, 1.0, 0.0, 1.0];
+        let token = |mark| crate::theme::Token {
+            name: "a",
+            mark,
+            dark: mark,
+            light: green,
+            mix: 0.0,
+        };
+        let paint = |n| Paint::new(vec![token(red(n))].leak(), vec![green].leak());
+        let n = (0..2).find(|&n| paint(n).of(red(n)) == green);
+        let n = n.expect("it is found");
+        let mut m = motion();
+        let mut target = boxes();
+        target[1].bg_color_start = red(n);
+        m.retarget(&target, true);
+        m.step(0.0, &target, &META, paint(n), false);
+        assert_eq!(compose(&m).0[1].bg_color_start, green, "not on its way");
+    }
+
+    #[test]
     fn reduced_motion_snaps() {
         let mut m = motion();
         m.reduced = true;
         m.hovered = Some(0);
         m.press(&META, 0, (0.0, 0.0));
-        assert!(!m.step(1.0 / 60.0, &boxes(), &META));
+        assert!(!m.step(1.0 / 60.0, &boxes(), &META, PLAIN, false));
         assert!(decorate(&m).is_empty(), "no ripple");
     }
 }

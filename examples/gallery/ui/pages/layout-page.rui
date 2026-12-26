@@ -1,0 +1,61 @@
+<!-- Layout: an app's frame with two drawers, what stays in place, and bars. -->
+<import src="ruvi:kit" />
+
+<rscript>
+/// A gray line in place of text, so that there is something to scroll.
+#[derive(Clone, PartialEq)]
+pub struct LayoutLine {
+    pub id: i32,
+}
+
+#[derive(ruvi::Store)]
+pub struct LayoutPage {
+    #[ruvi(default = true)]
+    pub left: bool,
+    #[ruvi(default = true)]
+    pub right: bool,
+    pub small: bool,
+    pub at: String,
+    pub notes: i32,
+    #[ruvi(default = (0..12).map(|id| LayoutLine { id }).collect::<Vec<_>>())]
+    pub lines: Vec<LayoutLine>,
+}
+</rscript>
+
+<template>
+    <section title="Layout" caption="An app's frame: two drawers, a header that hides while you scroll down">
+        <card square class="p-0 gap-0 overflow-hidden">
+            <bar>
+                <icon name="table" class="text-muted text-xs" />
+                <text class="text-xs text-muted">Window</text>
+                <space />
+                <icon name="close" class="text-muted text-xs" />
+            </bar>
+            <box class="h-[360]">
+                <layout container bordered v-model:left="left" v-model:right="right" :left-mini="small" mini-to-overlay
+                        left-width="170" right-width="180" left-breakpoint="420" right-breakpoint="640" header-reveal reveal-offset="80">
+                    <template #header>
+                        <toolbar dense>
+                            <btn flat round dense icon="menu" aria-label="Pages" @click="left = !left" />
+                            <toolbar-title title="Notes" />
+                            <space />
+                            <btn flat round dense icon="info" aria-label="About" @click="right = !right" />
+                        </toolbar>
+                    </template>
+                    <template #left="{ over }">
+                        <item clickable dense :active="at == ''" @click="at = ''; over && left = false"><item-section avatar><icon name="home" /></item-section><item-label label="Home" /></item>
+                        <item clickable dense :active="at == 'star'" @click="at = 'star'; over && left = false"><item-section avatar><icon name="star" /></item-section><item-label label="Starred" /></item>
+                        <item clickable dense @click="small = !small"><item-section avatar><icon name="edit" /></item-section><item-label label="Icons only" /></item>
+                    </template>
+                    <template #right><text class="label">About</text><text class="sub">A second drawer. It closes first when there is little room.</text></template>
+                    <page>
+                        <text class="h2">{{ at == '' ? 'Home' : 'Starred' }}</text>
+                        <skeleton v-for="l in lines" :key="l.id" />
+                        <page-sticky offset-x="16" offset-y="16"><btn round icon="add" aria-label="New note" @click="notes += 1" /></page-sticky>
+                        <page-scroller scroll-offset="150" position="bottom" color="surface-2" text-color="text" />
+                    </page>
+                </layout>
+            </box>
+        </card>
+    </section>
+</template>

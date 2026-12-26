@@ -300,7 +300,7 @@ fn date_of(days: i32) -> (i32, i32, i32) {
         <box role="combobox" :aria-label="label" :aria-expanded="open" :aria-readonly="readonly" :aria-invalid="error"
              :aria-description="error && error_message != '' ? error_message : hint" class="pressable"
              :class="{
-                 'px-3.5 rounded-[10] border border-line bg-surface-2 hover:border-[#3a4a75]': !(hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square),
+                 'px-3.5 rounded-[10] border border-line-field bg-surface-2 hover:border-line-hover': !(hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square),
                  'border-negative': error && !(hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square)
              }"
              :disabled="disable || readonly" :opacity="disable ? 0.5 : 1" @click="from = model; limits(first_day_of_week, min, max); show()">
@@ -320,17 +320,17 @@ fn date_of(days: i32) -> (i32, i32, i32) {
                  @keydown.left="step(-1)" @keydown.right="step(1)" @keydown.up="step(-7)" @keydown.down="step(7)"
                  @keydown.enter="ready && model = at; ready && open = false" @keydown.tab.capture="leave()">
                 <row class="items-center justify-between">
-                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-white/8" aria-label="Previous year" @click="year_back()">
+                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" aria-label="Previous year" @click="year_back()">
                         <icon name="angle-double-left" class="text-xs" :color="can_go_back ? $text : $faint" />
                     </box>
-                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-white/8" aria-label="Previous month" @click="back()">
+                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" aria-label="Previous month" @click="back()">
                         <icon name="chevron_left" class="text-xs" :color="can_go_back ? $text : $faint" />
                     </box>
                     <box class="items-center"><text class="text-sm font-semibold text-text whitespace-nowrap">{{ title }}</text></box>
-                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-white/8" aria-label="Next month" @click="forward()">
+                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" aria-label="Next month" @click="forward()">
                         <icon name="chevron_right" class="text-xs" :color="can_go_on ? $text : $faint" />
                     </box>
-                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-white/8" aria-label="Next year" @click="year_forward()">
+                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" aria-label="Next year" @click="year_forward()">
                         <icon name="angle-double-right" class="text-xs" :color="can_go_on ? $text : $faint" />
                     </box>
                 </row>
@@ -339,7 +339,7 @@ fn date_of(days: i32) -> (i32, i32, i32) {
                 </row>
                 <col>
                     <row v-for="w in weeks">
-                        <box v-for="d in w.days" class="pressable w-9 h-9 rounded-full justify-center items-center hover:border-[#3a4a75]" :disabled="d.off"
+                        <box v-for="d in w.days" class="pressable w-9 h-9 rounded-full justify-center items-center hover:border-line-hover" :disabled="d.off"
                              :bg="model == d.text ? color : #00000000" :border="at == d.text ? '2 ' + color : 'none'"
                              :aria-label="d.text" :aria-selected="model == d.text" @click="model = d.text; open = false">
                             <text class="text-sm" :color="d.off ? alpha($faint, 0.5) : model == d.text ? $on-primary : d.inside ? $text : $faint">{{ d.day }}</text>

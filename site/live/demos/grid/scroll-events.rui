@@ -1,0 +1,39 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(Clone, PartialEq)]
+pub struct Row {
+    pub id: usize,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = (1..=20).map(|id| Row { id }).collect::<Vec<_>>())]
+    #[ruvi(max = 400)]
+    pub rows: Vec<Row>,
+    pub y: f32,
+    pub max: f32,
+}
+
+impl Page {
+    /// The end of the list came into view.
+    pub fn more(&mut self) {
+        let n = self.rows.len();
+        if n >= 400 {
+            return;
+        }
+        self.rows.extend((n + 1..=n + 20).map(|id| Row { id }));
+    }
+}
+</rscript>
+
+<template title="A list without an end" height="260">
+    <col class="h-full">
+        <linear-progress :value="page.max > 0 ? page.y / page.max : 0" />
+        <scroll class="h-full" @scroll="page.y = $event.y; page.max = $event.max">
+            <box v-for="r in page.rows" :key="r.id" class="px-4 py-2"><text>Row {{ r.id }}</text></box>
+            <box @visible="$event && page.more" />
+        </scroll>
+        <box class="px-4 py-2 bg-surface-2"><text class="text-sm">{{ page.rows.len }} rows so far</text></box>
+    </col>
+</template>

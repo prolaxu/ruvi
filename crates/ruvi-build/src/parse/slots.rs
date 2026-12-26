@@ -177,6 +177,22 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         // It means what it means at the use site.
         let frame = self.frames.pop();
+        // A component can show the same in two places, one at a time, like a
+        // drawer beside the page and over it. It has its state once.
+        let place = (from.range().start, self.frames.last().map_or(0, |f| f.id));
+        let place = (from.document() as *const _ as usize, place);
+        let now = self.instances.clone();
+        let again = match self.filled.get(&place) {
+            Some(then) => {
+                self.instances.clone_from(then);
+                true
+            }
+            None => {
+                self.filled.insert(place, now.clone());
+                false
+            }
+        };
+        self.again += usize::from(again);
         let r = self.taken(from, gives).and_then(|props| {
             let around = match self.frames.last() {
                 Some(f) => f.props.clone(),
@@ -189,6 +205,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
             self.set_props(around);
             r
         });
+        if again {
+            self.again -= 1;
+            for (name, n) in now {
+                let have = self.instances.entry(name).or_insert(0);
+                *have = n.max(*have);
+            }
+        }
         self.frames.extend(frame);
         r
     }
@@ -373,7 +396,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let Some(other) = self.components.get(tag) else {
             // One that this app doesn't use, or an editor checks this alone.
             let beside = self.paths[file].with_file_name(format!("{tag}.rui"));
-            let known = crate::kit::component("ruvi:kit", tag).is_some()
+            // The kit's can also be a part of another of its files.
+            let known = kit(file)
+                || crate::kit::component("ruvi:kit", tag).is_some()
                 || alone
                 || (self.load)(&beside).is_ok();
             if known {

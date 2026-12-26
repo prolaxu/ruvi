@@ -1,0 +1,17 @@
+<import src="ruvi:theme" />
+
+<template title="Corners, lines and rings" height="300">
+    <box class="p-4">
+        <box class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+            <box class="p-4 rounded-t-2xl bg-surface-2"><text>rounded-t-2xl</text></box>
+            <box class="p-4 rounded-tl-3xl rounded-br-3xl bg-surface-2"><text>tl and br</text></box>
+            <box class="p-4 rounded-xl border-2 border-dashed border-accent"><text>border-dashed</text></box>
+            <box class="p-4 rounded-xl bg-surface-2 ring-2 ring-accent ring-offset-2"><text>ring-2</text></box>
+            <box class="p-4 border-l-4 border-accent bg-surface-2"><text>border-l-4</text></box>
+            <row class="divide-x divide-line rounded-xl bg-surface-2">
+                <box class="p-4"><text>A</text></box>
+                <box class="p-4"><text>B</text></box>
+            </row>
+        </box>
+    </box>
+</template>

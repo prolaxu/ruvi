@@ -15,7 +15,7 @@ struct Instance {
     @location(1) uv: vec4<f32>,
     // x, y, w, h; w == 0 means no clip
     @location(2) clip: vec4<f32>,
-    // corner radius, clip radius, opacity, unused
+    // corner radius, clip radius, opacity, a bit for each round corner
     @location(3) style: vec4<f32>,
 };
 
@@ -61,7 +61,10 @@ fn vs_main(@builtin(vertex_index) v_idx: u32, inst: Instance) -> VertexOut {
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let color = textureSample(tex, samp, in.uv);
-    let radius = min(in.style.x, min(in.half_size.x, in.half_size.y));
+    let side = select(0u, 1u, in.local_pos.x > 0.0);
+    let corner = select(side, 3u - side, in.local_pos.y > 0.0);
+    let round = ((u32(in.style.w + 0.5) >> corner) & 1u) == 1u;
+    let radius = select(0.0, min(in.style.x, min(in.half_size.x, in.half_size.y)), round);
     var mask = 1.0 - smoothstep(-0.5, 0.5, sd_rounded_box(in.local_pos, in.half_size, radius));
     if (in.clip.z > 0.0) {
         let half = in.clip.zw;

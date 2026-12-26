@@ -22,11 +22,11 @@ pub struct DisplayPage {
             <chip label="Dense" dense />
             <badge label="beta" color="warning" />
             <badge label="outline" outline color="info" />
-            <avatar text="+3" color="dark" text-color="text" />
+            <avatar text="+3" color="dark" text-color="on-dark" />
             <avatar label="Grace Hopper" square color="positive" />
             <avatar icon="person" color="secondary" />
         </row>
-        <row class="gap-3 items-center">
+        <row class="gap-3 items-center flex-wrap">
             <img src="../assets/photo.jpg" class="w-40 h-24 rounded-xl" />
             <img :src="photo" class="w-24 h-24 rounded-full" />
             <img src="../assets/photo.jpg" fit="contain" class="w-24 h-24 rounded-lg bg-surface-2" />

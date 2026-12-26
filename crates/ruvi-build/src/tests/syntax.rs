@@ -31,12 +31,13 @@ fn resolves_tokens_and_classes() {
         </template>"##);
     let b = &ui.boxes[0];
     assert_eq!(b.radius, 4.0, "own attribute wins over the class");
+    let surface = plain(parse::parse_hex("#102030").unwrap());
     assert_eq!(
-        b.bg,
-        ([0.0, 0.0, 0.0, 1.0], parse::parse_hex("#102030").unwrap())
+        (plain(b.bg.0), plain(b.bg.1)),
+        ([0.0, 0.0, 0.0, 1.0], surface)
     );
     assert_eq!((b.shadow.x, b.shadow.y, b.shadow.blur), (1.0, 2.0, 3.0));
-    assert_eq!(b.border, (1.0, parse::parse_hex("#102030").unwrap()));
+    assert_eq!((b.border.0, plain(b.border.1)), (1.0, surface));
     let NodeKind::Container(c) = &ui.root[0].kind else {
         panic!()
     };

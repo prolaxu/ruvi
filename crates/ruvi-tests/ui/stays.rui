@@ -1,0 +1,46 @@
+<!-- What stays while the rest scrolls, what is over what, and moves. -->
+<import src="ruvi:theme" />
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 6)]
+    pub parts: Vec<Part>,
+    pub under: i32,
+    pub over: i32,
+    pub away: bool,
+    pub menu: bool,
+}
+#[derive(ruvi::Item)]
+pub struct Part {
+    pub name: String,
+}
+impl Page {
+    pub fn init(&mut self) {
+        self.parts = ["A", "B", "C"].iter().map(|n| Part { name: n.to_string() }).collect();
+    }
+}
+</rscript>
+<template title="stays" width="600" height="400" bg="$bg">
+    <row class="h-screen">
+        <scroll id="left" class="w-80 h-full bg-slate-900">
+            <box v-for="p in page.parts" id="part" class="h-[300]">
+                <box id="head" class="sticky top-0 h-10 bg-slate-700"><text class="text-white">{{ p.name }}</text></box>
+                <box id="under" class="h-10" @click="page.under += 1"><text class="text-white">item {{ p.name }}</text></box>
+            </box>
+            <box class="p-4 h-40">
+                <box id="corner" class="fixed right-4 bottom-4 size-10 bg-red-700 z-10" @click="page.over += 1"><text class="text-white">go</text></box>
+            </box>
+            <box id="foot" class="sticky bottom-0 h-8 bg-slate-600"><text class="text-white">foot</text></box>
+        </scroll>
+        <box class="flex-1 h-full">
+            <box id="low" class="absolute left-0 top-0 size-20 bg-sky-700 z-20" @click="page.over += 1"><text class="text-white">low</text></box>
+            <box id="high" class="absolute left-10 top-10 size-20 bg-red-700" @click="page.under += 1"><text class="text-white">high</text></box>
+            <box id="moved" class="absolute left-0 top-[200] size-20 bg-red-700 duration-200" :class="{ 'translate-x-10 -translate-y-5': page.away }" @click="page.under += 1"><text class="text-white">moved</text></box>
+            <box id="big" class="absolute left-[150] top-[200] size-10 bg-red-700" :scale="page.away ? 2 : 1"><text class="text-white">big</text></box>
+            <box id="pin" class="fixed bottom-0 right-0 size-10 bg-sky-700" @click="page.menu = !page.menu">
+                <text class="text-white">pin</text>
+                <overlay v-if="page.menu" position="anchor" @close="page.menu = false"><box id="menu" class="size-20 bg-slate-700"><text class="text-white">menu</text></box></overlay>
+            </box>
+        </box>
+    </row>
+</template>

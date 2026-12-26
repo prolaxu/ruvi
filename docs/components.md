@@ -118,7 +118,10 @@ Each has a page with examples. On [the website](https://prolaxu.github.io/ruvi/d
 
 - [Card](components/card.md) Things that belong together.
 - [Toolbar](components/toolbar.md) A title and buttons.
-- [Layout and page](components/layout.md) The frame of an app.
+- [Layout and page](components/layout.md) Header, footer and two drawers.
+- [Page sticky](components/page-sticky.md) Stays while the page scrolls.
+- [Page scroller](components/page-scroller.md) Back to the top.
+- [Bar](components/bar.md) The thin bar of a window.
 - [Separator](components/separator.md) A line, or space.
 - [Splitter](components/splitter.md) Two panes, beside or above each other.
 
@@ -127,7 +130,7 @@ Each has a page with examples. On [the website](https://prolaxu.github.io/ruvi/d
 ## What they have in common
 
 - **Flags** are written bare: `flat`, `outline`, `dense`, `rounded`.
-- **Colors** are the names of tokens: `color="primary"`, `secondary`, `positive`, `negative`, `warning`, `info`, `dark`, or one of your own. Declare a token again in a `<style>` to change it everywhere: `<color name="primary" value="#f472b6" />`.
+- **Colors** are the names of tokens: `color="primary"`, `secondary`, `positive`, `negative`, `warning`, `info`, `dark`, or one of your own. Declare a token again in a `<style>` to change it everywhere: `<color name="primary" value="#f472b6" />`. All of them, and dark and light mode: [Your look](theming.md).
 - **Values** use `v-model`, also on a field of an item in a `v-for`.
 - **Events** are `@name`, as in Vue. Attributes that aren't props, like `@click`, `class`, `v-if` and `id`, go to the component's outermost element.
 - **Parts** are named slots: `<template #action>`.

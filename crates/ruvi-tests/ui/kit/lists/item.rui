@@ -22,5 +22,7 @@ pub struct Page {
             <item dense><item-section avatar><text>x</text></item-section><item-section><text>Small one</text></item-section></item>
             <item inset-level="1" dense><item-section><text>Small without</text></item-section></item>
         </list>
+        <box class="w-[41]"><item id="strip" mini><item-section avatar><text>i</text></item-section><item-section><text>Some words</text></item-section></item></box>
+        <item id="whole"><item-section avatar><text>i</text></item-section><item-section><text>Some more words</text></item-section></item>
     </col>
 </template>

@@ -31,6 +31,10 @@ impl Resolve for Scope<'_, '_, '_> {
         })
     }
 
+    fn palette(&self) -> &Palette {
+        &self.cx.palette
+    }
+
     fn path(&self, path: &str) -> Result<(Sym, VarType), String> {
         let cx = self.cx;
         if let Some(axis) = path.strip_prefix("$event") {
@@ -38,20 +42,10 @@ impl Resolve for Scope<'_, '_, '_> {
             if !payload.is_empty() {
                 return cx.event_value(&payload, axis);
             }
-            if !cx.in_drag.get() {
-                return Err("$event only works in the handler of a component's event that carries a value, like Picked(i32); $event.x, $event.y and $event.start in @drag=\"...\"".into());
-            }
-            return match axis {
-                ".x" => Ok((Sym::Event(0), VarType::F32)),
-                ".y" => Ok((Sym::Event(1), VarType::F32)),
-                ".start" => Ok((Sym::Event(2), VarType::Bool)),
-                ".dx" => Ok((Sym::Event(3), VarType::F32)),
-                ".dy" => Ok((Sym::Event(4), VarType::F32)),
-                ".end" => Ok((Sym::Event(5), VarType::Bool)),
-                _ => Err(format!(
-                    "$event{axis}: a drag has $event.x and $event.y (0 to 1 across the box), $event.dx and $event.dy (pixels since the last one), $event.start and $event.end (true when it begins and ends)"
-                )),
+            let Some(told) = cx.told.get() else {
+                return Err("$event only works in the handler of a component's event that carries a value, like Picked(i32), and in @drag, @scroll, @resize and @visible: $event.y in @scroll=\"...\"".into());
             };
+            return told.field(axis);
         }
         let parts: Vec<&str> = path.split('.').collect();
         if path == "focused" {

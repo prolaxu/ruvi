@@ -95,6 +95,7 @@ jobs:
           targets: x86_64-pc-windows-msvc, aarch64-apple-darwin, aarch64-apple-ios, aarch64-linux-android, wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - run: RUSTFLAGS="-D warnings" cargo check -p ruvi -p ruvi-cli -p counter --locked --target x86_64-pc-windows-msvc
+      - run: RUSTFLAGS="-D warnings" cargo check -p ruvi --no-default-features --locked
       - run: RUSTFLAGS="-D warnings" cargo check -p ruvi -p counter --locked --target aarch64-apple-darwin
       - run: RUSTFLAGS="-D warnings" cargo check -p ruvi -p counter --locked --target aarch64-apple-ios
       - run: RUSTFLAGS="-D warnings" cargo check -p ruvi -p counter --locked --target aarch64-linux-android

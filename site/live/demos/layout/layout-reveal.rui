@@ -1,0 +1,30 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(Clone, PartialEq)]
+pub struct Entry {
+    pub id: i32,
+    pub title: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = (1..=20).map(|id| Entry { id, title: format!("Entry {id}") }).collect::<Vec<_>>())]
+    pub entries: Vec<Entry>,
+    pub added: i32,
+}
+</rscript>
+
+<template title="A header that hides" height="360">
+    <layout header-reveal footer-reveal reveal-offset="60" header-elevated bordered>
+        <template #header><toolbar><toolbar-title title="Journal" /></toolbar></template>
+        <page>
+            <text class="body">Scroll down, and the bars make room. Scroll up a little, and they are back.</text>
+            <card v-for="e in page.entries" :key="e.id"><card-section><text class="label">{{ e.title }}</text></card-section></card>
+            <page-sticky offset-x="16" offset-y="16">
+                <btn round icon="add" aria-label="New entry" @click="page.added += 1" />
+            </page-sticky>
+        </page>
+        <template #footer><box class="px-4 py-2"><text class="sub">{{ page.added }} added</text></box></template>
+    </layout>
+</template>

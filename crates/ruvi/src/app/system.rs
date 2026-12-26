@@ -69,6 +69,56 @@ impl Room {
     }
 }
 
+/// Tells whether the desktop is set to dark, now and after every change, from
+/// a thread of its own. Nothing if it doesn't say: then the app stays dark.
+#[cfg(all(target_os = "linux", feature = "system-theme"))]
+pub(super) fn watch_theme(tell: impl Fn(bool) + Send + 'static) {
+    let work = move || {
+        let _ = theme_changes(&tell);
+    };
+    let _ = std::thread::Builder::new()
+        .name("ruvi theme".into())
+        .spawn(work);
+}
+
+/// Through the settings portal, which every desktop has now.
+#[cfg(all(target_os = "linux", feature = "system-theme"))]
+fn theme_changes(tell: &dyn Fn(bool)) -> zbus::Result<()> {
+    use zbus::zvariant::{OwnedValue, Value};
+    const PLACE: (&str, &str) = ("org.freedesktop.appearance", "color-scheme");
+    // 1 is dark, 2 light, and 0 no wish, which desktops call their default
+    // and show light.
+    fn dark(v: &Value<'_>) -> Option<bool> {
+        match v {
+            Value::U32(n) => Some(*n == 1),
+            Value::Value(inner) => dark(inner),
+            _ => None,
+        }
+    }
+    let bus = zbus::blocking::Connection::session()?;
+    let settings = zbus::blocking::Proxy::new(
+        &bus,
+        "org.freedesktop.portal.Desktop",
+        "/org/freedesktop/portal/desktop",
+        "org.freedesktop.portal.Settings",
+    )?;
+    let changes = settings.receive_signal("SettingChanged")?;
+    let asked: zbus::Result<OwnedValue> = settings.call("ReadOne", &PLACE);
+    // Older ones only have this.
+    let now = asked.or_else(|_| settings.call("Read", &PLACE))?;
+    if let Some(dark) = dark(&now) {
+        tell(dark);
+    }
+    for change in changes {
+        let body = change.body();
+        let (group, key, v): (&str, &str, Value<'_>) = body.deserialize()?;
+        if let Some(dark) = dark(&v).filter(|_| (group, key) == PLACE) {
+            tell(dark);
+        }
+    }
+    Ok(())
+}
+
 /// On a Mac or an iPhone, Cmd does what Ctrl does elsewhere.
 pub(super) fn shortcuts(m: ModifiersState) -> ModifiersState {
     match cfg!(target_vendor = "apple") && m.super_key() {

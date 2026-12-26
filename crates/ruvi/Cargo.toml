@@ -13,6 +13,16 @@ homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
+[features]
+default = ["dialogs", "screen-readers", "system-theme"]
+# `ruvi::Files`: the desktop's dialogs to open and save files.
+dialogs = ["dep:rfd"]
+# Tells the desktop's screen readers what is on screen, and lets them use it.
+screen-readers = ["dep:accesskit_winit"]
+# On Linux, whether the desktop is dark or light, for `<theme mode="auto">`.
+# Other systems say it without this.
+system-theme = ["dep:zbus"]
+
 [dependencies]
 # cosmic-text has it too.
 unicode-segmentation = "1"
@@ -27,7 +37,7 @@ rayon-core = "1.13"
 # Screen readers: AT-SPI on Linux, UI Automation on Windows, NSAccessibility
 # on macOS.
 accesskit = "0.25"
-accesskit_winit = "0.34"
+accesskit_winit = { version = "0.34", optional = true }
 # Pictures for <img>.
 image-webp = "0.2"
 gif = { version = "0.14", default-features = false, features = ["std"] }
@@ -38,7 +48,11 @@ jpeg-decoder = { version = "0.3", default-features = false }
 # Copy and paste in text boxes. Text only.
 arboard = { version = "3", default-features = false }
 # The desktop's file dialogs.
-rfd = { version = "0.17", default-features = false, features = ["xdg-portal", "wayland"] }
+rfd = { version = "0.17", default-features = false, features = ["xdg-portal", "wayland"], optional = true }
+
+# Screen readers use it as well.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"], optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { workspace = true, features = ["android-native-activity"] }

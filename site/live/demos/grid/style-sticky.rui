@@ -1,0 +1,33 @@
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Letter {
+    pub letter: String,
+    #[ruvi(max = 20)]
+    pub names: Vec<Name>,
+}
+
+#[derive(Clone, PartialEq)]
+pub struct Name {
+    pub name: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = ["Ada Alan Anna", "Ben Berta Bruno", "Carl Clara", "Dora David Dana"].iter().map(|all| Letter {
+        letter: all[..1].into(),
+        names: all.split(' ').map(|n| Name { name: n.into() }).collect(),
+    }).collect::<Vec<_>>())]
+    pub letters: Vec<Letter>,
+}
+</rscript>
+
+<template title="Titles that stay" height="230">
+    <scroll class="h-full">
+        <col v-for="l in page.letters">
+            <box class="sticky top-0 z-10 px-4 py-1 bg-surface-2"><text class="text-sm font-bold text-accent">{{ l.letter }}</text></box>
+            <box v-for="n in l.names" class="px-4 py-2"><text>{{ n.name }}</text></box>
+        </col>
+    </scroll>
+</template>

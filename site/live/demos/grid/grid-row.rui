@@ -1,0 +1,20 @@
+<import src="ruvi:theme" />
+
+<template title="Rows and columns" height="250">
+    <col class="p-4 gap-4">
+        <row class="gap-3">
+            <box class="p-3 rounded-lg bg-surface-2"><text>A share</text></box>
+            <box class="p-3 rounded-lg bg-surface-2"><text>A share</text></box>
+            <box class="w-fit p-3 rounded-lg bg-accent/20"><text>Fits</text></box>
+        </row>
+        <row class="gap-3 h-20 justify-between items-center rounded-lg bg-surface px-3">
+            <box class="w-fit p-2 rounded-lg bg-surface-2"><text>between</text></box>
+            <box class="w-fit p-4 rounded-lg bg-surface-2"><text>center</text></box>
+            <box class="w-fit p-2 rounded-lg bg-surface-2"><text>row</text></box>
+        </row>
+        <col class="gap-3 sm:flex-row">
+            <box class="p-3 rounded-lg bg-surface-2"><text>Below each other</text></box>
+            <box class="p-3 rounded-lg bg-surface-2"><text>Beside from 640 px on</text></box>
+        </col>
+    </col>
+</template>

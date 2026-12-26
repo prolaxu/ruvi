@@ -9,7 +9,7 @@ pub struct Props {
     #[ruvi(default = "$accent")]
     pub tone: ruvi::Color,
     /// Text color.
-    #[ruvi(default = "#0b1020")]
+    #[ruvi(default = "$on-accent")]
     pub fg: ruvi::Color,
 }
 </rscript>

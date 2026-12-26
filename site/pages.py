@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns the component pages of docs/components/ into those of the website:
+"""Turns the pages of docs/ with examples into those of the website:
 
     [Example: Colors](../../site/live/demos/buttons/btn-colors.rui)
         the example, running, with its source
@@ -81,6 +81,8 @@ def table(names, rows):
 
 def api(file, name):
     source = file.read_text()
+    # Not the notes at its top, nor the parts it is made of.
+    source = re.sub(r"<!--.*?-->|<component name=.*?</component>", "", source, flags=re.S)
     template = source[source.index("<template") :]
     out = [f"### `<{name}>`"]
     # What `v-model` binds; a range has two.
@@ -88,6 +90,8 @@ def api(file, name):
     rows = []
     props = re.search(r"pub struct Props \{\n(.*?)\n\}", source, re.S)
     for prop, kind, attrs, note in fields(props[1] if props else "", r"pub (?:r#)?(\w+): (.+),"):
+        if 'from = "ruvi-' in attrs:
+            continue  # only for what a part of the kit tells another
         if not note:
             fail(f"{file}: say what `{prop}` does in a `///` comment")
         note = re.sub(r"`(\w+)_(\w+)`", r"`\1-\2`", note)
@@ -154,12 +158,12 @@ def main():
         if f"(components/{page.name})" not in summary:
             fail(f"site/SUMMARY.md doesn't have components/{page.name}")
         (out / page.name).write_text(expand(page))
-    start = ROOT / "docs/start.md"
-    (out.parent / start.name).write_text(expand_start(start))
+    for page in [ROOT / "docs/start.md", ROOT / "docs/theming.md", ROOT / "docs/layout-grid.md"]:
+        (out.parent / page.name).write_text(expand_doc(page))
     front(Path(sys.argv[2]))
     for file in [*DEMOS.glob("*/*.rui"), *KIT.glob("*/*.rui")]:
         if file.resolve() not in seen:
-            fail(f"{file.relative_to(ROOT)} is on no page of docs/components/")
+            fail(f"{file.relative_to(ROOT)} is on no page of docs/")
 
 
 def front(out):
@@ -182,7 +186,7 @@ def front(out):
     out.write_text(page)
 
 
-def expand_start(page):
+def expand_doc(page):
     return expand(page).replace("](../", f"]({REPO}")
 
 

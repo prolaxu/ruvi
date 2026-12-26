@@ -47,6 +47,35 @@ impl Gen {
         }
         self.line("}");
         self.line("");
+        self.line("static THEME: ::ruvi::theme::Theme = ::ruvi::theme::Theme {");
+        self.line(match ui.mode.as_deref() {
+            None => "    mode: ::std::option::Option::None,",
+            Some("auto") => "    mode: ::std::option::Option::Some(::ruvi::theme::Mode::Auto),",
+            Some("light") => "    mode: ::std::option::Option::Some(::ruvi::theme::Mode::Light),",
+            Some(_) => "    mode: ::std::option::Option::Some(::ruvi::theme::Mode::Dark),",
+        });
+        self.line("    tokens: &[");
+        for t in &ui.tokens {
+            self.line(format!(
+                "        ::ruvi::theme::Token {{ name: {:?}, mark: {}, dark: {}, light: {}, mix: {:?} }},",
+                t.name,
+                arr(t.mark),
+                arr(t.dark),
+                arr(t.light),
+                t.mix
+            ));
+        }
+        self.line("    ],");
+        self.line("    fonts: &[");
+        for (mono, path) in &ui.fonts {
+            self.line(format!(
+                "        ::ruvi::theme::Font {{ mono: {mono}, data: include_bytes!({:?}) }},",
+                path.display().to_string()
+            ));
+        }
+        self.line("    ],");
+        self.line("};");
+        self.line("");
     }
 
     pub(super) fn indices(&mut self, ui: &Ui) {

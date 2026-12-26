@@ -1,0 +1,25 @@
+<import src="ruvi:kit/layout/page-scroller" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub y: f32,
+    pub chat: f32,
+    pub times: i32,
+}
+</rscript>
+
+<template title="page-scroller">
+    <col>
+        <scroll id="area" class="h-[400] w-[300]" @scroll="page.y = $event.y">
+            <box class="h-[2000]"><text>Text</text></box>
+            <page-scroller scroll-offset="300" @scrolled="page.times += 1" />
+        </scroll>
+        <scroll id="chat" class="h-[300] w-[300]" @scroll="page.chat = $event.y">
+            <box class="h-[2000]"><text>Chat</text></box>
+            <page-scroller reverse position="bottom" expand scroll-offset="100" offset-x="8" offset-y="4" aria-label="Newest" color="secondary" text-color="text">
+                <box id="newest" class="h-8"><text>New messages</text></box>
+            </page-scroller>
+        </scroll>
+    </col>
+</template>

@@ -1,0 +1,66 @@
+<!-- A button that comes after some scrolling and goes back to the top:
+     <page-scroller/>, in the page of a <layout> or in a <scroll>. The slot is
+     what it shows instead of an arrow; the click is the whole button's. -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/layout/page-sticky" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// How far down the page it comes, in pixels; with `reverse`, how far from its end.
+    #[ruvi(default = 1000)]
+    pub scroll_offset: f32,
+    /// Goes to the end of the page, for a chat.
+    pub reverse: bool,
+    /// As for `<page-sticky>`: a corner, a side or the center.
+    #[ruvi(default = "bottom-right")]
+    pub position: String,
+    /// How far from the side it is, in pixels.
+    #[ruvi(default = 18)]
+    pub offset_x: f32,
+    /// How far from the top or bottom it is, in pixels.
+    #[ruvi(default = 18)]
+    pub offset_y: f32,
+    /// As wide as the page, at `top` or `bottom`.
+    pub expand: bool,
+    /// The color of the button without a slot.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    /// The color of the arrow on it.
+    #[ruvi(default = "$on-primary")]
+    pub text_color: ruvi::Color,
+    /// What a screen reader calls it, if it isn't "Back to top" or "To the end".
+    #[ruvi(default = "")]
+    pub aria_label: String,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It was clicked, and the page scrolls.
+    Scrolled,
+}
+
+#[derive(ruvi::Store)]
+pub struct RuviPageScroller {
+    pub on: bool,
+}
+
+impl RuviPageScroller {
+    pub fn go(&mut self, end: bool) {
+        // No page is that long: it stops at its end.
+        ruvi::scroll_around(if end { 1.0e9 } else { 0.0 });
+    }
+}
+</rscript>
+
+<template>
+    <page-sticky :position="position" :offset-x="offset_x" :offset-y="offset_y" :expand="expand" @scroll="on = (reverse ? $event.max - $event.y : $event.y) > scroll_offset">
+        <box v-if="on" role="button" class="ripple press:scale-96 transition-160" :class="{ 'w-fit': !expand }" :aria-label="aria_label != '' ? aria_label : reverse ? 'To the end' : 'Back to top'" @click="go(reverse); $emit('scrolled')">
+            <slot>
+                <box class="size-10 rounded-full items-center justify-center shadow-lift" :bg="color">
+                    <icon :name="reverse ? 'arrow_downward' : 'arrow_upward'" class="text-lg" :color="text_color" />
+                </box>
+            </slot>
+        </box>
+    </page-sticky>
+</template>

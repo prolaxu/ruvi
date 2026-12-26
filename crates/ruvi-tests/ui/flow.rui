@@ -1,0 +1,44 @@
+<!-- Rows and columns: order, room, and what goes by the window's size. -->
+<import src="ruvi:theme" />
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 8)]
+    pub items: Vec<Row>,
+}
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub n: i32,
+}
+impl Page {
+    pub fn init(&mut self) {
+        self.items = (1..4).map(|n| Row { n }).collect();
+    }
+}
+</rscript>
+<template title="flow" width="800" height="600" bg="$bg">
+    <col>
+        <row class="flex-row-reverse gap-2"><box id="a1" class="w-10 h-5" /><box id="a2" class="w-20 h-5" /></row>
+        <row class="flex-row-reverse gap-2"><box v-for="i in page.items" id="a3" class="w-10 h-5" /></row>
+        <col class="flex-col-reverse gap-2"><box id="b1" class="h-5" /><box id="b2" class="h-10" /></col>
+        <row class="gap-2">
+            <box id="c1" class="w-10 h-5 order-2" />
+            <box id="c2" class="w-10 h-5 order-last" />
+            <box id="c3" class="w-10 h-5" />
+            <box id="c4" class="w-10 h-5 order-first" />
+        </row>
+        <row class="gap-2"><box id="d1" class="w-10 h-5" /><box id="d2" class="w-10 h-5 ml-auto" /><box id="d3" class="w-10 h-5" /></row>
+        <row><box id="e1" class="w-10 h-5 mx-auto" /></row>
+        <col class="h-40"><box id="f1" class="h-5" /><box id="f2" class="h-5 w-10 mt-auto ml-auto" /></col>
+        <row class="h-20"><box id="f3" class="h-5 w-10 my-auto" /><box id="f4" class="h-5 w-10 m-auto" /></row>
+        <row class="items-baseline gap-2"><text id="g1" class="text-3xl">Big</text><text id="g2" class="text-sm">small</text></row>
+        <row><box id="h1" class="w-[1000] shrink h-5" /><box id="h2" class="w-20 shrink-0 h-5" /></row>
+        <box id="i1" class="h-5 max-md:hidden" />
+        <box id="i2" class="h-5 md:hidden" />
+        <box id="i3" class="h-5 md:max-lg:w-20" />
+        <box id="i4" class="h-5 landscape:w-10 portrait:w-20" />
+        <box id="i5" class="h-5 min-[700px]:w-10 max-[700px]:w-20" />
+        <box id="i6" class="h-5 w-5 max-sm:w-7 landscape:md:w-10" />
+        <box class="relative h-10"><box id="i7" class="absolute left-2 md:left-6 top-0 size-5 bg-red-500" /></box>
+    </col>
+</template>

@@ -19,6 +19,14 @@ pub struct Meta {
     /// Boxes placed by `left` and `top`, which can cover what comes before
     /// them.
     pub raised: &'static [Raised],
+    /// Elements drawn away from where the layout puts them.
+    pub stays: &'static [Stay],
+    /// Elements drawn over what comes after them.
+    pub lifts: &'static [Lift],
+    /// Where the pointer has a shape of its own.
+    pub cursors: &'static [Pointing],
+    /// Who is told when something scrolls, changes size or comes into view.
+    pub watches: &'static [Watch],
     /// `<img>` boxes.
     pub images: &'static [crate::ImageMeta],
     /// `<scroll>` areas.
@@ -29,6 +37,8 @@ pub struct Meta {
     pub aria: &'static [crate::AriaMeta],
     /// Boxes with an opacity or an animation.
     pub effects: &'static [Effect],
+    /// The color tokens, their modes, and the app's own fonts.
+    pub theme: &'static crate::theme::Theme,
 }
 
 /// A box that fades or moves with everything in it.
@@ -56,12 +66,84 @@ pub struct Raised {
     pub texts: (usize, usize),
 }
 
+/// An element that is not drawn where the layout puts it, with all in it.
+#[derive(Debug)]
+pub struct Stay {
+    pub index: usize,
+    pub boxes: (usize, usize),
+    pub texts: (usize, usize),
+    /// The list it is in the first row of: every row has a copy.
+    pub list: Option<usize>,
+    /// `translate-x`, `translate-y` and `scale`: the layout leaves in its clip
+    /// rect how far right and down, and how many hundredths bigger.
+    pub moves: bool,
+    pub how: How,
+}
+
+/// What an element does when what it is in scrolls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum How {
+    /// It goes with it.
+    Moved,
+    /// `fixed`: it keeps its place in what the `<scroll>` around it, or the
+    /// window, shows. The layout leaves that place in its clip rect.
+    Fixed,
+    /// `sticky`: it stops so far from the top or the bottom of that, as long
+    /// as the box `within` (and the list that one is in) is there.
+    Sticky {
+        top: Option<f32>,
+        bottom: Option<f32>,
+        within: Option<(usize, Option<usize>)>,
+    },
+}
+
+/// An element with a `z`, or one that stays when others scroll: it is drawn
+/// after what is around it. One with more `z` comes later.
+#[derive(Debug)]
+pub struct Lift {
+    pub boxes: (usize, usize),
+    pub texts: (usize, usize),
+    pub list: Option<usize>,
+    pub z: u16,
+}
+
+/// `cursor-grab`: the pointer's shape over an element and what is in it.
+#[derive(Debug)]
+pub struct Pointing {
+    pub boxes: (usize, usize),
+    pub list: Option<usize>,
+    pub icon: winit::window::CursorIcon,
+}
+
+/// `@scroll`, `@resize` or `@visible` on a box.
+#[derive(Debug)]
+pub struct Watch {
+    pub index: usize,
+    pub list: Option<usize>,
+    /// What [`crate::View::notice`] knows it by.
+    pub id: &'static str,
+    pub what: Watches,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Watches {
+    Scroll,
+    Resize,
+    Visible,
+    /// The pointer comes onto it, and leaves it.
+    Enter,
+    Leave,
+}
+
 /// An `overflow-hidden` box: the boxes after it, up to `end`, are cut off at
 /// its rounded edge.
 #[derive(Debug)]
 pub struct ClipBox {
     pub index: usize,
     pub end: usize,
+    /// The labels in it, if some of them move in it: in a `<scroll>`, or in what
+    /// is `sticky`. The layout clips the others.
+    pub texts: (usize, usize),
     /// The list it is in the first row of: every row has a copy.
     pub list: Option<usize>,
 }

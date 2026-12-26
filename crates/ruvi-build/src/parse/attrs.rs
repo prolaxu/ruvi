@@ -5,6 +5,10 @@ use super::*;
 use crate::expr::BinOp;
 use std::rc::Rc;
 
+/// How wide the window is at least, which entry of a `:class` it is, and
+/// whether it is for one mode.
+type Tier = (f32, usize, bool);
+
 impl<'a, 'input> Ctx<'a, 'input> {
     /// Parses an expression whose props are already filled in.
     pub(super) fn parse_expr(
@@ -205,6 +209,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     (_, "radius") => "radius",
                     (_, "opacity") => "opacity",
                     (_, "shadow") => "shadow",
+                    (_, "translate-x") => "translate-x",
+                    (_, "translate-y") => "translate-y",
+                    (_, "scale") => "scale",
                     (_, "gap") => "gap",
                     (_, "gap-x") => "gap-x",
                     (_, "gap-y") => "gap-y",
@@ -248,11 +255,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     })
                 })
                 .unwrap_or_else(|| match key.as_str() {
-                    "color" => utility::hex_of(DEFAULT_TEXT_COLOR),
+                    "color" => self.default_text(),
                     "border" | "shadow" => "none".into(),
                     "radius" => "0".into(),
                     k if k.starts_with("gap") || k.starts_with("padding") => "0".into(),
-                    "opacity" => "1".into(),
+                    "opacity" | "scale" => "1".into(),
+                    "translate-x" | "translate-y" => "0".into(),
                     _ => "transparent".into(),
                 });
             if base.starts_with('$') && self.grads.contains_key(&base[1..]) {
@@ -485,10 +493,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// What `names` set: named `<class>`es in order, then utilities
     /// (`p-4`, `bg-surface`, ...) on top. Also, for each attribute, the
     /// class or utility that set it.
-    pub(super) fn expand_classes(&self, names: &[String]) -> Result<ClassAttrs, String> {
+    pub(super) fn expand_mode(&self, names: &[(bool, String)]) -> Result<ClassAttrs, String> {
         let mut base = HashMap::new();
         let mut from = HashMap::new();
-        for n in names {
+        for (_, n) in names {
             if let Some(m) = self.classes.get(n) {
                 for (k, v) in m {
                     base.insert(k.clone(), v.clone());
@@ -499,43 +507,43 @@ impl<'a, 'input> Ctx<'a, 'input> {
         // Tiers of utilities: unprefixed first, then each breakpoint up to
         // the one being laid out (`self.bp`), each overriding the last.
         let bp = self.bp.get();
-        let mut tiers: Vec<(f32, Vec<&str>)> = vec![(0.0, Vec::new())];
-        for n in names
+        let mut tiers: Vec<(Tier, Vec<&str>)> = vec![((0.0, 0, false), Vec::new())];
+        for (only, n) in names
             .iter()
-            .filter(|n| !self.classes.contains_key(*n))
-            .filter(|n| !n.starts_with("focus:") && !n.starts_with("disabled:"))
+            .filter(|(_, n)| !self.classes.contains_key(n))
+            .filter(|(_, n)| !n.starts_with("focus:") && !n.starts_with("disabled:"))
         {
             // A fixed `:class` entry: after the plain utilities of its breakpoint.
             let (extra, n) = match unmark(n) {
-                (Some(k), u) => ((k + 1) as f32 * 0.001, u),
-                (None, u) => (0.0, u),
+                (Some(k), u) => (k + 1, u),
+                (None, u) => (0, u),
             };
             if self.classes.contains_key(n) {
                 return Err(format!(
                     "'{n}' is a <class>; :class switches utilities like 'bg-accent'"
                 ));
             }
-            let (w, u) = match utility::breakpoint(n) {
-                Some((w, u)) => {
+            let (rank, u) = match utility::breakpoint(n) {
+                Some((when, u)) => {
                     if self.classes.contains_key(u) {
                         return Err(format!(
                             "'{n}': breakpoints work with utilities, not the class '{u}'"
                         ));
                     }
-                    (w, u)
+                    if !when.holds(bp) {
+                        continue;
+                    }
+                    (when.rank(), u)
                 }
                 None => (0.0, n),
             };
-            if w > bp {
-                continue;
-            }
-            let w = w + extra;
+            let w = (rank, extra, *only);
             match tiers.iter_mut().find(|(t, _)| *t == w) {
                 Some((_, v)) => v.push(u),
                 None => tiers.push((w, vec![u])),
             }
         }
-        tiers.sort_by(|a, b| a.0.total_cmp(&b.0));
+        tiers.sort_by(|(a, _), (b, _)| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
         let t = self.tokens_ref();
         for (_, tier) in tiers {
             let mut ex = utility::Expanded::default();
@@ -567,13 +575,25 @@ impl<'a, 'input> Ctx<'a, 'input> {
         Ok((base, from))
     }
 
-    /// The breakpoints the node's classes use (`md:` -> 768), ascending.
+    /// Where the node's classes change (`md:` -> 768), ascending: widths, and
+    /// again with `LANDSCAPE` added if it matters which way the window is.
     pub(super) fn breakpoints(&self, node: XNode) -> Vec<f32> {
-        let mut v: Vec<f32> = self
-            .class_names_of(node)
+        let names = self.class_names_of(node);
+        let names: Vec<String> = names.iter().map(|n| look::only_in(n).1).collect();
+        let all = names
             .iter()
-            .filter_map(|n| utility::breakpoint(unmark(n).1).map(|(w, _)| w))
-            .collect();
+            .filter_map(|n| utility::breakpoint(unmark(n).1));
+        let (mut v, mut turns) = (Vec::new(), false);
+        for (when, _) in all {
+            let ends = [when.from, when.to].into_iter();
+            v.extend(ends.filter(|w| *w > 0.0 && *w < f32::MAX));
+            turns |= when.landscape.is_some();
+        }
+        if turns {
+            let turned: Vec<f32> = v.iter().map(|w| w + utility::LANDSCAPE).collect();
+            v.push(utility::LANDSCAPE);
+            v.extend(turned);
+        }
         v.sort_by(f32::total_cmp);
         v.dedup();
         v
@@ -703,10 +723,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
             return Ok(None);
         };
         self.check_rust_name(node, &id, "id")?;
-        if !self.ids.insert(id.clone()) {
+        if self.ids.insert(id.clone()) {
+            return Ok(Some(id));
+        }
+        if self.again == 0 {
             return Err(self.err(node, format!("id '{id}' is used twice")));
         }
-        Ok(Some(id))
+        // A slot shows it for the second time, where its handlers can mean
+        // something else.
+        let mut others = (2..).map(|n| format!("{id}_{n}"));
+        let other = others.find(|o| self.ids.insert(o.clone()));
+        Ok(other)
     }
 
     pub(super) fn check_rust_name(&self, node: XNode, name: &str, what: &str) -> Result<(), Error> {
@@ -921,17 +948,31 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
     /// A color token, or one of Tailwind's colors.
     pub(super) fn token_color(&self, name: &str) -> Option<[f32; 4]> {
+        if let Some((name, part)) = name.split_once('/') {
+            let part = part.parse::<f32>().ok();
+            let part = part.filter(|p| (0.0..=100.0).contains(p))?;
+            let [r, g, b, a] = self.token_color(name)?;
+            return Some([r, g, b, crate::theme::step(a * part / 100.0)]);
+        }
         let own = self.colors.get(name).copied();
         own.or_else(|| crate::palette::get(name))
     }
 
-    /// A hex color or a `$color` token.
+    /// A hex color, a `$color` token, a part of one (`$color/20`) or one for
+    /// each mode.
     pub(super) fn color(&self, node: XNode, s: &str) -> Result<[f32; 4], Error> {
         match s.trim().strip_prefix('$') {
             Some(name) => self
                 .token_color(name)
                 .ok_or_else(|| self.err(node, format!("undefined color token '${name}'"))),
-            None => self.hex(node, s),
+            None => {
+                let pair = s.trim().strip_prefix(expr::LIGHT_DARK);
+                match pair.and_then(|r| r.strip_suffix(')')) {
+                    Some(inner) => self.light_dark(node, inner),
+                    None if s.trim() == "transparent" => Ok([0.0; 4]),
+                    None => self.hex(node, s),
+                }
+            }
         }
     }
 
@@ -950,7 +991,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             return Err(self.err(node, format!("undefined color or gradient token '${name}'")));
         }
         if let Some(inner) = v.strip_prefix("linear(").and_then(|r| r.strip_suffix(')')) {
-            let mut parts: Vec<&str> = inner.split(',').collect();
+            let mut parts = split_top(inner, ',');
             let (_, back) = gradient_way(v);
             if parts[0].trim().starts_with("to ") {
                 parts.remove(0);
@@ -967,7 +1008,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 format!("linear() takes two colors, like linear(#4f46e5, #7c3aed) or linear(to right, $accent, $info), not '{v}'"),
             ));
         }
-        Ok(Fill::Solid(self.hex(node, v)?))
+        Ok(Fill::Solid(self.color(node, v)?))
     }
 
     pub(super) fn shadow(&self, node: XNode, s: &str) -> Result<Shadow, Error> {
@@ -983,7 +1024,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 .or_else(|| utility::builtin_shadow(name))
                 .ok_or_else(|| self.err(node, format!("undefined shadow token '${name}'")));
         }
-        match v.split_whitespace().collect::<Vec<_>>().as_slice() {
+        match words(v).as_slice() {
             [x, y, blur, color] => Ok(Shadow {
                 x: self.number(node, "shadow", x)?,
                 y: self.number(node, "shadow", y)?,
@@ -1158,7 +1199,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if v == "none" {
             return Ok((0.0, [0.0; 4]));
         }
-        match v.split_whitespace().collect::<Vec<_>>().as_slice() {
+        match words(v).as_slice() {
             [w, color] => {
                 let w = self.number(node, "border", w)?;
                 if w < 0.0 {
@@ -1172,6 +1213,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
             )),
         }
     }
+}
+
+/// Split at the spaces that aren't in brackets.
+fn words(s: &str) -> Vec<&str> {
+    let all = split_top(s, ' ').into_iter();
+    all.map(str::trim).filter(|w| !w.is_empty()).collect()
 }
 
 /// For a prop that decides the shape of a component, given a value that changes.
@@ -1211,6 +1258,10 @@ pub(super) fn not(e: Expr) -> Expr {
 }
 
 /// `a && b`.
+pub(super) fn or(a: Expr, b: Expr) -> Expr {
+    Expr::Bin(expr::BinOp::Or, Box::new(a), Box::new(b))
+}
+
 pub(super) fn and(a: Expr, b: Expr) -> Expr {
     Expr::Bin(expr::BinOp::And, Box::new(a), Box::new(b))
 }
@@ -1264,6 +1315,7 @@ pub(super) fn element_attrs() -> impl Iterator<Item = &'static str> {
         ARIA_ATTRS,
         INPUT_ATTRS,
         INTERACTION_ATTRS,
+        WATCH_ATTRS,
     ];
     all.into_iter().flatten().copied()
 }
@@ -1324,6 +1376,9 @@ pub fn const_name(s: &str) -> String {
 /// Parses `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` into sRGB floats.
 pub fn parse_hex(s: &str) -> Option<[f32; 4]> {
     let h = s.trim().strip_prefix('#')?;
+    if let Some(bits) = h.strip_prefix('~') {
+        return crate::theme::exact(bits);
+    }
     if !h.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }

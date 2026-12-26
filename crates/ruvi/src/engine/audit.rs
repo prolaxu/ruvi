@@ -274,6 +274,7 @@ impl<V: View> Engine<V> {
             .view
             .dev()
             .map_or([0.0, 0.0, 0.0, 1.0], |d| d.background);
+        let bg = self.colors().of(bg);
         let mut color = [bg[0], bg[1], bg[2]];
         // The page, then each overlay, as they are painted.
         let layers = std::iter::once(None).chain((0..meta.layers.len()).map(Some));
@@ -305,7 +306,8 @@ impl<V: View> Engine<V> {
         let meta = self.view.meta();
         let t = &self.frame.texts[s.index];
         // Something faded is disabled, or on its way in or out.
-        let faded = t.color[3] < self.view.texts()[s.index].color[3] - 0.01;
+        let own = self.colors().of(self.view.texts()[s.index].color);
+        let faded = t.color[3] < own[3] - 0.01;
         let off = self.view.off();
         let disabled = meta.interactive.iter().any(|it| {
             off.get(it.index) == Some(&true) && (it.texts.0..it.texts.1).contains(&s.index)
@@ -320,7 +322,8 @@ impl<V: View> Engine<V> {
         let [r, g, b, a] = t.color;
         let front = [r, g, b];
         let front: [f32; 3] = std::array::from_fn(|c| back[c] + (front[c] - back[c]) * a);
-        let ratio = contrast(front, back);
+        let solid = |[r, g, b]: [f32; 3]| [r, g, b, 1.0];
+        let ratio = crate::color::contrast(solid(front), solid(back));
         let big =
             t.weight == 0 || t.size >= 24.0 || (t.size >= 18.6 && t.weight % crate::MONO >= 700);
         let need = if big { CONTRAST.1 } else { CONTRAST.0 };
@@ -515,17 +518,4 @@ fn find_nans(v: &Value, path: &str, out: &mut Vec<String>) {
         }
         _ => {}
     }
-}
-
-/// The contrast of two sRGB colors, 1 to 21 (WCAG).
-fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
-    let light = |c: [f32; 3]| {
-        let [r, g, b] = c.map(|v| match v <= 0.04045 {
-            true => v / 12.92,
-            false => ((v + 0.055) / 1.055).powf(2.4),
-        });
-        0.2126 * r + 0.7152 * g + 0.0722 * b
-    };
-    let (a, b) = (light(a), light(b));
-    (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }

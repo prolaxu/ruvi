@@ -21,6 +21,9 @@ mod palette;
 mod parse;
 mod rust;
 mod setup;
+#[allow(dead_code)]
+mod subset;
+mod theme;
 mod utility;
 
 use std::fmt;

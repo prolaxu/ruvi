@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 /// Orders that stay in force, so the next run is told them too.
-const LASTING: &[&str] = &["rules", "speed", "outlines", "changes"];
+const LASTING: &[&str] = &["rules", "speed", "outlines", "changes", "mode"];
 /// How long an app that ended may take to be heard to the end.
 const REST: Duration = Duration::from_secs(1);
 /// How long a program that connects may take to say the secret.

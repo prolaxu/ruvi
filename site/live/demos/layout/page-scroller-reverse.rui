@@ -1,0 +1,12 @@
+<import src="ruvi:kit" />
+
+<template title="To the newest" height="260">
+    <scroll class="h-full p-4 gap-3">
+        <text class="body">A chat starts far from its end.</text>
+        <box class="h-[900] rounded-lg bg-surface-2" />
+        <text class="body">The newest message.</text>
+        <page-scroller reverse scroll-offset="60" position="bottom" offset-y="12">
+            <chip label="New messages" icon="arrow_downward" />
+        </page-scroller>
+    </scroll>
+</template>

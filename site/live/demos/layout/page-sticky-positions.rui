@@ -1,0 +1,15 @@
+<import src="ruvi:kit" />
+
+<template title="Nine places" height="240">
+    <box class="h-full">
+        <page-sticky position="top-left" offset-x="8" offset-y="8"><chip label="top-left" /></page-sticky>
+        <page-sticky position="top" offset-y="8"><chip label="top" /></page-sticky>
+        <page-sticky position="top-right" offset-x="8" offset-y="8"><chip label="top-right" /></page-sticky>
+        <page-sticky position="left" offset-x="8"><chip label="left" /></page-sticky>
+        <page-sticky position="center"><chip label="center" /></page-sticky>
+        <page-sticky position="right" offset-x="8"><chip label="right" /></page-sticky>
+        <page-sticky position="bottom-left" offset-x="8" offset-y="8"><chip label="bottom-left" /></page-sticky>
+        <page-sticky position="bottom" offset-y="8"><chip label="bottom" /></page-sticky>
+        <page-sticky position="bottom-right" offset-x="8" offset-y="8"><chip label="bottom-right" /></page-sticky>
+    </box>
+</template>

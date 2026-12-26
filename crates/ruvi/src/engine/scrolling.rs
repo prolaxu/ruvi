@@ -18,17 +18,34 @@ impl<V: View> Engine<V> {
     /// down or `sideways`.
     pub(super) fn area_for_wheel(&self, dy: f32, sideways: bool) -> Option<usize> {
         let meta = self.view.meta();
-        (0..meta.scrolls.len().min(self.areas.len()))
-            .rev()
-            .find(|&k| {
-                let a = &self.areas[k];
-                let index = meta.scrolls[k].index;
-                meta.scrolls[k].sideways == sideways
-                    && self.hit(index, self.cursor)
-                    && self.reachable(index)
-                    && a.can_scroll()
-                    && (dy > 0.0 && a.offset < a.max() || dy < 0.0 && a.offset > 0.0)
-            })
+        let all = 0..meta.scrolls.len().min(self.areas.len());
+        let on = |&k: &usize| {
+            let a = &self.areas[k];
+            let index = meta.scrolls[k].index;
+            meta.scrolls[k].sideways == sideways
+                && self.hit(index, self.cursor)
+                && self.reachable(index)
+                && a.can_scroll()
+                && (dy > 0.0 && a.offset < a.max() || dy < 0.0 && a.offset > 0.0)
+        };
+        self.topmost(all, |k| meta.scrolls[k].index, on)
+    }
+
+    /// The area with this `id`.
+    pub(super) fn area_named(&self, id: &str) -> Option<usize> {
+        let meta = self.view.meta();
+        let mut all = meta.scrolls.iter();
+        all.position(|a| meta.box_ids[a.index] == Some(id))
+    }
+
+    /// The innermost area at a point of the window that scrolls up and down.
+    pub(super) fn area_at(&self, at: (f32, f32)) -> Option<usize> {
+        let scrolls = self.view.meta().scrolls;
+        let on = |&k: &usize| {
+            let a = &scrolls[k];
+            !a.sideways && self.hit(a.index, at) && self.reachable(a.index)
+        };
+        self.topmost(0..scrolls.len(), |k| scrolls[k].index, on)
     }
 
     /// What Page Up, Page Down, Home and End scroll: the area the focus is
@@ -166,23 +183,27 @@ impl<V: View> Engine<V> {
     /// Scrolls just enough to show box `i`, laid out at `rect`: the areas it
     /// is in, and the page.
     pub fn reveal_box(&mut self, i: usize, [x, y, w, h]: [f32; 4]) {
-        self.reveal(
-            [x, x + w],
-            [y, y + h],
-            self.areas_of(i).collect(),
-            self.is_fixed(i),
-        );
+        // What stays when the rest scrolls is in view, whatever it is in.
+        let held = self.held(i);
+        let areas = self.areas_of(i);
+        let own = |k: &usize| held.is_none_or(|h| self.view.meta().scrolls[*k].index >= h);
+        let areas = areas.filter(own).collect();
+        let fixed = held.is_some() || self.is_fixed(i);
+        self.reveal([x, x + w], [y, y + h], areas, fixed);
     }
 
-    /// What [`crate::reveal`] asked for, now that how long things are is
+    /// What [`crate::reveal`] and [`crate::scroll_to`] asked for, now that how long things are is
     /// known.
     pub(super) fn reveal_asked(&mut self) {
+        match self.scroll_next.take() {
+            Some((Some(k), y)) => self.areas[k].scroll_to(y),
+            Some((None, y)) => self.scroll.scroll_to(y),
+            None => {}
+        }
         let Some((id, top, bottom)) = self.reveal_next.take() else {
             return;
         };
-        let meta = self.view.meta();
-        let named = |a: &crate::ScrollArea| meta.box_ids[a.index] == Some(id.as_str());
-        if let Some(k) = meta.scrolls.iter().position(named) {
+        if let Some(k) = self.area_named(&id) {
             self.areas[k].reveal(top, bottom);
         }
     }
@@ -210,7 +231,18 @@ impl<V: View> Engine<V> {
             })
             .collect();
         areas.sort_by_key(|&k| std::cmp::Reverse(meta.scrolls[k].index));
-        self.reveal(x, y, areas, layer.is_some_and(|l| l.fixed));
+        let holds = |s: &crate::Stay| {
+            let long = s.texts.1 - s.texts.0;
+            let mut shifts = meta.shifts(s.list).into_iter();
+            s.how != crate::How::Moved
+                && shifts.any(|(_, t)| (s.texts.0 + t..s.texts.0 + t + long).contains(&i))
+        };
+        let held = meta.stays.iter().find(|s| holds(s));
+        if let Some(s) = held {
+            areas.retain(|&k| meta.scrolls[k].index >= s.index);
+        }
+        let fixed = held.is_some() || layer.is_some_and(|l| l.fixed);
+        self.reveal(x, y, areas, fixed);
     }
 
     /// `areas`: innermost first.

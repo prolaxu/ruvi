@@ -61,7 +61,7 @@ impl RuviNumber {
          @keydown.up="!readonly && read(model, min, max); !readonly && model = clamp(snap(value + step, step, value), min, max); !readonly && typed != '' && typed = '' + model">
         <text v-if="label != ''" class="text-sm text-muted">{{ label }}</text>
         <row class="w-fit rounded-[10] border border-line bg-surface-2 items-center" :class="{ 'border-negative': error }">
-            <box class="pressable w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" :class="{ 'w-7 h-7': dense }"
+            <box class="pressable w-9 h-9 justify-center items-center rounded-[10] hover:bg-wash/5 press:scale-95" :class="{ 'w-7 h-7': dense }"
                  :disabled="disable || readonly" aria-label="Decrease" @click="model = clamp(snap(model - step, step, model), min, max)">
                 <text class="text-base" :color="model > min && !readonly ? $text : $faint">−</text>
             </box>
@@ -73,7 +73,7 @@ impl RuviNumber {
                 <text class="text-sm font-semibold text-text whitespace-nowrap">{{ focused ? typed : '' + model }}</text>
             </box>
             <text v-if="suffix != ''" class="text-sm text-muted whitespace-nowrap">{{ suffix }}</text>
-            <box class="pressable w-9 h-9 justify-center items-center rounded-[10] hover:bg-white/5 press:scale-95" :class="{ 'w-7 h-7': dense }"
+            <box class="pressable w-9 h-9 justify-center items-center rounded-[10] hover:bg-wash/5 press:scale-95" :class="{ 'w-7 h-7': dense }"
                  :disabled="disable || readonly" aria-label="Increase" @click="model = clamp(snap(model + step, step, model), min, max)">
                 <text class="text-base" :color="model < max && !readonly ? $text : $faint">+</text>
             </box>

@@ -193,7 +193,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
     /// A value written as text for a typed prop: `size="12"` for a number,
     /// `flat` / `flat="true"` for a bool.
-    fn check_prop_value(
+    pub(super) fn check_prop_value(
         &self,
         node: XNode,
         tag: &str,
@@ -202,7 +202,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         ty: &RustTy,
     ) -> Result<(), Error> {
         if matches!(ty, RustTy::Color) {
-            let fixed = v.starts_with(['$', '#']) || v.starts_with("linear(");
+            let fixed = v.starts_with(['$', '#'])
+                || v.starts_with("linear(")
+                || v.starts_with(expr::LIGHT_DARK);
             if fixed || ["", "transparent"].contains(&v) || self.token_color(v).is_some() {
                 return Ok(());
             }
@@ -274,7 +276,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
             };
             return Err(self.err(node, hint));
         };
-        let (root, declared, emits) = (def.root, def.props.clone(), def.emits.clone());
+        let (root, mut declared, emits) = (def.root, def.props.clone(), def.emits.clone());
+        let app = self.defaults.get(tag).cloned().unwrap_or_default();
+        for (p, d) in &mut declared {
+            if let Some(v) = app.get(p) {
+                *d = Some(v.clone());
+            }
+        }
         let types = def.types.clone();
         let sets = def.sets.clone();
         let from = def.from.clone();
@@ -355,7 +363,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             if !declared.iter().any(|(p, _)| *p == prop) {
                 // Not a prop: it goes on the component's root element, as in Vue.
                 if let Some(ev) = base.strip_prefix('@').filter(|_| !is_element_attr(base)) {
-                    let own = INTERACTION_ATTRS.iter().filter_map(|a| a.strip_prefix('@'));
+                    let own = INTERACTION_ATTRS.iter().chain(WATCH_ATTRS);
+                    let own = own.filter_map(|a| a.strip_prefix('@'));
                     let hint = utility::hint(ev, emits.iter().map(|e| e.name.as_str()).chain(own));
                     let events = if emits.is_empty() {
                         "it emits none".to_string()
@@ -483,7 +492,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             if !props.contains_key(p) {
                 match d {
                     Some(d) => {
-                        let optional = matches!(types.get(p), Some(RustTy::Option(_)));
+                        let optional =
+                            matches!(types.get(p), Some(RustTy::Option(_))) && !app.contains_key(p);
                         let given = Prop {
                             missing: optional.then_some(true),
                             ..self.given_text(p, types.get(p), d)
@@ -539,7 +549,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                         format!("{base}_{n}")
                     }
                 };
-                if self.stores.iter().any(|s| s.name == name) {
+                let there = self.stores.iter().position(|s| s.name == name);
+                if there.is_some() && self.again == 0 {
                     return Err(self.err(
                         node,
                         format!("'{name}' is already a store; give this <{tag}> another id"),
@@ -552,10 +563,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
                         return Err(self.err(node, format!("component '{tag}': prop '{p}' has the name of a member of {}; rename one", st.name)));
                     }
                 }
-                Some(self.instantiate(&st, name, rows).map_err(|e| match e {
-                    Error::Schema { message, .. } => self.err(node, message),
-                    e => e,
-                })?)
+                match there {
+                    Some(s) => Some(s),
+                    None => Some(self.instantiate(&st, name, rows).map_err(|e| match e {
+                        Error::Schema { message, .. } => self.err(node, message),
+                        e => e,
+                    })?),
+                }
             }
         };
         self.used += 1;
@@ -777,7 +791,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let n = self.instances.entry(format!("{tag} own")).or_insert(0);
         *n += 1;
         let store = format!("{}_own_{n}", tag.replace('-', "_"));
-        self.instantiate(&st, store.clone(), rows)?;
+        // There already if a slot shows this for the second time.
+        if self.again == 0 || self.stores.iter().all(|s| s.name != store) {
+            self.instantiate(&st, store.clone(), rows)?;
+        }
         for (p, _) in declared.iter().filter(|(p, d)| own(p, d)) {
             if props.contains_key(p) {
                 continue;
@@ -870,7 +887,9 @@ fn quoted(text: &str) -> String {
 /// A prop given as text: a literal expression for it.
 pub(super) fn literal_prop(t: &str) -> Prop {
     let s = t.trim();
-    let literal = s.strip_prefix('$').is_some_and(is_token_name)
+    let token = |n: &str| is_token_name(n.split_once('/').map_or(n, |(n, _)| n));
+    let literal = s.strip_prefix('$').is_some_and(token)
+        || s.starts_with(expr::LIGHT_DARK)
         || parse_hex(s).is_some()
         || (!s.starts_with('+') && s.parse::<f32>().is_ok_and(f32::is_finite))
         || s == "true"

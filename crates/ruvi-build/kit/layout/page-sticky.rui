@@ -1,0 +1,53 @@
+<!-- Something that keeps its place while the page scrolls, like a round button
+     in the corner: <page-sticky offset-x="18" offset-y="18"><btn round icon="add"/></page-sticky>.
+     Inside a <layout>'s page it is beside the drawers and between the header and
+     the footer; elsewhere, in the <scroll> around it or the window. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom` or `bottom-right`.
+    #[ruvi(default = "bottom-right")]
+    pub position: String,
+    /// How far from the side it is, in pixels.
+    #[ruvi(default = 0)]
+    pub offset_x: f32,
+    /// How far from the top or bottom it is, in pixels.
+    #[ruvi(default = 0)]
+    pub offset_y: f32,
+    /// From side to side, at `top` or `bottom`; from top to bottom, at `left` or `right`.
+    pub expand: bool,
+    /// A `<layout>` around sets these: what is over the page at each side.
+    #[ruvi(from = "ruvi-layout-page", default = 0)]
+    pub area_top: f32,
+    /// See `area-top`.
+    #[ruvi(from = "ruvi-layout-page", default = 0)]
+    pub area_bottom: f32,
+    /// See `area-top`.
+    #[ruvi(from = "ruvi-layout-page", default = 0)]
+    pub area_left: f32,
+    /// See `area-top`.
+    #[ruvi(from = "ruvi-layout-page", default = 0)]
+    pub area_right: f32,
+}
+</rscript>
+
+<template>
+    <!-- Takes no room itself. -->
+    <col class="absolute">
+        <box v-if="position == 'top-left'" class="fixed z-10" :top="area_top + offset_y" :left="area_left + offset_x"><slot /></box>
+        <box v-else-if="position == 'top-right'" class="fixed z-10" :top="area_top + offset_y" :right="area_right + offset_x"><slot /></box>
+        <box v-else-if="position == 'bottom-left'" class="fixed z-10" :bottom="area_bottom + offset_y" :left="area_left + offset_x"><slot /></box>
+        <box v-else-if="position == 'bottom-right'" class="fixed z-10" :bottom="area_bottom + offset_y" :right="area_right + offset_x"><slot /></box>
+        <box v-else-if="position == 'top' && expand" class="fixed z-10" :top="area_top + offset_y" :left="area_left + offset_x" :right="area_right + offset_x"><slot /></box>
+        <box v-else-if="position == 'top'" class="fixed z-10 items-center" :top="area_top + offset_y" :left="area_left + offset_x" :right="area_right + offset_x"><slot /></box>
+        <box v-else-if="position == 'bottom' && expand" class="fixed z-10" :bottom="area_bottom + offset_y" :left="area_left + offset_x" :right="area_right + offset_x"><slot /></box>
+        <box v-else-if="position == 'bottom'" class="fixed z-10 items-center" :bottom="area_bottom + offset_y" :left="area_left + offset_x" :right="area_right + offset_x"><slot /></box>
+        <row v-else-if="position == 'left' && expand" class="fixed z-10 items-stretch" :left="area_left + offset_x" :top="area_top + offset_y" :bottom="area_bottom + offset_y"><slot /></row>
+        <box v-else-if="position == 'left'" class="fixed z-10 justify-center" :left="area_left + offset_x" :top="area_top + offset_y" :bottom="area_bottom + offset_y"><slot /></box>
+        <row v-else-if="position == 'right' && expand" class="fixed z-10 items-stretch" :right="area_right + offset_x" :top="area_top + offset_y" :bottom="area_bottom + offset_y"><slot /></row>
+        <box v-else-if="position == 'right'" class="fixed z-10 justify-center" :right="area_right + offset_x" :top="area_top + offset_y" :bottom="area_bottom + offset_y"><slot /></box>
+        <box v-else class="fixed z-10 items-center justify-center" :left="area_left + offset_x" :right="area_right + offset_x" :top="area_top + offset_y" :bottom="area_bottom + offset_y"><slot /></box>
+    </col>
+</template>

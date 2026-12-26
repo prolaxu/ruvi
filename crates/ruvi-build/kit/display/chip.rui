@@ -68,7 +68,7 @@ pub enum Emits {
              'rounded-md': square,
              'pr-1': removable,
              'py-0 pr-0': removable && (dense || size == 'xs' || size == 'sm'),
-             'hover:border-[#3a4a75] press:scale-95 ripple transition-160': clickable
+             'hover:border-line-hover press:scale-95 ripple transition-160': clickable
          }"
          :border="'1 ' + (outline && color.is_some() ? color : $line)"
          :disabled="disable" :opacity="disable ? 0.5 : 1"
@@ -82,7 +82,7 @@ pub enum Emits {
         <slot />
         <icon v-if="icon_right != ''" :name="icon_right" class="text-xs" :class="{ 'text-[10]': size == 'xs', 'text-sm': size == 'lg', 'text-base': size == 'xl' }"
               :color="text_color.is_some() ? text_color : selected ? $on-primary : outline && color.is_some() ? color : $muted" />
-        <box v-if="removable" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-white/10" :disabled="disable"
+        <box v-if="removable" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-wash/10" :disabled="disable"
              :aria-label="remove_aria_label.is_some() ? remove_aria_label : 'Remove ' + label" @click="model = false; $emit('remove')">
             <icon :name="icon_remove" class="text-[10]" :color="text_color.is_some() ? text_color : selected ? $on-primary : outline && color.is_some() ? color : $muted" />
         </box>

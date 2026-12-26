@@ -366,12 +366,6 @@ impl<'a, 'input> Ctx<'a, 'input> {
             let mut item = self.node(node, clip, flow)?;
             let aligned = self.aligned(&item);
             flow.fit(&mut item, aligned);
-            if item.span > 1 {
-                return Err(self.err(
-                    node,
-                    "an element with v-for takes one cell of a grid; col-span is for the others",
-                ));
-            }
             if let Some(s) = show {
                 self.show_overlays(before, &s);
                 item.show = Some(match item.show.take() {
@@ -474,15 +468,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         let list = Node {
             free,
-            grow: false,
-            wide: false,
-            align_self: None,
-            span: 1,
             kind: NodeKind::List(ListNode {
                 list,
                 row: flow.row,
                 wrap: flow.wrap,
                 grid: flow.grid,
+                reverse: flow.reverse,
                 gap: flow.gap,
                 line_gap: flow.line_gap,
                 align: flow.align,
@@ -491,18 +482,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 slot_texts: (t0, t1),
                 window,
             }),
-            margin: Edges::default(),
-            width: Width::Auto,
-            height: Height::Auto,
-            min_width: 0.0,
-            max_width: None,
-            min_height: 0.0,
-            max_height: None,
-            show: None,
-            hidden: false,
-            alts: Vec::new(),
             boxes: (b0, self.boxes.len()),
             texts: (t0, self.texts.len()),
+            ..Node::EMPTY
         };
         self.attach();
         Ok(list)

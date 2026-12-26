@@ -7,9 +7,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// `@click="store.action"`: a `pub fn action(&mut self)` of a store, or
     /// inside `v-for`, one that takes the item's index: `store.open(i)`.
     pub(super) fn action(&self, node: XNode, key: &str, src: &str) -> Result<Action, Error> {
-        self.in_drag.set(key.starts_with("@drag"));
+        self.told.set(Told::by(key));
         let r = self.action_steps(node, key, src);
-        self.in_drag.set(false);
+        self.told.set(None);
         r
     }
 
@@ -635,7 +635,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         };
         let give = |t: &RustTy, p: &Payload| (p.n, self.val_type(t).expect("it fits"));
         match payload.as_slice() {
-            [] if last == Some("$event") => {
+            // Of `@visible` it is a value like any other.
+            [] if last == Some("$event") && self.told.get() != Some(Told::Visible) => {
                 return Err(self.err(
                     node,
                     format!("{key} carries no value, so there is no $event"),

@@ -88,7 +88,7 @@ pub struct RuviSelect {
     <col>
         <box>
             <row role="combobox" :aria-label="label" :aria-expanded="open" :aria-invalid="error" :aria-description="error && error_message != '' ? error_message : hint"
-                 class="pressable px-3.5 gap-2 rounded-[10] items-center border border-line bg-surface-2 hover:border-[#3a4a75]"
+                 class="pressable px-3.5 gap-2 rounded-[10] items-center border border-line-field bg-surface-2 hover:border-line-hover"
                  :class="{ 'rounded-full': rounded, 'rounded-none': square, 'bg-transparent': outlined || borderless, 'border-0': filled || borderless, 'border-negative': error && !filled && !borderless }"
                  :height="label == '' || dense ? 42 : 52" :bg="bg_color" @click="open = !open" @keydown.down="open = true" @keydown.up="open = true" :disabled="disable || readonly" :opacity="disable ? 0.5 : 1">
                 <field-frame :label="label" :label-color="label_color" :prefix="prefix" :suffix="suffix" :active="open" :color="color" :error="error" :loading="loading" :dense="dense"

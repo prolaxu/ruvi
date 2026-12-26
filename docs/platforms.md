@@ -62,5 +62,6 @@ It needs a Mac with Xcode. `--target aarch64-apple-ios` makes an app for a real 
   - `ruvi::Files` has no dialogs to show, and answers as if the user cancelled.
   - One window: `ruvi::open_window` is for desktops.
   - Screen readers can't read an app on Android.
+  - `<theme mode="auto">` is dark: the phone isn't asked.
 - **iOS**: the keyboard covers the lower part of the page, and what is copied stays in the app.
 - **`ruvi dev`**, the dev tools with hot reload, is only tried on Linux. On Windows it is new: CI checks that it compiles, and nobody has used it there yet.

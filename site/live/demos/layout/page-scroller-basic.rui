@@ -1,0 +1,9 @@
+<import src="ruvi:kit" />
+
+<template title="Back to the top" height="260">
+    <scroll class="h-full p-4 gap-3">
+        <text class="body">Scroll down a little, and a button comes that takes you back here.</text>
+        <box class="h-[900] rounded-lg bg-surface-2" />
+        <page-scroller scroll-offset="100" />
+    </scroll>
+</template>

@@ -3,6 +3,7 @@
 //! the part tests can't run.
 
 use super::link::Link;
+use super::reader;
 use super::snapshot::{make_frame, pair, Snapshot};
 use super::system::{modifier, shortcuts, Room, SystemClipboard, PHONE};
 use super::{Control, Event, View, WindowConfig};
@@ -11,6 +12,7 @@ use crate::background::Bell;
 use crate::clock::Instant;
 use crate::engine::{Clipboard, Engine, Phase};
 use crate::render::Renderer;
+use crate::theme::Mode;
 use crate::Error;
 use std::any::Any;
 use std::sync::{Arc, Weak};
@@ -20,7 +22,7 @@ use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, NamedKey};
-use winit::window::{CursorIcon, Icon, Window, WindowAttributes, WindowId};
+use winit::window::{Icon, Theme, Window, WindowAttributes, WindowId};
 
 /// Pixels one notch of a wheel scrolls.
 const WHEEL_LINE: f32 = 60.0;
@@ -103,11 +105,7 @@ where
     event_loop.set_control_flow(ControlFlow::Wait);
     let mut first = Shell::new(config, view, handler, Opened::default());
     first.link = link;
-    let mut windows = Windows {
-        all: vec![Box::new(first)],
-        proxy,
-        error: None,
-    };
+    let mut windows = Windows::new(vec![Box::new(first)], proxy);
     event_loop.run_app(&mut windows).map_err(Error::EventLoop)?;
     windows.error.map_or(Ok(()), Err)
 }
@@ -144,11 +142,7 @@ pub(crate) fn serve(first: Option<Box<dyn Win>>) -> Result<(), Error> {
     });
     PROXY.with(|p| p.set(proxy.clone())).ok();
     event_loop.set_control_flow(ControlFlow::Wait);
-    event_loop.spawn_app(Windows {
-        all: first.into_iter().collect(),
-        proxy,
-        error: None,
-    });
+    event_loop.spawn_app(Windows::new(first.into_iter().collect(), proxy));
     Ok(())
 }
 
@@ -184,7 +178,7 @@ pub(crate) trait Win {
     /// The system takes the window away for now: the app is in the background.
     fn pause(&mut self);
     /// A screen reader started, or wants something done.
-    fn reader(&mut self, event: accesskit_winit::WindowEvent);
+    fn reader(&mut self, event: reader::Event);
     /// Background work has something, if it `rung`, or `ruvi dev` does.
     fn look(&mut self, rung: bool);
     /// Does what is due, and says when to do so again.
@@ -209,11 +203,43 @@ struct Windows {
     all: Vec<Box<dyn Win>>,
     proxy: Proxy,
     error: Option<Error>,
+    /// Whether the system says when it turns dark or light.
+    #[cfg(all(target_os = "linux", feature = "system-theme"))]
+    follows: bool,
 }
 
 impl Windows {
+    fn new(all: Vec<Box<dyn Win>>, proxy: Proxy) -> Self {
+        Self {
+            all,
+            proxy,
+            error: None,
+            #[cfg(all(target_os = "linux", feature = "system-theme"))]
+            follows: false,
+        }
+    }
+
+    /// Asks the desktop for its mode once an app wants to have it. Elsewhere
+    /// winit tells.
+    fn follow_system(&mut self) {
+        #[cfg(all(target_os = "linux", feature = "system-theme"))]
+        if crate::theme::mode() == Mode::Auto && !std::mem::replace(&mut self.follows, true) {
+            let proxy = self.proxy.clone();
+            let (tell, told) = std::sync::mpsc::channel();
+            super::system::watch_theme(move |dark| {
+                let _ = tell.send(dark);
+                let _ = proxy.send_event(Wake::Theme(dark));
+            });
+            // Long enough for an answer, so the first frame has it.
+            if let Ok(dark) = told.recv_timeout(Duration::from_millis(200)) {
+                crate::theme::system(dark);
+            }
+        }
+    }
+
     /// After every event: opens and closes windows as the stores asked.
     fn update(&mut self, event_loop: &ActiveEventLoop) {
+        self.follow_system();
         // A new one can open another as it starts.
         for new in std::iter::from_fn(|| Some(crate::asks::take_windows())).take(8) {
             if new.is_empty() {
@@ -267,8 +293,11 @@ impl ApplicationHandler<Wake> for Windows {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, wake: Wake) {
         match wake {
             Wake::Reader(e) => {
-                self.with(event_loop, e.window_id, |w| w.reader(e.window_event));
+                self.with(event_loop, e.window_id, |w| w.reader(e));
             }
+            // Each window sees it before the loop waits again.
+            #[cfg(all(target_os = "linux", feature = "system-theme"))]
+            Wake::Theme(dark) => crate::theme::system(dark),
             Wake::Look => {
                 let rung = Bell::here().take();
                 self.all.iter_mut().for_each(|w| w.look(rung));
@@ -289,6 +318,7 @@ impl ApplicationHandler<Wake> for Windows {
     }
 
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        self.follow_system();
         for w in &mut self.all {
             if let Err(e) = w.open(event_loop, &self.proxy) {
                 self.error = Some(e);
@@ -333,11 +363,14 @@ fn named(attrs: WindowAttributes, _: &str) -> WindowAttributes {
 pub(crate) enum Wake {
     /// Background work has something, or `ruvi dev` does.
     Look,
-    Reader(accesskit_winit::Event),
+    /// The desktop turned dark, or light.
+    #[cfg(all(target_os = "linux", feature = "system-theme"))]
+    Theme(bool),
+    Reader(reader::Event),
 }
 
-impl From<accesskit_winit::Event> for Wake {
-    fn from(e: accesskit_winit::Event) -> Self {
+impl From<reader::Event> for Wake {
+    fn from(e: reader::Event) -> Self {
         Self::Reader(e)
     }
 }
@@ -356,7 +389,7 @@ struct Shell<V, F> {
     /// Until when the phone's keyboard may be on its way.
     keyboard: Option<Instant>,
     /// To the desktop's screen reader, if one runs.
-    reader: Option<accesskit_winit::Adapter>,
+    reader: Option<reader::Reader>,
     /// When it was last told what is on screen.
     told: Option<Instant>,
     /// How often the GPU was opened again since a frame was last shown.
@@ -373,7 +406,9 @@ struct Shell<V, F> {
     tick: Option<Duration>,
     next_tick: Option<Instant>,
     /// The hand cursor is shown.
-    pointer: bool,
+    icon: crate::CursorIcon,
+    /// What the title bar was told to look like, if the app says.
+    dressed: Option<Option<Theme>>,
     /// Where the caret is, while a text box takes text from an input method.
     typing: Option<[f32; 4]>,
     /// When an overlay closes by itself.
@@ -426,7 +461,8 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             rest: None,
             tick: None,
             next_tick: None,
-            pointer: false,
+            icon: Default::default(),
+            dressed: None,
             typing: None,
             wake: None,
             end: None,
@@ -444,6 +480,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
     /// From now on it is this window's turn: dialogs open over it.
     fn here(&self) {
         crate::files::open_over(self.window.clone());
+        self.engine.its_turn();
     }
 
     fn window(&self) -> Option<&Window> {
@@ -502,6 +539,19 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         if self.engine.redraw && ask {
             w.request_redraw();
         }
+        let dress = crate::theme::asked().map(|mode| match mode {
+            // On Linux it is ruvi that asks the system.
+            Mode::Auto if !cfg!(target_os = "linux") => None,
+            _ if crate::theme::is_dark() => Some(Theme::Dark),
+            _ => Some(Theme::Light),
+        });
+        if dress != self.dressed {
+            self.dressed = dress;
+            w.set_theme(dress.flatten());
+            if let (Some(None), Some(theme)) = (dress, w.theme()) {
+                crate::theme::system(theme == Theme::Dark);
+            }
+        }
         let caret = self.engine.caret();
         if caret.is_some() != self.typing.is_some() {
             w.set_ime_allowed(caret.is_some());
@@ -512,13 +562,9 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             w.set_ime_cursor_area(at, LogicalSize::new(width, height));
         }
         self.typing = caret;
-        if self.engine.pointer != self.pointer {
-            self.pointer = self.engine.pointer;
-            w.set_cursor(if self.pointer {
-                CursorIcon::Pointer
-            } else {
-                CursorIcon::Default
-            });
+        if self.engine.icon != self.icon {
+            self.icon = self.engine.icon;
+            w.set_cursor(self.icon);
         }
     }
 
@@ -546,7 +592,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             .map_or(0.0, |t| (now - t).as_secs_f32().min(MAX_STEP));
         // Slow motion.
         let dt = dt * self.link.as_ref().map_or(1.0, Link::speed);
-        let moving = make_frame(&mut self.engine, r, dt);
+        let moving = make_frame(&mut self.engine, r, &self.config, dt);
         let made = self.link.as_ref().map(|_| Instant::now());
         if r.render(&self.engine.frame)? {
             self.reopened = 0;
@@ -571,21 +617,21 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             return;
         };
         let scale = r.scale();
-        reader.update_if_active(|| {
+        reader.tell(|| {
             self.told = Some(Instant::now());
             self.engine.access_tree(self.config.title, scale, r.fonts())
         });
     }
 
-    fn ask(&mut self, event: accesskit_winit::WindowEvent) {
-        match event {
-            accesskit_winit::WindowEvent::InitialTreeRequested => self.tell_reader(),
-            accesskit_winit::WindowEvent::ActionRequested(ask) => {
+    fn ask(&mut self, event: reader::Event) {
+        match reader::wants(event) {
+            reader::Wants::Tree => self.tell_reader(),
+            reader::Wants::Action(ask) => {
                 let Some(r) = &mut self.renderer else { return };
                 let out = self.engine.access(&ask, r.fonts());
                 self.deliver(out);
             }
-            accesskit_winit::WindowEvent::AccessibilityDeactivated => {}
+            reader::Wants::Nothing => {}
         }
     }
 
@@ -661,7 +707,6 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
 
     /// Draws with `renderer` from now on.
     fn show(&mut self, mut renderer: Renderer) {
-        renderer.set_background(self.config.background);
         renderer.set_meta(self.engine.meta());
         let (w, h) = renderer.size();
         self.room = renderer.room();
@@ -683,12 +728,11 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         #[cfg(target_family = "wasm")]
         let attrs = crate::web::placed(attrs, self.canvas.clone());
         let window = Arc::new(event_loop.create_window(attrs).map_err(Error::Window)?);
-        self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(
-            event_loop,
-            &window,
-            proxy.clone(),
-        ));
+        self.reader = Some(reader::Reader::new(event_loop, &window, proxy.clone()));
         window.set_visible(true);
+        if let Some(theme) = window.theme() {
+            crate::theme::system(theme == Theme::Dark);
+        }
         self.window = Arc::downgrade(&window);
         self.here();
         self.show(Renderer::new(window)?);
@@ -892,7 +936,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Win for Shell<V, F> {
         self.here();
         let window = self.renderer.as_ref().and_then(Renderer::window);
         if let (Some(reader), Some(w)) = (&mut self.reader, window) {
-            reader.process_event(w, &event);
+            reader.window_event(w, &event);
         }
         if self.pick(&event) {
             self.update_window();
@@ -904,7 +948,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Win for Shell<V, F> {
         }
     }
 
-    fn reader(&mut self, event: accesskit_winit::WindowEvent) {
+    fn reader(&mut self, event: reader::Event) {
         self.here();
         self.logged(
             |_| ("screen reader".into(), String::new()),
@@ -938,6 +982,8 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Win for Shell<V, F> {
     fn due(&mut self) -> Option<Instant> {
         self.here();
         let now = Instant::now();
+        // Another window may have changed it.
+        self.engine.retheme();
         self.wake = self.engine.timers(now);
         if self.engine.redraw {
             self.update_window();
@@ -1017,6 +1063,13 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
                 let (width, height) = r.size();
                 engine.resize(width, height);
                 Some(Event::Resize { width, height })
+            }
+            WindowEvent::ThemeChanged(theme) => {
+                // While the app has a mode of its own, this only says that.
+                if crate::theme::mode() == Mode::Auto {
+                    crate::theme::system(theme == Theme::Dark);
+                }
+                None
             }
             WindowEvent::ScaleFactorChanged { .. } => {
                 let (width, height) = r.size();

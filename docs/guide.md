@@ -79,7 +79,7 @@ While you work on an app, run it with `ruvi dev` (`cargo run -p ruvi-cli -- dev 
 Environment variables:
 
 - `RUVI_WINDOW_SIZE=800x600`: start at this size.
-- `RUVI_SNAPSHOT=out.png`: draw one frame to a PNG file and exit, without opening a window. `RUVI_WINDOW_SIZE=800x600` sets its size, `RUVI_SNAPSHOT_SCROLL=600` scrolls it first, `RUVI_SNAPSHOT_CURSOR=x,y` hovers, and `RUVI_SNAPSHOT_SCALE=2` draws it sharper. In a test, `screen.screenshot(&ui::WINDOW, "menu.png")` saves what is on screen after your clicks.
+- `RUVI_SNAPSHOT=out.png`: draw one frame to a PNG file and exit, without opening a window. `RUVI_WINDOW_SIZE=800x600` sets its size, `RUVI_SNAPSHOT_SCROLL=600` scrolls it first, `RUVI_SNAPSHOT_CURSOR=x,y` hovers, `RUVI_SNAPSHOT_THEME=light` (or `dark`) picks the mode, and `RUVI_SNAPSHOT_SCALE=2` draws it sharper. In a test, `screen.screenshot(&ui::WINDOW, "menu.png")` saves what is on screen after your clicks.
 - `RUVI_REDUCED_MOTION=1`: turn animations off.
 
 
@@ -91,7 +91,7 @@ A file is a list of sections, like a Vue single-file component:
 | --- | --- |
 | `<rscript>` ... `</rscript>` | [Imports](#imports), then Rust: stores, their items, helpers, `use`s. Or `<rscript src="store.rs"/>` to keep it in its own file. |
 | `<import src="..."/>` | Another `.rui` file: its tokens, classes, components and stores. `ruvi:kit` and `ruvi:theme` are built in. The same as `import "...";` in an `<rscript>`. |
-| `<style>` | `<color>`, `<gradient>` and `<shadow>` tokens, and `<class>`es (which may `apply` utilities). |
+| `<style>` | `<color>`, `<gradient>` and `<shadow>` tokens, `<class>`es (which may `apply` utilities), and what [sets up your look](#setting-up-your-look): `<theme>`, `<font>` and `<defaults>`. |
 | `<template>` | The layout. In the app's main file it is the window, and takes `title`, `app-id`, `icon`, `width`, `height`, `min-width`, `min-height`, `bg`, `resizable` and `focus-color`. In an imported file it is a component named after the file. |
 | `<component name="...">` | A component, for files that hold several. |
 
@@ -132,45 +132,15 @@ Static attributes are plain text (`bg="#fff"`, `width="50%"`); write `:` to bind
 </box>
 ```
 
-| Utilities | Becomes |
-| --- | --- |
-| `p-4`, `px-2`, `py-1`, `pt-0`, `pr-`, `pb-`, `pl-`; `m-…` | `padding`, `margin` (×4 px; `0.5` steps, `px` = 1, `[13]` = 13) |
-| `gap-3` | `gap` |
-| `w-64`, `w-full`, `w-fit`, `w-1/2`, `h-10`, `h-full`, `h-screen` | `width`, `height` |
-| `min-w-48`, `max-w-xl` (`xs` … `7xl`), `min-h-…` | `min-width`, `max-width`, `min-height` |
-| `max-h-80`, `max-h-screen` | `max-height`, on a `<scroll>` (`screen`: the window, less a margin) |
-| `overflow-hidden` | `overflow`: cuts what is inside off at the rounded edge |
-| `flex-row`, `flex-col`, `flex-wrap` | direction, `wrap` |
-| `justify-between`, `items-center` | `justify`, `align` |
-| `hidden`, `block` | not shown / shown |
-| `rounded`, `rounded-lg`, `rounded-full`, `rounded-[10]` | `radius` |
-| `bg-surface`, `bg-accent/50`, `bg-[#1e293b]`, `bg-white/5`, `bg-transparent` | `bg`: any color or gradient token; `/50` is opacity |
-| `border`, `border-2`, `border-line` | `border` |
-| `shadow-card`, `shadow-none` | `shadow` (a shadow token) |
-| `text-center` | the lines of text that wraps are centered |
-| `whitespace-nowrap` | text stays on one line |
-| `truncate` | one line that ends in "…" where it doesn't fit |
-| `font-mono`, `font-sans` | the monospace font, for code and tables, and the usual one |
-| `text-sm` … `text-7xl`, `text-[13]`, `text-muted` | text `size`, `color` |
-| `font-medium`, `font-bold`, … `font-black` | `weight` |
-| `transition`, `duration-300` | `transition` |
-| `ripple`, `ripple-accent/20`, `ripple-none` | `ripple` |
+Padding and margin (`p-4`, `mt-2`), sizes (`w-64`, `h-full`), rows, columns and the twelve-column grid, places, colors, borders, corners, shadows and text: [Layout, grid and classes](layout-grid.md) has all of them in tables, with live examples. A step is 4 pixels, `[13]` is 13.
 
-Variants:
-
-| Variant | |
-| --- | --- |
-| `hover:bg-…`, `hover:border-…`, `hover:shadow-…`, `hover:scale-105`, `hover:lift-2` | on hover |
-| `press:bg-…`, `press:scale-95` (also `active:`) | while pressed |
-| `focus:bg-…` | in a `v-model` box, while it has the keyboard |
-| `*:rounded-none` | the corners of its children, whatever they are: `<row class="rounded-lg overflow-hidden *:rounded-none">` joins buttons |
-| `sm:` `md:` `lg:` `xl:` `2xl:` | from a window width of 640 / 768 / 1024 / 1280 / 1536 px on, mobile first: `class="flex-col gap-3 md:flex-row md:gap-6"` |
+Before a class goes when it counts: `hover:`, `press:`, `focus:`, `disabled:`, `dark:`, `light:`, or from which window width on, `sm:` to `2xl:`, `max-md:` and `landscape:`. Write the phone's layout first: `class="flex-col gap-3 md:flex-row md:gap-6"`.
 
 Colors, gradients and shadows are your tokens (`bg-danger` is `$danger`), so utilities follow your theme and the kit's.
 
 - **Precedence:** an element's own attributes beat its utilities, which beat its named classes. `class="card pt-0"` keeps the card's other padding.
 - **Classes from utilities:** `<class name="card" apply="p-5 rounded-2xl bg-surface" radius="18"/>`. The class's own attributes beat its `apply`.
-- **Dynamic classes**, as in Vue: `:class="{ 'bg-accent': on, 'bg-danger': failed }"` compiles to `:bg="failed ? $danger : on ? $accent : <the static bg>"`. Only what can be bound changes this way: `bg`, `border`, corners (`rounded-…`) and text color. For the rest, switch between two elements with `v-if` and `v-else`.
+- **Dynamic classes**, as in Vue: `:class="{ 'bg-accent': on, 'bg-danger': failed }"` compiles to `:bg="failed ? $danger : on ? $accent : <the static bg>"`. Colors, `border`, corners, padding and gaps can change this way. For the rest, switch between two elements with `v-if` and `v-else`.
 - **Breakpoints** change layout: direction, sizes, padding, margin, gap, wrap, justify, align and visibility. Each breakpoint compiles to its own constant layout, picked by one comparison with the window width.
 - **Checked at build time.** A typo suggests the right name (`unknown value 'xxl'; did you mean 'rounded-xl'?`), and two utilities setting the same thing (`rounded rounded-lg`) are an error.
 
@@ -188,7 +158,9 @@ Expressions are compiled to Rust and type-checked at build time:
 | Cases | `match state { 'R' \| 'D': $ok, 'Z': $danger, _: $faint }` (the `_` arm is required, and last) |
 | Format | `bytes(n)` → `1.5 KB`, `thousands(n)` → `1,234`, `duration(secs)` → `3h 2m`, `fixed(n, 1)` → `12.3` |
 | Numbers | `percent(part, whole)`, `round`, `floor`, `ceil`, `abs`, `min(a, b)`, `max(a, b)`, `clamp(x, lo, hi)`, `snap(x, step, from)` (the nearest step, without float noise: `0.7`, not `0.70000005`) |
-| Colors | `alpha(color, 0.5)`, `mix(a, b, t)` |
+| Letters | `letter(text, n)`: the character at place `n`, from 0 |
+| Colors | `$token/20` (a fifth of its opacity), `alpha(color, 0.5)`, `mix(a, b, t)`, `light-dark(#fff, #000)` |
+| Theme | `is_dark()` |
 
 Keep raw numbers in stores and format them in the template. Then Rust only copies plain facts, comparing numbers costs nothing, and text is formatted only when its value changed.
 
@@ -382,11 +354,28 @@ import confirm-button from "components/confirm-button.rui";
 
 ### The built-in kit
 
-`import { btn, input } from "ruvi:kit";` brings in those two and the kit's dark theme, and `import "ruvi:kit";` all 75 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component pages](components.md) have them all with their props and examples, and `cargo run -p gallery` shows them.
+`import { btn, input } from "ruvi:kit";` brings in those two and the kit's theme, and `import "ruvi:kit";` all 78 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component pages](components.md) have them all with their props and examples, and `cargo run -p gallery` shows them.
 
 `ruvi:theme` is just the theme, and `ruvi:kit/buttons` one section. Each component is a file like yours, with its props in `<rscript>`, so [its source](../crates/ruvi-build/kit) is also an example to copy.
 
-The theme's tokens are `bg`, `surface`, `surface-2`, `line`, `track`, `text`, `muted`, `faint`, `accent`, `on-accent`, `ok`, `warn` and `danger`. Its classes include `h1`, `h2`, `body`, `label` and `sub` for text. Declare a token, class or component with the same name and yours replaces the kit's everywhere, inside its components too: `<style><color name="accent" value="#f472b6"/></style>` recolors every button. If something you pass to a kit component is wrong, the error points at your line.
+The theme's colors have names like `bg`, `surface`, `text`, `muted` and `primary`: [all of them](theming.md#the-kits-colors). Its classes include `h1`, `h2`, `body`, `label` and `sub` for text. Declare a token, class or component with the same name and yours replaces the kit's everywhere, inside its components too: `<style><color name="primary" value="#f472b6"/></style>` recolors every button. If something you pass to a kit component is wrong, the error points at your line.
+
+### Setting up your look
+
+Put it in one file that the others import, `ui/theme.rui`:
+
+```html
+<import src="ruvi:kit" />
+
+<style>
+    <theme mode="auto" />                                           <!-- dark, light, or the system's -->
+    <color name="primary" value="#fb7185" light="#be123c" />        <!-- the brand, in dark and light mode -->
+    <font name="sans" src="fonts/Inter-Regular.ttf" />              <!-- goes into the binary -->
+    <defaults for="notify" position="bottom" timeout="3" />         <!-- for every <notify> that doesn't say -->
+</style>
+```
+
+Without a `<theme>` an app is dark. A store changes the mode with `ruvi::theme::set(Mode::Light)`, and a color with `ruvi::theme::set_color("primary", color)`. In a template there are `is_dark()` and the utilities `dark:` and `light:`. [Your look](theming.md) has all of it.
 
 ### Effects are optional
 
@@ -529,6 +518,8 @@ A picture has an `alt`. [All attributes](reference.md#screen-readers). A test ca
 ### Scroll areas and images
 
 `<scroll class="h-80">` is a column whose content scrolls inside it, with its own scrollbar. It needs a height (`h-80`, `h-[320]`, `h-full`), or a `max-h-80` (or `max-h-screen`) to be as tall as its content until that. The wheel scrolls the area under the pointer until it reaches its end, then the one around it, then the page. In a `v-for`, each row's `<scroll>` scrolls on its own, like the columns of a board.
+
+`@scroll` tells a store how far it is, and `ruvi::scroll_to("log", f32::MAX)` goes to the end of `<scroll id="log">`. `@visible` on something in it says when that comes into view, and `sticky top-0` keeps a title at the top: see [Layout, grid and classes](layout-grid.md#knowing-about-scrolling-and-sizes).
 
 `<img src="assets/logo.png" class="w-12 h-12 rounded-full">` shows a PNG, JPEG or WebP picture, embedded in the binary at build time. Of a GIF it shows the first frame. `:src="store.photo"` shows a `ruvi::ImageSrc` from a store (a file path or bytes), loaded once it is on screen, on another thread: until then its place is empty. `fit="cover"` (default) fills the box and crops; `fit="contain"` shows the whole picture.
 

@@ -81,7 +81,7 @@ pub enum Emits {
 <template>
     <box v-model="model" multiline class="transition-160"
          :class="{
-             'px-3.5 rounded-[10] border border-line bg-surface-2 hover:border-[#3a4a75] focus:bg-surface focus:border-primary': !(hint.is_some() || error_message.is_some() || counter || color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square),
+             'px-3.5 rounded-[10] border border-line-field bg-surface-2 hover:border-line-hover focus:bg-surface focus:border-primary': !(hint.is_some() || error_message.is_some() || counter || color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square),
              'border-negative': error && !(hint.is_some() || error_message.is_some() || counter || color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square)
          }"
          :maxlength="maxlength" :readonly="readonly" :disabled="disable" :opacity="disable ? 0.5 : 1"

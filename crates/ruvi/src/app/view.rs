@@ -17,6 +17,30 @@ pub struct Drag {
     pub end: bool,
 }
 
+/// What `@scroll`, `@resize` and `@visible` say. Each fills in its own part.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Notice {
+    /// `@scroll`: how far it is scrolled, in pixels.
+    pub x: f32,
+    pub y: f32,
+    /// And since it was last told.
+    pub dx: f32,
+    pub dy: f32,
+    /// On the way to the end.
+    pub down: bool,
+    /// Where it was when it last turned round.
+    pub turn: f32,
+    /// How much of the content shows, and how far it can be scrolled.
+    pub size: f32,
+    pub max: f32,
+    /// `@resize`: the element's size.
+    pub w: f32,
+    pub h: f32,
+    /// `@visible`: some of it can be seen. The runtime also has here whether
+    /// the pointer is on it, for `@mouseenter` and `@mouseleave`.
+    pub visible: bool,
+}
+
 /// Which effects a window has now.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Effects {
@@ -58,6 +82,8 @@ pub trait View {
     fn sync(&mut self) -> bool {
         false
     }
+    /// Works out again what no change of the state tells: the theme changed.
+    fn restyle(&mut self) {}
     /// What the window's `no-ripple` and `no-animation` leave.
     fn effects(&self) -> Effects {
         Effects::default()
@@ -79,6 +105,10 @@ pub trait View {
     fn keydown(&mut self, id: &str, key: &str, item: Option<usize>) -> bool {
         let _ = (id, key, item);
         false
+    }
+    /// Runs the `@scroll`, `@resize` or `@visible` handler `id`.
+    fn notice(&mut self, id: &str, ev: &Notice, item: Option<usize>) {
+        let _ = (id, ev, item);
     }
     /// Runs the `@contextmenu` handler `id`.
     fn context(&mut self, id: &str, item: Option<usize>) -> bool {
@@ -157,10 +187,10 @@ pub trait View {
         let _ = area;
         0.0
     }
-    /// How far the anchor of overlay `layer` (`Meta::layers` index) has been
-    /// scrolled, for the next layout.
-    fn set_scrolled(&mut self, layer: usize, y: f32) {
-        let _ = (layer, y);
+    /// How far left and up the anchor of overlay `layer` (`Meta::layers`
+    /// index) is drawn from where it was laid out, for the next layout.
+    fn set_scrolled(&mut self, layer: usize, by: [f32; 2]) {
+        let _ = (layer, by);
     }
     /// Runs the stores' `on_background`: some [`crate::Background`] work is
     /// done.
@@ -221,6 +251,9 @@ impl<V: View + ?Sized> View for Box<V> {
     fn sync(&mut self) -> bool {
         (**self).sync()
     }
+    fn restyle(&mut self) {
+        (**self).restyle()
+    }
     fn effects(&self) -> Effects {
         (**self).effects()
     }
@@ -232,6 +265,9 @@ impl<V: View + ?Sized> View for Box<V> {
     }
     fn keydown(&mut self, id: &str, key: &str, item: Option<usize>) -> bool {
         (**self).keydown(id, key, item)
+    }
+    fn notice(&mut self, id: &str, ev: &Notice, item: Option<usize>) {
+        (**self).notice(id, ev, item)
     }
     fn context(&mut self, id: &str, item: Option<usize>) -> bool {
         (**self).context(id, item)
@@ -281,8 +317,8 @@ impl<V: View + ?Sized> View for Box<V> {
     fn extent(&self, area: usize) -> f32 {
         (**self).extent(area)
     }
-    fn set_scrolled(&mut self, layer: usize, y: f32) {
-        (**self).set_scrolled(layer, y)
+    fn set_scrolled(&mut self, layer: usize, by: [f32; 2]) {
+        (**self).set_scrolled(layer, by)
     }
     fn background(&mut self) {
         (**self).background()

@@ -51,6 +51,7 @@ mod meta;
 mod render;
 mod rows;
 pub mod testing;
+pub mod theme;
 mod util;
 #[cfg(target_family = "wasm")]
 pub mod web;
@@ -59,9 +60,12 @@ pub mod web;
 #[doc(hidden)]
 pub use app::android::start as __android;
 pub use app::system::data_dir;
-pub use app::{launch, run, App, Click, Control, Drag, Effects, Event, View, WindowConfig};
+pub use app::{launch, run, App, Click, Control, Drag, Effects, Event, Notice, View, WindowConfig};
 pub use aria::{Aria, AriaMeta, Role};
-pub use asks::{close, copy, exit, focus, focus_all, open_window, preload, reveal, Opened};
+pub use asks::{
+    close, copy, exit, focus, focus_all, open_window, preload, reveal, scroll_around, scroll_to,
+    Opened,
+};
 pub use background::{Background, Sender};
 #[doc(hidden)]
 pub use clock::today as __today;
@@ -77,10 +81,12 @@ pub use kit::{
     key as __key, rekey as __rekey, rows_changed as __rows_changed, see_rows as __see_rows,
 };
 pub use meta::{
-    Animate, ClipBox, Effect, Interactive, Layer, ListMeta, Meta, Raised, ScrollArea, Shadow,
+    Animate, ClipBox, Effect, How, Interactive, Layer, Lift, ListMeta, Meta, Pointing, Raised,
+    ScrollArea, Shadow, Stay, Watch, Watches,
 };
 pub use render::{
     BoxInstance, Highlight, ImageMeta, ImageSrc, Look, Rect, TextLabel, ITALIC, LINE, MONO,
+    TRACKING,
 };
 #[doc(hidden)]
 pub use rows::Rows;
@@ -96,6 +102,9 @@ pub use winit::platform::android::activity::AndroidApp as __AndroidApp;
 
 /// Key types for matching [`Event::Key`].
 pub use winit::keyboard::{Key, ModifiersState, NamedKey};
+/// The pointer's shapes, for [`Pointing`].
+#[doc(hidden)]
+pub use winit::window::CursorIcon;
 
 /// A whole app with no event code of its own: the UI from `ui/<name>.rui`
 /// (compiled by `ruvi_build::compile` in `build.rs`) and a `main` that opens it.

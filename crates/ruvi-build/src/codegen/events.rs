@@ -533,6 +533,18 @@ impl Gen {
             self.line("        }");
             self.line("    }");
         }
+        let watches: Vec<_> = first().flat_map(|b| b.watches.clone()).collect();
+        if !watches.is_empty() {
+            self.line("    #[allow(unused_braces, unused_parens, unused_variables)]");
+            self.line("    fn notice(&mut self, id: &str, ev: &::ruvi::Notice, item: ::std::option::Option<usize>) {");
+            self.line("        match id {");
+            for (_, id, a) in &watches {
+                self.line(format!("            {id:?} => {{ {} }}", self.with_item(a)));
+            }
+            self.line("            _ => {}");
+            self.line("        }");
+            self.line("    }");
+        }
         if ui.at_caret() {
             self.line("    fn set_caret(&mut self, at: [f32; 4]) -> bool {");
             self.line("        ::std::mem::replace(&mut self.ruvi_caret, at) != at");

@@ -45,6 +45,8 @@ pub struct Screen<V: View, A: App<V> = ()> {
     handle: Opened,
     /// The pretend clock, moved by [`Screen::wait`].
     now: Instant,
+    /// What this test sets the theme to is over with it.
+    _theme: crate::theme::Undo,
 }
 
 impl<V: View> Screen<V> {
@@ -76,6 +78,7 @@ impl<V: View, A: App<V>> Screen<V, A> {
             opened: Vec::new(),
             handle,
             now: Instant::now(),
+            _theme: crate::theme::Undo,
         };
         s.deliver(Some(Event::Start));
         s
@@ -613,6 +616,11 @@ impl<V: View, A: App<V>> Screen<V, A> {
     /// each one off in `clip`. The indexes are those of `ui().boxes()`.
     pub fn drawn(&self) -> &[crate::BoxInstance] {
         &self.engine.frame.boxes
+    }
+
+    /// The shape the pointer has where it is now.
+    pub fn cursor(&self) -> crate::CursorIcon {
+        self.engine.icon
     }
 
     /// The labels as they are drawn: hovered, faded, scrolled.

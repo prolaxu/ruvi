@@ -1,0 +1,98 @@
+<!-- Dark and light, and colors that the app sets. -->
+<style>
+    <color name="bg" value="#000000" light="#ffffff" />
+    <color name="ink" value="#ffffff" light="#000000" />
+    <color name="brand" value="#0000ff" light="#00ff00" />
+    <color name="on-brand" value="#ffffff" light="#000000" />
+    <color name="link" value="$brand" />
+    <font name="sans" src="../../../site/live/fonts/JetBrainsMono-Regular.ttf" />
+    <color name="same" value="#123456" />
+    <gradient name="sky" from="$bg" to="$brand" />
+    <shadow name="soft" x="0" y="2" blur="8" color="$ink/50" />
+</style>
+
+<rscript>
+use ruvi::theme::{self, Mode};
+
+#[derive(ruvi::Store)]
+pub struct Look {
+    pub note: String,
+    pub on: bool,
+    pub wide: bool,
+    /// In a field: the token itself, so it changes with the theme.
+    pub kept: ruvi::Color,
+    pub rows: Vec<Row>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub name: String,
+    pub tint: ruvi::Color,
+}
+
+impl Look {
+    pub fn init(&mut self) {
+        self.kept = super::colors::BRAND;
+        self.rows = vec![
+            Row { name: "own".into(), tint: super::colors::BRAND },
+            Row { name: "fixed".into(), tint: ruvi::color::hex("#ff0000") },
+        ];
+    }
+
+    pub fn mode(&self) -> &str {
+        theme::mode().name()
+    }
+
+    pub fn go(&mut self, to: &str) {
+        theme::set(to.parse().unwrap_or(Mode::Auto));
+    }
+
+    pub fn paint(&mut self, name: &str) {
+        self.note = match theme::set_color(name, ruvi::color::hex("#ffff00")) {
+            Ok(()) => "painted".into(),
+            Err(e) => e.to_string(),
+        };
+    }
+
+    pub fn back(&mut self) {
+        let _ = theme::reset_color("brand");
+    }
+
+    pub fn code(&self) -> String {
+        ruvi::color::to_hex(self.kept)
+    }
+}
+</rscript>
+
+<template bg="$bg">
+    <col class="p-4 gap-2">
+        <row class="gap-2 flex-wrap">
+            <box class="w-20 h-8" @click="look.go('dark')"><text>dark</text></box>
+            <box class="w-20 h-8" @click="look.go('light')"><text>light</text></box>
+            <box class="w-20 h-8" @click="look.go('auto')"><text>auto</text></box>
+            <box class="w-20 h-8" @click="look.paint('brand')"><text>paint</text></box>
+            <box class="w-20 h-8" @click="look.paint('brnd')"><text>typo</text></box>
+            <box class="w-20 h-8" @click="look.back()"><text>unpaint</text></box>
+        </row>
+        <text>mode {{ look.mode }}</text>
+        <text>{{ is_dark() ? 'night' : 'day' }}</text>
+        <text v-if="!is_dark()">only by day</text>
+        <text>{{ look.note }}</text>
+        <text>code {{ look.code }}</text>
+        <box class="w-[101] h-4" bg="$brand" />
+        <box class="w-[102] h-4 bg-link/50" />
+        <box class="w-[103] h-4" bg="$sky" />
+        <box class="w-[104] h-4 border-2 border-ink shadow-soft" />
+        <box class="w-[105] h-4 transition-300" :bg="look.on ? $ink : $brand" />
+        <box class="w-[106] h-4" :bg="mix($bg, $ink, 0.5)" />
+        <box class="w-[107] h-4" :bg="mix($brand, #ff0000, look.on ? 1 : 0)" />
+        <box class="w-[108] h-4 bg-same" />
+        <box class="w-[109] h-4 bg-same dark:bg-brand light:border light:border-ink" />
+        <box class="w-[110] h-4" :class="{ 'border border-[#ff0000]': is_dark() }" bg="light-dark(#ff0000, $ink)" />
+        <box class="w-[111] h-4" :bg="alpha($brand, 0.5)" />
+        <box class="w-[112] h-4" :bg="look.kept" />
+        <text class="text-on-brand">on brand</text>
+        <box class="w-24 h-8 bg-bg hover:bg-brand" @click="look.on = !look.on"><text class="text-ink">switch</text></box>
+        <box v-for="r in look.rows" class="w-[113] h-4" :bg="r.tint"><text :color="r.tint">{{ r.name }}</text></box>
+    </col>
+</template>

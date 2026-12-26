@@ -27,7 +27,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <row role="option" :aria-selected="selected.is_some() ? selected : model == value" class="pressable px-3 py-2 gap-3 rounded-lg items-center hover:bg-white/6 press:scale-98" @click="model = value" :disabled="disable" :opacity="disable ? 0.5 : 1"
+    <row role="option" :aria-selected="selected.is_some() ? selected : model == value" class="pressable px-3 py-2 gap-3 rounded-lg items-center hover:bg-wash/6 press:scale-98" @click="model = value" :disabled="disable" :opacity="disable ? 0.5 : 1"
          :bg="(selected.is_some() ? selected : model == value) ? alpha($primary, 0.14) : #00000000">
         <!-- Icons are not equally wide; what is after them lines up. -->
         <box v-if="icon != ''" class="w-fit min-w-4 items-center"><icon :name="icon" class="text-sm" :color="(selected.is_some() ? selected : model == value) ? $primary : $muted" /></box>

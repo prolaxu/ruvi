@@ -1,0 +1,14 @@
+<import src="ruvi:theme" />
+
+<template title="Text" height="300">
+    <col class="p-4 gap-3">
+        <text class="text-xs font-semibold tracking-widest uppercase text-muted">tracking-widest uppercase</text>
+        <text class="text-justify">text-justify: both edges of a paragraph are straight, except for its last line, which is as long as its words are.</text>
+        <text class="line-clamp-2 leading-relaxed">line-clamp-2 and leading-relaxed: two lines at most, with more room between them, whatever is said, and then the rest of it is cut off, however much there still is to say here.</text>
+        <row class="gap-3">
+            <text class="underline">underline</text>
+            <text class="line-through">line-through</text>
+            <text class="italic">italic</text>
+        </row>
+    </col>
+</template>
