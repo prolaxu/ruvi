@@ -1,14 +1,17 @@
 <!-- A day, "2026-03-09": <date v-model="trip.leaves" label="Leaving"/>.
-     A click opens a calendar at its month. The arrow keys go from day to day,
-     Page Up / Down from month to month and with Shift from year to year; Enter
-     picks. -->
+     A click opens a calendar at its month, and one on the month's name lets you
+     pick another month or year. The arrow keys go from day to day, Page Up /
+     Down from month to month and with Shift from year to year; Enter picks.
+     With `range` it is from one day to another, with `multiple` several. -->
 <import src="ruvi:theme" />
 <import src="ruvi:kit/inputs/field-frame" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
-    /// The day, like `2026-03-09`; empty for none.
+    /// The day, like `2026-03-09`; empty for none. With `range`, the first
+    /// and the last day, `2026-03-09/2026-03-12`; with `multiple`, all of
+    /// them: `2026-03-09,2026-03-12`.
     pub model: String,
     /// What it is for, inside the field.
     #[ruvi(default = "")]
@@ -22,6 +25,24 @@ pub struct Props {
     /// The day a week starts with: 0 is Sunday, 1 Monday.
     #[ruvi(default = 1)]
     pub first_day_of_week: f32,
+    /// Picks all days from one to another.
+    pub range: bool,
+    /// Picks several days, or several ranges. A click on one that is picked
+    /// takes it away.
+    pub multiple: bool,
+    /// Has a button that picks today.
+    pub today_btn: bool,
+    /// Days with a dot below them, written as the model of `range` and
+    /// `multiple` is: `2026-03-09,2026-04-01/2026-04-05`.
+    #[ruvi(default = "")]
+    pub events: String,
+    /// The color of the dots.
+    #[ruvi(default = "$warning")]
+    pub event_color: ruvi::Color,
+    /// What it opens with: `calendar`, `months` or `years`, which is quicker
+    /// for a birthday.
+    #[ruvi(default = "calendar")]
+    pub default_view: String,
     /// Help, under the field.
     pub hint: Option<String>,
     /// Shows the hint only while it is open.
@@ -92,6 +113,25 @@ pub struct RuviDate {
     pub late: i32,
     pub low: Option<i32>,
     pub high: Option<i32>,
+    pub spans: bool,
+    pub several: bool,
+    /// 0 shows the days of a month, 1 the months of a year, 2 twenty years.
+    pub view: i32,
+    /// Those months or years.
+    #[ruvi(max = 20)]
+    pub cells: Vec<RuviCell>,
+    /// The one the arrow keys are on; 0 for none.
+    pub cell: i32,
+    /// What is picked: from the first to the last day of each, in order.
+    pub picked: Vec<(i32, i32)>,
+    /// The first day of a range that has no last one yet, and the day the
+    /// pointer is on, up to which it would go.
+    pub start: Option<i32>,
+    pub over: Option<i32>,
+    /// `from` is what the model should be now.
+    pub done: bool,
+    pub marks: Vec<(i32, i32)>,
+    pub today_off: bool,
 }
 
 #[derive(ruvi::Item)]
@@ -108,6 +148,23 @@ pub struct RuviDay {
     pub inside: bool,
     /// It can't be picked.
     pub off: bool,
+    pub picked: bool,
+    /// The days between are picked with it: before it, and after it.
+    pub before: bool,
+    pub after: bool,
+    /// It has a dot.
+    pub marked: bool,
+    pub today: bool,
+}
+
+/// A month or a year.
+#[derive(ruvi::Item)]
+pub struct RuviCell {
+    pub value: i32,
+    pub text: String,
+    pub off: bool,
+    /// It is the one the calendar is at.
+    pub picked: bool,
 }
 
 impl RuviDate {
@@ -117,9 +174,26 @@ impl RuviDate {
         (self.low, self.high) = (day_of(&min), day_of(&max));
     }
 
+    /// The other props, for a calendar that has them.
+    pub fn more(&mut self, range: bool, multiple: bool, events: String, view: &str) {
+        (self.spans, self.several) = (range, multiple);
+        self.marks = days_in(&events);
+        self.view = match view {
+            "months" => 1,
+            "years" => 2,
+            _ => 0,
+        };
+    }
+
     /// Opens at the month of the date in the field, or at this one.
     pub fn show(&mut self) {
-        let today = ruvi::__today();
+        let today = ruvi::__now().0;
+        self.today_off = self.is_off(today);
+        self.picked = match self.spans || self.several {
+            true => days_in(&self.from),
+            false => Vec::new(),
+        };
+        (self.start, self.over, self.cell) = (None, None, 0);
         let mut parts = self.from.split('-').map(|p| p.trim().parse::<i32>().ok());
         let mut next = || parts.next().flatten();
         (self.year, self.month) = match (next(), next()) {
@@ -137,11 +211,132 @@ impl RuviDate {
     }
 
     pub fn back(&mut self) {
-        self.turn(-1);
+        self.turn(-self.months());
     }
 
     pub fn forward(&mut self) {
-        self.turn(1);
+        self.turn(self.months());
+    }
+
+    /// How many months the arrows beside the title go.
+    fn months(&self) -> i32 {
+        match self.view {
+            0 => 1,
+            1 => 12,
+            _ => YEARS * 12,
+        }
+    }
+
+    /// The title was clicked: the months of the year, then the years, then
+    /// the days again.
+    pub fn look(&mut self) {
+        self.view = (self.view + 1) % 3;
+        (self.cell, self.at) = (0, String::new());
+        self.fill();
+    }
+
+    /// A month or a year was picked: on to what is in it.
+    pub fn choose(&mut self, value: i32) {
+        if self.view == 2 {
+            self.year = value.clamp(1, 9999);
+        } else {
+            self.month = value.clamp(1, 12);
+        }
+        self.view -= 1;
+        self.cell = 0;
+        // Not past the months that have a day to pick.
+        let at = self.year * 12 + self.month;
+        let month = |day: i32| {
+            let (y, m, _) = date_of(day);
+            y * 12 + m
+        };
+        let to = self.high.map_or(at, |h| at.min(month(h)));
+        let to = self.low.map_or(to, |l| to.max(month(l)));
+        (self.year, self.month) = ((to - 1).div_euclid(12), (to - 1).rem_euclid(12) + 1);
+        self.fill();
+    }
+
+    /// A day was clicked, or picked with Enter.
+    pub fn pick(&mut self, day: &str) {
+        self.done = false;
+        let Some(day) = day_of(day).filter(|d| !self.is_off(*d)) else {
+            return;
+        };
+        let known = self.picked.iter().position(|p| (p.0..=p.1).contains(&day));
+        match (self.spans, self.start.take()) {
+            (true, Some(from)) => {
+                let (mut a, mut b) = (from.min(day), from.max(day));
+                // One range of all that it touches.
+                self.picked.retain(|p| {
+                    let apart = p.1 < a || p.0 > b;
+                    if !apart {
+                        (a, b) = (a.min(p.0), b.max(p.1));
+                    }
+                    apart
+                });
+                self.picked.push((a, b));
+            }
+            (_, None) if self.several && known.is_some() => {
+                self.picked.remove(known.unwrap_or_default());
+            }
+            (true, None) => {
+                if !self.several {
+                    self.picked.clear();
+                }
+                (self.start, self.over) = (Some(day), None);
+                return self.fill();
+            }
+            (false, _) => {
+                if !self.several {
+                    self.picked.clear();
+                }
+                self.picked.push((day, day));
+            }
+        }
+        self.picked.sort_unstable();
+        let one = |p: &(i32, i32)| match p.0 == p.1 {
+            true => text_of(p.0),
+            false => format!("{}/{}", text_of(p.0), text_of(p.1)),
+        };
+        self.from = self.picked.iter().map(one).collect::<Vec<_>>().join(",");
+        (self.done, self.open) = (true, self.several);
+        self.fill();
+    }
+
+    /// Enter: picks what the arrow keys are on.
+    pub fn enter(&mut self) {
+        self.done = false;
+        if self.view > 0 {
+            if self.cells.iter().any(|c| c.value == self.cell && !c.off) {
+                self.choose(self.cell);
+            }
+        } else if self.ready() {
+            self.pick(&self.at.clone());
+        }
+    }
+
+    /// The button for today. A range has to begin there and end elsewhere, so
+    /// that only shows it.
+    pub fn today(&mut self) {
+        self.done = false;
+        let today = ruvi::__now().0;
+        (self.year, self.month, _) = date_of(today);
+        self.view = 0;
+        let known = self.picked.iter().any(|p| (p.0..=p.1).contains(&today));
+        if self.spans || self.several && known {
+            self.at = text_of(today);
+            self.fill();
+        } else {
+            self.pick(&text_of(today));
+        }
+    }
+
+    /// The pointer came onto a day: how far the range would go.
+    pub fn hover(&mut self, day: &str) {
+        if self.start.is_some() {
+            self.over = day_of(day);
+            self.fill();
+        }
     }
 
     pub fn year_back(&mut self) {
@@ -183,8 +378,27 @@ impl RuviDate {
         next - 1
     }
 
+    /// Moves the month or the year the keys are on: `by` is 1 to the side and
+    /// 7 up or down, as for days.
+    fn step_cell(&mut self, by: i32) {
+        let row = if self.view == 1 { 3 } else { 4 };
+        let by = if by.abs() == 7 { by.signum() * row } else { by };
+        let now = if self.view == 1 { self.month } else { self.year };
+        let to = if self.cell == 0 { now } else { self.cell + by };
+        if self.view == 1 {
+            self.cell = to.clamp(1, 12);
+        } else {
+            self.cell = to.clamp(1, 9999);
+            self.year = self.cell;
+        }
+        self.fill();
+    }
+
     /// Moves the day the keys are on, and the month with it.
     pub fn step(&mut self, by: f32) {
+        if self.view > 0 {
+            return self.step_cell(by as i32);
+        }
         let from = day_of(&self.at).or_else(|| day_of(&self.from));
         let first = days_to(self.year, self.month);
         let from = match from.filter(|d| (first..=self.last()).contains(d)) {
@@ -208,10 +422,19 @@ impl RuviDate {
     /// The keys go on to the buttons.
     pub fn leave(&mut self) -> bool {
         self.at.clear();
+        self.cell = 0;
         false
     }
 
     pub fn title(&self) -> String {
+        match self.view {
+            1 => return self.year.to_string(),
+            2 => {
+                let first = first_year(self.year);
+                return format!("{first} – {}", (first + YEARS - 1).min(9999));
+            }
+            _ => {}
+        }
         let name = ruvi::words::part("months", self.month.clamp(1, 12) as usize - 1);
         format!("{name} {}", self.year)
     }
@@ -220,8 +443,45 @@ impl RuviDate {
         self.low.is_some_and(|l| day < l) || self.high.is_some_and(|h| day > h)
     }
 
+    /// Fills in the months or the years.
+    fn fill_cells(&mut self) {
+        let (year, months) = (self.year, self.view == 1);
+        // All days of the cell, for the limits.
+        let days = |n: i32| match months {
+            true => (days_to(year, n), days_to(year + n / 12, n % 12 + 1) - 1),
+            false => (days_to(n, 1), days_to(n + 1, 1) - 1),
+        };
+        let from = if months { 1 } else { first_year(year) };
+        let to = if months { 12 } else { (from + YEARS - 1).min(9999) };
+        let cell = |value: i32| {
+            let (a, b) = days(value);
+            RuviCell {
+                value,
+                text: match months {
+                    true => ruvi::words::part("months_short", value as usize - 1),
+                    false => value.to_string(),
+                },
+                off: self.low.is_some_and(|l| b < l) || self.high.is_some_and(|h| a > h),
+                picked: value == if months { self.month } else { year },
+            }
+        };
+        let cells = (from..=to).map(cell).collect();
+        self.cells = cells;
+        self.can_go_back = self.low.is_none_or(|l| l < days(from).0);
+        self.can_go_on = self.high.is_none_or(|h| h > days(to).1);
+    }
+
     /// The weeks the month is in.
     fn fill(&mut self) {
+        if self.view > 0 {
+            return self.fill_cells();
+        }
+        let today = ruvi::__now().0;
+        // The range that is being picked counts as one.
+        let new = self.start.map(|s| {
+            let to = self.over.unwrap_or(s);
+            (s.min(to), s.max(to))
+        });
         let first = days_to(self.year, self.month);
         // Day 0, 1970-01-01, was a Thursday.
         let start = first - (first + 3 - self.late).rem_euclid(7);
@@ -229,11 +489,19 @@ impl RuviDate {
             let days = (0..7).map(|d| {
                 let at = start + w * 7 + d;
                 let (_, m, day) = date_of(at);
+                let within = |p: &&(i32, i32)| (p.0..=p.1).contains(&at);
+                let of = new.iter().chain(&self.picked).find(within);
+                let (from, to) = of.copied().unwrap_or((at, at));
                 RuviDay {
                     day,
                     text: text_of(at),
                     inside: m == self.month,
                     off: self.is_off(at),
+                    picked: of.is_some() && (at == from || at == to),
+                    before: at > from,
+                    after: at < to,
+                    marked: self.marks.iter().any(|p| within(&p)),
+                    today: at == today,
                 }
             });
             RuviWeek {
@@ -251,6 +519,25 @@ impl RuviDate {
         self.can_go_back = self.low.is_none_or(|l| l < first);
         self.can_go_on = self.high.is_none_or(|h| h > self.last());
     }
+}
+
+/// How many years are shown at once, and the first of those.
+const YEARS: i32 = 20;
+
+fn first_year(year: i32) -> i32 {
+    year - (year - 1).rem_euclid(YEARS)
+}
+
+/// The days in `2026-03-09,2026-03-12/2026-03-15`, in order.
+fn days_in(text: &str) -> Vec<(i32, i32)> {
+    let one = |part: &str| {
+        let (a, b) = part.split_once('/').unwrap_or((part, part));
+        let (a, b) = (day_of(a)?, day_of(b)?);
+        Some((a.min(b), a.max(b)))
+    };
+    let mut days: Vec<_> = text.split(',').filter_map(one).collect();
+    days.sort_unstable();
+    days
 }
 
 /// The day of `2026-03-09`, if there is one.
@@ -298,14 +585,14 @@ fn date_of(days: i32) -> (i32, i32, i32) {
                  'px-3.5 rounded-[10] border border-line-field bg-surface-2 hover:border-line-hover': !(hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square),
                  'border-negative': error && !(hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square)
              }"
-             :disabled="disable || readonly" :opacity="disable ? 0.5 : 1" @click="from = model; limits(first_day_of_week, min, max); show()">
+             :disabled="disable || readonly" :opacity="disable ? 0.5 : 1" @click="from = model; limits(first_day_of_week, min, max); more(range, multiple, events, default_view); show()">
             <field-frame :drawn="hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square" :active="open" :dense="dense" :color="color"
                      :label="label" :label-color="label_color" :bg-color="bg_color" :outlined="outlined" :filled="filled"
                      :standout="standout" :borderless="borderless" :rounded="rounded" :square="square" :hint="hint"
                      :hide-hint="hide_hint" :error="error" :error-message="error_message" :no-error-icon="no_error_icon"
                      :hide-bottom-space="hide_bottom_space"
                      :clearable="clearable && model != '' && !readonly && !disable" @clear="model = ''; $emit('clear')">
-                <text class="text-sm whitespace-nowrap" :color="standout && open ? $on-primary : model == '' ? $faint : $text">{{ model == '' ? word('date_format') : model }}</text>
+                <text class="text-sm truncate" :color="standout && open ? $on-primary : model == '' ? $faint : $text">{{ model == '' ? word('date_format') : range || multiple ? replace(replace(model, '/', ' – '), ',', ', ') : model }}</text>
                 <template #append><icon name="calendar" class="text-sm" :color="standout && open ? $on-primary : $muted" /></template>
             </field-frame>
         </box>
@@ -313,34 +600,59 @@ fn date_of(days: i32) -> (i32, i32, i32) {
             <col class="w-[284] p-4 gap-2 rounded-xl bg-surface-2 border border-line shadow-lift"
                  @keydown.page-up="back()" @keydown.page-down="forward()" @keydown.shift.page-up="year_back()" @keydown.shift.page-down="year_forward()"
                  @keydown.left="step(-1)" @keydown.right="step(1)" @keydown.up="step(-7)" @keydown.down="step(7)"
-                 @keydown.enter="ready && model = at; ready && open = false" @keydown.tab.capture="leave()">
+                 @keydown.enter="enter(); done && model = from" @keydown.tab.capture="leave()">
                 <row class="items-center justify-between">
-                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" :aria-label="word('previous_year')" @click="year_back()">
+                    <box v-if="view == 0" class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" :aria-label="word('previous_year')" @click="year_back()">
                         <icon name="angle-double-left" class="text-xs" :color="can_go_back ? $text : $faint" />
                     </box>
-                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" :aria-label="word('previous_month')" @click="back()">
+                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8"
+                         :aria-label="view == 0 ? word('previous_month') : view == 1 ? word('previous_year') : word('earlier_years')" @click="back()">
                         <icon name="chevron_left" class="text-xs" :color="can_go_back ? $text : $faint" />
                     </box>
-                    <box class="items-center"><text class="text-sm font-semibold text-text whitespace-nowrap">{{ title }}</text></box>
-                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" :aria-label="word('next_month')" @click="forward()">
+                    <box class="pressable h-9 rounded-lg justify-center items-center hover:bg-wash/8" :aria-description="view == 0 ? word('pick_month') : view == 1 ? word('pick_year') : ''" @click="look()">
+                        <text class="text-sm font-semibold text-text whitespace-nowrap">{{ title }}</text>
+                    </box>
+                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8"
+                         :aria-label="view == 0 ? word('next_month') : view == 1 ? word('next_year') : word('later_years')" @click="forward()">
                         <icon name="chevron_right" class="text-xs" :color="can_go_on ? $text : $faint" />
                     </box>
-                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" :aria-label="word('next_year')" @click="year_forward()">
+                    <box v-if="view == 0" class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" :aria-label="word('next_year')" @click="year_forward()">
                         <icon name="angle-double-right" class="text-xs" :color="can_go_on ? $text : $faint" />
                     </box>
                 </row>
-                <row aria-hidden="true">
+                <row v-if="view > 0" class="flex-wrap">
+                    <box v-for="c in cells" class="pressable h-11 rounded-lg justify-center items-center hover:bg-wash/8" :disabled="c.off" :width="view == 1 ? 84 : 63"
+                         :bg="c.picked ? color : #00000000" :border="cell == c.value ? '2 ' + color : 'none'" :aria-selected="c.picked" @click="choose(c.value)">
+                        <text class="text-sm" :color="c.off ? alpha($faint, 0.5) : c.picked ? $on-primary : $text">{{ c.text }}</text>
+                    </box>
+                </row>
+                <row v-if="view == 0" aria-hidden="true">
                     <box v-for="n in names" class="w-9 items-center"><text class="text-xs text-faint">{{ n.text }}</text></box>
                 </row>
-                <col>
+                <col v-if="view == 0">
                     <row v-for="w in weeks">
                         <box v-for="d in w.days" class="pressable w-9 h-9 rounded-full justify-center items-center hover:border-line-hover" :disabled="d.off"
-                             :bg="model == d.text ? color : #00000000" :border="at == d.text ? '2 ' + color : 'none'"
-                             :aria-label="d.text" :aria-selected="model == d.text" @click="model = d.text; open = false">
-                            <text class="text-sm" :color="d.off ? alpha($faint, 0.5) : model == d.text ? $on-primary : d.inside ? $text : $faint">{{ d.day }}</text>
+                             :bg="(range || multiple ? d.picked : model == d.text) ? color : #00000000"
+                             :border="at == d.text ? '2 ' + color : today_btn && d.today ? '1 ' + color : 'none'"
+                             :aria-label="d.text" :aria-selected="range || multiple ? d.picked || d.before || d.after : model == d.text"
+                             :aria-description="events != '' && d.marked ? word('marked') : ''"
+                             @mouseenter="range && hover(d.text)" @click="pick(d.text); done && model = from">
+                            <box v-if="range && d.before" class="absolute left-0 top-0 w-[18] h-9" :bg="alpha(color, 0.2)" />
+                            <box v-if="range && d.after" class="absolute left-[18] top-0 w-[18] h-9" :bg="alpha(color, 0.2)" />
+                            <text class="text-sm" :color="d.off ? alpha($faint, 0.5) : (range || multiple ? d.picked : model == d.text) ? $on-primary : d.inside ? $text : $faint">{{ d.day }}</text>
+                            <box v-if="events != '' && d.marked" class="absolute left-4 bottom-1 w-1 h-1 rounded-full"
+                                 :bg="(range || multiple ? d.picked : model == d.text) ? $on-primary : event_color" />
                         </box>
                     </row>
                 </col>
+                <row v-if="today_btn || multiple" class="justify-between">
+                    <box v-if="today_btn" class="pressable w-fit h-9 px-3 rounded-lg justify-center hover:bg-wash/8" :disabled="today_off" @click="today(); done && model = from">
+                        <text class="text-sm font-semibold" :color="today_off ? $faint : color">{{ word('today') }}</text>
+                    </box>
+                    <box v-if="multiple" class="pressable w-fit h-9 px-3 rounded-lg justify-center hover:bg-wash/8" @click="open = false">
+                        <text class="text-sm font-semibold" :color="color">{{ word('close') }}</text>
+                    </box>
+                </row>
             </col>
         </overlay>
     </box>

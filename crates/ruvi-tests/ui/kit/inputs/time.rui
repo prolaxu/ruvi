@@ -11,6 +11,8 @@ pub struct Page {
     pub cleared: u32,
     pub bad: bool,
     pub look: String,
+    #[ruvi(default = "00:05")]
+    pub half: String,
 }
 </rscript>
 
@@ -25,5 +27,6 @@ pub struct Page {
         <time v-model="page.look" label="Filled" filled bg-color="#102030" />
         <time v-model="page.look" label="Standout" standout rounded />
         <time v-model="page.look" label="Borderless" borderless />
+        <time v-model="page.half" label="Half" :format24h="false" now-btn step="1" />
     </col>
 </template>

@@ -301,3 +301,75 @@ fn a_list_too_long_for_its_rows_is_reported_in_every_build() {
     ));
     assert!(!c.contains("__cut"));
 }
+
+#[test]
+fn a_v_for_can_count() {
+    let ui1 = ui(&app(
+        r#"<col><text v-for="(n, i) in 3">{{ n * 10 + i }}</text><text>last</text></col>"#,
+    ));
+    let said: Vec<_> = ui1
+        .texts
+        .iter()
+        .map(|t| format!("{:?}", t.template))
+        .collect();
+    assert_eq!(ui1.texts.len(), 4);
+    for (t, want) in said.iter().zip(["10", "21", "32", "last"]) {
+        assert!(t.contains(want), "{t}: {want}");
+    }
+    // What is known not to show isn't in the app; the rest follows the state.
+    let ui1 = ui(&app(
+        r##"<col><col v-for="n in 2 * 2" v-if="n != 2"><box v-for="k in n" v-if="k < sys.count" bg="#ffffff" /></col></col>"##,
+    ));
+    assert_eq!(ui1.boxes.len(), 1 + 3 + 4, "not the second");
+    // In the rows of a list, and with a component in it.
+    let own = r#"<component name="dot" props="at"><box :width="at" class="h-1" /></component>"#;
+    let page =
+        app(r#"<col><row v-for="p in sys.procs"><dot v-for="n in 5" :at="n" /></row></col>"#)
+            .replacen("<template>", &format!("{own}<template>"), 1);
+    assert!(ui(&page).boxes.len() >= 5);
+
+    for (list, want) in [
+        ("n in sys.count", "known when the app is built"),
+        ("n in 1000", "counts to 200 at most"),
+        ("(a, b, c) in 3", "is written"),
+        ("n in sys.nothing", "nothing"),
+    ] {
+        let (m, line) = fail(&app(&format!(r#"<col><box v-for="{list}" /></col>"#)));
+        assert!(m.contains(want) && line > 0, "{m}");
+    }
+    for page in [
+        r#"<col><box v-if="sys.busy" /><box v-for="n in 3" v-else /></col>"#,
+        r#"<col><box v-for="n in 3" v-if="sys.busy" /><box v-else /></col>"#,
+    ] {
+        let (m, _) = fail(&app(page));
+        assert!(m.contains("v-else"), "{m}");
+    }
+    // What fills a slot knows it too, and after it the name is free again.
+    let own =
+        r#"<component name="card" props="n"><col><text>{{ n }}</text><slot /></col></component>"#;
+    let page =
+        app(r#"<col><card v-for="n in 2" :n="n * 100"><text>{{ n + 40 }}</text></card></col>"#)
+            .replacen("<template>", &format!("{own}<template>"), 1);
+    let u = ui(&page);
+    let said: Vec<_> = u
+        .texts
+        .iter()
+        .map(|t| format!("{:?}", t.template))
+        .collect();
+    for (t, want) in said.iter().zip(["100", "41", "200", "42"]) {
+        assert!(t.contains(want), "{t}: {want}");
+    }
+    let (m, _) = fail(&app(
+        r#"<col><box v-for="n in 2" /><text>{{ n }}</text></col>"#,
+    ));
+    assert!(m.contains("'n'"), "{m}");
+    // One element holds it, and that can't be the component itself.
+    let own = r##"<component name="dot"><box v-for="n in 3" bg="#ffffff" /></component>"##;
+    let page = app("<col><dot /></col>").replacen("<template>", &format!("{own}<template>"), 1);
+    let (m, _) = fail(&page);
+    assert!(m.contains("only one can be here"), "{m}");
+    let (m, _) = fail(&app(r#"<col><row v-for="n in 3" id="same" /></col>"#));
+    assert!(m.contains("id 'same' is used twice"), "{m}");
+    let (m, _) = fail(&app(r#"<col><box v-for="n in 3" virtual /></col>"#));
+    assert!(m.contains("virtual is for a v-for over a list"), "{m}");
+}

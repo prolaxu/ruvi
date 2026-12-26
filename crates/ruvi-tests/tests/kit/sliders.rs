@@ -1,9 +1,11 @@
 use super::by_id;
+use ruvi::testing::Screen;
 use ruvi::{NamedKey, View};
 
 page!(slider, "slider");
 page!(range, "range");
 page!(more, "more-sliders");
+page!(marked, "marked-sliders");
 
 #[test]
 fn slider() {
@@ -351,4 +353,177 @@ fn knobs_of_any_size_are_centered_on_their_track() {
         line[1] + 45.0,
         "its bottom, half way down"
     );
+}
+
+/// The labels of the slider with this heading, with the middle of each.
+fn texts_of(s: &Screen<marked::UiState>, heading: &str) -> Vec<(String, f32, f32)> {
+    const HEADINGS: [&str; 11] = [
+        "Quiet", "Tens", "Fine", "Own", "Back", "Loose", "Hours", "Apart", "Up", "Tall", "Short",
+    ];
+    let all = s.labels().iter();
+    let mine = all.skip_while(|t| t.text != heading).skip(2); // and its value
+    let mine = mine.take_while(|t| !HEADINGS.contains(&&*t.text));
+    mine.filter(|t| t.y > -1.0e6 && !t.text.is_empty())
+        .map(|t| {
+            let wide = t.text.chars().count() as f32 * t.size * 0.5;
+            (t.text.to_string(), t.x + wide / 2.0, t.y + t.size * 0.65)
+        })
+        .collect()
+}
+
+/// The knobs of the slider with this id: their middles.
+fn knobs_of(s: &Screen<marked::UiState>, id: &str, n: usize) -> Vec<(f32, f32)> {
+    let paint = s.drawn();
+    let first = by_id(s, id).as_ptr();
+    let at = s.ui().boxes().iter().position(|b| std::ptr::eq(b, first));
+    let all = paint[at.expect("it")..].iter();
+    all.filter(|b| b.rect[2..] == [16.0, 16.0] && b.bg_color_start[3] > 0.0)
+        .take(n)
+        .map(|b| (b.rect[0] + 8.0, b.rect[1] + 8.0))
+        .collect()
+}
+
+#[test]
+fn marks_are_where_their_values_are() {
+    let mut s = marked::screen();
+    let said = |s: &Screen<marked::UiState>, of: &str| -> Vec<String> {
+        texts_of(s, of).into_iter().map(|t| t.0).collect()
+    };
+    assert_eq!(said(&s, "Tens"), ["0", "20", "40", "60", "80", "100"]);
+    // Without the noise of an f32.
+    assert_eq!(said(&s, "Fine"), ["1", "1.2", "1.4", "1.6", "1.8", "2"]);
+    assert_eq!(
+        said(&s, "Own"),
+        ["S", "M", "L", "2"],
+        "and the bubble; 9 is too much"
+    );
+    assert_eq!(said(&s, "Hours"), ["0", "6", "12", "18", "24", "9", "17"]);
+    let x = |s: &Screen<marked::UiState>, of: &str, text: &str| {
+        texts_of(s, of)
+            .iter()
+            .find(|t| t.0 == text)
+            .expect("shown")
+            .1
+    };
+    // The middle of the knob, the mark and the bubble are over each other.
+    for (value, at) in [(0.0, "0"), (40.0, "40"), (100.0, "100")] {
+        s.ui_mut().page.plain = value;
+        s.update();
+        let knob = knobs_of(&s, "tens", 1)[0].0;
+        assert!((knob - x(&s, "Tens", at)).abs() < 1.0, "{at}: {knob}");
+    }
+    let knob = knobs_of(&s, "own", 1)[0].0;
+    assert!((knob - x(&s, "Own", "M")).abs() < 1.0 && (knob - x(&s, "Own", "2")).abs() < 1.0);
+    // From the right.
+    let back = texts_of(&s, "Back");
+    assert!(back[0].0 == "0" && back[2].0 == "100" && back[0].1 > back[2].1);
+    assert!((knobs_of(&s, "back", 1)[0].0 - back[2].1).abs() < 1.0);
+    // Two knobs, and fewer marks when there is less.
+    let knobs = knobs_of(&s, "hours", 2);
+    assert!((knobs[0].0 - x(&s, "Hours", "9")).abs() < 1.0);
+    assert!((knobs[1].0 - x(&s, "Hours", "17")).abs() < 1.0);
+    s.ui_mut().page.most = 50.0;
+    s.update();
+    assert_eq!(said(&s, "Tens"), ["0", "20", "40"]);
+    // An empty `label-value` hides the number at the top, not in the bubble.
+    assert_eq!(said(&s, "Quiet").last().map(String::as_str), Some("18"));
+    // No text is cut: `labels` gives them as they are drawn.
+    assert!(
+        said(&s, "Quiet").contains(&"Comfortable".to_string()),
+        "{:?}",
+        said(&s, "Quiet")
+    );
+    s.resize(320.0, 1600.0);
+    s.check();
+}
+
+#[test]
+fn upright_marks_and_ranges() {
+    let mut s = marked::screen();
+    let y = |s: &Screen<marked::UiState>, of: &str, text: &str| {
+        texts_of(s, of)
+            .iter()
+            .find(|t| t.0 == text)
+            .expect("shown")
+            .2
+    };
+    assert!(y(&s, "Up", "S") > y(&s, "Up", "M") && y(&s, "Up", "M") > y(&s, "Up", "L"));
+    let knob = knobs_of(&s, "up", 1)[0];
+    let mark = y(&s, "Up", "M");
+    assert!((knob.1 - mark).abs() < 1.5, "{knob:?} {mark}");
+    let knobs = knobs_of(&s, "tall", 2);
+    let (low, high) = (knobs[0].1, knobs[1].1);
+    assert!((low - y(&s, "Tall", "9")).abs() < 1.5 && (high - y(&s, "Tall", "17")).abs() < 1.5);
+    assert!(
+        (low - high - 8.0 / 24.0 * 120.0).abs() < 0.1,
+        "the higher one is higher"
+    );
+
+    // By pointer: the nearer knob, and with `drag-range` both.
+    let hours = |s: &Screen<marked::UiState>| (s.ui().page.from, s.ui().page.to);
+    let (x, top) = (knobs[0].0, high - 7.0 / 24.0 * 120.0);
+    s.drag_at((x, high), (x, top + 10.0));
+    assert_eq!(hours(&s), (9.0, 22.0));
+    s.drag_at((x, low), (x, top + 105.0));
+    assert_eq!(hours(&s), (3.0, 22.0));
+    let knobs = knobs_of(&s, "short", 2);
+    let middle = (knobs[0].1 + knobs[1].1) / 2.0;
+    s.drag_at((knobs[0].0, middle), (knobs[0].0, middle - 5.0));
+    assert_eq!(hours(&s), (5.0, 24.0), "both go up");
+    // By keyboard: the knob dragged last, up is more.
+    s.drag_at((x, top + 95.0), (x, top + 90.0));
+    assert_eq!(hours(&s), (6.0, 24.0));
+    for (key, want) in [
+        (NamedKey::ArrowUp, (7.0, 24.0)),
+        (NamedKey::ArrowDown, (6.0, 24.0)),
+        (NamedKey::Home, (0.0, 24.0)),
+        (NamedKey::Space, (0.0, 24.0)),
+        (NamedKey::ArrowDown, (0.0, 23.0)),
+    ] {
+        s.press(key);
+        assert_eq!(hours(&s), want, "{key:?}");
+    }
+    let out = s.read_out();
+    assert!(
+        out.contains("slider \"Tall\" = 23") && out.contains("the end, from 0"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_knob_can_follow_the_pointer() {
+    let mut s = marked::screen();
+    let place = s.place_of("Loose").expect("shown");
+    let y = place.y + place.h + 18.0;
+    let x = |share: f32| 16.0 + share * 968.0; // the page's padding
+    let knob = |s: &Screen<marked::UiState>| knobs_of(s, "loose", 1)[0].0 + 8.0;
+    s.hold((x(0.3), y), (x(0.34), y));
+    assert_eq!(s.ui().page.heat, 30.0, "the model is at a step");
+    assert!(
+        (knob(&s) - x(0.34)).abs() < 2.0,
+        "the knob isn't: {}",
+        knob(&s)
+    );
+    assert_eq!(s.ui().page.told, 0);
+    s.let_go();
+    assert!((knob(&s) - x(0.3)).abs() < 2.0, "it goes there at the end");
+    assert_eq!(s.ui().page.told, 1);
+    s.press(NamedKey::ArrowRight);
+    assert_eq!(s.ui().page.heat, 40.0);
+    assert!((knob(&s) - x(0.4)).abs() < 2.0);
+
+    // A range, whose knobs still keep their distance.
+    let place = s.place_of("Apart").expect("shown");
+    let y = place.y + place.h + 18.0;
+    let ends = |s: &Screen<marked::UiState>| {
+        let k = knobs_of(s, "apart", 2);
+        (k[0].0 - 8.0, k[1].0 + 8.0)
+    };
+    s.hold((x(17.0 / 24.0), y), (x(21.0 / 24.0), y));
+    assert_eq!(s.ui().page.to, 20.0);
+    assert!((ends(&s).1 - x(21.0 / 24.0)).abs() < 2.0, "{:?}", ends(&s));
+    s.let_go();
+    assert!((ends(&s).1 - x(20.0 / 24.0)).abs() < 2.0);
+    s.drag_from("Apart", 0.8, 0.1);
+    assert_eq!((s.ui().page.from, s.ui().page.to), (9.0, 13.0), "min-range");
 }

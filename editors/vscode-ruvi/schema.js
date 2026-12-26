@@ -77,7 +77,7 @@ const directives = {
   'v-else-if': { doc: 'Right after a `v-if` (or `v-else-if`): shows when the ones before are false and this is true.', kind: 'bool', expr: true },
   'v-else': { doc: 'Right after a `v-if` / `v-else-if`: shows when all of them are false. Takes no value.', bare: true },
   'v-show': { doc: 'Like `v-if`.', kind: 'bool', expr: true },
-  'v-for': { doc: 'Repeats the element for each item of a store\'s list: `v-for="note in notes.all"` or `v-for="(note, i) in notes.all"`. Inside, `note.field` reads the item and `i` is its index.', kind: 'for' },
+  'v-for': { doc: 'Repeats the element for each item of a store\'s list: `v-for="note in notes.all"` or `v-for="(note, i) in notes.all"`. Inside, `note.field` reads the item and `i` is its index. `v-for="n in 5"` counts from 1.', kind: 'for' },
   key: { doc: 'With `v-for`: what no other item has, `:key="note.id"`. A component\'s own state then follows its item when the list changes.', expr: true },
   virtual: { doc: 'With `v-for`: lays out only the rows on screen, so a list of any length costs the same. Rows with a fixed height (`h-10`) cost the least; without one, each is as tall as what is in it. Put the list in a `<scroll>`. Takes no value.', bare: true },
 };

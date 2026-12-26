@@ -12,6 +12,14 @@ pub struct Page {
     #[ruvi(default = 30)]
     pub all: f32,
     pub changed: u32,
+    #[ruvi(max = 2)]
+    pub marks: Vec<Mark>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Mark {
+    pub value: f32,
+    pub label: String,
 }
 </rscript>
 
@@ -21,6 +29,6 @@ pub struct Page {
         <slider v-model="page.zoom" label="Zoom" min="1" max="3" step="0.1" color="negative" />
         <slider v-model="page.off" label="Off" disable />
         <slider v-if="page.more" v-model="page.all" label="All" label-value="some" vertical reverse length="120" inner-min="10" inner-max="90"
-                track-color="line" track-size="8" thumb-color="info" thumb-size="20" dense readonly @change="page.changed += 1" />
+                track-color="line" track-size="8" thumb-color="info" thumb-size="20" dense readonly markers="25" marker-labels :marks="page.marks" label-always :snap="false" @change="page.changed += 1" />
     </col>
 </template>

@@ -54,15 +54,6 @@ pub struct Props {
          @keydown.left="model = clamp(ceil(model) - 1, 0, max)" @keydown.right="model = clamp(floor(model) + 1, 0, max)"
          @keydown.down="model = clamp(ceil(model) - 1, 0, max)" @keydown.up="model = clamp(floor(model) + 1, 0, max)"
          @keydown.home="model = no_reset ? 1 : 0" @keydown.end="model = max">
-        <ruvi-rating-star v-if="max >= 1" v-model="model" n="1" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
-        <ruvi-rating-star v-if="max >= 2" v-model="model" n="2" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
-        <ruvi-rating-star v-if="max >= 3" v-model="model" n="3" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
-        <ruvi-rating-star v-if="max >= 4" v-model="model" n="4" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
-        <ruvi-rating-star v-if="max >= 5" v-model="model" n="5" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
-        <ruvi-rating-star v-if="max >= 6" v-model="model" n="6" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
-        <ruvi-rating-star v-if="max >= 7" v-model="model" n="7" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
-        <ruvi-rating-star v-if="max >= 8" v-model="model" n="8" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
-        <ruvi-rating-star v-if="max >= 9" v-model="model" n="9" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
-        <ruvi-rating-star v-if="max >= 10" v-model="model" n="10" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
+        <ruvi-rating-star v-for="n in 10" v-if="max >= n" v-model="model" :n="n" :icon="icon" :icon-selected="icon_selected" :icon-half="icon_half" :color="color" :no-dimming="no_dimming" :no-reset="no_reset" :size="size" :off="disable || readonly" />
     </row>
 </template>

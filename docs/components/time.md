@@ -10,6 +10,12 @@ A time before `min` or after `max` becomes the limit when it is set. With `with-
 
 [Example: Office hours](../../site/live/demos/inputs/time-limits.rui)
 
+## AM and PM
+
+`:format24h="false"` asks for 12 hours and AM or PM, and shows the time that way. The value stays `14:30`; [`clock12(text)`](../guide.md#expressions) shows it like the field elsewhere. `now-btn` adds a button that sets the time it is now, in the time zone of the computer.
+
+[Example: AM and PM](../../site/live/demos/inputs/time-half.rui)
+
 ## API
 
 [API: time](../../crates/ruvi-build/kit/inputs/time.rui)

@@ -13,6 +13,14 @@ pub struct Page {
     /// Shows one with all the rest; ui/more-sliders.rui tests them.
     pub more: bool,
     pub changed: u32,
+    #[ruvi(max = 2)]
+    pub marks: Vec<Mark>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Mark {
+    pub value: f32,
+    pub label: String,
 }
 </rscript>
 
@@ -22,6 +30,6 @@ pub struct Page {
         <range v-model:lo="page.from" v-model:hi="page.to" label="Year" min="2000" max="2020" step="5" color="negative" />
         <range v-model:lo="page.off" v-model:hi="page.hi" label="Off" disable />
         <range v-if="page.more" v-model:lo="page.lo" v-model:hi="page.hi" label="All" label-value="some" min-range="5" max-range="50" drag-range
-               track-color="line" track-size="8" thumb-color="info" thumb-size="20" dense readonly @change="page.changed += 1" />
+               track-color="line" track-size="8" thumb-color="info" thumb-size="20" dense readonly vertical length="120" markers="25" marker-labels :marks="page.marks" label-always :snap="false" @change="page.changed += 1" />
     </col>
 </template>

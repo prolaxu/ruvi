@@ -77,7 +77,27 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Some(d) => (Some(d.lines), d.after),
             None => (self.divides(node)?, Expr::Bool(false)),
         };
+        let mut todo = Vec::new();
         for c in node.children().filter(XNode::is_element) {
+            match self.counted(c)? {
+                None => todo.push((c, None)),
+                Some((names, n)) => {
+                    todo.extend((1..=n).map(|k| (c, Some((names.clone(), k)))));
+                }
+            }
+        }
+        let outside = self.counting;
+        let mut hidden = None;
+        for (c, nth) in todo {
+            self.counting = outside;
+            if let Some(props) = hidden.take() {
+                self.set_props(props);
+            }
+            let counted = nth.is_some();
+            if let Some((names, n)) = nth {
+                hidden = Some(self.name_counts(&names, n));
+                self.counting = Some(c);
+            }
             let tag = c.tag_name().name();
             if tag == "template" && slot_name(c).is_some() {
                 if !self.components.contains_key(node.tag_name().name()) {
@@ -96,10 +116,16 @@ impl<'a, 'input> Ctx<'a, 'input> {
             if tag == "slot" {
                 self.check_slot(c)?;
             }
-            let has = |k: &str| self.has(c, k);
+            let has = |k: &str| self.has(c, k) && !(counted && k == "v-for");
             if self.no_list(c) {
                 chain = None;
                 continue;
+            }
+            if counted && (has("v-else-if") || has("v-else")) {
+                return Err(self.err(
+                    c,
+                    "v-else and v-else-if can't be on an element with v-for; wrap it",
+                ));
             }
             let mut show = if has("v-for") {
                 if has("v-else-if") || has("v-else") {
@@ -146,6 +172,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     None => s,
                 });
             }
+            if counted {
+                chain = None; // a v-else can't belong to one of several
+            }
             // Known at build time: drop what never shows, keep what always does.
             match show.as_ref().and_then(Expr::fold) {
                 Some(Expr::Bool(false)) => continue,
@@ -179,6 +208,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 }
             }
             out.append(&mut nodes);
+        }
+        self.counting = outside;
+        if let Some(props) = hidden {
+            self.set_props(props);
         }
         self.divide = None;
         Ok(out)
@@ -399,7 +432,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         clip: Option<usize>,
         flow: Flow,
     ) -> Result<Node, Error> {
-        if self.has(node, "v-for") && self.for_node != Some(node) {
+        if self.has(node, "v-for") && ![self.for_node, self.counting].contains(&Some(node)) {
             return self.list_node(node, clip, flow);
         }
         if self.has(node, "virtual") && !self.has(node, "v-for") {

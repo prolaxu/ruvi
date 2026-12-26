@@ -25,6 +25,20 @@ pub struct Props {
     pub label: String,
     /// Shown next to the label, instead of the number.
     pub label_value: Option<String>,
+    /// Marks along the track, one every so much from `min` on; 0 for none, and
+    /// 100 at most.
+    #[ruvi(default = 0)]
+    pub markers: f32,
+    /// The marks have their number next to them.
+    pub marker_labels: bool,
+    /// Marks of your own: a list whose items have a `value` and a `label`.
+    pub marks: Option<Vec<_>>,
+    /// Shows the number in a bubble at the knob.
+    pub label_always: bool,
+    /// A drag goes from step to step. Without it the knob follows the pointer,
+    /// and goes to the nearest step when it is let go.
+    #[ruvi(default = true)]
+    pub snap: bool,
     /// From the right to the left, or from the top down.
     pub reverse: bool,
     /// Upright, `length` tall.
@@ -59,6 +73,20 @@ pub enum Emits {
     /// It was let go after a drag, or a key moved it.
     Change,
 }
+
+/// Its own state: where a drag without `snap` is.
+#[derive(ruvi::Store)]
+pub struct RuviSlider {
+    pub held: bool,
+    pub at: f32,
+}
+
+impl RuviSlider {
+    pub fn follow(&mut self, at: f32, low: f32, high: f32, ends: bool) {
+        self.held = !ends;
+        self.at = at.max(low).min(high);
+    }
+}
 </rscript>
 
 <template>
@@ -67,7 +95,8 @@ pub enum Emits {
             <text class="text-sm text-muted">{{ label }}</text>
             <box class="w-fit"><text class="text-sm font-semibold text-text">{{ label_value.is_some() ? label_value : '' + model }}</text></box>
         </row>
-        <box v-if="!vertical" role="slider" :aria-label="label" :aria-valuenow="model" :aria-valuemin="min" :aria-valuemax="max" :aria-readonly="readonly" class="justify-center transition-160"
+        <col v-if="!vertical && label_always" class="h-6" />
+        <box v-if="!vertical" role="slider" :aria-label="label" :aria-valuenow="model" :aria-valuemin="min" :aria-valuemax="max" :aria-readonly="readonly" class="justify-center transition-160" :class="{ 'mx-2.5': (markers > 0 || marks.is_some() || label_always) }"
              :height="thumb_size > (dense ? 20 : 28) ? thumb_size : dense ? 20 : 28" :disabled="disable || readonly" :opacity="disable ? 0.5 : 1"
              @keydown.left="model = clamp(snap(model + (reverse ? step : 0 - step), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
              @keydown.right="model = clamp(snap(model + (reverse ? 0 - step : step), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
@@ -76,14 +105,31 @@ pub enum Emits {
              @keydown.page-down="model = clamp(snap(model - (max - min) / 10, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
              @keydown.page-up="model = clamp(snap(model + (max - min) / 10, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
              @keydown.home="model = (inner_min.is_some() ? clamp(inner_min, min, max) : min); $emit('change')" @keydown.end="model = (inner_max.is_some() ? clamp(inner_max, min, max) : max); $emit('change')"
-             @drag="model = clamp(snap(min + (reverse ? 1 - $event.x : $event.x) * (max - min), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $event.end && $emit('change')">
+             @drag="!snap && follow(min + (reverse ? 1 - $event.x : $event.x) * (max - min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max), $event.end); model = clamp(snap(min + (reverse ? 1 - $event.x : $event.x) * (max - min), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $event.end && $emit('change')">
             <row class="rounded-full" :class="{ 'justify-end': reverse }" :height="track_size" :bg="track_color">
-                <row class="rounded-full items-center justify-end" :class="{ 'justify-start': reverse }" :height="track_size" :bg="color" :width="clamp(percent(model - min, max - min), 0, 100) + '%'">
-                    <box class="rounded-full shadow-card" :width="thumb_size" :height="thumb_size" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)" />
+                <box v-if="markers > 0" class="absolute inset-0">
+                    <box v-for="n in 101" v-if="(n - 1) * markers <= (max - min) * 1.0001" aria-hidden="true" class="absolute w-24 items-center gap-0.5 -translate-x-12" :left="(reverse ? 100 - percent((n - 1) * markers, max - min) : percent((n - 1) * markers, max - min)) + '%'" :top="(track_size + thumb_size) / 2 + 1">
+                        <box class="w-px h-1.5 bg-muted" />
+                        <text v-if="marker_labels" class="text-xs text-muted whitespace-nowrap">{{ snap(min + (n - 1) * markers, markers, min) }}</text>
+                    </box>
+                </box>
+                <box v-if="marks.is_some()" class="absolute inset-0">
+                    <box v-for="m in marks" v-if="m.value >= min && m.value <= max" aria-hidden="true" class="absolute w-24 items-center gap-0.5 -translate-x-12" :left="(reverse ? 100 - percent(m.value - min, max - min) : percent(m.value - min, max - min)) + '%'" :top="(track_size + thumb_size) / 2 + 1">
+                        <box class="w-px h-1.5 bg-muted" />
+                        <text class="text-xs text-muted whitespace-nowrap">{{ m.label ?? '' }}</text>
+                    </box>
+                </box>
+                <row class="rounded-full items-center justify-end" :class="{ 'justify-start': reverse }" :height="track_size" :bg="color" :width="clamp(percent((!snap && held ? at : model) - min, max - min), 0, 100) + '%'">
+                    <box v-if="!(markers > 0 || marks.is_some() || label_always)" class="rounded-full shadow-card" :width="thumb_size" :height="thumb_size" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)" />
                 </row>
+                <!-- With marks, its middle is at the value. -->
+                <box v-if="(markers > 0 || marks.is_some() || label_always)" class="rounded-full shadow-card" :left="(reverse ? 100 - clamp(percent((!snap && held ? at : model) - min, max - min), 0, 100) : clamp(percent((!snap && held ? at : model) - min, max - min), 0, 100)) + '%'" :top="(track_size - thumb_size) / 2" :translate-x="0 - thumb_size / 2"
+                     :width="thumb_size" :height="thumb_size" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)">
+                    <box v-if="label_always" aria-hidden="true" class="absolute w-28 items-center" :left="thumb_size / 2 - 56" :top="-28"><box class="w-fit h-6 px-2 rounded-md justify-center" :bg="color"><text class="text-xs font-semibold text-on-primary whitespace-nowrap">{{ label_value.is_some() ? (label_value != '' ? label_value : '' + model) : '' + model }}</text></box></box>
+                </box>
             </row>
         </box>
-        <box v-else role="slider" :aria-label="label" :aria-valuenow="model" :aria-valuemin="min" :aria-valuemax="max" :aria-readonly="readonly" class="items-center transition-160"
+        <box v-else role="slider" :aria-label="label" :aria-valuenow="model" :aria-valuemin="min" :aria-valuemax="max" :aria-readonly="readonly" class="items-center transition-160" :class="{ 'my-2': (markers > 0 || marks.is_some() || label_always), 'mr-9': markers > 0 && marker_labels && marks.is_none(), 'mr-14': marks.is_some(), 'mr-3': markers > 0 && !marker_labels && marks.is_none(), 'ml-9': label_always }"
              :width="thumb_size > (dense ? 20 : 28) ? thumb_size : dense ? 20 : 28" :height="length" :disabled="disable || readonly" :opacity="disable ? 0.5 : 1"
              @keydown.left="model = clamp(snap(model + (0 - step), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
              @keydown.right="model = clamp(snap(model + step, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
@@ -92,14 +138,29 @@ pub enum Emits {
              @keydown.page-down="model = clamp(snap(model - (max - min) / 10, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
              @keydown.page-up="model = clamp(snap(model + (max - min) / 10, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
              @keydown.home="model = (inner_min.is_some() ? clamp(inner_min, min, max) : min); $emit('change')" @keydown.end="model = (inner_max.is_some() ? clamp(inner_max, min, max) : max); $emit('change')"
-             @drag="model = clamp(snap(min + (reverse ? $event.y : 1 - $event.y) * (max - min), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $event.end && $emit('change')">
+             @drag="!snap && follow(min + (reverse ? $event.y : 1 - $event.y) * (max - min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max), $event.end); model = clamp(snap(min + (reverse ? $event.y : 1 - $event.y) * (max - min), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $event.end && $emit('change')">
             <col class="rounded-full justify-end" :class="{ 'justify-start': reverse }" :width="track_size" :height="length" :bg="track_color">
-                <col class="rounded-full" :width="track_size" :bg="color" :height="clamp(percent(model - min, max - min), 0, 100) / 100 * length">
+                <box v-if="markers > 0" class="absolute left-0 top-0" :width="track_size" :height="length">
+                    <row v-for="n in 101" v-if="(n - 1) * markers <= (max - min) * 1.0001" aria-hidden="true" class="absolute w-fit h-4 items-center gap-1 -translate-y-2" :top="(reverse ? percent((n - 1) * markers, max - min) : 100 - percent((n - 1) * markers, max - min)) / 100 * length" :left="(track_size + thumb_size) / 2 + 1">
+                        <box class="h-px w-1.5 bg-muted" />
+                        <text v-if="marker_labels" class="text-xs text-muted whitespace-nowrap">{{ snap(min + (n - 1) * markers, markers, min) }}</text>
+                    </row>
+                </box>
+                <box v-if="marks.is_some()" class="absolute left-0 top-0" :width="track_size" :height="length">
+                    <row v-for="m in marks" v-if="m.value >= min && m.value <= max" aria-hidden="true" class="absolute w-fit h-4 items-center gap-1 -translate-y-2" :top="(reverse ? percent(m.value - min, max - min) : 100 - percent(m.value - min, max - min)) / 100 * length" :left="(track_size + thumb_size) / 2 + 1">
+                        <box class="h-px w-1.5 bg-muted" />
+                        <text class="text-xs text-muted whitespace-nowrap">{{ m.label ?? '' }}</text>
+                    </row>
+                </box>
+                <col class="rounded-full" :width="track_size" :bg="color" :height="clamp(percent((!snap && held ? at : model) - min, max - min), 0, 100) / 100 * length">
                     <!-- Placed, as it is wider than what it is in. -->
                     <box class="rounded-full shadow-card" :left="(track_size - thumb_size) / 2"
-                         :top="reverse ? clamp(percent(model - min, max - min), 0, 100) / 100 * length - thumb_size : 0" :width="thumb_size" :height="thumb_size" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)" />
+                         :top="reverse ? clamp(percent((!snap && held ? at : model) - min, max - min), 0, 100) / 100 * length - thumb_size : 0" :width="thumb_size" :height="thumb_size" :translate-y="(markers > 0 || marks.is_some() || label_always) ? (reverse ? thumb_size : 0 - thumb_size) / 2 : 0" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)">
+                        <row v-if="label_always" aria-hidden="true" class="absolute w-28 justify-end" :left="-118" :top="thumb_size / 2 - 12"><box class="w-fit h-6 px-2 rounded-md justify-center" :bg="color"><text class="text-xs font-semibold text-on-primary whitespace-nowrap">{{ label_value.is_some() ? (label_value != '' ? label_value : '' + model) : '' + model }}</text></box></row>
+                    </box>
                 </col>
             </col>
         </box>
+        <col v-if="!vertical && (markers > 0 || marks.is_some())" :height="marker_labels || marks.is_some() ? 22 : 6" />
     </col>
 </template>

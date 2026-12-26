@@ -387,7 +387,7 @@ fn a_read_only_input_only_selects() {
 
 #[test]
 fn inputs_look_as_asked() {
-    use input::colors::{INFO, LINE, SURFACE_2};
+    use input::colors::{INFO, LINE_FIELD, SURFACE_2};
     let mut s = input::screen();
     // The frame: the biggest box in the field that draws something.
     let frame = |s: &Screen<input::UiState>, id: &str| {
@@ -399,7 +399,7 @@ fn inputs_look_as_asked() {
     };
     let outlined = frame(&s, "outlined");
     assert_eq!((outlined.bg_color_start[3], outlined.extra[0]), (0.0, 1.0));
-    assert_eq!(outlined.border_color, LINE);
+    assert_eq!(outlined.border_color, LINE_FIELD);
     assert_eq!(label(&s, "Outlined").color, INFO);
     assert_eq!(frame(&s, "filled").extra[0], 0.0);
     assert_ne!(
@@ -414,6 +414,52 @@ fn inputs_look_as_asked() {
     s.settle();
     assert_eq!(frame(&s, "outlined").border_color, input::colors::PRIMARY);
     assert_eq!(frame(&s, "borderless").extra[0], 0.0);
+}
+
+/// Every field has the border that is made to be seen, in light mode too: with
+/// a hint, an error or rules it is drawn by another box than without.
+#[test]
+fn all_fields_have_the_same_border() {
+    fn border<V: View>(s: &Screen<V>, text: &str) -> [f32; 4] {
+        let t = label(s, text);
+        let has =
+            |b: &&ruvi::BoxInstance| b.extra[0] > 0.0 && b.bounds().contains(t.x + 1.0, t.y + 4.0);
+        let around = s.drawn().iter().filter(has);
+        let size = |b: &&ruvi::BoxInstance| (b.rect[2] * b.rect[3]) as i32;
+        around.min_by_key(size).expect("a border").border_color
+    }
+    for mode in [ruvi::theme::Mode::Light, ruvi::theme::Mode::Dark] {
+        ruvi::theme::set(mode);
+        let mut found = Vec::new();
+        let mut look = |what: &'static str, color| found.push((what, color));
+        let mut s = input::screen();
+        s.leave();
+        look("input", border(&s, "Name"));
+        look("with a hint", border(&s, "Price"));
+        look("outlined", border(&s, "Outlined"));
+        let mut s = form::screen();
+        ruvi::validate("signup"); // the first one has the keyboard
+        s.settle();
+        look("with rules", border(&s, "Email"));
+        let mut s = number_input::screen();
+        s.settle();
+        look("number-input", border(&s, "−"));
+        let mut s = date::screen();
+        s.settle();
+        look("date", border(&s, "Leaving"));
+        look("date with a hint", border(&s, "Back"));
+        let mut s = textarea::screen();
+        s.settle();
+        look("textarea", border(&s, "Message"));
+        let want = ruvi::theme::color("line-field").expect("a token");
+        for (what, color) in found {
+            let off = color.iter().zip(want).map(|(a, b)| (a - b).abs());
+            assert!(
+                off.fold(0.0, f32::max) < 0.01,
+                "{mode:?}, {what}: {color:?}, not {want:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -1030,6 +1076,244 @@ fn a_date_stays_within_its_limits() {
     s.resize(320.0, 900.0);
     s.click("Back");
     s.check();
+}
+
+#[test]
+fn a_date_can_be_a_range() {
+    let mut s = date::screen();
+    let stay = |s: &Screen<date::UiState>| s.ui().page.stay.clone();
+    s.click("2024-02-10 – 2024-02-13");
+    assert!(s.shows("February 2024"));
+    let out = s.read_out();
+    for day in 9..=14 {
+        let picked = out.contains(&format!("\"2024-02-{day:02}\", selected"));
+        assert_eq!(picked, (10..=13).contains(&day), "{day}: {out}");
+    }
+    // Between the ends there is a band, with round ends at them.
+    let bands = |s: &Screen<date::UiState>, d: &str| {
+        let t = label(s, d);
+        let on = |b: &&ruvi::BoxInstance| {
+            b.rect[2] == 18.0 && b.bounds().contains(t.x, t.y + 4.0)
+                || b.rect[2] == 18.0 && b.bounds().contains(t.x + 9.0, t.y + 4.0)
+        };
+        s.drawn()
+            .iter()
+            .filter(|b| on(b) && b.bg_color_start[3] > 0.1)
+            .count()
+    };
+    assert_eq!((bands(&s, "9"), bands(&s, "12")), (0, 2));
+    // Backwards, over a month's end; nothing is set until the second click.
+    s.click("20");
+    assert_eq!(stay(&s), "2024-02-10/2024-02-13");
+    s.hover("22");
+    assert!(
+        s.read_out().contains("\"2024-02-21\", selected"),
+        "{}",
+        s.read_out()
+    );
+    s.press(NamedKey::PageUp);
+    assert!(s.shows("January 2024"));
+    let changed = s.ui().page.changed;
+    s.click("17");
+    assert_eq!(stay(&s), "2024-01-17/2024-02-20");
+    assert_eq!(s.ui().page.changed, changed + 1);
+    assert!(!s.shows("January 2024"), "closed");
+    // The same day twice is one day, and leaving half way changes nothing.
+    s.click("2024-01-17 – 2024-02-20");
+    s.click("9");
+    s.press(NamedKey::Escape);
+    assert_eq!(stay(&s), "2024-01-17/2024-02-20");
+    s.click("2024-01-17 – 2024-02-20");
+    s.click("9");
+    s.click("9");
+    assert_eq!(stay(&s), "2024-01-09");
+    // By keyboard.
+    s.click("Stay");
+    s.press(NamedKey::ArrowRight);
+    s.press(NamedKey::Enter);
+    s.press(NamedKey::ArrowDown);
+    s.press(NamedKey::Enter);
+    assert_eq!(stay(&s), "2024-01-10/2024-01-17");
+    // Today only shows its month: a range needs two days.
+    s.click("Stay");
+    s.click("Today");
+    assert_eq!(stay(&s), "2024-01-10/2024-01-17");
+    assert!(s.shows("Mo") && !s.shows("January 2024"));
+}
+
+#[test]
+fn a_date_can_be_several() {
+    let mut s = date::screen();
+    let days = |s: &Screen<date::UiState>| s.ui().page.days.clone();
+    s.click("2024-03-05, 2024-03-20");
+    assert!(s.shows("March 2024"));
+    s.click("12");
+    assert_eq!(
+        days(&s),
+        "2024-03-05,2024-03-12,2024-03-20",
+        "in order, and open"
+    );
+    s.click("5");
+    assert_eq!(days(&s), "2024-03-12,2024-03-20", "taken away");
+    assert_eq!(around(&s, "20").bg_color_start, date::colors::PRIMARY);
+    // The dots.
+    let out = s.read_out();
+    for day in [1, 2, 7, 8, 9, 10] {
+        let marked = out.contains(&format!("\"2024-03-{day:02}\" (Marked)"));
+        assert_eq!(marked, [2, 8, 9].contains(&day), "{day}: {out}");
+    }
+    let dots = s
+        .drawn()
+        .iter()
+        .filter(|b| b.rect[2] == 4.0 && b.bg_color_start == date::colors::INFO);
+    assert_eq!(dots.count(), 3);
+    s.click("Today");
+    assert!(
+        days(&s).starts_with("2024-03-12,2024-03-20,2"),
+        "{}",
+        days(&s)
+    );
+    let had = days(&s);
+    s.click("Today");
+    assert_eq!(days(&s), had, "it is there already");
+    s.click("Close");
+    assert!(!s.shows("Mo"));
+
+    // Several ranges: those that touch become one, a click takes one away.
+    let trips = |s: &Screen<date::UiState>| s.ui().page.trips.clone();
+    s.ui_mut().page.trips = "2024-03-20/2024-03-22,2024-03-05/2024-03-01".into();
+    s.update();
+    s.click("Trips");
+    for d in ["10", "12"] {
+        s.click(d);
+    }
+    let all = "2024-03-01/2024-03-05,2024-03-10/2024-03-12,2024-03-20/2024-03-22";
+    assert_eq!(trips(&s), all);
+    s.click("14");
+    s.click("11");
+    assert_eq!(
+        trips(&s),
+        "2024-03-01/2024-03-05,2024-03-10/2024-03-14,2024-03-20/2024-03-22"
+    );
+    s.click("21");
+    assert_eq!(trips(&s), "2024-03-01/2024-03-05,2024-03-10/2024-03-14");
+    s.press(NamedKey::Escape);
+    s.resize(320.0, 1200.0);
+    s.click("Trips");
+    s.check();
+}
+
+#[test]
+fn a_month_and_a_year_can_be_chosen() {
+    let mut s = date::screen();
+    s.click("1990-05-17");
+    assert!(s.shows("1981 – 2000") && !s.shows("Mo"), "years first");
+    s.reader_press("Earlier years");
+    assert!(s.shows("1961 – 1980"));
+    s.reader_press("Later years");
+    s.reader_press("Later years");
+    s.reader_press("Later years");
+    assert!(
+        s.shows("2021 – 2040") || s.shows("2001 – 2020"),
+        "{:?}",
+        s.texts()
+    );
+    s.reader_press("Earlier years");
+    s.reader_press("Earlier years");
+    s.reader_press("Earlier years");
+    s.reader_press("Later years");
+    s.click("1984");
+    assert!(s.shows("1984") && s.shows("Feb"), "then the months");
+    s.click("Feb");
+    assert!(s.shows("February 1984"), "then the days");
+    s.click("29");
+    assert_eq!(s.ui().page.born, "1984-02-29");
+    // From the days to the months to the years, by the title, with keys.
+    s.click("Leaving");
+    s.click("February 2024");
+    assert!(s.shows("Jan") && s.shows("2024"));
+    s.press(NamedKey::ArrowRight);
+    s.press(NamedKey::ArrowRight);
+    s.press(NamedKey::ArrowDown);
+    s.press(NamedKey::Enter);
+    assert!(s.shows("June 2024"), "{:?}", s.texts());
+    s.click("June 2024");
+    s.click("2024");
+    assert!(s.shows("2021 – 2040"));
+    s.click("2021 – 2040");
+    assert!(s.shows("June 2024"));
+    s.press(NamedKey::Escape);
+    assert_eq!(s.ui().page.leaves, "2024-02-29");
+    // What has no day to pick can't be chosen.
+    s.click("Born");
+    s.reader_press("Later years");
+    s.reader_press("Later years");
+    s.click("2025");
+    assert!(s.shows("2021 – 2040"), "off");
+    s.click("2024");
+    s.click("Jul");
+    assert!(s.shows("Jul"), "off");
+    s.click("Jun");
+    assert!(s.shows("June 2024"));
+}
+
+#[test]
+fn today_and_now_are_on_the_clock_here() {
+    let mut s = date::screen();
+    s.click("Now");
+    s.click("Today");
+    let (day, _) = ruvi::__now();
+    let mut cal = date::RuviDate::default();
+    cal.show();
+    assert_eq!(
+        &s.ui().page.any[..7],
+        format!("{:04}-{:02}", cal.year, cal.month)
+    );
+    assert!(day > 20_000 && !s.shows("Mo"));
+    s.click("Now");
+    let shown = format!("\"{}\", selected", s.ui().page.any);
+    assert!(s.read_out().contains(&shown));
+    s.press(NamedKey::Escape);
+    s.click("Born");
+    s.click("Today"); // after `max`
+    assert_eq!(s.ui().page.born, "1990-05-17");
+
+    let mut s = time::screen();
+    s.click("12:05 AM");
+    let minutes = || ruvi::__now().1 / 60;
+    let before = minutes();
+    s.click("Now");
+    let set = &s.ui().page.half;
+    let ok = [before, minutes()]
+        .iter()
+        .any(|m| *set == format!("{:02}:{:02}", m / 60, m % 60));
+    assert!(ok && !s.shows("Set"), "{set}");
+}
+
+#[test]
+fn a_time_can_have_two_halves() {
+    let mut s = time::screen();
+    s.click("12:05 AM");
+    assert!(
+        s.read_out().contains("radiobutton \"AM\", checked"),
+        "{}",
+        s.read_out()
+    );
+    s.click("PM");
+    s.click("Set");
+    assert_eq!(s.ui().page.half, "12:05");
+    assert!(s.shows("12:05 PM"));
+    s.click("Half");
+    s.click("−"); // from 12 to 11
+    s.click("Set");
+    assert_eq!(s.ui().page.half, "23:05");
+    assert!(s.shows("11:05 PM"));
+    s.resize(320.0, 900.0);
+    s.click("Half");
+    s.click("AM");
+    s.check();
+    s.click("Set");
+    assert_eq!(s.ui().page.half, "11:05");
 }
 
 #[test]

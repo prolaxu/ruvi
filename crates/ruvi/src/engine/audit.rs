@@ -176,7 +176,6 @@ impl<V: View> Engine<V> {
         // Labels over each other.
         for (k, a) in texts.iter().enumerate() {
             for b in &texts[k + 1..] {
-                let (la, lb) = (self.layer_of_text(a.index), self.layer_of_text(b.index));
                 // Glyphs don't fill their line.
                 let core = |s: &Shown| {
                     let trim = s.rect.h.min(self.frame.texts[s.index].size * 1.3) * 0.2;
@@ -184,12 +183,17 @@ impl<V: View> Engine<V> {
                     r.intersect(s.seen)
                 };
                 let over = core(a).intersect(core(b));
+                // The rest takes long, and most are nowhere near each other.
+                if over.w <= 2.0 || over.h <= 2.0 {
+                    continue;
+                }
+                let (la, lb) = (self.layer_of_text(a.index), self.layer_of_text(b.index));
                 let hidden = meta.raised.iter().any(|r| {
                     let inside = |i: usize| (r.texts.0..r.texts.1).contains(&i);
                     let solid = self.frame.boxes[r.boxes.0].bg_color_start[3] > 0.9;
                     solid && inside(b.index) && !inside(a.index)
                 });
-                if la == lb && over.w > 2.0 && over.h > 2.0 && !hidden {
+                if la == lb && !hidden {
                     let (ta, tb) = (&self.frame.texts[a.index], &self.frame.texts[b.index]);
                     let what = format!("{} is drawn over {}", quoted(&tb.text), quoted(&ta.text));
                     let origin = self.origin_of(b.index, true);
@@ -280,7 +284,8 @@ impl<V: View> Engine<V> {
         let layers = std::iter::once(None).chain((0..meta.layers.len()).map(Some));
         for layer in layers.take_while(|l| *l <= top) {
             for (k, b) in self.frame.boxes.iter().enumerate() {
-                if self.layer_of_box(k) != layer || !b.bounds().contains(at.0, at.1) {
+                // Its layer takes longer to find than where it is.
+                if !b.bounds().contains(at.0, at.1) || self.layer_of_box(k) != layer {
                     continue;
                 }
                 let clip = Rect::new(b.clip[0], b.clip[1], b.clip[2], b.clip[3]);

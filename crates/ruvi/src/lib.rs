@@ -73,7 +73,7 @@ pub use asks::{
 };
 pub use background::{Background, Sender};
 #[doc(hidden)]
-pub use clock::today as __today;
+pub use clock::now as __now;
 pub use edit::{__rows_in, Editing, Sel};
 pub use error::Error;
 pub use files::Files;

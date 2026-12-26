@@ -362,6 +362,22 @@ pub mod fmt {
         }
     }
 
+    /// A time of day with AM or PM, as the kit's words have them: `2:30 PM`
+    /// for `14:30`. What is no time stays as it is.
+    pub fn clock12(time: &str) -> String {
+        let (hour, rest) = time.split_once(':').unwrap_or((time, ""));
+        let minutes = rest
+            .split(':')
+            .all(|p| p.parse::<u32>().is_ok_and(|n| n < 60));
+        match hour.trim().parse::<u32>() {
+            Ok(h) if h < 24 && minutes => {
+                let half = crate::words::word(if h < 12 { "am" } else { "pm" });
+                format!("{}:{rest} {half}", (h + 11) % 12 + 1)
+            }
+            _ => time.to_string(),
+        }
+    }
+
     /// `part` as a percentage of `whole`; 0 when `whole` is 0.
     pub fn percent(part: u64, whole: u64) -> f32 {
         if whole == 0 {
@@ -767,6 +783,17 @@ mod tests {
         assert_eq!(fmt::bytes(1536), "1.5 KB");
         assert_eq!(fmt::bytes(300 * 1024 * 1024), "300 MB");
         assert_eq!(fmt::thousands(1_234_567), "1,234,567");
+        for (time, want) in [
+            ("00:05", "12:05 AM"),
+            ("11:59:09", "11:59:09 AM"),
+            ("12:00", "12:00 PM"),
+            ("23:30", "11:30 PM"),
+            ("24:00", "24:00"),
+            ("9:5 pm", "9:5 pm"),
+            ("", ""),
+        ] {
+            assert_eq!(fmt::clock12(time), want);
+        }
         assert_eq!(fmt::duration(42.0), "42s");
         assert_eq!(fmt::duration(3.0 * 3600.0 + 120.0), "3h 2m");
         assert_eq!(fmt::duration(2.0 * 86_400.0 + 3600.0), "2d 1h");

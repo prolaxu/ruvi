@@ -137,6 +137,10 @@ pub enum Func {
     Capitalize,
     /// `trim(text)`: without the spaces around it.
     Trim,
+    /// `replace(text, '/', ' to ')`: every one of them.
+    Replace,
+    /// `clock12('14:30')`: `2:30 PM`.
+    Clock12,
     /// `initials(name)`: `Ada Lovelace` -> `AL`.
     Initials,
     /// `letter(text, n)`: the letter with that place, from 0; none is ''.
@@ -190,6 +194,8 @@ const FUNCS: &[(&str, &[VarType], VarType)] = {
         ("lower", &[String], String),
         ("trim", &[String], String),
         ("initials", &[String], String),
+        ("replace", &[String, String, String], String),
+        ("clock12", &[String], String),
         ("letter", &[String, F32], String),
         ("hex", &[Color], String),
         ("is_dark", &[], Bool),
@@ -923,6 +929,8 @@ impl Parser<'_> {
             "lower" => Func::Lower,
             "capitalize" => Func::Capitalize,
             "initials" => Func::Initials,
+            "replace" => Func::Replace,
+            "clock12" => Func::Clock12,
             "letter" => Func::Letter,
             "hex" => Func::Hex,
             "is_dark" => Func::IsDark,
@@ -1399,6 +1407,10 @@ impl Expr {
                     Func::Capitalize => {
                         format!("{OWNED}(::ruvi::fmt::capitalize(&{}))", a[0])
                     }
+                    Func::Replace => {
+                        format!("{OWNED}(({}).replace(&*{}, &{}))", a[0], a[1], a[2])
+                    }
+                    Func::Clock12 => format!("{OWNED}(::ruvi::fmt::clock12(&{}))", a[0]),
                     Func::Initials => format!("{OWNED}(::ruvi::fmt::initials(&{}))", a[0]),
                     Func::Letter => format!(
                         "{OWNED}(({}).chars().nth(({}) as usize).map(String::from).unwrap_or_default())",

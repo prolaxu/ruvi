@@ -38,6 +38,9 @@ rayon-core = "1.13"
 # on macOS.
 accesskit = "0.25"
 accesskit_winit = { version = "0.34", optional = true }
+# The time where the computer is, for the kit's <date> and <time>: `std` only
+# has UTC, and every system keeps its time zone in another place.
+chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 # Pictures for <img>.
 image-webp = "0.2"
 gif = { version = "0.14", default-features = false, features = ["std"] }

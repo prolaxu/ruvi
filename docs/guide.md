@@ -113,6 +113,7 @@ A file is a list of sections, like a Vue single-file component:
 | `@click="fn"` | `@click="store.action"` | `@click="page.open && page.close"` runs it only while the condition holds. Also `@submit` and `@change` on inputs. Inside `v-for`, `store.action(i)` passes the index. |
 | `v-if` / `v-else-if` / `v-else` | same | A hidden element takes no space and no gap, draws nothing and can't be clicked. |
 | `v-for="(item, i) in list"` | `v-for="(p, i) in store.list"` | The element repeats; siblings' layout applies. `i` is a number in expressions. |
+| `v-for="n in 5"` | `v-for="n in 5"` | Counts from 1. How far has to be known when the app is built, and is 200 at most; `v-if="n <= store.count"` leaves out the rest. |
 | `v-model="field"` | `v-model="store.field"` | A text field editing a `String` field, or a component's `model` prop. `v-model:title` binds its `title`. In a `v-for`, a field of the item: `v-model="todo.done"`. `v-model.trim` drops the spaces around the text. |
 | `$emit('picked', id)`, `$event` | same | A component's event and its value, declared as `Picked(i32)`. With several, `Moved(i32, i32)`, they are `$event.0` and `$event.1`. |
 | props | props | Used by name in expressions: `{{ title }}`, `:bg="tone"`. |
@@ -156,10 +157,10 @@ Expressions are compiled to Rust and type-checked at build time:
 | Compare | `==`, `!=`, `>`, `>=`, `<`, `<=` |
 | Math | `+`, `-`, `*`, `/`, `%`; `+` also joins text: `'CPU ' + n` |
 | Cases | `match state { 'R' \| 'D': $ok, 'Z': $danger, _: $faint }` (the `_` arm is required, and last) |
-| Format | `bytes(n)` → `1.5 KB`, `thousands(n)` → `1,234`, `duration(secs)` → `3h 2m`, `fixed(n, 1)` → `12.3` |
+| Format | `bytes(n)` → `1.5 KB`, `thousands(n)` → `1,234`, `duration(secs)` → `3h 2m`, `fixed(n, 1)` → `12.3`, `clock12('14:30')` → `2:30 PM` |
 | Numbers | `percent(part, whole)`, `round`, `floor`, `ceil`, `abs`, `min(a, b)`, `max(a, b)`, `clamp(x, lo, hi)`, `snap(x, step, from)` (the nearest step, without float noise: `0.7`, not `0.70000005`) |
 | Lists | `list.len`, `count(list, 'done')`, `find(list, 'id', value, 'name')`, `join(list, 'done', 'name')`: [all about them](reference.md#lists-in-expressions) |
-| Letters | `letter(text, n)`: the character at place `n`, from 0; `mask(text)`: a dot for each; `masked(text, 'phone')`: in an [input mask](components/input.md#masks) |
+| Letters | `letter(text, n)`: the character at place `n`, from 0; `replace(text, '/', ' to ')`; `mask(text)`: a dot for each; `masked(text, 'phone')`: in an [input mask](components/input.md#masks) |
 | Colors | `$token/20` (a fifth of its opacity), `alpha(color, 0.5)`, `mix(a, b, t)`, `light-dark(#fff, #000)` |
 | Theme | `is_dark()` |
 | Words | `word('cancel')`: what the kit says by itself, in [the app's language](theming.md#the-kits-words). `part('a\|b', 1)`: a part of a list |
@@ -552,7 +553,7 @@ For store code:
 | `ruvi::Items` | `Vec` methods that take an index and can't panic: `edit(i, f)`, `take(i)`, `move_up(i)`, `move_down(i)`; also `push_capped(x, max)`, `push_front_capped(x, max)` (a history), and `mark(\|r\| &mut r.selected, \|r\| r.id == open)`. |
 | `ruvi::assign` | Refills a list from an iterator, keeping its allocation. |
 | `ruvi::clip`, `ruvi::preview` | `clip(text, 40)` cuts to 40 characters with `…`; `preview` takes the first line too. |
-| `ruvi::fmt` | `bytes(1536)` → `1.5 KB`, `thousands(1234567)` → `1,234,567`, `duration(secs)` → `3h 2m`, `percent(part, whole)`. Same as the template functions. |
+| `ruvi::fmt` | `bytes(1536)` → `1.5 KB`, `thousands(1234567)` → `1,234,567`, `duration(secs)` → `3h 2m`, `clock12("14:30")` → `2:30 PM`, `percent(part, whole)`. Same as the template functions. |
 | `ruvi::color` | `const RED: Color = color::hex("#ef4444")`, checked at compile time; `alpha`, `mix`, `steps`. |
 
 For apps with their own event code (timers, keys; see below):

@@ -1,4 +1,5 @@
-<!-- A time of day, "14:30": <time v-model="alarm.at" label="At"/>. -->
+<!-- A time of day, "14:30": <time v-model="alarm.at" label="At"/>. It shows
+     2:30 PM with :format24h="false"; the model stays as it is. -->
 <import src="ruvi:theme" />
 <import src="ruvi:kit/inputs/field-frame" />
 <import src="ruvi:kit/inputs/number-input" />
@@ -23,6 +24,12 @@ pub struct Props {
     pub max: String,
     /// Asks for the seconds too.
     pub with_seconds: bool,
+    /// Hours from 0 to 23; without it, 12 hours and AM or PM. The model is
+    /// the same with both.
+    #[ruvi(default = true)]
+    pub format24h: bool,
+    /// Has a button that sets the time it is now.
+    pub now_btn: bool,
     /// Help, under the field.
     pub hint: Option<String>,
     /// Shows the hint only while it is open.
@@ -77,9 +84,13 @@ pub struct RuviTime {
     pub open: bool,
     /// What the field held when it opened.
     pub from: String,
+    /// From 0 to 23, or from 1 to 12 with `half`.
     pub hour: f32,
     pub minute: f32,
     pub second: f32,
+    /// It has AM and PM, and is after noon.
+    pub half: bool,
+    pub pm: bool,
     seconds: bool,
     low: Option<u32>,
     high: Option<u32>,
@@ -92,18 +103,34 @@ impl RuviTime {
         (self.seconds, self.low, self.high) = (seconds, limit(&min), limit(&max));
     }
 
-    pub fn read(&mut self) {
-        let at = seconds_of(&self.from);
-        self.hour = (at / 3600) as f32;
+    pub fn read(&mut self, h24: bool) {
+        self.half = !h24;
+        self.put(seconds_of(&self.from));
+        self.open = true;
+    }
+
+    /// Sets the time it is now.
+    pub fn now(&mut self) {
+        self.put(ruvi::__now().1);
+        self.open = false;
+    }
+
+    fn put(&mut self, at: u32) {
+        let hour = at / 3600;
+        self.pm = hour >= 12;
+        self.hour = if self.half { (hour + 11) % 12 + 1 } else { hour } as f32;
         self.minute = (at / 60 % 60) as f32;
         self.second = (at % 60) as f32;
-        self.open = true;
     }
 
     /// What is picked, within the limits.
     pub fn text(&self) -> String {
         let whole = |n: f32| n.max(0.0) as u32;
-        let at = whole(self.hour) * 3600 + whole(self.minute) * 60;
+        let hour = match self.half {
+            true => whole(self.hour) % 12 + if self.pm { 12 } else { 0 },
+            false => whole(self.hour),
+        };
+        let at = hour * 3600 + whole(self.minute) * 60;
         let at = at + if self.seconds { whole(self.second) } else { 0 };
         let at = self.high.map_or(at, |h| at.min(h));
         let at = self.low.map_or(at, |l| at.max(l));
@@ -132,27 +159,38 @@ fn seconds_of(text: &str) -> u32 {
                  'px-3.5 rounded-[10] border border-line-field bg-surface-2 hover:border-line-hover': !(hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square),
                  'border-negative': error && !(hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square)
              }"
-             :disabled="disable || readonly" :opacity="disable ? 0.5 : 1" @click="from = model; limits(with_seconds, min, max); read()">
+             :disabled="disable || readonly" :opacity="disable ? 0.5 : 1" @click="from = model; limits(with_seconds, min, max); read(format24h)">
             <field-frame :drawn="hint.is_some() || error_message.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square" :active="open" :dense="dense" :color="color"
                      :label="label" :label-color="label_color" :bg-color="bg_color" :outlined="outlined" :filled="filled"
                      :standout="standout" :borderless="borderless" :rounded="rounded" :square="square" :hint="hint"
                      :hide-hint="hide_hint" :error="error" :error-message="error_message" :no-error-icon="no_error_icon"
                      :hide-bottom-space="hide_bottom_space"
                      :clearable="clearable && model != '' && !readonly && !disable" @clear="model = ''; $emit('clear')">
-                <text class="text-sm whitespace-nowrap" :color="standout && open ? $on-primary : model == '' ? $faint : $text">{{ model == '' ? (with_seconds ? '--:--:--' : '--:--') : model }}</text>
+                <text class="text-sm whitespace-nowrap" :color="standout && open ? $on-primary : model == '' ? $faint : $text">{{ model == '' ? (with_seconds ? '--:--:--' : '--:--') : format24h ? model : clock12(model) }}</text>
                 <template #append><icon name="schedule" class="text-sm" :color="standout && open ? $on-primary : $muted" /></template>
             </field-frame>
         </box>
         <overlay v-if="open" position="anchor" @close="open = false">
             <col class="w-fit p-4 gap-3 rounded-xl bg-surface-2 border border-line shadow-lift">
                 <row class="w-fit gap-3 items-center flex-wrap">
-                    <number-input :aria-label="word('hour')" v-model="hour" max="23" />
+                    <number-input :aria-label="word('hour')" v-model="hour" :min="format24h ? 0 : 1" :max="format24h ? 23 : 12" />
                     <text class="text-base font-semibold text-muted">:</text>
                     <number-input :aria-label="word('minute')" v-model="minute" max="59" :step="step" />
                     <text v-if="with_seconds" class="text-base font-semibold text-muted">:</text>
                     <number-input v-if="with_seconds" :aria-label="word('second')" v-model="second" max="59" />
+                    <row v-if="!format24h" role="radiogroup" class="w-fit p-1 gap-1 rounded-[10] border border-line-field">
+                        <box role="radio" :aria-checked="!pm" class="pressable w-fit h-7 px-2.5 rounded-lg justify-center" :bg="pm ? #00000000 : color" @click="pm = false">
+                            <text class="text-sm font-semibold" :color="pm ? $muted : $on-primary">{{ word('am') }}</text>
+                        </box>
+                        <box role="radio" :aria-checked="pm" class="pressable w-fit h-7 px-2.5 rounded-lg justify-center" :bg="pm ? color : #00000000" @click="pm = true">
+                            <text class="text-sm font-semibold" :color="pm ? $on-primary : $muted">{{ word('pm') }}</text>
+                        </box>
+                    </row>
                 </row>
-                <row class="justify-end">
+                <row class="gap-2 justify-end">
+                    <box v-if="now_btn" class="pressable w-fit h-9 px-3 rounded-lg justify-center hover:bg-wash/8" @click="now(); model = text">
+                        <text class="text-sm font-semibold" :color="color">{{ word('now') }}</text>
+                    </box>
                     <box class="pressable w-fit h-9 px-4 rounded-lg justify-center" :bg="color" @click="model = text; open = false">
                         <text class="text-sm font-semibold text-on-primary">{{ word('set') }}</text>
                     </box>

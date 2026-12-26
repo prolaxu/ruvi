@@ -32,6 +32,14 @@ pub struct InputsPage {
     pub day: String,
     #[ruvi(default = "14:30")]
     pub at: String,
+    #[ruvi(default = "2026-03-09/2026-03-12")]
+    pub stay: String,
+    pub email: String,
+    pub parcel: String,
+    #[ruvi(max = 3)]
+    pub parcels: Vec<City>,
+    pub agreed: bool,
+    pub orders: u32,
 }
 
 #[derive(ruvi::Item)]
@@ -49,6 +57,16 @@ impl InputsPage {
         let typed = self.city.to_lowercase();
         let found = ALL.iter().filter(|c| c.to_lowercase().contains(&typed));
         self.cities = found.take(8).map(|c| City { name: c.to_string() }).collect();
+    }
+
+    pub fn init(&mut self) {
+        let sizes = ["Small", "Medium", "Large"];
+        self.parcels = sizes.map(|s| City { name: s.into() }).to_vec();
+    }
+
+    pub fn order(&mut self) {
+        self.orders += 1;
+        (self.email, self.agreed) = (String::new(), false);
     }
 
     pub fn bad_name(&self) -> bool {
@@ -74,6 +92,7 @@ impl InputsPage {
                     <date v-model="day" label="Day" />
                     <time v-model="at" label="At" />
                 </row>
+                <date v-model="stay" label="Stay" range today-btn />
             </col>
             <col class="gap-2">
                 <toggle id="dark" v-model="dark" label="Dark mode" />
@@ -87,7 +106,16 @@ impl InputsPage {
                 <rating v-model="stars" />
                 <slider id="volume" v-model="volume" label="Volume" />
                 <color-picker v-model="tint" label="Colour" />
-                <range v-model:lo="lo" v-model:hi="hi" step="5" label="Price" />
+                <range v-model:lo="lo" v-model:hi="hi" step="5" label="Price" markers="25" marker-labels />
+                <form class="gap-3 pt-2" @submit="order">
+                    <input v-model="email" label="Email" lazy-rules :rules="[required, email]" />
+                    <option-group v-model="parcel" label="Parcel" inline :options="parcels" option-value="name" option-label="name" :rules="[required('Pick a size')]" />
+                    <checkbox v-model="agreed" label="I agree" :rules="[required('You have to agree')]" />
+                    <row class="gap-3 items-center">
+                        <btn type="submit" label="Order" />
+                        <text class="text-sm text-muted">{{ orders }} ordered</text>
+                    </row>
+                </form>
             </col>
         </row>
     </section>

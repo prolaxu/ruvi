@@ -1,0 +1,59 @@
+<import src="ruvi:kit/sliders" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 20)]
+    pub plain: f32,
+    #[ruvi(default = 2)]
+    pub size: f32,
+    #[ruvi(default = 18)]
+    pub heat: f32,
+    #[ruvi(default = 9)]
+    pub from: f32,
+    #[ruvi(default = 17)]
+    pub to: f32,
+    #[ruvi(default = 100)]
+    pub most: f32,
+    #[ruvi(max = 4)]
+    pub sizes: Vec<Size>,
+    #[ruvi(max = 2)]
+    pub rooms: Vec<Size>,
+    pub told: u32,
+}
+
+#[derive(ruvi::Item)]
+pub struct Size {
+    pub value: f32,
+    pub label: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let size = |(value, label): (i32, &str)| Size {
+            value: value as f32,
+            label: label.into(),
+        };
+        self.sizes = [(1, "S"), (2, "M"), (3, "L"), (9, "none")].map(size).to_vec();
+        self.rooms = [(20, "Comfortable")].map(size).to_vec();
+    }
+}
+</rscript>
+
+<template title="marked sliders">
+    <col class="gap-4 p-4">
+        <slider id="tens" v-model="page.plain" label="Tens" markers="20" marker-labels :max="page.most" />
+        <slider id="fine" v-model="page.plain" label="Fine" min="1" max="2" step="0.1" markers="0.2" marker-labels />
+        <slider id="own" v-model="page.size" label="Own" min="1" max="3" :marks="page.sizes" label-always />
+        <slider id="back" v-model="page.plain" label="Back" reverse markers="50" marker-labels label-always />
+        <slider id="loose" v-model="page.heat" label="Loose" step="10" :snap="false" @change="page.told += 1" />
+        <slider id="quiet" v-model="page.heat" label="Quiet" label-value="" max="40" :marks="page.rooms" label-always />
+        <range id="hours" v-model:lo="page.from" v-model:hi="page.to" label="Hours" max="24" markers="6" marker-labels label-always />
+        <range id="apart" v-model:lo="page.from" v-model:hi="page.to" label="Apart" max="24" step="4" :snap="false" min-range="4" @change="page.told += 1" />
+        <row class="gap-6 flex-wrap">
+            <slider id="up" v-model="page.size" label="Up" vertical min="1" max="3" :marks="page.sizes" label-always length="120" />
+            <range id="tall" v-model:lo="page.from" v-model:hi="page.to" label="Tall" vertical max="24" markers="6" marker-labels label-always length="120" />
+            <range id="short" v-model:lo="page.from" v-model:hi="page.to" label="Short" vertical max="24" length="60" drag-range />
+        </row>
+    </col>
+</template>

@@ -1,0 +1,39 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Mark {
+    pub value: f32,
+    pub label: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 40)]
+    pub volume: f32,
+    #[ruvi(default = 2)]
+    pub speed: f32,
+    #[ruvi(max = 3)]
+    pub speeds: Vec<Mark>,
+    #[ruvi(default = 18)]
+    pub heat: f32,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let mark = |(value, label): (f32, &str)| Mark {
+            value,
+            label: label.into(),
+        };
+        self.speeds = [(1.0, "Slow"), (2.0, "Normal"), (3.0, "Fast")].map(mark).to_vec();
+    }
+}
+</rscript>
+
+<template title="Marks" height="360">
+    <col class="p-6 gap-5">
+        <slider v-model="page.volume" label="Volume" step="5" markers="20" marker-labels />
+        <slider v-model="page.speed" label="Speed" label-value="" min="1" max="3" :marks="page.speeds" />
+        <slider v-model="page.heat" label="Heating" label-value="" min="10" max="30" markers="5" marker-labels label-always :snap="false" />
+    </col>
+</template>

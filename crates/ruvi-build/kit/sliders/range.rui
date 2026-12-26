@@ -25,6 +25,26 @@ pub struct Props {
     pub max_range: Option<f32>,
     /// A drag that starts between the knobs moves both.
     pub drag_range: bool,
+    /// Marks along the track, one every so much from `min` on; 0 for none, and
+    /// 100 at most.
+    #[ruvi(default = 0)]
+    pub markers: f32,
+    /// The marks have their number next to them.
+    pub marker_labels: bool,
+    /// Marks of your own: a list whose items have a `value` and a `label`.
+    pub marks: Option<Vec<_>>,
+    /// Shows the numbers in bubbles at the knobs.
+    pub label_always: bool,
+    /// A drag goes from step to step. Without it the knob follows the pointer,
+    /// and goes to the nearest step when it is let go. With `drag-range`,
+    /// both together always go by steps.
+    #[ruvi(default = true)]
+    pub snap: bool,
+    /// Upright, `length` tall, with the higher number at the top.
+    pub vertical: bool,
+    /// How tall it is when it is `vertical`.
+    #[ruvi(default = 160)]
+    pub length: f32,
     /// What it is for, above it.
     #[ruvi(default = "")]
     pub label: String,
@@ -68,6 +88,10 @@ pub struct RuviRange {
     pub from: f32,
     pub low: f32,
     pub top: f32,
+    /// A drag without `snap`: where its knobs are.
+    pub held: bool,
+    pub at_lo: f32,
+    pub at_hi: f32,
 }
 
 impl RuviRange {
@@ -91,6 +115,14 @@ impl RuviRange {
         };
     }
 
+    /// Without `snap`: the knobs are where `pull` has put them, and not at a
+    /// step, until the drag ends.
+    pub fn follow(&mut self, min: f32, max: f32, ends: bool) {
+        self.held = !ends;
+        self.at_lo = self.low.max(min).min(max);
+        self.at_hi = self.top.max(min).min(max);
+    }
+
     /// Moves both by as much as the drag went, up to the ends.
     pub fn shift(&mut self, by: f32, min: f32, max: f32) {
         let by = by.max(min - self.low).min(max - self.top);
@@ -101,13 +133,14 @@ impl RuviRange {
 </rscript>
 
 <template>
-    <col class="gap-1">
-        <row v-if="label != ''" class="justify-between">
+    <col class="gap-1" :class="{ 'w-fit items-center': vertical }">
+        <row v-if="label != ''" class="justify-between" :class="{ 'gap-2': vertical }">
             <text class="text-sm text-muted">{{ label }}</text>
             <box class="w-fit"><text class="text-sm font-semibold text-text">{{ label_value.is_some() ? label_value : lo + ' – ' + hi }}</text></box>
         </row>
-        <box role="slider" :aria-label="label" :aria-valuenow="high ? hi : lo" :aria-valuemin="min" :aria-valuemax="max" :aria-readonly="readonly"
-             :aria-description="high ? 'the end, from ' + lo : 'the start, up to ' + hi" class="justify-center transition-160"
+        <col v-if="!vertical && label_always" class="h-6" />
+        <box v-if="!vertical" role="slider" :aria-label="label" :aria-valuenow="high ? hi : lo" :aria-valuemin="min" :aria-valuemax="max" :aria-readonly="readonly"
+             :aria-description="high ? word('range_end', lo) : word('range_start', hi)" class="justify-center transition-160" :class="{ 'mx-2.5': (markers > 0 || marks.is_some() || label_always) }"
              :height="thumb_size > (dense ? 20 : 28) ? thumb_size : dense ? 20 : 28" :disabled="disable || readonly" :opacity="disable ? 0.5 : 1"
              @keydown.space="high = !high"
              @keydown.left="both = false; pull(clamp(snap((high ? hi : lo) - step, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
@@ -120,18 +153,88 @@ impl RuviRange {
              @keydown.end="both = false; pull(max, lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
              @drag="$event.start && grab(min + $event.x * (max - min), lo, hi, drag_range);
                     $event.start && lo >= max && high = false;
+                    !snap && !both && pull(clamp(min + $event.x * (max - min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000);
+                    !snap && !both && follow(min, max, $event.end);
                     both && shift(snap(min + $event.x * (max - min) - from, step, 0), min, max);
                     !both && pull(clamp(snap(min + $event.x * (max - min), step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000);
                     (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max);
                     $event.end && $emit('change')">
             <row class="rounded-full" :height="track_size" :bg="track_color">
-                <box :height="track_size" :width="clamp(percent(lo - min, max - min), 0, 100) + '%'" />
+                <box v-if="markers > 0" class="absolute inset-0">
+                    <box v-for="n in 101" v-if="(n - 1) * markers <= (max - min) * 1.0001" aria-hidden="true" class="absolute w-24 items-center gap-0.5 -translate-x-12" :left="percent((n - 1) * markers, max - min) + '%'" :top="(track_size + thumb_size) / 2 + 1">
+                        <box class="w-px h-1.5 bg-muted" />
+                        <text v-if="marker_labels" class="text-xs text-muted whitespace-nowrap">{{ snap(min + (n - 1) * markers, markers, min) }}</text>
+                    </box>
+                </box>
+                <box v-if="marks.is_some()" class="absolute inset-0">
+                    <box v-for="m in marks" v-if="m.value >= min && m.value <= max" aria-hidden="true" class="absolute w-24 items-center gap-0.5 -translate-x-12" :left="percent(m.value - min, max - min) + '%'" :top="(track_size + thumb_size) / 2 + 1">
+                        <box class="w-px h-1.5 bg-muted" />
+                        <text class="text-xs text-muted whitespace-nowrap">{{ m.label ?? '' }}</text>
+                    </box>
+                </box>
+                <box :height="track_size" :width="clamp(percent((!snap && held ? at_lo : lo) - min, max - min), 0, 100) + '%'" />
                 <row class="rounded-full items-center justify-between" :height="track_size" :bg="color"
-                     :width="clamp(percent(clamp(hi, min, max) - clamp(lo, min, max), max - min), 0, 100) + '%'">
-                    <box class="rounded-full shadow-card" :width="thumb_size" :height="thumb_size" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)" />
-                    <box class="rounded-full shadow-card" :width="thumb_size" :height="thumb_size" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)" />
+                     :width="clamp(percent(clamp((!snap && held ? at_hi : hi), min, max) - clamp((!snap && held ? at_lo : lo), min, max), max - min), 0, 100) + '%'">
+                    <box v-if="!(markers > 0 || marks.is_some() || label_always)" class="rounded-full shadow-card" :width="thumb_size" :height="thumb_size" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)" />
+                    <box v-if="!(markers > 0 || marks.is_some() || label_always)" class="rounded-full shadow-card" :width="thumb_size" :height="thumb_size" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)" />
                 </row>
+                <!-- With marks, the middle of a knob is at its value. -->
+                <box v-if="(markers > 0 || marks.is_some() || label_always)" class="rounded-full shadow-card" :left="clamp(percent((!snap && held ? at_lo : lo) - min, max - min), 0, 100) + '%'" :top="(track_size - thumb_size) / 2"
+                     :translate-x="0 - thumb_size / 2" :width="thumb_size" :height="thumb_size" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)">
+                    <box v-if="label_always" aria-hidden="true" class="absolute w-28 items-center" :left="thumb_size / 2 - 56" :top="-28"><box class="w-fit h-6 px-2 rounded-md justify-center" :bg="color"><text class="text-xs font-semibold text-on-primary whitespace-nowrap">{{ lo }}</text></box></box>
+                </box>
+                <box v-if="(markers > 0 || marks.is_some() || label_always)" class="rounded-full shadow-card" :left="clamp(percent((!snap && held ? at_hi : hi) - min, max - min), 0, 100) + '%'" :top="(track_size - thumb_size) / 2"
+                     :translate-x="0 - thumb_size / 2" :width="thumb_size" :height="thumb_size" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)">
+                    <box v-if="label_always" aria-hidden="true" class="absolute w-28 items-center" :left="thumb_size / 2 - 56" :top="-28"><box class="w-fit h-6 px-2 rounded-md justify-center" :bg="color"><text class="text-xs font-semibold text-on-primary whitespace-nowrap">{{ hi }}</text></box></box>
+                </box>
             </row>
         </box>
+        <box v-else role="slider" :aria-label="label" :aria-valuenow="high ? hi : lo" :aria-valuemin="min" :aria-valuemax="max" :aria-readonly="readonly"
+             :aria-description="high ? word('range_end', lo) : word('range_start', hi)" class="items-center transition-160"
+             :class="{ 'my-2': (markers > 0 || marks.is_some() || label_always), 'mr-9': markers > 0 && marker_labels && marks.is_none(), 'mr-14': marks.is_some(), 'mr-3': markers > 0 && !marker_labels && marks.is_none(), 'ml-9': label_always }"
+             :width="thumb_size > (dense ? 20 : 28) ? thumb_size : dense ? 20 : 28" :height="length" :disabled="disable || readonly" :opacity="disable ? 0.5 : 1"
+             @keydown.space="high = !high"
+             @keydown.left="both = false; pull(clamp(snap((high ? hi : lo) - step, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @keydown.down="both = false; pull(clamp(snap((high ? hi : lo) - step, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @keydown.right="both = false; pull(clamp(snap((high ? hi : lo) + step, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @keydown.up="both = false; pull(clamp(snap((high ? hi : lo) + step, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @keydown.page-down="both = false; pull(clamp(snap((high ? hi : lo) - (max - min) / 10, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @keydown.page-up="both = false; pull(clamp(snap((high ? hi : lo) + (max - min) / 10, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @keydown.home="both = false; pull(min, lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @keydown.end="both = false; pull(max, lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @drag="$event.start && grab(min + (1 - $event.y) * (max - min), lo, hi, drag_range);
+                    $event.start && lo >= max && high = false;
+                    !snap && !both && pull(clamp(min + (1 - $event.y) * (max - min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000);
+                    !snap && !both && follow(min, max, $event.end);
+                    both && shift(snap(min + (1 - $event.y) * (max - min) - from, step, 0), min, max);
+                    !both && pull(clamp(snap(min + (1 - $event.y) * (max - min), step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000);
+                    (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max);
+                    $event.end && $emit('change')">
+            <box class="rounded-full" :width="track_size" :height="length" :bg="track_color">
+                <box v-if="markers > 0" class="absolute left-0 top-0" :width="track_size" :height="length">
+                    <row v-for="n in 101" v-if="(n - 1) * markers <= (max - min) * 1.0001" aria-hidden="true" class="absolute w-fit h-4 items-center gap-1 -translate-y-2" :top="(100 - percent((n - 1) * markers, max - min)) / 100 * length" :left="(track_size + thumb_size) / 2 + 1">
+                        <box class="h-px w-1.5 bg-muted" />
+                        <text v-if="marker_labels" class="text-xs text-muted whitespace-nowrap">{{ snap(min + (n - 1) * markers, markers, min) }}</text>
+                    </row>
+                </box>
+                <box v-if="marks.is_some()" class="absolute left-0 top-0" :width="track_size" :height="length">
+                    <row v-for="m in marks" v-if="m.value >= min && m.value <= max" aria-hidden="true" class="absolute w-fit h-4 items-center gap-1 -translate-y-2" :top="(100 - percent(m.value - min, max - min)) / 100 * length" :left="(track_size + thumb_size) / 2 + 1">
+                        <box class="h-px w-1.5 bg-muted" />
+                        <text class="text-xs text-muted whitespace-nowrap">{{ m.label ?? '' }}</text>
+                    </row>
+                </box>
+                <box class="rounded-full" left="0" :top="(100 - clamp(percent((!snap && held ? at_hi : hi) - min, max - min), 0, 100)) / 100 * length" :width="track_size" :bg="color"
+                     :height="clamp(percent(clamp((!snap && held ? at_hi : hi), min, max) - clamp((!snap && held ? at_lo : lo), min, max), max - min), 0, 100) / 100 * length" />
+                <box class="rounded-full shadow-card" :left="(track_size - thumb_size) / 2" :width="thumb_size" :height="thumb_size"
+                     :top="(100 - clamp(percent((!snap && held ? at_lo : lo) - min, max - min), 0, 100)) / 100 * length - thumb_size / 2" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)">
+                    <row v-if="label_always" aria-hidden="true" class="absolute w-28 justify-end" :left="-118" :top="thumb_size / 2 - 12"><box class="w-fit h-6 px-2 rounded-md justify-center" :bg="color"><text class="text-xs font-semibold text-on-primary whitespace-nowrap">{{ lo }}</text></box></row>
+                </box>
+                <box class="rounded-full shadow-card" :left="(track_size - thumb_size) / 2" :width="thumb_size" :height="thumb_size"
+                     :top="(100 - clamp(percent((!snap && held ? at_hi : hi) - min, max - min), 0, 100)) / 100 * length - thumb_size / 2" :bg="thumb_color.is_some() ? thumb_color : light-dark(color, $text)">
+                    <row v-if="label_always" aria-hidden="true" class="absolute w-28 justify-end" :left="-118" :top="thumb_size / 2 - 12"><box class="w-fit h-6 px-2 rounded-md justify-center" :bg="color"><text class="text-xs font-semibold text-on-primary whitespace-nowrap">{{ hi }}</text></box></row>
+                </box>
+            </box>
+        </box>
+        <col v-if="!vertical && (markers > 0 || marks.is_some())" :height="marker_labels || marks.is_some() ? 22 : 6" />
     </col>
 </template>

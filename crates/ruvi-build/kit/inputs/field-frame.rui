@@ -88,7 +88,7 @@ pub enum Emits {
                  'items-start py-2.5': rows > 0
              }"
              :bg="!drawn || borderless ? transparent : standout && active ? color : outlined ? transparent : bg_color.is_some() ? bg_color : active && !filled ? $surface : $surface-2"
-             :border="!drawn || borderless ? 'none' : error ? '1 ' + $negative : active && !standout ? '1 ' + color : filled || standout ? 'none' : '1 ' + $line">
+             :border="!drawn || borderless ? 'none' : error ? '1 ' + $negative : active && !standout ? '1 ' + color : filled || standout ? 'none' : '1 ' + $line-field">
             <!-- Holds it at least this tall. -->
             <col class="w-0" :height="rows > 0 ? rows * 20 + (label != '' ? 18 : 0) : dense || label == '' ? 42 : 52" />
             <slot name="prepend" />

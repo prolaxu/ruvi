@@ -1,0 +1,14 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub born: String,
+}
+</rscript>
+
+<template title="A year first" height="460">
+    <col class="p-6 gap-3">
+        <date v-model="page.born" label="Born" default-view="years" min="1900-01-01" max="2026-12-31" />
+    </col>
+</template>

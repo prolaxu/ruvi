@@ -1,0 +1,33 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "2026-03-09/2026-03-12")]
+    pub stay: String,
+    #[ruvi(default = "2026-03-04,2026-03-18")]
+    pub lessons: String,
+    #[ruvi(default = "2026-03-06,2026-03-20/2026-03-22")]
+    pub holidays: String,
+}
+
+impl Page {
+    /// `2026-03-09/2026-03-12` is text: the two days are on both sides of `/`.
+    pub fn arrival(&self) -> &str {
+        self.stay.split('/').next().unwrap_or_default()
+    }
+
+    pub fn how_many(&self) -> usize {
+        self.lessons.split(',').filter(|d| !d.is_empty()).count()
+    }
+}
+</rscript>
+
+<template title="A range, or several days" height="560">
+    <col class="p-6 gap-3">
+        <date v-model="page.stay" label="Stay" range />
+        <text class="text-sm text-muted">Arriving on {{ page.arrival }}</text>
+        <date v-model="page.lessons" label="Lessons" multiple today-btn :events="page.holidays" />
+        <text class="text-sm text-muted">{{ page.how_many }} lessons</text>
+    </col>
+</template>

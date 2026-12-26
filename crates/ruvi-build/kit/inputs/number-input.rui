@@ -67,7 +67,7 @@ impl RuviNumber {
             <text class="text-sm text-muted">{{ label }}</text>
         </col>
         <col class="w-fit">
-            <row class="w-fit rounded-[10] border border-line bg-surface-2 items-center" :class="{ 'border-negative': error }">
+            <row class="w-fit rounded-[10] border border-line-field bg-surface-2 items-center" :class="{ 'border-negative': error }">
                 <box class="pressable w-9 h-9 justify-center items-center rounded-[10] hover:bg-wash/5 press:scale-95" :class="{ 'w-7 h-7': dense }"
                      :disabled="disable || readonly" :aria-label="word('decrease')" @click="model = clamp(snap(model - step, step, model), min, max)">
                     <text class="text-base" :color="model > min && !readonly ? $text : $faint">−</text>

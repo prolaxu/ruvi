@@ -54,6 +54,60 @@ impl<'a, 'input> Ctx<'a, 'input> {
         prop.is_some_and(|p| p.missing == Some(true))
     }
 
+    /// `v-for="n in 10"`: the names on its left, and up to which number it
+    /// counts. `None` for one over a list.
+    #[allow(clippy::type_complexity)]
+    pub(super) fn counted(&self, node: XNode) -> Result<Option<(Vec<String>, usize)>, Error> {
+        let spec = self.raw(node, "v-for").unwrap_or_default();
+        let Some((names, to)) = spec.split_once(" in ").or_else(|| spec.split_once(" of ")) else {
+            return Ok(None);
+        };
+        let scope = Scope { cx: self };
+        let n = match expr::parse(to, &scope) {
+            Ok((e, VarType::F32)) => match e.simplify() {
+                Expr::Num(n) => n,
+                _ => return Err(self.err(node, format!("v-for counts up to a number that is known when the app is built, not '{to}'; count to the most there can be, and leave out the rest: v-for=\"n in 20\" v-if=\"n <= {to}\""))),
+            },
+            _ => return Ok(None),
+        };
+        if n > MAX_COUNT as f32 || n.is_nan() {
+            return Err(self.err(
+                node,
+                format!("v-for counts to {MAX_COUNT} at most, not {n}; use a list of a store"),
+            ));
+        }
+        if self.has(node, "virtual") {
+            return Err(self.err(
+                node,
+                "virtual is for a v-for over a list, not over a number",
+            ));
+        }
+        let names = names.trim().trim_start_matches('(').trim_end_matches(')');
+        let names: Vec<String> = names.split(',').map(|n| n.trim().to_string()).collect();
+        if names.len() > 2 {
+            return Err(self.err(node, "v-for over a number is written \"n in 10\""));
+        }
+        for n in &names {
+            self.check_rust_name(node, n, "v-for name")?;
+        }
+        Ok(Some((names, n.max(0.0) as usize)))
+    }
+
+    /// Makes the names of a `counted` stand for `n`, and the second for the
+    /// index. Returns the props to `set_props` again after it.
+    pub(super) fn name_counts(&mut self, names: &[String], n: usize) -> HashMap<String, Prop> {
+        let old = match self.frames.last() {
+            Some(f) => f.props.clone(),
+            None => self.slot_props.clone(),
+        };
+        let mut props = old.clone();
+        for (name, n) in names.iter().zip([n, n.saturating_sub(1)]) {
+            props.insert(name.clone(), Prop::bound(n.to_string()));
+        }
+        self.set_props(props);
+        old
+    }
+
     /// The list `name` of store `s`.
     pub(super) fn store_list(&self, s: usize, name: &str) -> Option<usize> {
         // The first is the store's own; the others repeat it elsewhere.
@@ -218,6 +272,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
         clip: Option<usize>,
         flow: Flow,
     ) -> Result<Node, Error> {
+        if self.counted(node)?.is_some() {
+            // `children` repeats it, and nothing holds it here.
+            return Err(self.err(node, "v-for over a number makes several elements, and only one can be here; put a <col>, <row> or <box> around it"));
+        }
         if self.outer.len() + 1 >= MAX_LISTS {
             return Err(self.err(
                 node,
@@ -498,6 +556,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         Ok(list)
     }
 }
+
+/// The most that `v-for="n in 10"` counts to: each is an element of its own.
+const MAX_COUNT: usize = 200;
 
 /// What a name in a `v-for` stands for.
 #[derive(Clone, Copy, PartialEq)]

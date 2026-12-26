@@ -32,8 +32,8 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - **Fields**: `hint`, `error`, `counter`, `prefix`, `suffix`, `clearable`, `loading`, `readonly`, `debounce`, slots before and after, and five looks. `<number-input>` can be typed in.
 - **Input masks**: `mask="##/##/####"` on `<input>` and on any box with `v-model`, with `fill-mask`, `reverse-fill-mask` for amounts and `unmasked-value`; `masked(text, 'phone')` in expressions.
 - **Checkbox, radio, toggle, rating**: sizes, icons, `left-label`; half checked boxes and half stars.
-- **Slider, range**: `vertical` and `reverse` sliders, `drag-range`, `min-range`, `max-range`.
-- **Date, time**: `min`, `max`, the first day of the week, arrow keys, seconds.
+- **Slider, range**: `vertical` ones, `reverse` sliders, `drag-range`, `min-range`, `max-range`; marks (`markers`, `marker-labels`, `marks`), `label-always`, and `:snap="false"` for a knob that follows the pointer.
+- **Date, time**: `min`, `max`, the first day of the week, arrow keys, seconds. Dates with `range`, `multiple`, `today-btn`, marked days (`events`), and months and years to choose from; times with AM and PM (`:format24h="false"`) and `now-btn`.
 - **Overlays**: `persistent`, sides and alignment, `maximized` and `seamless` dialogs; menus with Home, End and typed letters; messages with an `action` that wait while you point at them.
 - **Tabs, steps, breadcrumbs, pagination**: vertical, dense and scrolling tabs; page numbers; steps with content, captions and errors.
 - **Tables**: `dense`, `separator`, `wrap-cells`, `loading`, and `min-width`, from which they scroll sideways.
@@ -53,6 +53,8 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 
 - **Named slots, as in Vue**: `<slot name="header">`, `<template #header>`, `v-if="$slots.header"`, and slots that hand values over, `<template #row="{ item }">`.
 - **Props that come from the component around**: `#[ruvi(default = "md", from = "btn-group")]`.
+- **`v-for="n in 5"`** counts from 1.
+- **`replace(text, '/', ' to ')`** and **`clock12('14:30')`** in expressions.
 - **Lists in expressions**: `count(page.todos, 'done')`, `find(page.people, 'id', page.picked, 'name')`, `join(page.people, 'invited', 'name')`.
 - **Props that take any list**: `pub options: Vec<_>`. The component reads a field that a prop names with `o[option_label]`, and `o.caption ?? ''` is for items without one. `Option<Vec<_>>` works too.
 - `:class` on a component adds to its own classes; before, a second one was ignored.
@@ -89,6 +91,7 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 
 ### Fixed
 
+- `<date>` opens at the month it is where the computer is, not at that of UTC.
 - Text in a `<scroll>` inside an `overflow-hidden` box vanished after scrolling.
 - A long `<toolbar>` title shared its room with a `<space/>` next to it.
 - A crash with text that has a paragraph separator (U+2029).

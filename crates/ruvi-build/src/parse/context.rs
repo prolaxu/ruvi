@@ -475,6 +475,8 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) room: usize,
     /// The element with that `v-for`, while it is parsed as the template.
     pub(super) for_node: Option<XNode<'a, 'input>>,
+    /// The element being parsed once for each number of its `v-for`.
+    pub(super) counting: Option<XNode<'a, 'input>>,
     /// In a virtual list's rows, at any depth.
     pub(super) in_virtual: bool,
     /// Tokens, classes and components the app declares itself: the built-in
@@ -594,6 +596,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             outer: Vec::new(),
             room: 1,
             for_node: None,
+            counting: None,
             in_virtual: false,
             overrides: HashSet::new(),
             bp: std::cell::Cell::new(0.0),

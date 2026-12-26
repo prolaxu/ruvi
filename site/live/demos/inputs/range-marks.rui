@@ -1,0 +1,22 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 9)]
+    pub from: f32,
+    #[ruvi(default = 17)]
+    pub to: f32,
+    #[ruvi(default = 18)]
+    pub least: f32,
+    #[ruvi(default = 23)]
+    pub most: f32,
+}
+</rscript>
+
+<template title="Marks, and upright" height="380">
+    <col class="p-6 gap-5">
+        <range v-model:lo="page.from" v-model:hi="page.to" label="Open" max="24" markers="6" marker-labels label-always />
+        <range v-model:lo="page.least" v-model:hi="page.most" label="Degrees" min="10" max="30" markers="5" marker-labels vertical color="positive" />
+    </col>
+</template>

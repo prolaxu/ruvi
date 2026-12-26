@@ -12,6 +12,16 @@ pub struct Page {
     pub cleared: u32,
     pub bad: bool,
     pub look: String,
+    #[ruvi(default = "2024-02-10/2024-02-13")]
+    pub stay: String,
+    #[ruvi(default = "2024-03-05,2024-03-20")]
+    pub days: String,
+    pub trips: String,
+    #[ruvi(default = "2024-03-02,2024-03-08/2024-03-09,soon")]
+    pub busy: String,
+    #[ruvi(default = "1990-05-17")]
+    pub born: String,
+    pub changed: u32,
 }
 </rscript>
 
@@ -27,5 +37,10 @@ pub struct Page {
         <date v-model="page.look" label="Filled" filled bg-color="#102030" />
         <date v-model="page.look" label="Standout" standout rounded />
         <date v-model="page.look" label="Borderless" borderless />
+        <date v-model="page.stay" label="Stay" range today-btn min="2023-12-05" @update:model="page.changed += 1" />
+        <date v-model="page.days" label="Days" multiple today-btn :events="page.busy" event-color="info" />
+        <date v-model="page.trips" label="Trips" range multiple :events="page.busy" />
+        <date v-model="page.born" label="Born" default-view="years" today-btn max="2024-06-15" />
+        <date v-model="page.any" label="Now" today-btn />
     </col>
 </template>

@@ -156,9 +156,6 @@ Each is a file like one of yours, in [`crates/ruvi-build/kit`](../crates/ruvi-bu
 
 What you may miss if you come from Quasar:
 
-- **Lists of options as a prop**, like `:options="..."`: write the options inside instead, with a `v-for`.
-- **Date and time**: a range of dates, AM and PM, and buttons for today and now.
-- **Input**: masks, and `rules`; use `:error` with a method of your store.
-- **Slider**: marks along the track, and a vertical range.
+- **Date and time**: a calendar without a field around it, and other calendars than the Gregorian one.
 - **Larger parts**: an editor, a carousel, file upload and a table with paging built in.
 - A `<scroll>` inside a `v-for`.
