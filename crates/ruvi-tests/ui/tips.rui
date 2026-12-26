@@ -1,0 +1,36 @@
+<!-- Tooltips: when they come and go. -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/overlays/tooltip" />
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub clicks: i32,
+    pub held: i32,
+    pub text: String,
+    #[ruvi(max = 30)]
+    pub rows: Vec<Row>,
+}
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub name: String,
+}
+impl Page {
+    pub fn init(&mut self) {
+        self.rows = (0..30).map(|n| Row { name: format!("Row {n}") }).collect();
+    }
+}
+</rscript>
+<template title="tips" width="600" height="500">
+    <col class="gap-10 p-10">
+        <row class="gap-4 flex-wrap">
+            <box id="save" class="w-20 h-8 bg-surface" @click="page.clicks += 1"><text>Save</text><tooltip text="Ctrl+S" /></box>
+            <box class="w-20 h-8 bg-surface" @click="page.clicks += 1"><text>Open</text><tooltip text="Ctrl+O" delay="500" hide-delay="200" /></box>
+            <box class="w-20 h-8 bg-surface" @click="page.clicks += 1"><text>Print</text><tooltip text="Ctrl+P" delay="500" /></box>
+            <box class="w-20 h-8 bg-surface" @hold="page.held += 1"><text>Hold</text><tooltip text="Longer" /></box>
+            <box class="w-20 h-8 bg-surface" v-model="page.text"><text>{{ page.text }}|</text><tooltip text="Your name" /></box>
+        </row>
+        <scroll class="h-[200] w-60">
+            <box v-for="r in page.rows" class="w-full h-8" @click="page.clicks += 1"><text>{{ r.name }}</text><tooltip :text="'About ' + r.name" /></box>
+        </scroll>
+    </col>
+</template>

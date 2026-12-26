@@ -1,0 +1,20 @@
+<import src="ruvi:theme" />
+<import src="ruvi:kit/overlays/submenu" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub picked: u32,
+}
+</rscript>
+
+<template title="submenu">
+    <col class="gap-4">
+        <box class="w-40 h-10 bg-surface hover:bg-surface-2"><text>More</text>
+            <submenu max-height="100"><box class="h-[300]" @click="page.picked += 1"><text>Pick</text></box></submenu>
+        </box>
+        <box class="w-40 h-10 bg-surface hover:bg-surface-2"><text>Stay</text>
+            <submenu :auto-close="false"><box class="h-8" @click="page.picked += 1"><text>Again</text></box></submenu>
+        </box>
+    </col>
+</template>

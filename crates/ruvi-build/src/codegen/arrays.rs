@@ -256,17 +256,19 @@ impl Gen {
             .iter()
             .map(|o| {
                 format!(
-                    "::ruvi::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, anchored: {}, hover: {:?}, host: {:?}, rows: {}, list: {:?}, passive: {}, auto_close: {}, timeout: {:?}, focus: {:?} }}",
+                    "::ruvi::Layer {{ boxes: {:?}, texts: {:?}, fixed: {}, anchored: {}, hover: {:?}, delay: {:?}, host: {:?}, rows: {}, list: {:?}, passive: {}, auto_close: {}, submenu: {}, timeout: {:?}, focus: {:?} }}",
                     o.boxes,
                     o.texts,
                     ui.overlay_fixed(o),
                     o.place.anchored(),
                     o.anchor.filter(|_| o.hover),
+                    o.delay,
                     o.anchor.map_or((0, 0), |a| ui.boxes[a].subtree.0),
                     o.list.is_some(),
                     o.anchor.filter(|_| o.list.is_some()).and_then(|a| self.innermost(a, false)),
                     o.passive,
                     o.auto_close,
+                    o.submenu,
                     o.timeout,
                     o.focus
                 )

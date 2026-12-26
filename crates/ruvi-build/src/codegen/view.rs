@@ -152,28 +152,26 @@ impl Gen {
         ));
         self.line("        #[allow(unused_variables)]");
         self.line("        let (home, item) = META.home(index);");
-        if values
-            .iter()
-            .any(|(i, _)| self.innermost(*i, false).is_some())
-        {
-            // What the row shows, in a virtual list.
-            self.line("        let item = item.map(|(list, n)| META.row(self, list, n));");
-        }
-        let popups: Vec<usize> = values
+        let mut popups: Vec<usize> = values
             .iter()
             .filter_map(|(i, _)| self.popup_of(*i, false))
             .collect();
+        popups.sort_unstable();
+        popups.dedup();
+        let in_rows = |(i, _): &(usize, String)| self.innermost(*i, false).is_some();
+        if !popups.is_empty() || values.iter().any(in_rows) {
+            // What the row shows, in a virtual list.
+            self.line("        let item = item.map(|(list, n)| META.row(self, list, n));");
+        }
         if !popups.is_empty() {
-            // In an overlay of a row, that row counts too.
-            let mut last = 0;
-            for p in popups {
-                if last == p + 1 {
-                    continue;
-                }
-                last = p + 1;
+            // In an overlay of a row, that row counts too. The innermost has
+            // the row of those around it.
+            let mut code = String::new();
+            for p in popups.into_iter().rev() {
                 let (a, b) = self.popups[p].boxes;
-                self.line(format!("        let item = if ({a}..{b}).contains(&home) {{ let (n, of) = item.map_or((0, 1), |n| (n, META.home(index).1.map_or(1, |(l, _)| META.rows_in(l)))); self.ruvi_open[{p}].map(|row| row * of + n) }} else {{ item }};"));
+                code += &format!("if ({a}..{b}).contains(&home) {{ let (n, of) = item.map_or((0, 1), |n| (n, META.home(index).1.map_or(1, |(l, _)| META.rows_in(l)))); self.ruvi_open[{p}].map(|row| row * of + n) }} else ");
             }
+            self.line(format!("        let item = {code}{{ item }};"));
         }
         self.line("        match home {");
         for (i, value) in values {

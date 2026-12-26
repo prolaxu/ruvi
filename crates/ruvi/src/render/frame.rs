@@ -246,6 +246,8 @@ mod tests {
             list: None,
             passive: false,
             auto_close: false,
+            submenu: false,
+            delay: (0, 0),
             timeout: 0.0,
             focus: None,
         }

@@ -16,6 +16,8 @@ const FRAMES: u32 = 30;
 pub(super) struct Watching {
     /// One for each watch, in every row of the list it is in.
     all: Vec<Told>,
+    /// Whether one of them is a gesture.
+    pub gestures: bool,
     /// Frames so far that ended with something still to tell.
     busy: u32,
     /// A handler had something scrolled, so what is seen is another part.
@@ -49,6 +51,7 @@ impl Watching {
         });
         Watching {
             all: all.collect(),
+            gestures: meta.watches.iter().any(|w| w.what.is_gesture()),
             busy: 0,
             moved: false,
         }
@@ -110,7 +113,12 @@ impl<V: View> Engine<V> {
                 Watches::Resize => self.size_of(index, &t.last, t.new),
                 Watches::Visible => self.seen_of(index, &t.last),
                 // Told when it happens.
-                Watches::DropFiles | Watches::Wheel => None,
+                Watches::DropFiles
+                | Watches::Wheel
+                | Watches::Pan(_)
+                | Watches::Swipe(_)
+                | Watches::Hold(_)
+                | Watches::Repeat => None,
                 Watches::DragFiles => {
                     let visible = self.dropping.held && self.can_drop_on(index);
                     (visible != t.last.visible).then(|| Notice {

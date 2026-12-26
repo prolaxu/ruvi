@@ -1,0 +1,83 @@
+<!-- Menus in menus: by mouse, finger and keyboard, in rows, and near an edge. -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/overlays/menu" />
+<import src="ruvi:kit/overlays/menu-item" />
+<import src="ruvi:kit/overlays/context-menu" />
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub open: bool,
+    pub stay: bool,
+    pub right: bool,
+    pub done: Vec<String>,
+    pub off: bool,
+    #[ruvi(max = 5)]
+    pub rows: Vec<Row>,
+}
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub name: String,
+    pub open: bool,
+}
+impl Page {
+    pub fn init(&mut self) {
+        self.rows = ["One", "Two", "Three"].map(|n| Row { name: n.into(), open: false }).into();
+    }
+    pub fn did(&mut self, what: &str) {
+        self.done.push(what.into());
+    }
+    pub fn row(&mut self, i: usize, what: &str) {
+        let name = &self.rows[i].name;
+        self.done.push(format!("{what} {name}"));
+    }
+}
+</rscript>
+<template title="submenus" width="800" height="600">
+    <col class="gap-4 p-4">
+        <row class="gap-10">
+            <box class="w-20 h-8 bg-surface" @click="page.open = true"><text>File</text>
+                <menu v-model="page.open">
+                    <menu-item label="New" @click="page.did('new')" />
+                    <menu-item label="Share"><template #menu>
+                        <menu-item label="By mail" @click="page.did('mail')" />
+                        <menu-item label="Other"><template #menu>
+                            <menu-item label="Deep" @click="page.did('deep')" />
+                        </template></menu-item>
+                        <menu-item label="By post" @click="page.did('post')" />
+                    </template></menu-item>
+                    <menu-item label="Export"><template #menu>
+                        <menu-item label="As text" @click="page.did('text')" />
+                    </template></menu-item>
+                    <menu-item label="Later" :disable="page.off"><template #menu>
+                        <menu-item label="Tomorrow" @click="page.did('tomorrow')" />
+                    </template></menu-item>
+                    <menu-item label="Quit" @click="page.did('quit')" />
+                </menu>
+            </box>
+            <box class="w-20 h-8 bg-surface" @click="page.stay = true"><text>View</text>
+                <menu v-model="page.stay" :auto-close="false">
+                    <menu-item label="Show"><template #menu>
+                        <menu-item label="Lines" @click="page.did('lines')" />
+                    </template></menu-item>
+                    <menu-item label="Wrap" @click="page.did('wrap')" />
+                </menu>
+            </box>
+        </row>
+        <box v-for="(r, i) in page.rows" class="w-40 h-8 bg-surface" @click="r.open = true"><text>{{ r.name }}</text>
+            <menu v-model="r.open">
+                <menu-item label="Cut" @click="page.row(i, 'cut')" />
+                <menu-item label="Move"><template #menu>
+                    <menu-item label="Up" @click="page.row(i, 'up')" />
+                </template></menu-item>
+            </menu>
+        </box>
+        <box class="h-[200] w-[80] self-end bg-surface" @contextmenu="page.right = true"><text>Right</text>
+            <context-menu v-model="page.right">
+                <menu-item label="Copy" @click="page.did('copy')" />
+                <menu-item label="Paste as"><template #menu>
+                    <menu-item label="Plain" @click="page.did('plain')" />
+                </template></menu-item>
+            </context-menu>
+        </box>
+    </col>
+</template>

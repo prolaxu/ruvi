@@ -9,12 +9,18 @@ impl<V: View> Engine<V> {
     pub fn pointer_moved(
         &mut self,
         at: (f32, f32),
+        now: Instant,
         fonts: &mut dyn Fonts,
     ) -> Option<Event<'static>> {
+        self.aim_at_submenu(at);
+        self.tips.still &= at == self.cursor;
         self.cursor = at;
         self.outside = false;
         self.find_lost();
         self.drag_to(false, false);
+        if self.pressing {
+            self.move_gesture(at, now);
+        }
         if self.selecting && self.pressing {
             if let Some(c) = self.text_hit(fonts) {
                 if let Some(e) = self.view.editing() {
@@ -39,8 +45,18 @@ impl<V: View> Engine<V> {
 
     /// The main button went down.
     pub fn pointer_pressed(&mut self, now: Instant, fonts: &mut dyn Fonts) {
+        self.press_down(now, fonts);
+        // The mouse selects text in a text box.
+        self.gesture = None;
+        if !self.selecting {
+            self.begin_gesture(now);
+        }
+    }
+
+    pub(super) fn press_down(&mut self, now: Instant, fonts: &mut dyn Fonts) {
         self.redraw = true;
         self.pressing = true;
+        self.shut_tips();
         self.press_target = self.target_at(self.cursor);
         self.motion.focus_visible = false;
         let Some(k) = self.interactive_at(self.cursor) else {
@@ -63,8 +79,9 @@ impl<V: View> Engine<V> {
     }
 
     /// The main button went up: a click, if it is still where it went down.
-    pub fn pointer_released(&mut self) -> Option<Event<'static>> {
+    pub fn pointer_released(&mut self, now: Instant) -> Option<Event<'static>> {
         self.redraw = true;
+        let gesture = self.end_gesture(now, false);
         self.drag_to(false, true);
         self.dragging = None;
         self.selecting = false;
@@ -76,9 +93,10 @@ impl<V: View> Engine<V> {
             return self.pointer_left();
         }
         let target = self.target_at(self.cursor);
-        if target != self.press_target {
+        if target != self.press_target || gesture {
             return None;
         }
+        self.leave_submenu();
         let (x, y) = self.cursor;
         Some(Event::Click {
             x,
@@ -114,6 +132,7 @@ impl<V: View> Engine<V> {
 
     /// The wheel turned sideways, or with Shift held.
     pub fn wheel_sideways(&mut self, dx: f32) {
+        self.scroll_tips();
         let area = self.area_for_wheel(dx, true);
         if self.wheel_used((dx, 0.0), area) {
             return;
@@ -127,6 +146,7 @@ impl<V: View> Engine<V> {
     /// The wheel turned by `dy` logical pixels: scrolls the area under the
     /// pointer, or the page unless a dialog is over it.
     pub fn wheel(&mut self, dy: f32) {
+        self.scroll_tips();
         let area = self.area_for_wheel(dy, false);
         if self.wheel_used((0.0, dy), area) {
             return;
@@ -214,42 +234,10 @@ impl<V: View> Engine<V> {
         }
     }
 
-    /// Tooltips the pointer is not over are not drawn.
-    pub(super) fn hide_tooltips(&mut self) {
-        for l in self.view.meta().layers {
-            if l.hover.is_none() || self.tooltip_shown(l) {
-                continue;
-            }
-            let boxes = self.frame.boxes.get_mut(l.boxes.0..l.boxes.1);
-            for b in boxes.into_iter().flatten() {
-                b.rect = [0.0; 4];
-            }
-            let texts = self.frame.texts.get_mut(l.texts.0..l.texts.1);
-            for t in texts.into_iter().flatten() {
-                t.clip = Some(crate::Rect::default());
-            }
-        }
-    }
-
     fn update_hover(&mut self) -> Option<Event<'static>> {
-        let meta = self.view.meta();
-        // Tooltips come and go with the pointer.
-        if self.point_out_rows() {
-            (self.replace, self.redraw) = (true, true);
-        }
-        let tips = meta
-            .layers
-            .iter()
-            .filter(|l| l.hover.is_some())
-            .fold(0u64, |all, l| {
-                // There can be more than 64.
-                all.wrapping_mul(31) + 1 + u64::from(self.tooltip_shown(l))
-            });
+        self.look_for_tips();
         let hovered = self.interactive_at(self.cursor);
-        // One that opens goes where there is room now.
-        self.replace |= tips != self.tips;
-        self.redraw |= tips != self.tips || hovered != self.motion.hovered;
-        self.tips = tips;
+        self.redraw |= hovered != self.motion.hovered;
         self.motion.hovered = hovered;
         if self.dragging.is_none() {
             self.icon = self.icon_at(self.cursor, hovered);

@@ -88,7 +88,7 @@ impl Resolve for Scope<'_, '_, '_> {
                 return cx.event_value(&payload, axis);
             }
             let Some(told) = cx.told.get() else {
-                return Err("$event only works in the handler of a component's event that carries a value, like Picked(i32), and in @drag, @scroll, @resize, @visible, @wheel, @drop-files and @drag-files: $event.y in @scroll=\"...\"".into());
+                return Err("$event only works in the handler of a component's event that carries a value, like Picked(i32), and in @drag, @scroll, @resize, @visible, @wheel, @pan, @swipe, @drop-files and @drag-files: $event.y in @scroll=\"...\"".into());
             };
             return told.field(axis);
         }

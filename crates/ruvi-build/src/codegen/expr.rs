@@ -102,6 +102,7 @@ impl Gen {
                 let row = self.inputs[*k].map_or("0".into(), |l| self.row_of(l, at));
                 format!("({base}.ruvi_focus == ::std::option::Option::Some(({k}, {row})))")
             }
+            Sym::Event("way") => "::ruvi::__text(ev.way)".into(),
             Sym::Event(field) => format!("ev.{field}"),
             Sym::Space(0) => "aw".into(),
             Sym::Space(_) => "ah.unwrap_or(0.0)".into(),

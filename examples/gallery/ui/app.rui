@@ -13,6 +13,7 @@
 <import src="pages/layout-page.rui" />
 <import src="pages/overlays-page.rui" />
 <import src="pages/data-page.rui" />
+<import src="pages/gestures-page.rui" />
 
 <rscript>
 #[derive(ruvi::Store)]
@@ -57,6 +58,7 @@ impl Nav {
             <nav-item v-model="nav.at" name="layout" label="Layout" icon="copy" />
             <nav-item v-model="nav.at" name="overlays" label="Overlays" icon="info" />
             <nav-item v-model="nav.at" name="data" label="Data" icon="table" />
+            <nav-item v-model="nav.at" name="gestures" label="Gestures" icon="hand-pointer-o" />
         </template>
 
         <page max="1000">
@@ -78,6 +80,7 @@ impl Nav {
             <layout-page v-if="nav.at == 'all' || nav.at == 'layout'" />
             <overlays-page v-if="nav.at == 'all' || nav.at == 'overlays'" />
             <data-page v-if="nav.at == 'all' || nav.at == 'data'" />
+            <gestures-page v-if="nav.at == 'all' || nav.at == 'gestures'" />
         </page>
     </layout>
 </template>

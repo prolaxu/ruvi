@@ -131,18 +131,18 @@ impl<V: View, A: App<V>> Screen<V, A> {
         let event = match m.below(26) {
             0..=3 => {
                 m.does(format!("press at {at:.1?}"));
-                let over = engine.pointer_moved(at, &mut Estimate);
+                let over = engine.pointer_moved(at, self.now, &mut Estimate);
                 self.pass(over);
                 self.engine.pointer_pressed(self.now, &mut Estimate);
                 None
             }
             4..=6 => {
                 m.does("release".into());
-                engine.pointer_released()
+                engine.pointer_released(self.now)
             }
             7 | 8 => {
                 m.does(format!("move to {at:.1?}"));
-                engine.pointer_moved(at, &mut Estimate)
+                engine.pointer_moved(at, self.now, &mut Estimate)
             }
             9 => {
                 m.does("leave".into());
@@ -150,7 +150,7 @@ impl<V: View, A: App<V>> Screen<V, A> {
             }
             10 => {
                 m.does(format!("right click at {at:.1?}"));
-                let over = engine.pointer_moved(at, &mut Estimate);
+                let over = engine.pointer_moved(at, self.now, &mut Estimate);
                 self.engine.context_pressed();
                 over
             }

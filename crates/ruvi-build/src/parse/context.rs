@@ -211,6 +211,8 @@ pub(super) enum Told {
     /// `@drag-files`.
     Held,
     Wheel,
+    Pan,
+    Swipe,
 }
 
 impl Told {
@@ -222,12 +224,16 @@ impl Told {
             "@visible" => Some(Told::Visible),
             "@drag-files" => Some(Told::Held),
             "@wheel" => Some(Told::Wheel),
-            _ => None,
+            _ => match key.split('.').next() {
+                Some("@pan") => Some(Told::Pan),
+                Some("@swipe") => Some(Told::Swipe),
+                _ => None,
+            },
         }
     }
 
     /// The fields of its `$event`, and whether each is true or false instead
-    /// of a number.
+    /// of a number. `direction` is a text.
     pub(super) fn fields(self) -> &'static [(&'static str, bool)] {
         match self {
             Told::Drag => &[
@@ -252,6 +258,16 @@ impl Told {
             Told::Resize => &[("w", false), ("h", false)],
             Told::Visible | Told::Held => &[("", true)],
             Told::Wheel => &[("x", false), ("y", false), ("focus", true)],
+            Told::Pan => &[
+                ("x", false),
+                ("y", false),
+                ("dx", false),
+                ("dy", false),
+                ("start", true),
+                ("end", true),
+                ("direction", false),
+            ],
+            Told::Swipe => &[("x", false), ("y", false), ("direction", false)],
         }
     }
 
@@ -263,6 +279,8 @@ impl Told {
             Told::Visible => "@visible has only $event, which is true when it came into view",
             Told::Held => "@drag-files has only $event, which is true while files are held over the window",
             Told::Wheel => "@wheel has $event.x and $event.y (how far it turned, in pixels) and $event.focus (true while the element has the keyboard)",
+            Told::Pan => "@pan has $event.x and $event.y (how far from where it began, in pixels), $event.dx and $event.dy (since the last time), $event.direction ('left', 'right', 'up' or 'down'), $event.start and $event.end (true when it begins and ends)",
+            Told::Swipe => "@swipe has $event.direction ('left', 'right', 'up' or 'down'), $event.x and $event.y (how far it went, in pixels)",
         }
     }
 
@@ -278,6 +296,9 @@ impl Told {
         } else {
             field
         };
+        if field == "direction" {
+            return Ok((Sym::Event("way"), VarType::String));
+        }
         let ty = if flag { VarType::Bool } else { VarType::F32 };
         Ok((Sym::Event(field), ty))
     }
@@ -437,6 +458,16 @@ pub(super) struct KnownScope {
     pub(super) input: Option<usize>,
 }
 
+/// An overlay that can be closed, while what is in it is parsed.
+pub(super) struct Closing {
+    /// `auto-close`: what every click inside does too.
+    pub(super) inside: Option<Action>,
+    /// What a click beside it does.
+    pub(super) beside: Action,
+    /// The menu of an item in the one before.
+    pub(super) submenu: bool,
+}
+
 pub(super) struct Ctx<'a, 'input> {
     pub(super) docs: &'a [Document<'input>],
     pub(super) names: &'a [String],
@@ -529,9 +560,8 @@ pub(super) struct Ctx<'a, 'input> {
     /// How many `v-for`s are around the overlay being parsed, whose boxes
     /// aren't copied for their rows.
     pub(super) base: usize,
-    /// Closing actions of the `auto-close` overlays being parsed: every
-    /// click inside one also closes it.
-    pub(super) auto_close: Vec<Action>,
+    /// The overlays being parsed that can be closed.
+    pub(super) closing: Vec<Closing>,
     /// Virtual lists so far.
     pub(super) windows: usize,
     /// `<scroll>` areas so far.
@@ -634,7 +664,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             overlays: Vec::new(),
             apart: Vec::new(),
             base: 0,
-            auto_close: Vec::new(),
+            closing: Vec::new(),
             structs: Vec::new(),
             root_local: None,
             local_stores: HashMap::new(),

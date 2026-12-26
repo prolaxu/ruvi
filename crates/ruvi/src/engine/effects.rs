@@ -70,6 +70,15 @@ impl<V: View> Engine<V> {
     pub fn timers(&mut self, now: Instant) -> Option<Instant> {
         self.files_landed();
         let mut next = self.hold(now);
+        if let Some(again) = self.wait_tips(now) {
+            next = Some(next.map_or(again, |n| n.min(again)));
+        }
+        if let Some(again) = self.wait_submenu(now) {
+            next = Some(next.map_or(again, |n| n.min(again)));
+        }
+        if let Some(again) = self.wait_gesture(now) {
+            next = Some(next.map_or(again, |n| n.min(again)));
+        }
         if let Some((wait, again)) = self.view.late(false) {
             let since = self.edited.filter(|_| !again).unwrap_or(now);
             self.edited = Some(since);

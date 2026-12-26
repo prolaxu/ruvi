@@ -290,7 +290,7 @@ pub const DROPPED: usize = 0;
 
 /// `@scroll`, `@resize`, `@visible` and the like: what `ruvi::Watches` calls it, an id
 /// of its own, and the handler.
-pub type Watch = (&'static str, String, Action);
+pub type Watch = (String, String, Action);
 
 impl Cell {
     pub const ONE: Cell = Cell {
@@ -667,10 +667,14 @@ pub struct Overlay {
     pub focus: Option<usize>,
     /// A tooltip: shown while the pointer is over `anchor`; takes no clicks.
     pub hover: bool,
+    /// How many milliseconds one waits before it shows, and before it goes.
+    pub delay: (u32, u32),
     /// A toast: takes only the clicks on it, so the page stays usable.
     pub passive: bool,
     /// Any click inside also closes it.
     pub auto_close: bool,
+    /// The menu of an item, `anchor`, in the menu around it.
+    pub submenu: bool,
     /// Closes by itself after this many seconds; 0 stays open.
     pub timeout: f32,
 }

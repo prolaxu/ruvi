@@ -31,7 +31,7 @@ impl<V: View> Engine<V> {
     }
 
     /// What Tab goes through, or the items of the open menu.
-    fn focusable(&self) -> Vec<usize> {
+    pub(super) fn focusable(&self) -> Vec<usize> {
         let meta = self.view.meta();
         let menu = self.open_menu();
         (0..meta.interactive.len())
@@ -114,6 +114,7 @@ impl<V: View> Engine<V> {
         let it = &meta.interactive[k];
         self.motion.tap(meta, k);
         self.redraw = true;
+        self.shut_tips();
         let [x, y, w, h] = self.frame.boxes.get(it.index).map_or([0.0; 4], |b| b.rect);
         Some(Event::Click {
             x: x + w / 2.0,
@@ -128,7 +129,9 @@ impl<V: View> Engine<V> {
         let layers = self.view.meta().layers.iter().rev();
         let mut open = layers.filter(|l| l.hover.is_none() && self.is_open(l));
         // A list of suggestions leaves the page usable, but takes the arrows.
-        open.next().filter(|l| l.auto_close)
+        let role = |l: &crate::Layer| self.view.aria(l.boxes.0).and_then(|a| a.role);
+        open.next()
+            .filter(|l| l.auto_close || role(l) == Some(crate::aria::Role::Menu))
     }
 
     /// Keeps up with the dialogs and menus that open and close: one that
@@ -145,6 +148,7 @@ impl<V: View> Engine<V> {
                 break;
             }
             self.modals.pop();
+            self.closed_around(k);
             back = before.or(back);
             if self.motion.focus.is_none_or(|f| !self.usable(f)) {
                 self.motion.focus = before.filter(|&f| self.usable(f));
@@ -158,6 +162,7 @@ impl<V: View> Engine<V> {
                 let had = back.take().or_else(|| self.typing_in());
                 self.modals.push((k, had.or(self.motion.focus)));
                 self.enter(k);
+                self.enter_submenu(k);
             }
         }
     }
@@ -287,6 +292,9 @@ impl<V: View> Engine<V> {
         fonts: &mut dyn Fonts,
         clipboard: &mut dyn Clipboard,
     ) -> Option<Event<'k>> {
+        if key == &Key::Named(NamedKey::Escape) || self.view.editing().is_some() {
+            self.shut_tips();
+        }
         let press = crate::KeyPress {
             key,
             text,
@@ -354,6 +362,7 @@ impl<V: View> Engine<V> {
             && !self.modifiers.alt_key()
             && !self.modifiers.super_key();
         match key {
+            Key::Named(k) if plain && !editing && self.submenu_key(*k) => return None,
             Key::Named(NamedKey::Tab) if plain && self.move_focus(self.modifiers.shift_key()) => {
                 return None;
             }

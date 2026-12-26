@@ -250,6 +250,94 @@ fn the_wheel_tells_how_far() {
 }
 
 #[test]
+fn gestures_name_their_ways() {
+    let on = |attrs: &str| app(&format!("<col><box {attrs} /></col>"));
+    let out = code(&on(
+        "@pan.left=\"sys.load = $event.x\" @pan.vertical=\"sys.load = $event.dy\" @hold.800=\"sys.load = 1\"",
+    ));
+    for want in ["Watches::Pan(1)", "Watches::Pan(12)", "Watches::Hold(800)"] {
+        assert!(out.contains(want), "{want}");
+    }
+    let out = code(&on(
+        "@swipe=\"$event.direction == 'left' && sys.load += 1\"",
+    ));
+    assert!(out.contains("Watches::Swipe(15)"));
+    let out = code(&on(
+        "@click.repeat=\"sys.load += 1\" @hold=\"sys.load = 0\"",
+    ));
+    assert!(out.contains("Watches::Repeat") && out.contains("Watches::Hold(600)"));
+    for (attrs, want) in [
+        (
+            "@pan.side=\"sys.load = 1\"",
+            "'@pan.side' is not a way it goes; there are @pan.left",
+        ),
+        ("@hold.long=\"sys.load = 1\"", "from 100 to 10000"),
+        ("@hold.5=\"sys.load = 1\"", "from 100 to 10000"),
+        ("@click.twice=\"sys.load = 1\"", "@click has .repeat"),
+        (
+            "@click=\"sys.load = 1\" @click.repeat=\"sys.load = 2\"",
+            "not both",
+        ),
+        (
+            "@swipe=\"sys.load = $event.dx\"",
+            "@swipe has $event.direction",
+        ),
+        ("@pan=\"sys.load = $event.w\"", "@pan has $event.x"),
+        ("@hold=\"sys.load = $event.x\"", "$event"),
+    ] {
+        let (m, line) = fail(&on(attrs));
+        assert!(m.contains(want) && line > 0, "{attrs}: {m}");
+    }
+}
+
+#[test]
+fn a_submenu_is_for_an_item() {
+    let item = |attrs: &str, sub: &str| {
+        app(&format!(
+            "<col><box class=\"hover:bg-black/10\" {attrs}><overlay {sub}><box /></overlay></box></col>"
+        ))
+        .replace("pub load: f32,", "pub load: f32, pub on: bool,")
+    };
+    let out = code(&item("", "submenu=\"sys.on\" position=\"anchor-right\""));
+    assert!(out.contains("submenu: true"));
+    for (attrs, sub, want) in [
+        ("", "submenu=\"sys.on\"", "names the variable"),
+        (
+            "",
+            "submenu=\"sys.on\" position=\"anchor\" @close=\"sys.on = false\"",
+            "names the variable",
+        ),
+        (
+            "@click=\"sys.on = true\"",
+            "submenu=\"sys.on\" position=\"anchor\"",
+            "has no @click",
+        ),
+        ("", "submenu=\"sys.load\" position=\"anchor\"", ""),
+    ] {
+        let (m, line) = fail(&item(attrs, sub));
+        assert!(m.contains(want) && line > 0, "{sub}: {m}");
+    }
+    let (m, _) = fail(&app("<col><box><overlay submenu=\"sys.on\" position=\"anchor\"><box /></overlay></box></col>").replace("pub load: f32,", "pub load: f32, pub on: bool,"));
+    assert!(m.contains("reacts to the pointer"), "{m}");
+}
+
+#[test]
+fn only_tooltips_wait() {
+    let tip = |attrs: &str| {
+        app(&format!(
+            "<col><box><overlay position=\"anchor\" {attrs}><box /></overlay></box></col>"
+        ))
+    };
+    let out = code(&tip("hover delay=\"300\" hide-delay=\"20\""));
+    assert!(out.contains("delay: (300, 20)"));
+    let (m, line) = fail(&tip("delay=\"300\""));
+    assert!(
+        m.contains("delay is for a hover overlay") && line > 0,
+        "{m}"
+    );
+}
+
+#[test]
 fn a_slider_can_go_below_zero() {
     let out = code(&app(
         "<col><box role=\"slider\" aria-label=\"Balance\" aria-valuenow=\"-0.5\" aria-valuemin=\"-1\" aria-valuemax=\"1\" /></col>",

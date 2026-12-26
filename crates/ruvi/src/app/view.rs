@@ -24,7 +24,7 @@ pub struct Drag {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Notice {
     /// `@scroll`: how far it is scrolled, in pixels. `@wheel`: how far the
-    /// wheel turned.
+    /// wheel turned. `@pan` and `@swipe`: how far from where it began.
     pub x: f32,
     pub y: f32,
     /// And since it was last told.
@@ -44,6 +44,11 @@ pub struct Notice {
     /// the pointer is on it, for `@mouseenter` and `@mouseleave`, and whether
     /// it has the focus, for `@wheel`.
     pub visible: bool,
+    /// `@pan`: the first and the last of it.
+    pub start: bool,
+    pub end: bool,
+    /// `@pan` and `@swipe`: `left`, `right`, `up` or `down`.
+    pub way: &'static str,
 }
 
 /// Which effects a window has now.

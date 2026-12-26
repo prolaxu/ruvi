@@ -562,14 +562,19 @@ impl Gen {
             self.line("    #[allow(unused_braces, unused_parens, unused_variables)]");
             self.line("    fn notice(&mut self, id: &str, ev: &::ruvi::Notice, item: ::std::option::Option<usize>) -> bool {");
             self.line("        match id {");
-            for (_, id, a) in &watches {
+            for (what, id, a) in &watches {
                 let files = match a.steps.iter().any(|s| s.uses_payload(DROPPED)) {
                     true => format!("let ev{DROPPED} = ::ruvi::__dropped(); "),
                     false => String::new(),
                 };
+                let run = self.with_item(a);
+                // As with `@drag`, only one that asks for it hears of the end.
+                let end = match what.starts_with("Pan") && !run.contains("ev.end") {
+                    true => "if ev.end { return true; } ",
+                    false => "",
+                };
                 self.line(format!(
-                    "            {id:?} => {{ {files}{} true }}",
-                    self.with_item(a)
+                    "            {id:?} => {{ {files}{end}{run} true }}"
                 ));
             }
             self.line("            _ => false,");
@@ -591,12 +596,12 @@ impl Gen {
             self.line("        self.ruvi_pointer = at;");
             self.line("    }");
         }
-        if ui.overlays.iter().any(|o| o.timeout > 0.0) {
+        if ui.overlays.iter().any(|o| o.timeout > 0.0 || o.submenu) {
             self.line("    #[allow(unused_braces, unused_parens)]");
             self.line("    fn close(&mut self, layer: usize) -> bool {");
             self.line("        match layer {");
             for (k, o) in ui.overlays.iter().enumerate() {
-                let Some(close) = o.close.as_ref().filter(|_| o.timeout > 0.0) else {
+                let Some(close) = o.close.as_ref().filter(|_| o.timeout > 0.0 || o.submenu) else {
                     continue;
                 };
                 self.line(format!(

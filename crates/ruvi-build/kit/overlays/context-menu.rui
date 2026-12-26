@@ -12,6 +12,8 @@ pub struct Props {
     /// A click inside closes it. Without, it stays open for more: for checkboxes.
     #[ruvi(default = true)]
     pub auto_close: bool,
+    /// A click outside or Esc doesn't close it.
+    pub persistent: bool,
     /// Higher than this, in pixels, it scrolls.
     #[ruvi(default = 384)]
     pub max_height: f32,
@@ -19,7 +21,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <overlay role="menu" v-if="model" position="pointer" :auto-close="auto_close" @close="model = false">
+    <overlay role="menu" v-if="model" position="pointer" :auto-close="auto_close" :persistent="persistent" @close="model = false">
         <scroll class="w-fit min-w-[180] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift" :max-height="max_height"><slot /></scroll>
     </overlay>
 </template>

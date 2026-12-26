@@ -1,6 +1,9 @@
 <!-- A row of a <menu>, with an optional icon and a smaller second line. What
-     is in it goes to its right end: <menu-item label="Save"><kbd label="Ctrl+S"/></menu-item>. -->
+     is in it goes to its right end: <menu-item label="Save"><kbd label="Ctrl+S"/></menu-item>.
+     With a #menu it opens one of its own beside it:
+     <menu-item label="Share"><template #menu><menu-item label="By mail"/></template></menu-item>. -->
 <import src="ruvi:theme" />
+<import src="ruvi:kit/overlays/submenu" />
 
 <rscript>
 #[derive(ruvi::Props)]
@@ -22,6 +25,13 @@ pub struct Props {
     pub dense: bool,
     /// Grayed out: no clicks, keys or focus.
     pub disable: bool,
+    /// Whether a click in its #menu closes that; as the menu it is in, if it
+    /// doesn't say.
+    #[ruvi(default = true, from = "menu")]
+    pub auto_close: bool,
+    /// Higher than this, in pixels, its #menu scrolls.
+    #[ruvi(default = 384)]
+    pub max_height: f32,
 }
 </rscript>
 
@@ -35,5 +45,9 @@ pub struct Props {
             <text v-if="caption != ''" class="text-xs text-muted">{{ caption }}</text>
         </col>
         <slot />
+        <!-- Its own menu: more of these. It opens when the pointer rests on
+             the item, with a click, Enter or the right arrow. -->
+        <icon v-if="$slots.menu" name="chevron-right" class="text-xs text-muted" />
+        <submenu v-if="$slots.menu" :auto-close="auto_close" :max-height="max_height"><slot name="menu" /></submenu>
     </row>
 </template>

@@ -329,6 +329,59 @@ pub(super) const WATCH_ATTRS: &[&str] = &[
     "@drag-files",
     "@wheel",
 ];
+/// Events for what a finger or the mouse does with an element. `@pan` and
+/// `@swipe` may say which ways, `@hold` how long.
+pub(super) const GESTURE_ATTRS: &[&str] = &["@pan", "@swipe", "@hold", "@click.repeat"];
+/// The ways of a gesture, as `ruvi::Watches` has them.
+const WAYS: &[(&str, u8)] = &[
+    ("left", 1),
+    ("right", 2),
+    ("up", 4),
+    ("down", 8),
+    ("horizontal", 3),
+    ("vertical", 12),
+];
+
+/// `@pan.left`, `@hold.800`: what `ruvi::Watches` calls it. `None`: it is no
+/// gesture.
+pub(super) fn gesture(name: &str) -> Option<Result<String, String>> {
+    let (base, how) = match name.split_once('.') {
+        Some((base, how)) => (base, Some(how)),
+        None => (name, None),
+    };
+    let what = match base {
+        "@pan" => "Pan",
+        "@swipe" => "Swipe",
+        "@hold" => {
+            let ms = how.map_or(Ok(600), |how| match how.parse::<u32>() {
+                Ok(ms) if (100..=10_000).contains(&ms) => Ok(ms),
+                _ => Err(format!(
+                    "{base} may say how many milliseconds, from 100 to 10000, like @hold.800, not '{how}'"
+                )),
+            });
+            return Some(ms.map(|ms| format!("Hold({ms})")));
+        }
+        "@click" => {
+            let how = how?;
+            let fits = how == "repeat";
+            let wrong = || format!("@click has .repeat, not '.{how}'");
+            return Some(fits.then(|| "Repeat".into()).ok_or_else(wrong));
+        }
+        _ => return None,
+    };
+    let Some(how) = how else {
+        return Some(Ok(format!("{what}(15)")));
+    };
+    let way = WAYS.iter().find(|(w, _)| *w == how);
+    let wrong = || {
+        let all: Vec<_> = WAYS.iter().map(|(w, _)| format!("{base}.{w}")).collect();
+        format!(
+            "'{name}' is not a way it goes; there are {}",
+            all.join(", ")
+        )
+    };
+    Some(way.map(|(_, w)| format!("{what}({w})")).ok_or_else(wrong))
+}
 /// The pointer's shapes, as `winit::window::CursorIcon` has them.
 pub(super) const CURSORS: &[(&str, &str)] = &[
     ("default", "Default"),

@@ -1,0 +1,36 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub open: bool,
+    #[ruvi(default = "Nothing yet")]
+    pub did: String,
+}
+</rscript>
+
+<template title="Menus in a menu" height="330">
+    <row class="p-6 gap-4 items-center">
+        <box class="w-fit">
+            <btn label="File" outline icon-right="expand_more" @click="page.open = true" />
+            <menu v-model="page.open">
+                <menu-item icon="edit" label="Rename" @click="page.did = 'Renamed'" />
+                <menu-item icon="send" label="Share">
+                    <template #menu>
+                        <menu-item label="By mail" @click="page.did = 'Sent by mail'" />
+                        <menu-item label="As a link" @click="page.did = 'Copied the link'" />
+                        <menu-item label="Export as">
+                            <template #menu>
+                                <menu-item label="PDF" @click="page.did = 'Exported a PDF'" />
+                                <menu-item label="PNG" @click="page.did = 'Exported a PNG'" />
+                            </template>
+                        </menu-item>
+                    </template>
+                </menu-item>
+                <separator spaced />
+                <menu-item icon="delete" label="Delete" color="negative" @click="page.did = 'Deleted'" />
+            </menu>
+        </box>
+        <text class="text-sm text-muted">{{ page.did }}</text>
+    </row>
+</template>

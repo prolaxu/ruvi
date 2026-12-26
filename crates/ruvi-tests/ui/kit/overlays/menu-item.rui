@@ -15,6 +15,10 @@ pub struct Page {
         <menu-item label="Off" disable @click="page.renamed += 1" />
         <col v-if="page.more" class="gap-4">
             <menu-item label="On" icon="add" active dense><text>Ctrl+S</text></menu-item>
+            <menu-item label="More" max-height="60" :auto-close="false"><template #menu>
+                <menu-item label="First" @click="page.renamed += 1" />
+                <menu-item label="Second" />
+            </template></menu-item>
         </col>
     </col>
 </template>

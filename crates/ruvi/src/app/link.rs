@@ -571,7 +571,7 @@ fn click<V: View>(
     };
     let t = &engine.frame.texts[i];
     let at = (t.x + t.size * 0.3, t.y + t.size * 0.6);
-    let moved = engine.pointer_moved(at, fonts);
+    let moved = engine.pointer_moved(at, Instant::now(), fonts);
     if link.picking() {
         link.point(engine, at, fonts);
         return link.pick(engine, fonts);
@@ -583,7 +583,7 @@ fn click<V: View>(
     let test = engine.click_in_a_test(at, "click");
     let began = Instant::now();
     engine.pointer_pressed(began, fonts);
-    if let Some(e) = engine.pointer_released() {
+    if let Some(e) = engine.pointer_released(began) {
         engine.deliver(e, handler);
     }
     link.changed(engine, &what, &test, began.elapsed());

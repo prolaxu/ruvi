@@ -406,6 +406,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 // Not a prop: it goes on the component's root element, as in Vue.
                 if let Some(ev) = base.strip_prefix('@').filter(|_| !is_element_attr(base)) {
                     let own = INTERACTION_ATTRS.iter().chain(WATCH_ATTRS);
+                    let own = own.chain(GESTURE_ATTRS);
                     let own = own.filter_map(|a| a.strip_prefix('@'));
                     let hint = utility::hint(ev, emits.iter().map(|e| e.name.as_str()).chain(own));
                     let events = if emits.is_empty() {

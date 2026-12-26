@@ -103,8 +103,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         // Inside an auto-close overlay (a menu): the click also closes it.
         if key == "@click" {
-            if let Some(close) = self.auto_close.last() {
+            let last = self.closing.iter().rposition(|c| c.inside.is_some());
+            for c in self.closing[..last.map_or(0, |k| k + 1)].iter().rev() {
+                let Some(close) = &c.inside else { break };
                 steps.extend(close.steps.iter().cloned());
+                if !c.submenu {
+                    break;
+                }
             }
         }
         let id = match steps.as_slice() {

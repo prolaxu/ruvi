@@ -149,6 +149,14 @@ pub enum Watches {
     DragFiles,
     /// The wheel turns over it.
     Wheel,
+    /// It is dragged, or swiped over, one of these ways: 1 is left, 2 right,
+    /// 4 up and 8 down.
+    Pan(u8),
+    Swipe(u8),
+    /// It is pressed for so many milliseconds.
+    Hold(u32),
+    /// Its `@click` runs again and again while it is pressed.
+    Repeat,
 }
 
 /// An `overflow-hidden` box: the boxes after it, up to `end`, are cut off at
@@ -180,7 +188,7 @@ pub struct ScrollArea {
 /// An `<overlay>`'s boxes and labels. Its first box is the backdrop; while
 /// that has a size the layer is open and, unless it is `passive` or a
 /// tooltip, takes every click.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Layer {
     pub boxes: (usize, usize),
     pub texts: (usize, usize),
@@ -190,6 +198,8 @@ pub struct Layer {
     pub anchored: bool,
     /// A tooltip: shown only while the pointer is over this box.
     pub hover: Option<usize>,
+    /// How many milliseconds one waits before it shows, and before it goes.
+    pub delay: (u32, u32),
     /// For one: that box and what is in it.
     pub host: (usize, usize),
     /// In the rows of a list: `View::open_row` is the one it shows. For one
@@ -201,6 +211,9 @@ pub struct Layer {
     pub passive: bool,
     /// A menu: a click anywhere inside it closes it, like one on the backdrop.
     pub auto_close: bool,
+    /// The menu of an item, `host.0`, in the menu around it. That stays in
+    /// use, and closing it is `View::close`.
+    pub submenu: bool,
     /// Closes by itself after this many seconds; 0 stays open.
     pub timeout: f32,
     /// The text box in it with `autofocus`: gets the keyboard when it opens.

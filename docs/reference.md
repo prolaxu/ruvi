@@ -109,6 +109,12 @@ Any of these makes a box interactive:
 | `@keydown.<key>` | Runs when the key is pressed while this element, or one in it, has the focus: `@keydown.enter`, `@keydown.ctrl.s`. The page's outermost element also hears keys when nothing has the focus, so shortcuts go there. Keys are `a`-`z`, `0`-`9`, `left`, `right`, `up`, `down`, `home`, `end`, `page-up`, `page-down`, `enter`, `space`, `esc`, `delete`, `backspace`, `insert` and `tab`, after any of `ctrl.`, `alt.` and `shift.`. A text field keeps the keys it uses itself, unless the name ends in `.capture`: `@keydown.tab.capture`. A method that returns `false` lets the key through. |
 | `cursor` | The pointer's shape over it: `cursor-grab` as a class. |
 | `@contextmenu` | Runs on a right click, like `@click`. |
+| `@click.repeat` | Like `@click`, and while it stays pressed it runs again and again: for a plus and a minus. |
+| `@hold`, `@hold.800` | Pressed for 600 ms without moving, or as many as it says, 100 to 10000. There is no click then. |
+| `@pan` | Dragged from anywhere in it. `$event.x` and `$event.y` are how many pixels from where it began, `$event.dx` and `$event.dy` since the last time, `$event.direction` is `'left'`, `'right'`, `'up'` or `'down'`. `$event.start` is true at the first and `$event.end` at the last; a handler without `$event.end` isn't run for that. |
+| `@swipe` | Flicked: at least 24 pixels, and still moving when it is let go. `$event.direction`, and `$event.x` and `$event.y`, how far it went. |
+
+`@pan` and `@swipe` can be for some ways only: `@pan.left`, `.right`, `.up`, `.down`, `.horizontal` and `.vertical`. More about them in [Gestures](guide.md#gestures).
 | `:disabled` | A condition: while it is true, the element takes no clicks, drags, keys or focus, and doesn't react to the pointer. |
 
 These go on a box with `v-model`, a text field:
@@ -184,9 +190,11 @@ They go on an element, a component or the window's `<template>`, and count for e
 | `persistent`, `no-esc-dismiss`, `no-backdrop-dismiss` | Esc and a click outside, only Esc, or only a click outside don't run `@close`. They can follow state: `:persistent="page.busy"`. |
 | `backdrop-submits` | A click outside submits the `<form>` in it, instead of running `@close`. If something in it is wrong it stays open. Can follow state. |
 | `auto-close` | A menu: a click inside closes it too, and the up and down keys move in it. |
+| `submenu="open"` | The menu of an item in another menu, its parent, at `anchor-right`. It takes the place of `v-if` and `@close`: `open` is a `bool` that is true while it is open. It opens when the pointer rests on the item, on a click and with the right arrow, and the menus around it stay in use. |
 | `passive` | A toast: the page under it stays usable. |
 | `timeout` | Runs `@close` after this many seconds, not counting while the pointer is on it. |
-| `hover` | A tooltip: shown while the pointer is over its parent. |
+| `hover` | A tooltip: shown while the pointer or the keyboard is on its parent, and for a while after a long press with a finger. A click, Escape, typing and scrolling take it away. |
+| `delay`, `hide-delay` | With `hover`: how many milliseconds it waits before it shows, and before it goes. |
 | `backdrop` | A color. |
 
 One that closes gives the focus back to what had it before; a dialog opened from a menu item, to where the menu was opened. `autofocus` on a field in one takes the keyboard each time it opens, also in the rows of a `v-for`. `passive` ones with `@close` at the same place go beside each other, and a drawer at the left or right leaves at least 48 pixels of the window free.

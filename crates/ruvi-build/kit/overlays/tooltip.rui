@@ -1,4 +1,4 @@
-<!-- A hint shown while the pointer is over its parent, which must be a <box>:
+<!-- A hint shown while the pointer or the keyboard is on its parent, which must be a <box>:
      <box class="w-fit"><btn label="Save"/><tooltip text="Ctrl+S"/></box>.
      More than a line of text goes inside. -->
 <import src="ruvi:theme" />
@@ -15,12 +15,22 @@ pub struct Props {
     /// Beside its parent instead: `left` or `right`.
     #[ruvi(default = "")]
     pub side: String,
+    /// Where it goes, in Quasar's words, instead of `above`, `side` and `align`:
+    /// `top`, `bottom` or `center` and then `left`, `middle` or `right`.
+    #[ruvi(default = "")]
+    pub anchor: String,
     /// Which side is in line with its parent's: `left`, `center` or `right`.
     #[ruvi(default = "left")]
     pub align: String,
     /// Pixels between it and its parent.
     #[ruvi(default = 6)]
     pub offset: f32,
+    /// How many milliseconds the pointer rests on its parent before it shows.
+    #[ruvi(default = 0)]
+    pub delay: f32,
+    /// How many milliseconds it stays after the pointer has left.
+    #[ruvi(default = 0)]
+    pub hide_delay: f32,
     /// Its background.
     #[ruvi(default = "$text")]
     pub color: ruvi::Color,
@@ -34,8 +44,15 @@ pub struct Props {
 </rscript>
 
 <template>
-    <overlay hover :position="side == 'left' ? 'anchor-left' : side == 'right' ? 'anchor-right' : above ? 'anchor-top' : 'anchor'"
-             :align="side != '' || align == 'center' ? 'center' : align == 'right' ? 'end' : 'start'" :offset="offset">
+    <overlay hover :delay="delay" :hide-delay="hide_delay" :offset="offset"
+             :position="side == 'left' || anchor == 'center left' ? 'anchor-left'
+                : side == 'right' || anchor == 'center right' ? 'anchor-right'
+                : anchor == 'top left' || anchor == 'top middle' || anchor == 'top right' ? 'anchor-top'
+                : anchor == 'bottom left' || anchor == 'bottom middle' || anchor == 'bottom right' ? 'anchor'
+                : anchor != '' ? anchor : above ? 'anchor-top' : 'anchor'"
+             :align="anchor == 'top left' || anchor == 'bottom left' ? 'start'
+                : anchor == 'top right' || anchor == 'bottom right' ? 'end'
+                : anchor != '' || side != '' || align == 'center' ? 'center' : align == 'right' ? 'end' : 'start'">
         <box class="w-fit px-2.5 py-1.5 rounded-md shadow-card" :max-width="max_width" :bg="color">
             <text v-if="text != ''" class="text-xs font-medium" :color="text_color">{{ text }}</text>
             <slot />

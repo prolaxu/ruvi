@@ -571,7 +571,7 @@ impl<V: View, A: App<V>> Screen<V, A> {
 
     /// Moves the pointer to a point of the window.
     pub fn point_at(&mut self, x: f32, y: f32) {
-        let event = self.engine.pointer_moved((x, y), &mut Estimate);
+        let event = self.engine.pointer_moved((x, y), self.now, &mut Estimate);
         self.deliver(event);
     }
 
@@ -694,7 +694,9 @@ impl<V: View, A: App<V>> Screen<V, A> {
         self.release_button();
     }
 
-    /// Presses at one point of the window, moves to another and lets go.
+    /// Presses at one point of the window, moves to another in a tenth of a
+    /// second and lets go: a `@drag`, `@pan` or `@swipe` with the mouse. For a
+    /// finger there is [`Screen::swipe`].
     pub fn drag_at(&mut self, from: (f32, f32), to: (f32, f32)) {
         self.hold(from, to);
         self.let_go();
@@ -705,6 +707,7 @@ impl<V: View, A: App<V>> Screen<V, A> {
     pub fn hold(&mut self, from: (f32, f32), to: (f32, f32)) {
         self.point_at(from.0, from.1);
         self.press_button();
+        self.now += Duration::from_millis(100);
         self.point_at(to.0, to.1);
     }
 
@@ -714,12 +717,12 @@ impl<V: View, A: App<V>> Screen<V, A> {
     }
 
     fn press_button(&mut self) {
-        self.engine.pointer_pressed(Instant::now(), &mut Estimate);
+        self.engine.pointer_pressed(self.now, &mut Estimate);
         self.deliver(None);
     }
 
     fn release_button(&mut self) {
-        let event = self.engine.pointer_released();
+        let event = self.engine.pointer_released(self.now);
         self.deliver(event);
     }
 

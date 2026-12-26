@@ -1108,7 +1108,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             WindowEvent::CursorMoved { position, .. } => {
                 let scale = r.scale();
                 let at = (position.x as f32 / scale, position.y as f32 / scale);
-                engine.pointer_moved(at, r.fonts())
+                engine.pointer_moved(at, Instant::now(), r.fonts())
             }
             WindowEvent::Touch(t) => {
                 let phase = match t.phase {
@@ -1156,7 +1156,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
                     engine.pointer_pressed(Instant::now(), r.fonts());
                     None
                 }
-                ElementState::Released => engine.pointer_released(),
+                ElementState::Released => engine.pointer_released(Instant::now()),
             },
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,

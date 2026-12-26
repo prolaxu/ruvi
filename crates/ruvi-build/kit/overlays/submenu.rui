@@ -1,0 +1,25 @@
+<!-- The menu of a <menu-item>, which has it for its #menu. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// A click inside closes it, and the menus it is in.
+    #[ruvi(default = true)]
+    pub auto_close: bool,
+    /// Higher than this, in pixels, it scrolls.
+    #[ruvi(default = 384)]
+    pub max_height: f32,
+}
+
+#[derive(ruvi::Store)]
+pub struct Submenu {
+    pub open: bool,
+}
+</rscript>
+
+<template>
+    <overlay submenu="open" role="menu" position="anchor-right" offset="2" :auto-close="auto_close">
+        <scroll class="w-fit min-w-[160] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift" :max-height="max_height"><slot /></scroll>
+    </overlay>
+</template>

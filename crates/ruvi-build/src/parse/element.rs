@@ -646,9 +646,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
         let bg = self.attr(node, "bg");
         let shadow = self.attr(node, "shadow");
-        let action = match self.raw(node, "@click") {
-            Some(a) => Some(self.event(node, "@click", &a)?),
-            None => None,
+        let action = match (self.raw(node, "@click"), self.raw(node, "@click.repeat")) {
+            (Some(_), Some(_)) => {
+                return Err(self.err(node, "use @click or @click.repeat, not both"));
+            }
+            (Some(a), None) => Some(self.event(node, "@click", &a)?),
+            (None, Some(a)) => Some(self.event(node, "@click.repeat", &a)?),
+            (None, None) => None,
         };
         let (drag, drag_back) = match (self.raw(node, "@drag"), self.raw(node, "@drag.parent")) {
             (Some(_), Some(_)) => {
@@ -1462,6 +1466,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
     }
 
     /// `@scroll`, `@resize`, `@drop-files` and the others in `WATCH_ATTRS`.
+    /// and the gestures.
     fn watches(&self, node: XNode) -> Result<Vec<Watch>, Error> {
         let mut out = Vec::new();
         let names = [
@@ -1477,8 +1482,21 @@ impl<'a, 'input> Ctx<'a, 'input> {
         for (key, name) in WATCH_ATTRS.iter().zip(names) {
             if let Some(src) = self.raw(node, key) {
                 let a = self.event(node, key, &src)?;
-                out.push((name, self.handler_id(), a));
+                out.push((name.to_string(), self.handler_id(), a));
             }
+        }
+        let mut seen: Vec<String> = Vec::new();
+        for a in self.attrs(node).into_iter().rev() {
+            let Some(what) = gesture(&a.name).filter(|_| !seen.contains(&a.name)) else {
+                continue;
+            };
+            let what = what.map_err(|m| self.err(node, m))?;
+            let src = self.raw(node, &a.name).unwrap_or_default();
+            let action = self.event(node, &a.name, &src)?;
+            if let Some(action) = self.unless_disabled(node, Some(action))? {
+                out.push((what, self.handler_id(), action));
+            }
+            seen.push(a.name);
         }
         Ok(out)
     }

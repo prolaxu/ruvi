@@ -19,5 +19,10 @@ pub struct Page {
             <box id="mid" class="w-40 h-10"><text>Mid</text><tooltip align="center" text="Middle" /></box>
             <box class="w-40 h-10"><text>Long</text><tooltip max-width="100" text="So much to say that it needs some lines" /></box>
         </row>
+        <row v-if="page.more" class="gap-4 pt-20">
+            <box id="below" class="w-40 h-10"><text>Below</text><tooltip anchor="bottom right" text="Down there" /></box>
+            <box id="beside" class="w-40 h-10"><text>Beside</text><tooltip anchor="center right" text="Over there" /></box>
+            <box class="w-40 h-10"><text>Slow</text><tooltip delay="400" hide-delay="200" text="At last" /></box>
+        </row>
     </col>
 </template>

@@ -35,6 +35,7 @@ mod access;
 mod audit;
 mod effects;
 mod files;
+mod gestures;
 mod hit;
 mod inspect;
 mod keyboard;
@@ -45,7 +46,9 @@ mod roving;
 mod scroll;
 mod scrolling;
 mod sound;
+mod submenus;
 mod text;
+mod tips;
 mod touch;
 mod undo;
 mod watch;
@@ -117,14 +120,15 @@ pub(crate) struct Engine<V> {
     drag_from: (f32, f32),
     /// The finger on the screen, if there is one.
     finger: Option<touch::Finger>,
+    /// What the press may become, or is: `@pan`, `@swipe` and the like.
+    gesture: Option<gestures::Gesture>,
     /// Selecting text with the mouse in the focused text box.
     selecting: bool,
     /// When and where the last press was, for double-clicks.
     last_press: Option<(Instant, (f32, f32))>,
     /// How far the focused one-line text is scrolled left, and its label.
     hscroll: (Option<usize>, f32),
-    /// Which tooltips the pointer is over, as a hash.
-    tips: u64,
+    tips: tips::Tips,
     /// Content moved: check again what is under the cursor.
     hover_dirty: bool,
     /// Seconds of animation so far, starting over now and then.
@@ -135,6 +139,8 @@ pub(crate) struct Engine<V> {
     edited: Option<Instant>,
     /// The open dialogs and menus, and what had the focus before each.
     modals: Vec<(usize, Option<usize>)>,
+    /// The submenu that is about to open or close.
+    submenu: submenus::Waiting,
     /// Letters typed to find an item of the open menu, and since when they
     /// wait for the next one.
     sought: (String, Option<Instant>),
@@ -173,6 +179,7 @@ impl<V: View> Engine<V> {
             shifts: Vec::new(),
             groups: Groups::of(view.meta()),
             watch: watch::Watching::of(view.meta()),
+            tips: tips::Tips::of(view.meta()),
             dropping: files::Dropping::default(),
             clicked: NOWHERE,
             opened: vec![None; view.meta().layers.len()],
@@ -193,13 +200,14 @@ impl<V: View> Engine<V> {
             dragging: None,
             drag_from: (0.0, 0.0),
             finger: None,
+            gesture: None,
             selecting: false,
             last_press: None,
             hscroll: (None, 0.0),
-            tips: 0,
             hover_dirty: false,
             clock: 0.0,
             modals: Vec::new(),
+            submenu: Default::default(),
             sought: Default::default(),
             dev: inspect::Dev::default(),
             reveal_next: None,

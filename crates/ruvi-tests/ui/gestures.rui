@@ -1,0 +1,70 @@
+<!-- @pan, @swipe, @hold and @click.repeat: alone, in each other, and in what scrolls. -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/buttons/btn" />
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub log: Vec<String>,
+    pub x: f32,
+    pub y: f32,
+    pub n: i32,
+    pub clicks: i32,
+    pub off: bool,
+    pub menu: bool,
+    #[ruvi(max = 50)]
+    pub rows: Vec<Row>,
+}
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub name: String,
+}
+impl Page {
+    pub fn init(&mut self) {
+        self.rows = (0..50).map(|n| Row { name: format!("Row {n}") }).collect();
+    }
+    pub fn swiped(&mut self, way: &str) {
+        self.log.push(format!("swipe {way}"));
+    }
+    pub fn pan(&mut self, x: f32, y: f32, start: bool, end: bool) {
+        (self.x, self.y) = (x, y);
+        if start || end {
+            self.log.push(if start { "start" } else { "end" }.into());
+        }
+    }
+    pub fn did(&mut self, what: &str) {
+        self.log.push(what.into());
+    }
+    pub fn row(&mut self, i: usize, end: bool) {
+        if end {
+            self.log.push(format!("pan {}", self.rows[i].name));
+        }
+    }
+    pub fn off_at(&mut self) {
+        self.n += 1;
+        self.off = self.n == 5;
+    }
+}
+</rscript>
+<template title="gestures">
+    <col class="gap-2">
+        <box class="w-[300] h-[60] bg-surface" @click="page.clicks += 1"
+             @pan="page.pan($event.x, $event.y, $event.start, $event.end)" @swipe="page.swiped($event.direction)"><text>Free</text></box>
+        <box class="w-[300] h-[60] bg-surface" @pan.down="page.pan($event.x, $event.y, $event.start, $event.end)"><text>Down</text></box>
+        <box class="w-[300] h-[60] bg-surface" @swipe.left="page.did('to the left')" @swipe.vertical="page.did($event.direction)"
+             :disabled="page.off"><text>Ways</text></box>
+        <box class="w-[300] h-[60] bg-surface" @click="page.clicks += 1" @hold="page.did('held')"><text>Hold</text></box>
+        <box class="w-[300] h-[60] bg-surface" @hold.300="page.menu = true"><text>Menu</text>
+            <overlay v-if="page.menu" position="pointer" @close="page.menu = false"><box id="menu" class="w-20 h-10" /></overlay>
+        </box>
+        <btn label="More" @click.repeat="page.n += 1" />
+        <box class="w-[300] h-[40] bg-surface" @click.repeat="page.off_at" :disabled="page.off"><text>Till five</text></box>
+        <box class="w-[300] h-[60] bg-surface" @swipe.horizontal="page.did('outer')">
+            <box class="w-[100] h-[30] bg-primary" @pan.horizontal="page.did('inner')"><text>Inner</text></box>
+        </box>
+        <box @pan.down="page.pan($event.x, $event.y, $event.start, $event.end)">
+            <scroll class="h-[150] w-[300]">
+                <box v-for="(r, i) in page.rows" class="h-[30] w-full" @click="page.clicks += 1" @pan.horizontal="page.row(i, $event.end)"><text>{{ r.name }}</text></box>
+            </scroll>
+        </box>
+    </col>
+</template>

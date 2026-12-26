@@ -1,0 +1,46 @@
+<!-- What a finger or the mouse does with a box: swipe, pan, hold. -->
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct GesturesPage {
+    pub at: i32,
+    pub pulled: f32,
+    pub count: i32,
+    pub said: String,
+}
+
+impl GesturesPage {
+    pub fn turn(&mut self, by: i32) {
+        self.at = (self.at + by).clamp(0, 3);
+    }
+    pub fn pull(&mut self, x: f32, end: bool) {
+        self.pulled = if end { 0.0 } else { x.clamp(-80.0, 80.0) };
+    }
+    pub fn swiped(&mut self, way: &str) {
+        self.turn(if way == "left" { 1 } else { -1 });
+    }
+}
+</rscript>
+
+<template>
+    <section title="Gestures">
+        <box class="h-28 w-full rounded-xl bg-surface border border-line items-center justify-center overflow-hidden cursor-grab"
+             @pan.horizontal="pull($event.x, $event.end)" @swipe.horizontal="swiped($event.direction)">
+            <col class="items-center gap-1" :translate-x="pulled">
+                <text class="h2">Page {{ at + 1 }} of 4</text>
+                <text class="text-sm text-muted">Swipe to the left or the right</text>
+            </col>
+        </box>
+        <row class="gap-2 justify-center">
+            <btn outline dense icon="chevron-left" aria-label="Back" :disable="at == 0" @click="turn(-1)" />
+            <btn outline dense icon="chevron-right" aria-label="Next" :disable="at == 3" @click="turn(1)" />
+        </row>
+        <row class="gap-3 items-center flex-wrap">
+            <btn label="Keep me pressed" @click.repeat="count += 1" />
+            <text class="body">{{ count }}</text>
+            <btn outline label="Hold to clear" @click="said = 'Hold it a little longer'" @hold="count = 0; said = 'Cleared'" />
+            <text class="text-sm text-muted">{{ said }}</text>
+        </row>
+    </section>
+</template>

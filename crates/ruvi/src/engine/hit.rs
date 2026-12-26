@@ -36,7 +36,7 @@ impl<V: View> Engine<V> {
     /// Whether input can get to box `i`: it is in the open overlay on top, or
     /// there is none, or it is in a toast; and it isn't part of a tooltip.
     pub(super) fn reachable(&self, i: usize) -> bool {
-        (self.top_layer().is_none_or(|l| l.has_box(i)) || self.toasts().any(|l| l.has_box(i)))
+        (self.menu_base().is_none_or(|l| l.has_box(i)) || self.toasts().any(|l| l.has_box(i)))
             && !self
                 .view
                 .meta()
@@ -127,6 +127,17 @@ impl<V: View> Engine<V> {
             return self.topmost(all, |i| i, |&i| named(i) && on(i) && self.reachable(i));
         };
         let backdrop = l.boxes.0;
+        if l.submenu {
+            // On the menu it belongs to, or beside all of them.
+            let menu = self.menu_at(at);
+            let own = menu.map_or(0..0, |m| m.boxes.0 + 1..m.boxes.1);
+            let there = |i: usize| {
+                named(i) && on(i) && self.reachable(i) && self.innermost_layer(i) == menu
+            };
+            let found = self.topmost(own, |i| i, |&i| there(i));
+            let through = menu.is_none_or(|m| m.auto_close);
+            return found.or_else(|| through.then_some(backdrop));
+        }
         let own = || backdrop + 1..l.boxes.1;
         let there = |i: usize| on(i) && self.reachable(i);
         let found = self.topmost(own(), |i| i, |&i| named(i) && there(i));
@@ -142,10 +153,13 @@ impl<V: View> Engine<V> {
         let items = self.view.meta().interactive;
         let toast = self.toast_at(at);
         let cover = self.cover_at(at);
+        let sub = self.top_layer().is_some_and(|l| l.submenu);
+        let menu = if sub { self.menu_at(at) } else { None };
         let on = |&k: &usize| {
             let i = items[k].index;
             !items[k].listens()
                 && self.hit(i, at)
+                && (!sub || menu.is_some() && self.innermost_layer(i) == menu)
                 && self.uncovered(i, cover)
                 && toast.map_or_else(|| self.reachable(i), |l| l.has_box(i))
         };
@@ -192,34 +206,6 @@ impl<V: View> Engine<V> {
                 Some(self.view.open_row(k)? * of + n)
             }
         }
-    }
-
-    /// Tells the tooltips in the rows of lists which row the pointer is over
-    /// the host of. Returns whether one shows another now.
-    pub(super) fn point_out_rows(&mut self) -> bool {
-        let meta = self.view.meta();
-        let mut changed = false;
-        for (k, l) in meta.layers.iter().enumerate() {
-            let (Some(host), Some(list)) = (l.hover, l.list) else {
-                continue;
-            };
-            let mut copies = meta.copies(host, Some(list)).into_iter();
-            let over = copies.find(|&i| self.hit(i, self.cursor) && self.reachable(i));
-            let row = over.and_then(|i| self.item_of(i));
-            changed |= self.view.set_open_row(k, row);
-        }
-        changed
-    }
-
-    /// Whether tooltip `l` shows: the pointer is over the box it is for.
-    pub(super) fn tooltip_shown(&self, l: &Layer) -> bool {
-        if l.list.is_some() {
-            let mut layers = self.view.meta().layers.iter();
-            let k = layers.position(|x| x.boxes == l.boxes);
-            return k.is_some_and(|k| self.view.open_row(k).is_some());
-        }
-        l.hover
-            .is_some_and(|host| self.hit(host, self.cursor) && self.reachable(host))
     }
 
     /// Whether label `i` is not in a tooltip that is closed now.

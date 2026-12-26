@@ -6,6 +6,7 @@
 <import src="ruvi:kit/overlays/dialog" />
 <import src="ruvi:kit/overlays/drawer" />
 <import src="ruvi:kit/overlays/menu" />
+<import src="ruvi:kit/overlays/submenu" />
 <import src="ruvi:kit/overlays/menu-item" />
 <import src="ruvi:kit/overlays/btn-dropdown" />
 <import src="ruvi:kit/overlays/select" />

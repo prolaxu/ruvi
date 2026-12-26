@@ -6,7 +6,7 @@ use super::*;
 use std::time::Duration;
 
 /// How far a finger moves before it is no tap any more, in logical pixels.
-const SLOP: f32 = 10.0;
+pub(super) const SLOP: f32 = 10.0;
 /// How long a finger is held still to be a right click.
 pub(crate) const LONG_PRESS: Duration = Duration::from_millis(500);
 /// The fastest it throws the page, in pixels a second: one that is reported
@@ -49,6 +49,8 @@ enum Does {
         area: Option<usize>,
         sideways: bool,
     },
+    /// A `@pan` or `@swipe`.
+    Gesture,
     /// Nothing any more: it moved where nothing scrolls, or was held.
     Nothing,
 }
@@ -71,6 +73,7 @@ impl<V: View> Engine<V> {
         let mut f = self.finger.take_if(|f| f.id == id)?;
         match phase {
             Phase::Lost => {
+                self.end_gesture(now, true);
                 self.unpress();
                 self.lift();
                 None
@@ -79,11 +82,15 @@ impl<V: View> Engine<V> {
                 let out = match f.does {
                     Does::Tap { late, .. } => {
                         if late {
-                            self.pointer_pressed(now, fonts);
+                            self.press_down(now, fonts);
                         }
-                        self.pointer_released()
+                        self.pointer_released(now)
                     }
-                    Does::Drag => self.pointer_released(),
+                    Does::Drag => self.pointer_released(now),
+                    Does::Gesture => {
+                        self.end_gesture(now, false);
+                        None
+                    }
                     Does::Scroll { area, .. } => {
                         if now.saturating_duration_since(f.last) < REST {
                             self.scroller(area).throw(f.speed);
@@ -111,6 +118,8 @@ impl<V: View> Engine<V> {
         now: Instant,
         fonts: &mut dyn Fonts,
     ) -> Option<Event<'static>> {
+        self.tips.touching = true;
+        self.tips.held = None;
         self.cursor = at;
         // On something that moves by itself, it only stops that.
         let mut does = None;
@@ -123,13 +132,14 @@ impl<V: View> Engine<V> {
         }
         let mut out = None;
         let does = does.unwrap_or_else(|| {
-            out = self.pointer_moved(at, fonts);
+            out = self.pointer_moved(at, now, fonts);
             let on = self.interactive_at(at);
             let it = on.map(|k| &self.view.meta().interactive[k]);
             let (edit, drag) = it.map_or((false, false), |i| (i.edit, i.drag));
             if !edit {
-                self.pointer_pressed(now, fonts);
+                self.press_down(now, fonts);
             }
+            self.begin_gesture(now);
             match drag {
                 true => Does::Drag,
                 false => Does::Tap {
@@ -159,13 +169,21 @@ impl<V: View> Engine<V> {
     ) -> Option<Event<'static>> {
         let was = std::mem::replace(&mut f.at, at);
         if f.does == Does::Drag {
-            return self.pointer_moved(at, fonts);
+            return self.pointer_moved(at, now, fonts);
+        }
+        if f.does == Does::Gesture {
+            self.move_gesture(at, now);
+            return None;
         }
         // The page goes with the finger, so it scrolls the other way.
         let mut by = (was.0 - at.0, was.1 - at.1);
         if let Does::Tap { .. } = f.does {
             let far = (f.from.0 - at.0, f.from.1 - at.1);
             if far.0.hypot(far.1) < SLOP {
+                return None;
+            }
+            if self.repeats() {
+                self.cursor = at;
                 return None;
             }
             self.unpress();
@@ -176,6 +194,14 @@ impl<V: View> Engine<V> {
             let area = self.area_for_wheel(along, sideways);
             let page =
                 !sideways && self.scroll.can_scroll() && self.top_layer().is_none_or(|l| !l.fixed);
+            if self.claim_gesture((-far.0, -far.1), SLOP, area) {
+                f.does = Does::Gesture;
+                self.lift();
+                self.move_gesture(at, now);
+                return None;
+            }
+            self.gesture = None;
+            self.scroll_tips();
             f.does = match area.is_some() || page {
                 true => Does::Scroll { area, sideways },
                 false => Does::Nothing,
@@ -213,12 +239,9 @@ impl<V: View> Engine<V> {
         f.does = Does::Tap { late, asked: true };
         self.cursor = f.at;
         self.hover_dirty = true;
-        if self.context_pressed() {
-            self.unpress();
-            if let Some(f) = &mut self.finger {
-                f.does = Does::Nothing;
-            }
-            self.redraw = true;
+        if self.context_pressed() || self.hold_tip() {
+            self.gesture = None;
+            self.held_still();
         }
         None
     }
@@ -227,6 +250,14 @@ impl<V: View> Engine<V> {
         match area {
             Some(k) => &mut self.areas[k],
             None => &mut self.scroll,
+        }
+    }
+
+    /// The press was a `@hold`.
+    pub(super) fn held_still(&mut self) {
+        self.unpress();
+        if let Some(f) = &mut self.finger {
+            f.does = Does::Nothing;
         }
     }
 
@@ -245,5 +276,6 @@ impl<V: View> Engine<V> {
     /// tooltip.
     fn lift(&mut self) {
         self.pointer_left();
+        self.tips.touching = false;
     }
 }

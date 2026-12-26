@@ -5,6 +5,7 @@ page!(dialog, "dialog");
 page!(drawer, "drawer");
 page!(menu, "menu");
 page!(menu_item, "menu-item");
+page!(submenu, "submenu");
 page!(btn_dropdown, "btn-dropdown");
 page!(select, "select");
 page!(select_option, "select-option");
@@ -79,6 +80,31 @@ fn menu_item() {
     assert_eq!(label(&s, "Delete").color, menu_item::colors::NEGATIVE);
     s.click("Rename");
     assert_eq!(s.ui().page.renamed, 1);
+}
+
+#[test]
+fn an_item_with_a_menu() {
+    let mut s = menu_item::screen();
+    s.ui_mut().page.more = true;
+    s.update();
+    s.click("More");
+    s.click("First");
+    assert_eq!(s.ui().page.renamed, 1);
+    assert!(s.shows("Second"), "auto-close");
+    let list = around(&s, "First").rect;
+    assert!(list[1] > 0.0 && s.place_of("Second").is_none_or(|r| r.h < 30.0));
+}
+
+#[test]
+fn submenu() {
+    let mut s = submenu::screen();
+    s.click("More");
+    s.click("Pick");
+    assert!(!s.shows("Pick"));
+    s.click("Stay");
+    s.click("Again");
+    s.click("Again");
+    assert_eq!(s.ui().page.picked, 3);
 }
 
 #[test]
@@ -444,7 +470,8 @@ fn a_context_menu_that_stays_open() {
     assert_eq!((s.ui().page.cut, s.ui().page.long), (10, true));
     assert!(s.ui().boxes().iter().any(|b| b.rect[3] == 120.0));
     s.press(NamedKey::Escape);
-    assert!(!s.ui().page.long);
+    s.click_at(990.0, 790.0);
+    assert!(s.ui().page.long, "persistent");
 }
 
 #[test]
@@ -458,6 +485,32 @@ fn a_persistent_popover() {
     let list = |b: &&BoxInstance| b.rect[3] == 100.0;
     let list = s.ui().boxes().iter().find(list).expect("max-height").rect;
     assert!(list[2] >= 280.0 && near(list[0] + list[2], host[0] + host[2]));
+}
+
+#[test]
+fn a_tooltip_at_its_anchor() {
+    let mut s = tooltip::screen();
+    s.ui_mut().page.more = true;
+    s.update();
+    s.hover("Below");
+    let (host, tip) = (by_id(&s, "below")[0].rect, around(&s, "Down there").rect);
+    assert!(tip[1] > host[1] + host[3], "below");
+    assert!(
+        near(tip[0] + tip[2], host[0] + host[2]),
+        "in line at the right"
+    );
+    s.hover("Beside");
+    let (host, tip) = (by_id(&s, "beside")[0].rect, around(&s, "Over there").rect);
+    assert!(tip[0] > host[0] + host[2]);
+    s.point_at(990.0, 790.0);
+    s.hover("Slow");
+    assert!(!s.shows("At last"));
+    s.wait(0.5);
+    assert!(s.shows("At last"));
+    s.point_at(990.0, 790.0);
+    assert!(s.shows("At last"));
+    s.wait(0.3);
+    assert!(!s.shows("At last"));
 }
 
 #[test]

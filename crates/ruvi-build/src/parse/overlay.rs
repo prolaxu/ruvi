@@ -61,7 +61,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 "backdrop",
                 "@close",
                 "auto-close",
+                "submenu",
                 "hover",
+                "delay",
+                "hide-delay",
                 "passive",
                 "timeout",
                 "align",
@@ -78,8 +81,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
             .contains(&base)
                 || ARIA_ATTRS.contains(&base);
             if !ok {
-                return Err(self.err(node, format!("unknown attribute '{}' on <overlay>; it takes v-if, position, align, offset, fit, backdrop, @close, persistent, no-esc-dismiss, backdrop-submits, no-backdrop-dismiss, auto-close, timeout, passive, hover, role and aria-label", a.name)));
+                return Err(self.err(node, format!("unknown attribute '{}' on <overlay>; it takes v-if, position, align, offset, fit, backdrop, @close, persistent, no-esc-dismiss, backdrop-submits, no-backdrop-dismiss, auto-close, submenu, timeout, passive, hover, delay, hide-delay, role and aria-label", a.name)));
             }
+        }
+        if self.has(node, "v-if") && self.cond(node, "v-if")? == Expr::Bool(false) {
+            return Ok(()); // it never opens
         }
         let place = match self.raw(node, "position").as_deref().unwrap_or("center") {
             "center" => Place::Center,
@@ -133,6 +139,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if hover && (!anchored || self.has(node, "@close") || auto) {
             return Err(self.err(node, "a hover overlay (a tooltip) is placed at its parent, like position=\"anchor\" or \"anchor-top\", and has no @close or auto-close"));
         }
+        let mut delay = [0; 2];
+        for (ms, key) in delay.iter_mut().zip(["delay", "hide-delay"]) {
+            if !hover && self.has(node, key) {
+                return Err(self.err(node, format!("{key} is for a hover overlay (a tooltip)")));
+            }
+            *ms = self
+                .attr_number(node, key)?
+                .map_or(0, |n| n.max(0.0) as u32);
+        }
         // A toast: only what it shows takes clicks.
         // So are suggestions: typing goes on under them.
         let passive = self.fixed_flag(node, "passive")? || place == Place::Caret;
@@ -151,15 +166,26 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if anchor.is_some_and(|a| copied && a < self.row_box) {
             return Err(self.err(node, "position=\"anchor\" places it under its parent, which must draw: put it in a <box>, inside the same v-for row"));
         }
-        let show = if self.has(node, "v-if") {
+        let mut show = if self.has(node, "v-if") {
             Some(self.cond(node, "v-if")?)
         } else {
             None
         };
-        let close = match self.raw(node, "@close") {
+        let mut close = match self.raw(node, "@close") {
             Some(src) => Some(self.action(node, "@close", &src)?),
             None => None,
         };
+        let submenu = self.raw(node, "submenu");
+        if let Some(var) = &submenu {
+            if !anchored || hover || passive || show.is_some() || close.is_some() {
+                return Err(self.err(node, "submenu=\"open\" names the variable that says whether the menu of an item is open; it opens beside that item, position=\"anchor-right\", and has no v-if or @close of its own"));
+            }
+            let open = self.expr_src(node, "submenu", var, VarType::Bool)?;
+            let opens = self.action(node, "submenu", &format!("{var} = true"))?;
+            close = Some(self.action(node, "submenu", &format!("{var} = false"))?);
+            self.opens_submenu(node, anchor.expect("anchored"), &open, opens)?;
+            show = Some(open);
+        }
         let timeout = match self.attr_number(node, "timeout")? {
             Some(t) if t > 0.0 && close.is_none() => {
                 return Err(self.err(node, "timeout needs @close, to know how to close it"));
@@ -188,6 +214,21 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 "an <overlay> holds exactly one element: what it shows",
             ));
         };
+        let mut beside = match &close {
+            Some(c) => Some(self.unless(node, c, &["persistent", "no-backdrop-dismiss"])?),
+            None => None,
+        };
+        if let Some(beside) = beside.as_mut().filter(|_| submenu.is_some()) {
+            // A click beside it is one beside the menus it is in, too.
+            for c in self.closing.iter().rev() {
+                beside.steps.extend(c.beside.steps.iter().cloned());
+                if !c.submenu {
+                    break;
+                }
+            }
+            beside.row |= self.per_row(&beside.steps);
+            beside.id = self.handler_id();
+        }
         // One for all rows, not a copy in each.
         let around = copied.then(|| self.set_apart());
         let (b0, t0) = (self.boxes.len(), self.texts.len());
@@ -208,21 +249,21 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 boxes: (b0, b0 + 1),
                 texts: (t0, t0),
             }),
-            action: match &close {
-                Some(c) if !passive => {
-                    Some(self.unless(node, c, &["persistent", "no-backdrop-dismiss"])?)
-                }
-                _ => None,
-            },
+            action: beside.clone().filter(|_| !passive),
             aria: self.aria(node)?,
             origin: self.origin,
             ..GenBox::default()
         });
-        if auto {
-            let Some(c) = &close else {
-                return Err(self.err(node, "auto-close needs @close, to know how to close it"));
-            };
-            self.auto_close.push(c.clone());
+        if auto && close.is_none() {
+            return Err(self.err(node, "auto-close needs @close, to know how to close it"));
+        }
+        let closes = beside.is_some();
+        if let Some(beside) = beside {
+            self.closing.push(Closing {
+                inside: close.clone().filter(|_| auto),
+                beside,
+                submenu: submenu.is_some(),
+            });
         }
         let flow = Flow::PLAIN;
         // A menu in a joined group keeps its own corners.
@@ -233,8 +274,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let r = self.node(content, None, flow);
         let field = std::mem::replace(&mut self.autofocus, page_focus);
         self.child_radius = joined;
-        if auto {
-            self.auto_close.pop();
+        if closes {
+            self.closing.pop();
         }
         let content = r?;
         if self.has(node, "backdrop-submits") {
@@ -263,12 +304,49 @@ impl<'a, 'input> Ctx<'a, 'input> {
             fit,
             focus: focus.map(|i| b0 + i),
             hover,
+            delay: delay.into(),
             passive,
             auto_close: auto,
+            submenu: submenu.is_some(),
             timeout,
         });
         if let Some(around) = around {
             self.go_back(around);
+        }
+        Ok(())
+    }
+
+    /// Box `b` is an item that opens a menu of its own: with a click, and the
+    /// engine does the same when the pointer rests on it. While that is
+    /// `open`, it looks as if the pointer were on it.
+    fn opens_submenu(
+        &mut self,
+        node: XNode,
+        b: usize,
+        open: &Expr,
+        opens: Action,
+    ) -> Result<(), Error> {
+        let item = &mut self.boxes[b];
+        if item.action.is_some() {
+            return Err(self.err(node, "a click on an item with a submenu opens that, so the item has no @click; the items in the submenu do"));
+        }
+        let Some((hover, _)) = item
+            .interact
+            .as_ref()
+            .map(|i| i.hover_bg.unwrap_or(item.bg))
+        else {
+            return Err(self.err(node, "submenu goes in an element that reacts to the pointer, like one with hover:bg-surface-2"));
+        };
+        item.action = Some(opens);
+        let own = item.bind_bg.take().unwrap_or(Expr::Color(item.bg.0));
+        item.bind_bg = Some(Expr::If(
+            Box::new(open.clone()),
+            Box::new(Expr::Color(hover)),
+            Box::new(own),
+        ));
+        let aria = item.aria.get_or_insert_with(Default::default);
+        if !aria.fields.iter().any(|(f, ..)| *f == "expanded") {
+            aria.fields.push(("expanded", VarType::Bool, open.clone()));
         }
         Ok(())
     }

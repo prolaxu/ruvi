@@ -11,6 +11,7 @@
 - An attribute that can't differ between window widths is an error with `md:` and the like.
 - `mx-auto` and `m-auto` are real automatic margins.
 - `View::set_scrolled` takes both axes.
+- A long press with a finger on something with a tooltip shows that, and is no click any more. A short tap doesn't show it, and a click hides it until the pointer has left.
 - `<select error-message>` and `hint` keep the room for a line under the field also while they are empty, as the other fields do.
 - In light mode, the default `thumb-color` of a slider is the brand color.
 
@@ -37,6 +38,8 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - **Slider, range**: `vertical` ones, `reverse` sliders, `drag-range`, `min-range`, `max-range`; marks (`markers`, `marker-labels`, `marks`), `label-always`, and `:snap="false"` for a knob that follows the pointer.
 - **Date, time**: `min`, `max`, the first day of the week, arrow keys, seconds. Dates with `range`, `multiple`, `today-btn`, marked days (`events`), and months and years to choose from; times with AM and PM (`:format24h="false"`) and `now-btn`.
 - **Overlays**: `persistent`, sides and alignment, `maximized` and `seamless` dialogs; menus with Home, End and typed letters; messages with an `action` that wait while you point at them.
+- **Menus in menus**: `<menu-item label="Share"><template #menu>...</template></menu-item>`, by mouse, finger and keyboard; `submenu` on an `<overlay>` of your own. `persistent` on `<context-menu>`, and the arrow keys in menus with `:auto-close="false"`.
+- **Tooltips** show for the keyboard too, and after a long press with a finger; `delay`, `hide-delay` and `anchor`. A click, Escape, typing and scrolling take them away.
 - **Tabs, steps, breadcrumbs, pagination**: vertical, dense and scrolling tabs; page numbers; steps with content, captions and errors.
 - **Tables**: `dense`, `separator`, `wrap-cells`, `loading`, and `min-width`, from which they scroll sideways.
 - New: **data-table**, rows and columns from the store: sorted by a click or a key, filtered, and in pages, or all of 10,000 rows with `virtual-scroll`. The columns are `ruvi::Column`s. Its rows are cards on a phone (`grid-below`), and its head and first column can stay (`sticky-header`, `sticky-column`). Rows open (`#expand`), the user chooses the columns (`column-chooser`), and a server can have the rows (`rows-number`, `@request`). Your list is neither copied nor reordered. Rows can be picked, one or many, all of a page, and with Shift a range. With slots for cells, heads, rows, the top, the bottom, no rows and loading.
@@ -51,6 +54,7 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - New: **page-sticky**, **page-scroller** (back to the top) and **bar**.
 - **Grid**: `col-start-*`, `order-*`, `row-span-*`, `grid-cols-[200px_1fr]`, rows and columns in reverse.
 - **Classes**: single corners, dashed and dotted borders, `divide-*`, `ring-*`, `tracking-*`, `z-*`, `sticky`, `fixed`, `translate-*`, `scale-*`, `cursor-*`, `max-md:`, `min-[900px]:`, `landscape:` and `portrait:`.
+- **Gestures** on any box, by finger and by mouse: `@swipe`, `@pan` (`.horizontal`, `.down` and the like for one way only), `@hold` and `@click.repeat`. The first few pixels decide between them and scrolling. [More](docs/guide.md#gestures)
 - **Events**: `@scroll`, `@resize`, `@visible`, `@mouseenter` and `@mouseleave`; `ruvi::scroll_to(id, y)` and `ruvi::scroll_around(y)` for stores.
 - [Layout and grid](docs/layout-grid.md) explains all of it, with live examples.
 
@@ -108,6 +112,8 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 
 ### Fixed
 
+- What opens beside its parent opens below it where neither side has room, and not over it.
+- A menu in a row of a list whose items have roles failed to compile when nothing else in the rows had one.
 - `<scroll class="flex-1">` in a column works, as the docs said, and a `<scroll sideways>` needs no height.
 - The bar of a `<scroll sideways>` as tall as its content lay over the last line. It has 10 pixels of its own below now, while there is something to scroll.
 - The items of a `v-for` side by side share the row by their widths when only some of them have one.

@@ -28,6 +28,12 @@ pub struct OverlaysPage {
                 <btn id="open_menu" label="Menu" flat @click="menu = true" />
                 <menu v-model="menu">
                     <menu-item label="Rename" icon="edit" caption="F2" />
+                    <menu-item label="Share" icon="send">
+                        <template #menu>
+                            <menu-item label="By mail" />
+                            <menu-item label="As a link" />
+                        </template>
+                    </menu-item>
                     <menu-item id="menu_delete" label="Delete" color="negative" @click="deleted += 1" />
                 </menu>
             </box>

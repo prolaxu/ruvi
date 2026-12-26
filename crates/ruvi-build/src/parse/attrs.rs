@@ -657,7 +657,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
         for a in self.attrs_of(node).iter() {
             let name = a.name.as_str();
             let base = name.strip_prefix(':').unwrap_or(name);
+            let gesture = gesture(base).filter(|_| allowed.contains(&"@wheel"));
+            if let Some(Err(m)) = &gesture {
+                return Err(self.err(node, m.clone()));
+            }
             let known = allowed.contains(&base)
+                || gesture.is_some()
                 || (base.starts_with("@keydown.") && allowed.contains(&"@click"));
             if !known {
                 if let Some(m) = base.strip_prefix("v-model.") {
@@ -1352,7 +1357,7 @@ fn pick(c: &Expr, a: [Expr; 4], b: [Expr; 4]) -> [Expr; 4] {
 
 /// Whether a layout element takes this attribute (so it can fall through).
 pub(super) fn is_element_attr(name: &str) -> bool {
-    element_attrs().any(|a| a == name) || name.starts_with("@keydown.")
+    element_attrs().any(|a| a == name) || name.starts_with("@keydown.") || gesture(name).is_some()
 }
 
 pub(super) fn element_attrs() -> impl Iterator<Item = &'static str> {
@@ -1364,6 +1369,7 @@ pub(super) fn element_attrs() -> impl Iterator<Item = &'static str> {
         INPUT_ATTRS,
         INTERACTION_ATTRS,
         WATCH_ATTRS,
+        GESTURE_ATTRS,
     ];
     all.into_iter().flatten().copied()
 }

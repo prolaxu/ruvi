@@ -107,6 +107,7 @@ const MODULES: &[(&str, &str)] = modules![
     "kit/overlays/dialog",
     "kit/overlays/drawer",
     "kit/overlays/menu",
+    "kit/overlays/submenu",
     "kit/overlays/menu-item",
     "kit/overlays/btn-dropdown",
     "kit/overlays/select",

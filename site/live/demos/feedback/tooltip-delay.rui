@@ -1,0 +1,14 @@
+<import src="ruvi:kit" />
+
+<template title="When it shows" height="190">
+    <row class="p-6 pt-16 gap-4 flex-wrap">
+        <box class="w-fit">
+            <btn outline label="At once" />
+            <tooltip anchor="top middle" text="No delay" />
+        </box>
+        <box class="w-fit">
+            <btn outline label="After a moment" />
+            <tooltip anchor="top middle" delay="600" hide-delay="200" text="600 ms, and 200 more to go" />
+        </box>
+    </row>
+</template>

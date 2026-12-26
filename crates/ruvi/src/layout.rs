@@ -784,7 +784,11 @@ pub fn place(
     };
     let beside = |meant: bool| {
         let (near, far) = (anchor[0] - gap, anchor[0] + anchor[2] + gap);
-        let x = match before(meant, near - side - EDGE, side + ww - EDGE - far, w) {
+        let (room, other) = (near - side - EDGE, side + ww - EDGE - far);
+        if w > room && w > other {
+            return above(false); // on a phone
+        }
+        let x = match before(meant, room, other, w) {
             true => near - w,
             false => far,
         };
