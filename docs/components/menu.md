@@ -20,6 +20,8 @@ An item with a `#menu` has no `@click`: a click opens its menu.
 
 `above` opens it over its parent, `align` puts it in line with another side, `offset` is the space between the two and `fit` makes it at least as wide. `persistent` keeps it open after a click outside and Esc.
 
+`@open` and `@close` run when it came and when it went, whatever did that.
+
 ## API
 
 [API: menu](../../crates/ruvi-build/kit/overlays/menu.rui)

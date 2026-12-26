@@ -329,3 +329,17 @@ fn how_a_step_is_doing() {
     assert_eq!(s.ui().page.at, 10);
     assert!(s.shows("Inside"));
 }
+
+#[test]
+fn the_page_shown_can_be_read_under_the_pointer() {
+    let mut s = pages(2, 20);
+    let r = by_id(&s, "numbers")[0].bounds();
+    let mut all = s.labels().iter();
+    let two = all.find(|t| &*t.text == "2" && r.contains(t.x, t.y));
+    let (x, y) = two.map(|t| (t.x + 1.0, t.y + 8.0)).expect("its button");
+    s.point_at(x, y);
+    s.wait(1.0);
+    let mut all = s.drawn().iter().rev();
+    let on = all.find(|b| b.bounds().contains(x, y) && b.bg_color_start[3] > 0.0);
+    assert_eq!(on.unwrap().bg_color_start, pagination::colors::NEGATIVE);
+}

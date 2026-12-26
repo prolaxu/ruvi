@@ -94,7 +94,7 @@ pub use kit::{
 };
 pub use meta::{
     Animate, ClipBox, Effect, How, Interactive, Layer, Lift, ListMeta, Meta, Pointing, Raised,
-    ScrollArea, Shadow, Stay, Watch, Watches,
+    ScrollArea, Shadow, Side, Stay, Watch, Watches,
 };
 pub use render::{
     BoxInstance, Highlight, ImageMeta, ImageSrc, Look, Rect, TextLabel, ITALIC, LINE, MONO,

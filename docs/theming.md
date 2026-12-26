@@ -135,7 +135,7 @@ All windows change at once. `set` replaces what an earlier `set` said, so give i
 
 `ruvi::words::ENGLISH` has them all:
 
-- **Buttons**: `ok`, `cancel`, `close`, `clear`, `set`, `more`, `remove`, `search`, `loading`.
+- **Buttons**: `ok`, `cancel`, `close`, `clear`, `set`, `more`, `remove`, `search`, `loading`, `refresh`.
 - **Fields**: `required`, `min_length`, `max_length`, `min`, `max`, `between`, `number`, `integer`, `email`, `url`, `date`, `time`, `hex_color`, `pattern`, `same`; these are the messages of the [rules](components/form.md#rules).
 - **Date and time**: `months`, `weekdays`, `date_format`, `previous_year`, `previous_month`, `next_month`, `next_year`, `hour`, `minute`, `second`.
 - **Tables**: `rows_per_page`, `all_rows`, `rows_of`, `rows`, `no_data`, `no_results`, `rows_picked`, `sort_by`, `columns`.

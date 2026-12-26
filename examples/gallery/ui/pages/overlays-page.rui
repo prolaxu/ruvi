@@ -6,8 +6,14 @@
 pub struct OverlaysPage {
     pub dialog: bool,
     pub drawer: bool,
+    pub sheet: bool,
+    pub grid: bool,
     pub menu: bool,
     pub saved: bool,
+    pub copies: u32,
+    pub sync: bool,
+    #[ruvi(default = "ongoing")]
+    pub how: String,
     pub ask: bool,
     pub filter: bool,
     pub context: bool,
@@ -24,6 +30,8 @@ pub struct OverlaysPage {
         <row class="gap-2 flex-wrap items-center">
             <btn id="open_dialog" label="Dialog" @click="dialog = true" />
             <btn label="Drawer" outline @click="drawer = true" />
+            <btn label="Bottom sheet" outline @click="sheet = true" />
+            <btn label="Grid" outline @click="grid = true" />
             <box class="w-fit">
                 <btn id="open_menu" label="Menu" flat @click="menu = true" />
                 <menu v-model="menu">
@@ -45,6 +53,8 @@ pub struct OverlaysPage {
                 <btn label="Notify" color="positive" @click="saved = true" />
                 <tooltip text="Shows a message in the corner" />
             </box>
+            <btn label="Copy" flat @click="copies += 1" />
+            <btn :label="sync && how == 'ongoing' ? 'Finish' : 'Sync'" flat @click="how = sync && how == 'ongoing' ? 'positive' : 'ongoing'; sync = true" />
             <box class="w-fit">
                 <btn label="Popover" outline @click="filter = true" />
                 <popover v-model="filter">
@@ -82,12 +92,27 @@ pub struct OverlaysPage {
                 </card-actions>
             </card>
         </dialog>
-        <drawer v-model="drawer">
+        <drawer v-model="drawer" swipe-open>
             <item-label header label="MENU" />
             <item clickable active><item-section><item-label label="Home" /></item-section></item>
             <item clickable><item-section><item-label label="Settings" /></item-section></item>
         </drawer>
+        <bottom-sheet v-model="sheet" title="Shopping list" message="Changed today">
+            <bottom-sheet-item label="Rename" icon="edit" @click="saved = true" />
+            <bottom-sheet-item label="Share" icon="send" caption="With Ann and Bob" @click="saved = true" />
+            <separator />
+            <bottom-sheet-item label="Delete" icon="delete" color="negative" @click="deleted += 1" />
+        </bottom-sheet>
+        <bottom-sheet v-model="grid" grid>
+            <bottom-sheet-item label="Picture" icon="image" @click="saved = true" />
+            <bottom-sheet-item label="File" icon="file" @click="saved = true" />
+            <bottom-sheet-item label="Place" icon="map" @click="saved = true" />
+            <bottom-sheet-item label="Date" icon="calendar" @click="saved = true" />
+            <bottom-sheet-item label="Person" icon="person" @click="saved = true" />
+        </bottom-sheet>
         <notify v-model="saved" message="Saved" caption="Your changes are safe" color="positive" />
+        <notify v-model:count="copies" message="Copied" position="bottom" progress />
+        <notify v-model="sync" :type="how" :message="how == 'ongoing' ? 'Syncing' : 'All is synced'" position="bottom" progress />
         <confirm v-model="ask" title="Delete everything?" message="This can't be undone." ok="Delete"
                  color="negative" @ok="deleted += 1" />
     </section>

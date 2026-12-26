@@ -17,8 +17,6 @@ impl<'a, 'input> Ctx<'a, 'input> {
             for a in [
                 "@submit",
                 "@change",
-                "@focus",
-                "@blur",
                 "maxlength",
                 "autofocus",
                 "multiline",

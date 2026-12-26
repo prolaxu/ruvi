@@ -20,6 +20,8 @@ struct Tip {
     shut: Option<usize>,
     /// When `want` and `shown` began to differ.
     since: Option<Instant>,
+    /// The state wants it to show.
+    pinned: bool,
 }
 
 /// All of them.
@@ -78,6 +80,7 @@ impl<V: View> Engine<V> {
             let k = self.tips.all[n].0;
             let l = &meta.layers[k];
             let len = l.host.1 - l.host.0;
+            self.tips.all[n].1.pinned = l.pins && self.view.pinned(k);
             let held = self.tips.held.filter(|h| h.0 == k).map(|h| h.1);
             let over = |i: usize| points && self.hit(i, self.cursor) && self.reachable(i);
             let in_it = |i: usize| {
@@ -92,6 +95,7 @@ impl<V: View> Engine<V> {
                 tip.shut = None;
             }
             let want = want.filter(|_| tip.shut.is_none());
+            let want = want.or(l.hover.filter(|_| tip.pinned));
             if want != tip.want {
                 (tip.want, tip.since) = (want, None);
             }
@@ -167,7 +171,10 @@ impl<V: View> Engine<V> {
         }
         let focus = self.motion.focus.filter(|_| self.motion.focus_visible);
         let focus = focus.map(|k| self.view.meta().interactive[k].index);
-        if focus != self.tips.focus {
+        let layers = self.view.meta().layers;
+        let mut all = self.tips.all.iter();
+        let pin = all.any(|(k, t)| layers[*k].pins && self.view.pinned(*k) != t.pinned);
+        if focus != self.tips.focus || pin {
             self.look_for_tips();
         }
         let due = self.show_tips(Some(now));
@@ -178,7 +185,7 @@ impl<V: View> Engine<V> {
     /// keyboard has left their host.
     pub(super) fn shut_tips(&mut self) {
         self.tips.held = None;
-        for (_, tip) in &mut self.tips.all {
+        for (_, tip) in self.tips.all.iter_mut().filter(|(_, t)| !t.pinned) {
             tip.shut = tip.want.or(tip.shut).or(tip.shown);
             tip.want = None;
         }

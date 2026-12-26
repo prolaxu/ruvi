@@ -328,6 +328,8 @@ pub(super) const WATCH_ATTRS: &[&str] = &[
     "@drop-files",
     "@drag-files",
     "@wheel",
+    "@focus",
+    "@blur",
 ];
 /// Events for what a finger or the mouse does with an element. `@pan` and
 /// `@swipe` may say which ways, `@hold` how long.
@@ -372,6 +374,11 @@ pub(super) fn gesture(name: &str) -> Option<Result<String, String>> {
     let Some(how) = how else {
         return Some(Ok(format!("{what}(15)")));
     };
+    // `ruvi::Watches::EDGE`.
+    let (how, edge) = match how.strip_suffix(".edge") {
+        Some(way) if base == "@pan" => (way, 16),
+        _ => (how, 0),
+    };
     let way = WAYS.iter().find(|(w, _)| *w == how);
     let wrong = || {
         let all: Vec<_> = WAYS.iter().map(|(w, _)| format!("{base}.{w}")).collect();
@@ -380,7 +387,10 @@ pub(super) fn gesture(name: &str) -> Option<Result<String, String>> {
             all.join(", ")
         )
     };
-    Some(way.map(|(_, w)| format!("{what}({w})")).ok_or_else(wrong))
+    Some(
+        way.map(|(_, w)| format!("{what}({})", w + edge))
+            .ok_or_else(wrong),
+    )
 }
 /// The pointer's shapes, as `winit::window::CursorIcon` has them.
 pub(super) const CURSORS: &[(&str, &str)] = &[

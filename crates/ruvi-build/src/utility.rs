@@ -766,7 +766,7 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
         ("h", n) => space(n).map(|v| ("height", num(v))),
         ("max", "h-screen") => Some(("max-height", "screen".into())),
         ("opacity", n) => opacity(n).map(|v| ("opacity", v)),
-        ("animate", a @ ("spin" | "pulse" | "none")) => Some(("animate", a.into())),
+        ("animate", a @ ("spin" | "pulse" | "timeout" | "none")) => Some(("animate", a.into())),
         ("overflow", o @ ("hidden" | "visible")) => Some(("overflow", o.into())),
         ("text", a @ ("center" | "left" | "right" | "justify")) => Some(("text-align", a.into())),
         ("underline", "") => Some(("underline", "true".into())),

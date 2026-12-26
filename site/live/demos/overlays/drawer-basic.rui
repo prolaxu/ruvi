@@ -12,7 +12,7 @@ pub struct Page {
     <row class="p-6 gap-3">
         <btn label="Menu" icon="menu" @click="page.left = true" />
         <btn label="Details" outline @click="page.right = true" />
-        <drawer v-model="page.left" width="220">
+        <drawer v-model="page.left" width="220" swipe-open>
             <list padding>
                 <item clickable @click="page.left = false"><item-label label="Inbox" /></item>
                 <item clickable @click="page.left = false"><item-label label="Settings" /></item>

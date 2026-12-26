@@ -20,10 +20,10 @@ const REPEAT_AFTER: Duration = Duration::from_millis(500);
 const REPEAT_EVERY: Duration = Duration::from_millis(80);
 
 /// The ways a gesture goes, as `Watches::Pan` and `Watches::Swipe` have them.
-const LEFT: u8 = 1;
-const RIGHT: u8 = 2;
-const UP: u8 = 4;
-const DOWN: u8 = 8;
+pub(super) const LEFT: u8 = 1;
+pub(super) const RIGHT: u8 = 2;
+pub(super) const UP: u8 = 4;
+pub(super) const DOWN: u8 = 8;
 
 /// A handler, and the row it was in when the gesture began: rows can move
 /// under a finger.
@@ -60,6 +60,8 @@ enum Does {
         told: Option<(f32, f32)>,
         slop: f32,
     },
+    /// A drawer or a sheet goes with the finger.
+    Slides,
 }
 
 /// The way of a movement, and that as `$event.direction` has it.
@@ -89,7 +91,8 @@ impl<V: View> Engine<V> {
     /// A press where the pointer is, which may become a gesture.
     pub(super) fn begin_gesture(&mut self, now: Instant) {
         self.gesture = None;
-        if !self.watch.gestures || self.dragging.is_some() {
+        let slides = self.view.meta().layers.iter().any(|l| l.side.is_some());
+        if !(self.watch.gestures || slides) || self.dragging.is_some() {
             return;
         }
         let hold = self.gesture_at(self.cursor, |w| matches!(w, Watches::Hold(_)));
@@ -108,14 +111,34 @@ impl<V: View> Engine<V> {
         });
     }
 
+    /// Whether what box `i` is in can still be scrolled so that it moves
+    /// `way`.
+    fn goes_on(&self, i: usize, way: u8) -> bool {
+        let sideways = way & (LEFT | RIGHT) != 0;
+        let scrolls = self.view.meta().scrolls;
+        let more = |s: &Scroll| match way {
+            LEFT | UP => s.offset < s.max() - 0.5,
+            _ => s.offset > 0.5,
+        };
+        let areas = self.areas_of(i);
+        let mut areas = areas.filter(|&k| scrolls[k].sideways == sideways);
+        areas.any(|k| more(&self.areas[k]))
+            || !sideways && !self.is_fixed(i) && self.scroll.can_scroll() && more(&self.scroll)
+    }
+
     /// The innermost element at `at` with a gesture that `is` it.
     fn gesture_at(&self, at: (f32, f32), is: impl Fn(Watches) -> bool) -> Option<On> {
+        self.gesture_on(at, |w, _| is(w))
+    }
+
+    /// The same, for what also depends on the element.
+    fn gesture_on(&self, at: (f32, f32), is: impl Fn(Watches, usize) -> bool) -> Option<On> {
         let meta = self.view.meta();
         let toast = self.toast_at(at);
         let cover = self.cover_at(at);
         let all = (0..self.watch.len()).map(|k| self.watch.place(k));
         let on = all.filter(|&(w, i)| {
-            is(meta.watches[w].what)
+            is(meta.watches[w].what, i)
                 && self.hit(i, at)
                 && !self.is_off(i)
                 && self.uncovered(i, cover)
@@ -164,8 +187,16 @@ impl<V: View> Engine<V> {
     ) -> bool {
         let Some(g) = &self.gesture else { return false };
         let (from, (way, _)) = (g.from, way(far));
-        let Some(on) = self.gesture_at(from, |w| w.goes(way)) else {
-            return false;
+        if self.pull_in(from, way) {
+            return true;
+        }
+        let at_edge = |w: Watches, i: usize| match w {
+            Watches::Pan(ways) if ways & Watches::EDGE != 0 => !self.goes_on(i, way),
+            _ => true,
+        };
+        let on = self.gesture_on(from, |w, i| w.goes(way) && at_edge(w, i));
+        let Some(on) = on else {
+            return self.push_out(way, slop, area);
         };
         let meta = self.view.meta();
         let place = |i: usize| self.groups.place(i);
@@ -226,8 +257,28 @@ impl<V: View> Engine<V> {
             self.motion.release();
             (self.press_target, self.selecting) = (None, false);
         }
-        self.tell_pan(false);
+        match self.gesture.as_ref().map(|g| (&g.does, g.from)) {
+            Some((Does::Slides, from)) => self.slide_by((at.0 - from.0, at.1 - from.1)),
+            _ => self.tell_pan(false),
+        }
         true
+    }
+
+    /// The boxes of the element that is panned now, if one is.
+    pub(super) fn panned(&self) -> std::ops::Range<usize> {
+        let does = self.gesture.as_ref().map(|g| &g.does);
+        let Some(Does::Moves { pan: Some(on), .. }) = does else {
+            return 0..0;
+        };
+        let w = &self.view.meta().watches[on.watch];
+        on.index..on.index + w.end - w.index
+    }
+
+    /// The press moves a drawer or a sheet from now on.
+    pub(super) fn slides_now(&mut self) {
+        if let Some(g) = &mut self.gesture {
+            g.does = Does::Slides;
+        }
     }
 
     /// Runs the `@pan` handler, if there is one.
@@ -282,6 +333,12 @@ impl<V: View> Engine<V> {
         };
         let on = match g.does {
             Does::Waits { next, .. } => return next.is_some(),
+            Does::Slides => {
+                let rested = now.saturating_duration_since(g.last) >= REST;
+                let speed = if lost || rested { (0.0, 0.0) } else { g.speed };
+                self.let_slide_go(speed);
+                return true;
+            }
             Does::Moves { on, .. } => on,
         };
         let (x, y) = (g.at.0 - g.from.0, g.at.1 - g.from.1);

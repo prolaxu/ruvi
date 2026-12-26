@@ -320,10 +320,41 @@ fn keys_effects_and_timeouts_are_checked() {
         ),
         (r#"<box opacity="2" />"#, "opacity is from 0 to 1"),
         (r#"<box class="animate-spin" />"#, "the box needs one"),
-        (r#"<box animate="bounce" />"#, "spin, pulse or none"),
+        (
+            r#"<box animate="bounce" />"#,
+            "spin, pulse, timeout or none",
+        ),
         (
             r#"<overlay timeout="3"><box /></overlay>"#,
             "timeout needs @close",
+        ),
+        (
+            r#"<overlay swipe v-if="sys.busy" @close="sys.count = 0"><box /></overlay>"#,
+            "swipe moves an overlay out of the window at its side",
+        ),
+        (
+            r#"<overlay swipe swipe-open position="left"><box /></overlay>"#,
+            "with a @close",
+        ),
+        (
+            r#"<overlay position="bottom" swipe-open @close="sys.count = 0"><box /></overlay>"#,
+            "swipe-open is for an overlay with position=\"left\"",
+        ),
+        (
+            r#"<overlay position="left" swipe-open @close="sys.reset"><box /></overlay>"#,
+            "swipe-open sets to true what @close sets to false",
+        ),
+        (
+            r#"<overlay position="left" pinned><box /></overlay>"#,
+            "pinned shows a hover overlay",
+        ),
+        (
+            r#"<overlay restart="3"><box /></overlay>"#,
+            "restart is for an overlay with a timeout",
+        ),
+        (
+            r#"<overlay timeout="-3"><box /></overlay>"#,
+            "timeout cannot be negative",
         ),
         (r#"<text class="opacity-50">x</text>"#, "opacity"),
     ];

@@ -73,6 +73,8 @@ Each has a page with examples. On [the website](https://prolaxu.github.io/ruvi/d
 
 - [List](components/list.md) Rows, ten thousand if need be.
 - [Infinite scroll](components/infinite-scroll.md) Gets more as you scroll to the end.
+- [Slide item](components/slide-item.md) Drag a row aside to do something with it.
+- [Pull to refresh](components/pull-to-refresh.md) Pull a list down for what is new.
 - [Expansion item](components/expansion-item.md) Opens to show more.
 - [Tree](components/tree.md) Folders and files.
 - [Table](components/table.md) Lines, picking rows, thousands of them.
@@ -102,6 +104,7 @@ Each has a page with examples. On [the website](https://prolaxu.github.io/ruvi/d
 
 - [Dialog](components/dialog.md) Something to do first.
 - [Confirm](components/confirm.md) Are you sure?
+- [Bottom sheet](components/bottom-sheet.md) Actions where a thumb reaches them.
 - [Drawer](components/drawer.md) Slides in from the side.
 - [Menu](components/menu.md) Opens under its parent.
 - [Context menu](components/context-menu.md) On a right click.

@@ -8,6 +8,10 @@ pub struct GesturesPage {
     pub pulled: f32,
     pub count: i32,
     pub said: String,
+    pub loading: bool,
+    pub fetched: u32,
+    pub read: bool,
+    pub thrown: u32,
 }
 
 impl GesturesPage {
@@ -24,6 +28,7 @@ impl GesturesPage {
 </rscript>
 
 <template>
+    <col class="gap-6">
     <section title="Gestures">
         <box class="h-28 w-full rounded-xl bg-surface border border-line items-center justify-center overflow-hidden cursor-grab"
              @pan.horizontal="pull($event.x, $event.end)" @swipe.horizontal="swiped($event.direction)">
@@ -43,4 +48,29 @@ impl GesturesPage {
             <text class="text-sm text-muted">{{ said }}</text>
         </row>
     </section>
+    <section title="Slide item">
+        <list bordered separator>
+            <slide-item left-icon="check" :left-label="read ? 'Unread' : 'Read'" right-icon="delete" right-label="Delete" @left="read = !read" @right="thrown += 1">
+                <item><item-section><item-label label="Drag this row to a side" /><item-label caption :label="(read ? 'Read' : 'Not read yet') + ', thrown away ' + thrown + ' times'" /></item-section></item>
+            </slide-item>
+            <slide-item right-color="$primary" right-icon="archive" right-label="Archive" @right="thrown += 1">
+                <item><item-section><item-label label="This one goes to the left only" /></item-section></item>
+            </slide-item>
+        </list>
+    </section>
+    <section title="Pull to refresh">
+        <scroll class="h-48 rounded-xl border border-line bg-surface">
+            <pull-to-refresh :loading="loading" @refresh="loading = true">
+                <list separator>
+                    <item v-for="n in 12"><item-label :label="'Message ' + n" /></item>
+                </list>
+            </pull-to-refresh>
+        </scroll>
+        <row class="gap-3 items-center">
+            <btn label="Refresh" icon="refresh" outline :loading="loading" @click="loading = true" />
+            <btn v-if="loading" flat label="Let it arrive" @click="loading = false; fetched += 1" />
+            <text class="text-sm text-muted">{{ 'Refreshed ' + fetched + ' times' }}</text>
+        </row>
+    </section>
+    </col>
 </template>

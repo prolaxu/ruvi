@@ -1,0 +1,57 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub mails: Vec<Mail>,
+    pub gone: Vec<Mail>,
+    pub said: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Mail {
+    pub id: u32,
+    pub from: String,
+    pub about: String,
+    pub read: bool,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let mail = |(id, (from, about)): (usize, (&str, &str))| Mail { id: id as u32, from: from.into(), about: about.into(), read: false };
+        let all = [("Ann", "Lunch on Friday?"), ("Bob", "The new drawings"), ("Library", "Two books are due"), ("Cleo", "Photos of the trip")];
+        self.mails = all.into_iter().enumerate().map(mail).collect();
+    }
+    pub fn turn(&mut self, i: usize) {
+        self.mails[i].read = !self.mails[i].read;
+    }
+    pub fn delete(&mut self, i: usize) {
+        let mail = self.mails.remove(i);
+        self.said = format!("Deleted the one from {}", mail.from);
+        self.gone = vec![mail];
+    }
+    pub fn undo(&mut self) {
+        self.mails.append(&mut self.gone);
+        self.said.clear();
+    }
+}
+</rscript>
+
+<template title="Drag a row to the side" height="400">
+    <col class="p-6 gap-3">
+        <list bordered separator>
+            <slide-item v-for="(m, i) in page.mails" :key="m.id" left-icon="check" :left-label="m.read ? 'Unread' : 'Read'" right-icon="delete" right-label="Delete"
+                        @left="page.turn(i)" @right="page.delete(i)">
+                <item>
+                    <item-section avatar><avatar :label="m.from" /></item-section>
+                    <item-section><item-label :label="m.from" /><item-label caption :label="m.about" /></item-section>
+                    <item-section side><badge v-if="!m.read" label="New" /></item-section>
+                </item>
+            </slide-item>
+        </list>
+        <row v-if="page.said != ''" class="gap-3 items-center">
+            <text class="text-sm text-muted">{{ page.said }}</text>
+            <btn flat dense label="Undo" @click="page.undo" />
+        </row>
+    </col>
+</template>

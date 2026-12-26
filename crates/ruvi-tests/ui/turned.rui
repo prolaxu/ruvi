@@ -1,0 +1,74 @@
+<!-- What overlays say: that they opened and closed, whatever did that, and how
+     long they stay, from state. -->
+<import src="ruvi:theme" />
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub one: bool,
+    pub two: bool,
+    pub said: Vec<String>,
+    pub secs: i32,
+    pub again: u32,
+    pub note: bool,
+    pub top: bool,
+    pub asked: u32,
+    pub busy: bool,
+    pub keep: bool,
+    #[ruvi(max = 4)]
+    pub rows: Vec<Row>,
+}
+#[derive(ruvi::Item)]
+pub struct Row {
+    pub name: String,
+    pub open: bool,
+    pub secs: f32,
+}
+impl Page {
+    pub fn init(&mut self) {
+        let row = |n: &str| Row { name: n.into(), open: false, secs: 0.0 };
+        self.rows = ["A", "B", "C"].map(row).into();
+        self.secs = 3;
+    }
+    pub fn leave(&mut self) {
+        self.asked += 1;
+        self.top = self.keep;
+    }
+    pub fn say(&mut self, what: &str) {
+        self.said.push(what.into());
+    }
+}
+</rscript>
+<template title="turned" width="800" height="600">
+    <col class="gap-4 p-4">
+        <!-- The second opens once the first has closed. -->
+        <overlay v-if="page.one" @close="page.one = false" @open="page.say('open one')" @closed="page.say('closed one'); page.two = true">
+            <box class="p-4 bg-surface"><text>One</text></box>
+        </overlay>
+        <overlay v-if="page.two" position="top" @close="page.two = false" @open="page.say('open two')" @closed="page.say('closed two')">
+            <box class="p-4 bg-surface"><text>Two</text></box>
+        </overlay>
+        <!-- One that goes up, if it may, and that can refuse. -->
+        <overlay v-if="page.top" position="top" :swipe="!page.busy" @close="page.leave">
+            <box id="top" class="w-80 h-40 bg-surface"><text>Top</text></box>
+        </overlay>
+        <box v-if="page.secs >= 0">
+            <overlay v-if="page.note" passive position="bottom" :timeout="page.secs" :restart="page.again" @close="page.note = false" @open="page.say('note')" @closed="page.say('no note')">
+                <box class="p-4 bg-surface"><text>Note</text></box>
+            </overlay>
+        </box>
+        <box v-for="r in page.rows" class="w-40 h-8 bg-surface" @click="r.open = true"><text>{{ r.name }}</text>
+            <overlay v-if="r.open" position="anchor" :timeout="r.secs" @close="r.open = false" @open="page.say('open ' + r.name)" @closed="page.say('closed ' + r.name)">
+                <box class="p-4 bg-surface"><text>{{ 'Row ' + r.name }}</text></box>
+            </overlay>
+        </box>
+        <row @focus="page.say('in')" @blur="page.say('out')">
+            <box id="left" class="w-40 h-8 bg-surface" @click="page.asked += 1" @focus="page.say('left')" @blur="page.say('not left')"><text>Left</text></box>
+            <box id="right" class="w-40 h-8 bg-surface" @click="page.asked += 1"><text>Right</text></box>
+        </row>
+        <box class="w-40 h-8 bg-surface"><text>Tip</text>
+            <overlay hover position="anchor-top" @open="page.say('tip')" @closed="page.say('no tip')">
+                <box class="p-1 bg-surface"><text>Hint</text></box>
+            </overlay>
+        </box>
+    </col>
+</template>

@@ -88,7 +88,7 @@ For the grid, order, automatic margins and the rest, use [classes](layout-grid.m
 | `opacity` | 0 to 1, or `opacity-50`: fades the box and all in it. Bound: `:opacity="on ? 1 : 0.5"`. |
 | `arc` | 0 to 1: draws only that part of a ring as wide as the `border`, clockwise from the top. Bound: `:arc="job.done"`. |
 | `arc-from`, `arc-back` | Where the `arc` starts, in turns from the top (`0.25` is the right), and that it goes on from there counterclockwise. |
-| `animate` | `pulse` fades the box out and in; `spin` turns its `arc`. As classes, `animate-pulse` and `animate-spin`; `animate-none` stops one. Only what is on screen is redrawn, and `RUVI_REDUCED_MOTION=1` keeps it still. |
+| `animate` | `pulse` fades the box out and in; `spin` turns its `arc`. As classes, `animate-pulse` and `animate-spin`; `animate-none` stops one. `timeout`, for a line in an `<overlay timeout>`, makes it as wide as there is time left. Only what is on screen is redrawn, and `RUVI_REDUCED_MOTION=1` keeps it still. |
 | `id` | snake_case. Clicks report it, Tab can focus it, and it generates a `BOX_<ID>` index. |
 | `class` | Name of a `<class>`. |
 
@@ -113,9 +113,10 @@ Any of these makes a box interactive:
 | `@hold`, `@hold.800` | Pressed for 600 ms without moving, or as many as it says, 100 to 10000. There is no click then. |
 | `@pan` | Dragged from anywhere in it. `$event.x` and `$event.y` are how many pixels from where it began, `$event.dx` and `$event.dy` since the last time, `$event.direction` is `'left'`, `'right'`, `'up'` or `'down'`. `$event.start` is true at the first and `$event.end` at the last; a handler without `$event.end` isn't run for that. |
 | `@swipe` | Flicked: at least 24 pixels, and still moving when it is let go. `$event.direction`, and `$event.x` and `$event.y`, how far it went. |
-
-`@pan` and `@swipe` can be for some ways only: `@pan.left`, `.right`, `.up`, `.down`, `.horizontal` and `.vertical`. More about them in [Gestures](guide.md#gestures).
+| `@focus`, `@blur` | When the keyboard comes to it or to something in it, and when it leaves: to show something then, as `@mouseenter` does for the mouse. A click doesn't count. On a text field, see below. |
 | `:disabled` | A condition: while it is true, the element takes no clicks, drags, keys or focus, and doesn't react to the pointer. |
+
+`@pan` and `@swipe` can be for some ways only: `@pan.left`, `.right`, `.up`, `.down`, `.horizontal` and `.vertical`. `@pan.down.edge` begins only once what the element is in can't be scrolled further that way. More about them in [Gestures](guide.md#gestures).
 
 These go on a box with `v-model`, a text field:
 
@@ -192,7 +193,12 @@ They go on an element, a component or the window's `<template>`, and count for e
 | `auto-close` | A menu: a click inside closes it too, and the up and down keys move in it. |
 | `submenu="open"` | The menu of an item in another menu, its parent, at `anchor-right`. It takes the place of `v-if` and `@close`: `open` is a `bool` that is true while it is open. It opens when the pointer rests on the item, on a click and with the right arrow, and the menus around it stay in use. |
 | `passive` | A toast: the page under it stays usable. |
-| `timeout` | Runs `@close` after this many seconds, not counting while the pointer is on it. |
+| `timeout` | Runs `@close` after this many seconds, or never for 0. It starts again when the pointer leaves it, and when the number changes: `:timeout="page.busy ? 0 : 5"`. |
+| `restart` | `:restart="page.saves"`: the `timeout` starts again when this number changes. |
+| `swipe` | A finger moves one at a side of the window (`position="left"`, `"right"`, `"top"`, `"bottom"`) out of it, and that runs `@close`. The mouse does so with one at the top or the bottom. Can follow state: `:swipe="!page.busy"`. |
+| `swipe-open` | And a finger from the left or the right edge pulls it in. That sets to true what `@close` sets to false. |
+| `pinned` | A `hover` one shows while this holds, also without the pointer. |
+| `@open`, `@closed` | Run once it is open, and once it isn't any more, whatever did that. `@close` is what closes it. |
 | `hover` | A tooltip: shown while the pointer or the keyboard is on its parent, and for a while after a long press with a finger. A click, Escape, typing and scrolling take it away. |
 | `delay`, `hide-delay` | With `hover`: how many milliseconds it waits before it shows, and before it goes. |
 | `backdrop` | A color. |

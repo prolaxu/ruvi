@@ -191,6 +191,12 @@ impl Gen {
             self.line(format!(
                 "    ruvi_over: [::std::option::Option<usize>; {n}],"
             ));
+            if ui.overlays.iter().any(|o| o.list.is_some() && o.submenu) {
+                self.line("    /// The one that each menu in a menu showed last.");
+                self.line(format!(
+                    "    ruvi_last: [::std::option::Option<usize>; {n}],"
+                ));
+            }
         }
         if ui.at_caret() {
             self.line("    /// Where the caret is in the window.");
@@ -264,6 +270,9 @@ impl Gen {
             let n = ui.overlays.len();
             self.line(format!("            ruvi_open: [None; {n}],"));
             self.line(format!("            ruvi_over: [None; {n}],"));
+            if ui.overlays.iter().any(|o| o.list.is_some() && o.submenu) {
+                self.line(format!("            ruvi_last: [None; {n}],"));
+            }
         }
         if ui.at_caret() {
             self.line("            ruvi_caret: [0.0; 4],");

@@ -54,9 +54,11 @@ pub struct Props {
 
 <!-- The button of page `to`, or "…" for the pages up to there. -->
 <component name="ruvi-page-button" props="model to dots color ink round dense disable">
-    <box class="pressable w-fit min-w-9 h-9 px-1 rounded-lg justify-center items-center hover:bg-wash/5 press:scale-95"
+    <box class="pressable relative w-fit min-w-9 h-9 px-1 rounded-lg justify-center items-center hover:bg-wash/5 press:scale-95"
          :class="{ 'min-w-7 h-7': dense, 'rounded-full': round }" :aria-label="word('page_number', to)" :aria-selected="model == to"
-         :disabled="disable" :bg="model == to ? color : #00000000" @click="model = to">
+         :disabled="disable" @click="model = to">
+        <!-- Over the color that hovering gives, so that its text can still be read. -->
+        <box v-if="model == to" aria-hidden="true" class="absolute left-0 right-0 top-0 bottom-0 rounded-lg" :class="{ 'rounded-full': round }" :bg="color" />
         <text class="text-sm whitespace-nowrap" :color="model == to ? ink : $text">{{ dots ? '…' : '' + to }}</text>
     </box>
 </component>

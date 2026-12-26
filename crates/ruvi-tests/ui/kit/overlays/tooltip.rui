@@ -3,13 +3,16 @@
 <rscript>
 #[derive(ruvi::Store)]
 pub struct Page {
+    pub opened: u32,
+    pub closed: u32,
     pub more: bool,
+    pub tip: bool,
 }
 </rscript>
 
 <template title="tooltip">
     <col class="gap-4">
-        <box class="w-40 h-10"><text>Save</text><tooltip text="Ctrl+S" /></box>
+        <box class="w-40 h-10"><text>Save</text><tooltip text="Ctrl+S" v-model="page.tip" @open="page.opened += 1" @close="page.closed += 1" /></box>
         <box class="h-20" />
         <box class="w-40 h-10"><text>Open</text><tooltip text="Ctrl+O" /></box>
         <box class="w-40 h-10"><text>Close</text><tooltip text="Ctrl+W" above="false" /></box>

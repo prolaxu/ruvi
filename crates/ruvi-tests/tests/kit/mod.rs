@@ -54,6 +54,15 @@ fn label<'s, V: View>(s: &'s Screen<V>, text: &str) -> &'s TextLabel {
         .unwrap_or_else(|| panic!("no label shows {text:?}; shown: {:?}", s.texts()))
 }
 
+/// The color that is painted right under the text, as drawn now.
+fn under<V: View>(s: &Screen<V>, text: &str) -> [f32; 4] {
+    let t = label(s, text);
+    let (x, y) = (t.x + 1.0, t.y + t.size * 0.5);
+    let mut all = s.drawn().iter().rev();
+    let on = |b: &&BoxInstance| b.bounds().contains(x, y) && b.bg_color_start[3] > 0.5;
+    all.find(on).expect("a color").bg_color_start
+}
+
 /// The smallest box around the label showing `text`.
 fn around<V: View>(s: &Screen<V>, text: &str) -> BoxInstance {
     let t = label(s, text);

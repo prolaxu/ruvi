@@ -16,6 +16,8 @@ With a `delay`, in milliseconds, it waits until the pointer has rested on its bo
 
 [Example: When it shows](../../site/live/demos/feedback/tooltip-delay.rui)
 
+With `v-model`, or `:model`, it shows as long as that is true, also without the pointer: for a first look around the app. `@open` and `@close` run when it came and when it went.
+
 ## API
 
 [API: tooltip](../../crates/ruvi-build/kit/overlays/tooltip.rui)

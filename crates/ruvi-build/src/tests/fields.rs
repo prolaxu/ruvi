@@ -34,12 +34,7 @@ fn what_a_text_box_can_be_told() {
         let (message, _) = fail(&app(&format!(r#"<box v-model="sys.status" {attr} />"#)));
         assert!(message.contains(want), "{message}");
     }
-    for attr in [
-        "readonly",
-        r#"accept="number""#,
-        r#"debounce="9""#,
-        r#"@blur="sys.reset""#,
-    ] {
+    for attr in ["readonly", r#"accept="number""#, r#"debounce="9""#] {
         let (message, _) = fail(&app(&format!("<box {attr} />")));
         assert!(
             message.contains("only applies to a box with v-model"),

@@ -96,6 +96,10 @@ pub enum Emits {
     Clear,
     /// Something was picked from `options`, or given up.
     Change,
+    /// It is open now.
+    Open,
+    /// It isn't open any more, whatever did that.
+    Close,
 }
 
 /// Its own state: one copy per use.
@@ -123,7 +127,7 @@ pub struct RuviSelect {
                 </field-frame>
                 <icon :name="open ? 'expand_less' : 'expand_more'" class="text-sm text-muted" />
             </row>
-            <menu role="listbox" v-model="open" fit :auto-close="!multiple" :max-height="max_height">
+            <menu role="listbox" v-model="open" fit :auto-close="!multiple" :max-height="max_height" @open="$emit('open')" @close="$emit('close')">
                 <slot />
                 <col v-if="options.is_some() && !multiple" class="gap-0.5">
                     <select-option v-for="o in options" v-model="model" :value="o[option_value] ?? o.value" :label="o[option_label] ?? o.label" :caption="o.caption ?? ''" :disable="o[option_disable] ?? o.disable ?? false" @update:model="$emit('change')" />

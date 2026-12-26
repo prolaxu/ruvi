@@ -1,0 +1,59 @@
+<import src="ruvi:kit/overlays/bottom-sheet" />
+<import src="ruvi:kit/overlays/bottom-sheet-item" />
+<import src="ruvi:kit/inputs/input" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub open: bool,
+    pub grid: bool,
+    pub own: bool,
+    pub stuck: bool,
+    pub form: bool,
+    pub fixed: bool,
+    pub picked: String,
+    pub name: String,
+    pub under: u32,
+    pub opened: u32,
+    pub closed: u32,
+    #[ruvi(max = 40)]
+    pub ways: Vec<Way>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Way {
+    pub label: String,
+    pub caption: String,
+    pub value: String,
+    pub disable: bool,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let way = |label: &str, value: &str| Way {
+            label: label.into(),
+            caption: String::new(),
+            value: value.into(),
+            disable: label == "Fax",
+        };
+        self.ways = vec![way("Mail", "m"), way("Fax", "f"), way("Link", "l"), way("Print", "p"), way("Note", "n")];
+    }
+
+    pub fn many(&mut self) {
+        let more = (0..30).map(|n| Way { label: format!("Way {n}"), ..self.ways[0].clone() });
+        self.ways = more.collect();
+    }
+}
+</rscript>
+
+<template title="bottom-sheet">
+    <col class="gap-4">
+        <box class="h-10" @click="page.under += 1"><text>Page</text></box>
+        <bottom-sheet v-model="page.open" title="Share" message="With whom?" :actions="page.ways" @pick="page.picked = $event" @open="page.opened += 1" @close="page.closed += 1" />
+        <bottom-sheet v-model="page.grid" grid width="400" :actions="page.ways" @pick="page.picked = $event" />
+        <bottom-sheet v-model="page.own"><bottom-sheet-item label="Keep" @click="page.picked = 'kept'" /></bottom-sheet>
+        <bottom-sheet v-model="page.stuck" persistent><bottom-sheet-item label="Agree" @click="page.picked = 'agreed'" /></bottom-sheet>
+        <bottom-sheet v-model="page.form" :auto-close="false"><input v-model="page.name" label="Name" autofocus /></bottom-sheet>
+        <bottom-sheet v-model="page.fixed" no-swipe-close><bottom-sheet-item label="Still" @click="page.under += 1" /></bottom-sheet>
+    </col>
+</template>

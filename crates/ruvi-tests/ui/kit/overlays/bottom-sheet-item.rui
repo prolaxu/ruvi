@@ -1,0 +1,23 @@
+<import src="ruvi:kit/overlays/bottom-sheet" />
+<import src="ruvi:kit/overlays/bottom-sheet-item" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = true)]
+    pub open: bool,
+    pub picked: u32,
+    pub face: String,
+}
+</rscript>
+
+<template title="bottom-sheet-item">
+    <col>
+        <bottom-sheet v-model="page.open">
+            <bottom-sheet-item label="Mail" icon="mail" caption="To Ann" @click="page.picked += 1" />
+            <bottom-sheet-item label="Delete" icon="delete" color="negative" @click="page.picked += 10" />
+            <bottom-sheet-item label="Fax" :img="page.face" disable @click="page.picked += 100" />
+            <bottom-sheet-item label="Tall" grid><box id="face" class="size-6" /></bottom-sheet-item>
+        </bottom-sheet>
+    </col>
+</template>

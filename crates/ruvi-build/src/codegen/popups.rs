@@ -152,6 +152,11 @@ impl Gen {
         ));
         self.line(format!("        let moved = was != self.ruvi_open[{k}];"));
         self.line("        self.ruvi_dirty |= moved;");
+        if o.submenu {
+            self.line(format!(
+                "        self.ruvi_last[{k}] = self.ruvi_open[{k}].or(self.ruvi_last[{k}]);"
+            ));
+        }
         self.line(format!("        {}", self.in_open_row(k)));
         let mine = |i: usize, texts: bool| {
             self.popup_of(i, texts) == Some(k)

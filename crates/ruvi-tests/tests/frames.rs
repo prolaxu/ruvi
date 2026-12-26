@@ -46,6 +46,44 @@ fn page(s: &Page) -> (f32, f32) {
 }
 
 #[test]
+fn drawers_go_with_a_finger() {
+    let mut s = at("both", 700.0);
+    let swipe = |s: &mut Page, from: f32, to: f32| {
+        s.swipe((from, 300.0), (to, 300.0));
+        s.wait(1.0);
+        s.update();
+    };
+    s.ui_mut().page.left = false;
+    s.ui_mut().page.right = false;
+    s.update();
+    swipe(&mut s, 5.0, 180.0);
+    assert!(s.ui().page.left && find(&s, "left").is_some());
+    // The other one can't be pulled in under it.
+    swipe(&mut s, 697.0, 500.0);
+    assert!(!s.ui().page.right);
+    assert!(!s.ui().page.left, "that way is out for this one");
+    swipe(&mut s, 697.0, 500.0);
+    assert!(s.ui().page.right);
+    swipe(&mut s, 500.0, 690.0);
+    assert!(!s.ui().page.right);
+    // If the app wants that.
+    s.ui_mut().page.stiff = true;
+    s.update();
+    swipe(&mut s, 5.0, 180.0);
+    assert!(!s.ui().page.left);
+    s.ui_mut().page.left = true;
+    s.update();
+    swipe(&mut s, 180.0, 5.0);
+    assert!(s.ui().page.left);
+    // Beside the page it is only opened by the app.
+    let mut s = at("both", 1200.0);
+    s.ui_mut().page.left = false;
+    s.update();
+    swipe(&mut s, 5.0, 180.0);
+    assert!(!s.ui().page.left);
+}
+
+#[test]
 fn two_drawers_at_once() {
     let mut s = at("both", 1200.0);
     assert_eq!(page(&s), (200.0, 950.0));

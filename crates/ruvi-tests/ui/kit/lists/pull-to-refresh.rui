@@ -1,0 +1,34 @@
+<import src="ruvi:kit/lists/pull-to-refresh" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub asked: u32,
+    pub loading: bool,
+    pub off: bool,
+    pub around: u32,
+    pub clicks: u32,
+}
+
+impl Page {
+    pub fn refresh(&mut self) {
+        self.asked += 1;
+        self.loading = true;
+    }
+}
+</rscript>
+
+<template title="pull-to-refresh">
+    <row class="gap-4 flex-wrap">
+        <scroll id="list" class="w-[300] h-[300]">
+            <pull-to-refresh :loading="page.loading" :disable="page.off" color="#ff0000" bg-color="#0000ff" icon="sync" @refresh="page.refresh">
+                <box v-for="n in 40" class="h-[30] w-full" @click="page.clicks += 1"><text>{{ 'Row ' + n }}</text></box>
+            </pull-to-refresh>
+        </scroll>
+        <box class="w-[300]">
+            <pull-to-refresh @refresh="page.around += 1">
+                <scroll class="h-[300]"><box v-for="n in 40" class="h-[30] w-full"><text>{{ 'Line ' + n }}</text></box></scroll>
+            </pull-to-refresh>
+        </box>
+    </row>
+</template>

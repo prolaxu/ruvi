@@ -30,11 +30,19 @@ pub struct Props {
     /// Covers the window. Put a way to close it in it.
     pub maximized: bool,
 }
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It is open now.
+    Open,
+    /// It isn't open any more, whatever did that.
+    Close,
+}
 </rscript>
 
 <template>
     <overlay v-if="model" :position="maximized ? 'left' : position" :passive="seamless" :auto-close="auto_close"
-             :persistent="persistent" :no-esc-dismiss="no_esc_dismiss" :no-backdrop-dismiss="no_backdrop_dismiss" @close="model = false">
+             :persistent="persistent" :no-esc-dismiss="no_esc_dismiss" :no-backdrop-dismiss="no_backdrop_dismiss" @close="model = false" @open="$emit('open')" @closed="$emit('close')">
         <scroll :class="{ 'max-h-screen': !maximized, 'h-full bg-surface': maximized }" :width="maximized || full_width ? '100%' : width"><slot /></scroll>
     </overlay>
 </template>

@@ -1,0 +1,42 @@
+<!-- An action in a <bottom-sheet>. What is in it goes in front of its text, like
+     an <avatar>. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// The text on it.
+    pub label: String,
+    /// A smaller second line.
+    #[ruvi(default = "")]
+    pub caption: String,
+    /// Its icon.
+    #[ruvi(default = "")]
+    pub icon: String,
+    /// The path of a picture instead of an icon.
+    #[ruvi(default = "")]
+    pub img: String,
+    /// The color of its text and icon.
+    #[ruvi(default = "$text")]
+    pub color: ruvi::Color,
+    /// Its text goes under its icon; as the sheet it is in, if it doesn't say.
+    #[ruvi(default = false, from = "bottom-sheet")]
+    pub grid: bool,
+    /// Grayed out: no clicks, keys or focus.
+    pub disable: bool,
+}
+</rscript>
+
+<template>
+    <row role="menuitem" class="pressable rounded-xl items-center hover:bg-wash/6 press:scale-98"
+         :class="{ 'px-3 min-h-12 py-2 gap-4': !grid, 'flex-col p-2 min-h-20 gap-2 justify-center': grid }" :disabled="disable" :opacity="disable ? 0.5 : 1">
+        <slot />
+        <img v-if="img != ''" :src="img" class="size-6 rounded-full" :class="{ 'size-8': grid }" />
+        <!-- Icons are not equally wide; what is after them lines up. -->
+        <box v-if="icon != ''" class="w-fit min-w-6 items-center justify-center"><icon :name="icon" class="text-lg" :class="{ 'text-2xl': grid }" :color="color" /></box>
+        <col class="gap-0.5" :class="{ 'items-center': grid }">
+            <text class="text-sm" :class="{ 'text-center text-xs': grid }" :color="color">{{ label }}</text>
+            <text v-if="caption != ''" class="text-xs text-muted" :class="{ 'text-center': grid }">{{ caption }}</text>
+        </col>
+    </row>
+</template>

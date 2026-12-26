@@ -61,6 +61,8 @@ pub enum Animate {
     Spin,
     /// Fades out and in.
     Pulse,
+    /// As wide as there is time left until the overlay it is in closes.
+    Timeout,
 }
 
 /// A box placed by `left` and `top`: its subtree, itself first.
@@ -149,14 +151,23 @@ pub enum Watches {
     DragFiles,
     /// The wheel turns over it.
     Wheel,
+    /// The keyboard comes to it, or to something in it, and leaves it.
+    Focus,
+    Blur,
     /// It is dragged, or swiped over, one of these ways: 1 is left, 2 right,
-    /// 4 up and 8 down.
+    /// 4 up and 8 down. A pan with 16 ([`Watches::EDGE`]) waits until what it
+    /// is in is scrolled as far as it goes that way.
     Pan(u8),
     Swipe(u8),
     /// It is pressed for so many milliseconds.
     Hold(u32),
     /// Its `@click` runs again and again while it is pressed.
     Repeat,
+}
+
+impl Watches {
+    #[doc(hidden)]
+    pub const EDGE: u8 = 16;
 }
 
 /// An `overflow-hidden` box: the boxes after it, up to `end`, are cut off at
@@ -200,6 +211,8 @@ pub struct Layer {
     pub hover: Option<usize>,
     /// How many milliseconds one waits before it shows, and before it goes.
     pub delay: (u32, u32),
+    /// For one: it also shows while `View::pinned` says so.
+    pub pins: bool,
     /// For one: that box and what is in it.
     pub host: (usize, usize),
     /// In the rows of a list: `View::open_row` is the one it shows. For one
@@ -214,10 +227,24 @@ pub struct Layer {
     /// The menu of an item, `host.0`, in the menu around it. That stays in
     /// use, and closing it is `View::close`.
     pub submenu: bool,
-    /// Closes by itself after this many seconds; 0 stays open.
+    /// Closes by itself after this many seconds; 0 stays open, and less asks
+    /// `View::timeout`.
     pub timeout: f32,
     /// The text box in it with `autofocus`: gets the keyboard when it opens.
     pub focus: Option<usize>,
+    /// It has an `@open` or `@closed`, for `View::turned`.
+    pub tells: bool,
+    /// A finger moves it in and out of the window at this side, as far as
+    /// `View::slides` allows it.
+    pub side: Option<Side>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+    Top,
+    Bottom,
 }
 
 impl Layer {

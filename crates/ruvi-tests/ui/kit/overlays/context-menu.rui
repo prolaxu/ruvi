@@ -4,6 +4,8 @@
 <rscript>
 #[derive(ruvi::Store)]
 pub struct Page {
+    pub opened: u32,
+    pub closed: u32,
     pub menu: bool,
     pub copied: u32,
     pub cut: u32,
@@ -14,7 +16,7 @@ pub struct Page {
 <template title="context-menu">
     <col class="gap-4">
         <box class="h-60" @contextmenu="page.menu = true"><text>File</text>
-            <context-menu v-model="page.menu">
+            <context-menu v-model="page.menu" @open="page.opened += 1" @close="page.closed += 1">
                 <menu-item label="Copy" @click="page.copied += 1" />
                 <menu-item label="Cut" @click="page.cut += 1" />
             </context-menu>

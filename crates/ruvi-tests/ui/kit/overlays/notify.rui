@@ -10,6 +10,14 @@ pub struct Page {
     pub gone: bool,
     pub busy: bool,
     pub undone: u32,
+    pub times: u32,
+    pub sync: bool,
+    #[ruvi(default = "ongoing")]
+    pub how: String,
+    pub secs: f32,
+    pub timed: bool,
+    pub opened: u32,
+    pub closed: u32,
 }
 </rscript>
 
@@ -21,5 +29,8 @@ pub struct Page {
         <notify v-model="page.lost" message="Offline" icon="warning" color="negative" position="bottom" timeout="0" />
         <notify v-model="page.gone" message="Deleted" action="Undo" :close-btn="false" position="bottom-left" @action="page.undone += 1" />
         <notify v-model="page.busy" message="Working" spinner timeout="0" />
+        <notify v-model:count="page.times" message="Copied" position="bottom-right" @open="page.opened += 1" @close="page.closed += 1" />
+        <notify v-model="page.sync" :message="page.how == 'ongoing' ? 'Syncing' : 'Synced'" :type="page.how" position="bottom-right" />
+        <notify v-model="page.timed" message="Timed" type="info" progress :timeout="page.secs" position="top-left" />
     </col>
 </template>

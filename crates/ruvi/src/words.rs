@@ -25,6 +25,7 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("set", "Set"),
     ("search", "Search"),
     ("loading", "Loading"),
+    ("refresh", "Refresh"),
     ("more", "More"),
     ("remove", "Remove {}"),
     ("resize", "Resize"),

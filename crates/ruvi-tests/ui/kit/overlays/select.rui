@@ -4,6 +4,8 @@
 <rscript>
 #[derive(ruvi::Store)]
 pub struct Page {
+    pub opened: u32,
+    pub closed: u32,
     pub size: String,
     pub off: String,
     pub more: bool,
@@ -51,7 +53,7 @@ impl Page {
 
 <template title="select">
     <col class="gap-4">
-        <select v-model="page.size" label="Size">
+        <select v-model="page.size" label="Size" @open="page.opened += 1" @close="page.closed += 1">
             <select-option v-model="page.size" value="s" label="Small" />
             <select-option v-model="page.size" value="l" label="Large" />
         </select>

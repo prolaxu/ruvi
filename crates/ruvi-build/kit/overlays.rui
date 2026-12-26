@@ -5,6 +5,8 @@
 <import src="ruvi:kit/card" />
 <import src="ruvi:kit/overlays/dialog" />
 <import src="ruvi:kit/overlays/drawer" />
+<import src="ruvi:kit/overlays/bottom-sheet" />
+<import src="ruvi:kit/overlays/bottom-sheet-item" />
 <import src="ruvi:kit/overlays/menu" />
 <import src="ruvi:kit/overlays/submenu" />
 <import src="ruvi:kit/overlays/menu-item" />

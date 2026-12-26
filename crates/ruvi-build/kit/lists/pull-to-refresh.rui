@@ -1,0 +1,72 @@
+<!-- Gets what is new when it is pulled down at its top:
+     <scroll><pull-to-refresh :loading="mail.loading" @refresh="mail.fetch">
+     <list>...</list></pull-to-refresh></scroll>. It goes by what it is in, a
+     <scroll> or the page; it can also be around a <scroll>. -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/feedback/spinner" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// It is on its way: a spinner shows, and nothing is asked for again.
+    pub loading: bool,
+    /// It can't be pulled, and has no button.
+    pub disable: bool,
+    /// The color of the icon.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    /// And of the circle around it.
+    #[ruvi(default = "$surface")]
+    pub bg_color: ruvi::Color,
+    /// The icon that shows while it is pulled.
+    #[ruvi(default = "refresh")]
+    pub icon: String,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// Get what is new. Set what `loading` is bound to, until it is there.
+    Refresh,
+}
+
+#[derive(ruvi::Store)]
+pub struct RuviPull {
+    /// How far it is pulled.
+    pub by: f32,
+    pub held: bool,
+    /// The keyboard is on its button.
+    pub shown: bool,
+    /// To ask now.
+    pub wants: bool,
+}
+
+/// How far it is pulled at least.
+const FAR: f32 = 64.0;
+
+impl RuviPull {
+    pub fn pull(&mut self, y: f32, end: bool, loading: bool, disable: bool) {
+        let y = if loading || disable { 0.0 } else { y };
+        self.wants = end && y >= FAR;
+        (self.by, self.held) = if end { (0.0, false) } else { (y, true) };
+    }
+
+    /// How much of the way that is.
+    pub fn part(&self) -> f32 {
+        (self.by / FAR).min(1.0)
+    }
+}
+</rscript>
+
+<template>
+    <col class="relative w-full" @pan.down.edge="pull($event.y, $event.end, loading, disable); wants && $emit('refresh')">
+        <box v-if="!disable" class="absolute left-0 right-0 top-0 z-30 h-[72] overflow-hidden items-center">
+            <box class="relative w-10 h-10 shrink-0 rounded-full border border-line shadow-card items-center justify-center transition-200" :bg="bg_color"
+                 role="button" :aria-label="word('refresh')" :translate-y="loading || shown ? 12 : min(by * 1.25 - 64, 24)" :disabled="loading" @click="$emit('refresh')" @focus="shown = true" @blur="shown = false">
+                <box v-if="!loading && by > 0" aria-hidden="true" class="absolute left-0 top-0 w-10 h-10" :arc="part" :border="'2 ' + color" />
+                <icon v-if="!loading" :name="icon" class="text-lg" :color="alpha(color, held ? 0.4 + part * 0.6 : 1)" />
+                <spinner v-if="loading" size="22" :color="color" />
+            </box>
+        </box>
+        <slot />
+    </col>
+</template>

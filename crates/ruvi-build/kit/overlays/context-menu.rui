@@ -18,10 +18,18 @@ pub struct Props {
     #[ruvi(default = 384)]
     pub max_height: f32,
 }
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It is open now.
+    Open,
+    /// It isn't open any more, whatever did that.
+    Close,
+}
 </rscript>
 
 <template>
-    <overlay role="menu" v-if="model" position="pointer" :auto-close="auto_close" :persistent="persistent" @close="model = false">
+    <overlay role="menu" v-if="model" position="pointer" :auto-close="auto_close" :persistent="persistent" @close="model = false" @open="$emit('open')" @closed="$emit('close')">
         <scroll class="w-fit min-w-[180] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift" :max-height="max_height"><slot /></scroll>
     </overlay>
 </template>

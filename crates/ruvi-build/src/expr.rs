@@ -1254,6 +1254,25 @@ impl Expr {
         e.fold().unwrap_or(e)
     }
 
+    /// The same with `to` wherever it reads `what`.
+    pub fn swap(&self, what: &Expr, to: &Expr) -> Expr {
+        let one = |e: &Expr| Box::new(e.swap(what, to));
+        let all = |args: &[Expr]| args.iter().map(|e| e.swap(what, to)).collect::<Vec<_>>();
+        match self {
+            e if e == what => to.clone(),
+            Expr::Not(e) => Expr::Not(one(e)),
+            Expr::Neg(e) => Expr::Neg(one(e)),
+            Expr::Bin(op, a, b) => Expr::Bin(*op, one(a), one(b)),
+            Expr::If(c, a, b) => Expr::If(one(c), one(a), one(b)),
+            Expr::Call(f, args) => Expr::Call(*f, all(args)),
+            Expr::Match(m, arms, other) => {
+                let arms = arms.iter().map(|(p, v)| (all(p), v.swap(what, to)));
+                Expr::Match(one(m), arms.collect(), one(other))
+            }
+            e => e.clone(),
+        }
+    }
+
     /// Whether this is text picked from literals: `on ? 'a' : 'b'`.
     pub fn picks_literals(&self) -> bool {
         match self {

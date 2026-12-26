@@ -215,3 +215,11 @@ fn at_random() {
     }
     screen().check();
 }
+
+#[test]
+fn also_on_a_lifted_part_with_a_color() {
+    let mut s = screen();
+    let from = at(&s, "Lifted");
+    s.swipe(from, by(from, 0.0, -60.0));
+    assert!(log(&s).contains(&"under"));
+}

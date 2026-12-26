@@ -728,8 +728,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     "animate-spin turns an arc: the box needs one, like arc=\"0.25\" and a border",
                 )),
                 Some("pulse") => Some("Pulse"),
+                Some("timeout") => Some("Timeout"),
                 Some(v) => {
-                    return Err(self.err(node, format!("animate is spin, pulse or none, not '{v}'")))
+                    return Err(self.err(
+                        node,
+                        format!("animate is spin, pulse, timeout or none, not '{v}'"),
+                    ))
                 }
             };
         let input = self.input(node, id.as_deref(), action.is_some())?;
@@ -880,7 +884,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 in_list: false,
                 copy: false,
                 opacity,
-                animate: animate.filter(|_| self.effects.animation),
+                // How much time is left is no decoration.
+                animate: animate.filter(|a| *a == "Timeout" || self.effects.animation),
                 subtree: Default::default(),
                 arc,
                 arc_from: arc_from.unwrap_or(0.0).rem_euclid(1.0),
@@ -1478,8 +1483,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
             "DropFiles",
             "DragFiles",
             "Wheel",
+            "Focus",
+            "Blur",
         ];
+        // A field has a @focus and a @blur of its own.
+        let field = self.has(node, "v-model");
         for (key, name) in WATCH_ATTRS.iter().zip(names) {
+            if field && ["Focus", "Blur"].contains(&name) {
+                continue;
+            }
             if let Some(src) = self.raw(node, key) {
                 let a = self.event(node, key, &src)?;
                 out.push((name.to_string(), self.handler_id(), a));

@@ -1,5 +1,6 @@
 <!-- A panel over the page at a side: <drawer v-model="ui.nav" side="left">.
-     In a narrow window it leaves some of the page in sight, to close it. -->
+     In a narrow window it leaves some of the page in sight, to close it. A finger
+     pushes it out, and with `swipe-open` pulls it in from the edge. -->
 <import src="ruvi:theme" />
 
 <rscript>
@@ -20,11 +21,25 @@ pub struct Props {
     pub bordered: bool,
     /// A shadow over the page.
     pub elevated: bool,
+    /// A finger that comes from its edge of the window pulls it in. Only
+    /// one of a page on each side can have that.
+    pub swipe_open: bool,
+    /// A finger doesn't push it out again.
+    pub no_swipe_close: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It is open now.
+    Open,
+    /// It isn't open any more, whatever did that.
+    Close,
 }
 </rscript>
 
 <template>
-    <overlay v-if="model" :position="side" :persistent="persistent" @close="model = false">
+    <overlay v-if="model" :position="side" :persistent="persistent" :swipe="!persistent && !no_swipe_close" :swipe-open="swipe_open"
+             @close="model = false" @open="$emit('open')" @closed="$emit('close')">
         <scroll class="h-full p-4 gap-1 bg-surface" :class="{ 'border border-line': bordered, 'shadow-lift': elevated }" :width="width"><slot /></scroll>
     </overlay>
 </template>

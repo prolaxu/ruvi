@@ -1,6 +1,6 @@
 //! Tells handlers what happened to an element: `@scroll`, `@resize`,
-//! `@visible`, `@mouseenter`, `@mouseleave` and `@drag-files`. Looked at after
-//! each frame, and only if there are any.
+//! `@visible`, `@mouseenter`, `@mouseleave`, `@focus`, `@blur` and
+//! `@drag-files`. Looked at after each frame, and only if there are any.
 
 use super::*;
 use crate::{Notice, Watches};
@@ -106,6 +106,13 @@ impl<V: View> Engine<V> {
         let meta = self.view.meta();
         let mut any = false;
         for k in 0..self.watch.all.len() {
+            let keyboard = match meta.watches[self.watch.all[k].watch] {
+                ref w if matches!(w.what, Watches::Focus | Watches::Blur) => {
+                    let index = self.watch.all[k].index;
+                    self.has_keyboard(index..index + w.end - w.index)
+                }
+                _ => false,
+            };
             let t = &self.watch.all[k];
             let (w, index) = (&meta.watches[t.watch], t.index);
             let now = match w.what {
@@ -126,9 +133,13 @@ impl<V: View> Engine<V> {
                         ..Notice::default()
                     })
                 }
-                Watches::Enter | Watches::Leave => {
-                    let visible = self.points_at(index);
-                    if visible != t.last.visible && visible != (w.what == Watches::Enter) {
+                Watches::Enter | Watches::Leave | Watches::Focus | Watches::Blur => {
+                    let visible = match w.what {
+                        Watches::Enter | Watches::Leave => self.points_at(index),
+                        _ => keyboard,
+                    };
+                    let comes = matches!(w.what, Watches::Enter | Watches::Focus);
+                    if visible != t.last.visible && visible != comes {
                         // For the other one of the two to say.
                         self.watch.all[k].last.visible = visible;
                         continue;
@@ -176,6 +187,15 @@ impl<V: View> Engine<V> {
             && self.toast_at(self.cursor).is_none()
             && self.reachable(i)
             && self.uncovered(i, self.cover_at(self.cursor))
+    }
+
+    /// Whether the keyboard is on one of these boxes: what a click left the
+    /// focus on doesn't count, as it shows no ring either.
+    fn has_keyboard(&mut self, boxes: std::ops::Range<usize>) -> bool {
+        let focus = self.motion.focus.filter(|_| self.motion.focus_visible);
+        let on = self.typing_in().or(focus);
+        // One that is disabled meanwhile has lost it.
+        on.is_some_and(|k| boxes.contains(&self.view.meta().interactive[k].index) && self.usable(k))
     }
 
     /// Whether a handler has to hear that the pointer is somewhere else.

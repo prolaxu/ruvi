@@ -4,15 +4,18 @@
 <rscript>
 #[derive(ruvi::Store)]
 pub struct Page {
+    pub opened: u32,
+    pub closed: u32,
     pub exported: String,
     pub more: bool,
+    pub open: bool,
     pub sent: u32,
 }
 </rscript>
 
 <template title="btn-dropdown">
     <col class="gap-4">
-        <btn-dropdown label="Export">
+        <btn-dropdown label="Export" v-model="page.open" @open="page.opened += 1" @close="page.closed += 1">
             <menu-item label="PDF" @click="page.exported = 'pdf'" />
         </btn-dropdown>
         <btn-dropdown label="Import"><menu-item label="CSV" /></btn-dropdown>

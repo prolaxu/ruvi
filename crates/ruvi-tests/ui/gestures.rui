@@ -61,6 +61,9 @@ impl Page {
         <box class="w-[300] h-[60] bg-surface" @swipe.horizontal="page.did('outer')">
             <box class="w-[100] h-[30] bg-primary" @pan.horizontal="page.did('inner')"><text>Inner</text></box>
         </box>
+        <box class="w-[300] h-[40] bg-surface" @pan.up="page.did('under')">
+            <box class="absolute left-0 top-0 z-10 w-[300] h-[40] bg-primary"><text>Lifted</text></box>
+        </box>
         <box @pan.down="page.pan($event.x, $event.y, $event.start, $event.end)">
             <scroll class="h-[150] w-[300]">
                 <box v-for="(r, i) in page.rows" class="h-[30] w-full" @click="page.clicks += 1" @pan.horizontal="page.row(i, $event.end)"><text>{{ r.name }}</text></box>

@@ -29,11 +29,19 @@ pub struct Props {
     #[ruvi(default = 384)]
     pub max_height: f32,
 }
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It is open now.
+    Open,
+    /// It isn't open any more, whatever did that.
+    Close,
+}
 </rscript>
 
 <template>
     <overlay v-if="model" :position="above ? 'anchor-top' : 'anchor'" :align="align == 'right' ? 'end' : align == 'center' ? 'center' : 'start'"
-             :offset="offset" :fit="fit" :persistent="persistent" @close="model = false">
+             :offset="offset" :fit="fit" :persistent="persistent" @close="model = false" @open="$emit('open')" @closed="$emit('close')">
         <scroll class="p-4 gap-3 rounded-xl bg-surface-2 border border-line shadow-lift" :width="width" :max-height="max_height"><slot /></scroll>
     </overlay>
 </template>

@@ -1,0 +1,23 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub said: String,
+    pub locked: bool,
+}
+</rscript>
+
+<template title="Colors, and content of your own" height="320">
+    <col class="p-6 gap-3">
+        <slide-item left-color="$primary" left-icon="star" left-label="Keep" @left="page.said = 'Kept'">
+            <item><item-section><item-label label="Only to the right" /><item-label caption label="In the color you give it" /></item-section></item>
+        </slide-item>
+        <slide-item right-color="#b45309" right-label="Later" :disable="page.locked" @right="page.said = 'Tomorrow at nine'">
+            <item><item-section><item-label label="Only to the left" /><item-label caption label="With what you put there" /></item-section></item>
+            <template #right><col class="items-end"><text class="text-white font-medium">Later</text><text class="text-xs text-white">Tomorrow, 9:00</text></col></template>
+        </slide-item>
+        <checkbox v-model="page.locked" label="Not that one" />
+        <text class="text-sm text-muted">{{ page.said == '' ? 'Nothing done yet' : page.said }}</text>
+    </col>
+</template>

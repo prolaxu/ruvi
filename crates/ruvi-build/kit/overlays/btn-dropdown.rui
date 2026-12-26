@@ -8,6 +8,9 @@
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
+    /// Whether its menu is open. Without a `v-model` it opens and closes by itself.
+    #[ruvi(default = false)]
+    pub model: bool,
     /// The text on it.
     #[ruvi(default = "")]
     pub label: String,
@@ -62,25 +65,23 @@ pub struct Props {
 pub enum Emits {
     /// With `split`: the button beside the arrow was clicked.
     Main,
-}
-
-/// Its own state: one copy per use.
-#[derive(ruvi::Store)]
-pub struct RuviDropdown {
-    pub open: bool,
+    /// It is open now.
+    Open,
+    /// It isn't open any more, whatever did that.
+    Close,
 }
 </rscript>
 
 <template>
     <box class="w-fit">
         <btn v-if="!split" :label="label" :icon="icon" :icon-right="dropdown_icon" :color="color" :text-color="text_color" :flat="flat" :outline="outline" :rounded="rounded"
-             :dense="dense" :size="size" :loading="loading" :disable="disable" :aria-expanded="open" @click="open = !open" />
+             :dense="dense" :size="size" :loading="loading" :disable="disable" :aria-expanded="model" @click="model = !model" />
         <row v-if="split" class="w-fit gap-0.5 items-center">
             <btn :label="label" :icon="icon" :color="color" :text-color="text_color" :flat="flat" :outline="outline" :rounded="rounded"
                  :dense="dense" :size="size" :loading="loading" :disable="disable || disable_main_btn" @click="$emit('main')" />
             <btn :aria-label="word('more')" :icon="dropdown_icon" :color="color" :text-color="text_color" :flat="flat" :outline="outline" :rounded="rounded"
-                 :dense="dense" :size="size" :disable="disable || disable_dropdown" :aria-expanded="open" @click="open = !open" />
+                 :dense="dense" :size="size" :disable="disable || disable_dropdown" :aria-expanded="model" @click="model = !model" />
         </row>
-        <menu v-model="open" :above="above" :align="align" :fit="fit" :auto-close="auto_close" :persistent="persistent"><slot /></menu>
+        <menu v-model="model" :above="above" :align="align" :fit="fit" :auto-close="auto_close" :persistent="persistent" @open="$emit('open')" @close="$emit('close')"><slot /></menu>
     </box>
 </template>

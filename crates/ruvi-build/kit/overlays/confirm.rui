@@ -43,11 +43,15 @@ pub enum Emits {
     Ok,
     /// The user didn't: the other button, a click outside or Esc.
     Cancel,
+    /// It is open now.
+    Open,
+    /// It isn't open any more, whatever did that.
+    Close,
 }
 </rscript>
 
 <template>
-    <overlay role="alertdialog" :aria-label="title" v-if="model" :persistent="persistent" @close="model = false; $emit('cancel')">
+    <overlay role="alertdialog" :aria-label="title" v-if="model" :persistent="persistent" @close="model = false; $emit('cancel')" @open="$emit('open')" @closed="$emit('close')">
         <scroll class="max-h-screen rounded-2xl bg-surface border border-line shadow-lift" :width="width">
             <row class="p-5 gap-3">
                 <icon v-if="icon != ''" :name="icon" class="text-xl" :color="color" />

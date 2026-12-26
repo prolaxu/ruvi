@@ -596,12 +596,15 @@ impl Gen {
             self.line("        self.ruvi_pointer = at;");
             self.line("    }");
         }
-        if ui.overlays.iter().any(|o| o.timeout > 0.0 || o.submenu) {
+        let closes = |o: &Overlay| {
+            o.timeout > 0.0 || o.timeout_by.is_some() || o.submenu || o.swipe.is_some()
+        };
+        if ui.overlays.iter().any(closes) {
             self.line("    #[allow(unused_braces, unused_parens)]");
             self.line("    fn close(&mut self, layer: usize) -> bool {");
             self.line("        match layer {");
             for (k, o) in ui.overlays.iter().enumerate() {
-                let Some(close) = o.close.as_ref().filter(|_| o.timeout > 0.0 || o.submenu) else {
+                let Some(close) = o.close.as_ref().filter(|_| closes(o)) else {
                     continue;
                 };
                 self.line(format!(
@@ -613,11 +616,128 @@ impl Gen {
             self.line("        }");
             self.line("    }");
         }
+        if ui.overlays.iter().any(|o| o.timeout_by.is_some()) {
+            self.line("    #[allow(clippy::all, unused_variables, unused_parens)]");
+            self.line("    fn timeout(&self, layer: usize) -> [f32; 2] {");
+            self.line("        match layer {");
+            for (k, o) in ui.overlays.iter().enumerate() {
+                let Some((seconds, again)) = &o.timeout_by else {
+                    continue;
+                };
+                let around = self.cur_list.replace(o.list);
+                let (row, end) = match o.list {
+                    Some(_) => (self.in_open_row(k), " } } [0.0; 2]"),
+                    None => (String::new(), ""),
+                };
+                let (a, b) = (self.code(seconds, At::Method), self.code(again, At::Method));
+                self.cur_list.set(around);
+                let both = match o.list {
+                    Some(_) => format!("return [{a}, {b}];"),
+                    None => format!("[{a}, {b}]"),
+                };
+                self.line(format!("            {k} => {{ {row}{both}{end} }}"));
+            }
+            self.line("            _ => [0.0; 2],");
+            self.line("        }");
+            self.line("    }");
+        }
+        self.slides(ui);
+        if ui.overlays.iter().any(|o| o.pinned.is_some()) {
+            self.line("    #[allow(unused_parens)]");
+            self.line("    fn pinned(&self, layer: usize) -> bool {");
+            self.line("        match layer {");
+            for (k, o) in ui.overlays.iter().enumerate() {
+                if let Some(e) = &o.pinned {
+                    let code = self.code(e, At::Method);
+                    self.line(format!("            {k} => {code},"));
+                }
+            }
+            self.line("            _ => false,");
+            self.line("        }");
+            self.line("    }");
+        }
+        if ui
+            .overlays
+            .iter()
+            .any(|o| o.turned.iter().any(Option::is_some))
+        {
+            self.line("    #[allow(unused_braces, unused_parens, unused_variables)]");
+            self.line("    fn turned(&mut self, layer: usize, open: bool, item: ::std::option::Option<usize>) {");
+            self.line("        match (layer, open) {");
+            for (k, o) in ui.overlays.iter().enumerate() {
+                for (a, open) in o.turned.iter().zip([true, false]) {
+                    if let Some(a) = a {
+                        let run = self.with_item(a);
+                        self.line(format!("            ({k}, {open}) => {run}"));
+                    }
+                }
+            }
+            self.line("            _ => {}");
+            self.line("        }");
+            self.line("    }");
+        }
         if ui.any_off() {
             self.line("    fn off(&self) -> &[bool] {");
             self.line("        &self.ruvi_off");
             self.line("    }");
         }
+    }
+
+    /// `View::slides` and `pull`, for `swipe` and `swipe-open`.
+    fn slides(&mut self, ui: &Ui) {
+        let all = || ui.overlays.iter().enumerate();
+        if all().all(|(_, o)| o.swipe.is_none() && o.pull.is_none()) {
+            return;
+        }
+        self.line("    #[allow(clippy::all, unused_variables, unused_parens)]");
+        self.line("    fn slides(&self, layer: usize, open: bool) -> bool {");
+        self.line("        match (layer, open) {");
+        for (k, o) in all() {
+            if let Some(e) = &o.swipe {
+                let around = self.cur_list.replace(o.list);
+                let row = o.list.map(|_| self.in_open_row(k));
+                let code = self.code(e, At::Method);
+                self.cur_list.set(around);
+                let run = match row {
+                    Some(row) => format!("{row}return {code}; }} }} false"),
+                    None => code,
+                };
+                self.line(format!("            ({k}, true) => {{ {run} }}"));
+            }
+            if let Some(p) = &o.pull {
+                // As if it were open: then it would show.
+                let show = o.show.as_ref().map_or(Expr::Bool(true), |e| {
+                    e.swap(&p.open, &Expr::Bool(true)).simplify()
+                });
+                let (open, allowed) = (
+                    self.code(&p.open, At::Method),
+                    self.code(&p.allowed, At::Method),
+                );
+                let mut code = format!("!{open} && {allowed} && {}", self.code(&show, At::Method));
+                if let Some(around) = ui.overlay_around(o) {
+                    code += &format!(" && ({})", self.overlay_open(ui, around, At::Method));
+                }
+                self.line(format!("            ({k}, false) => {{ {code} }}"));
+            }
+        }
+        self.line("            _ => false,");
+        self.line("        }");
+        self.line("    }");
+        if all().all(|(_, o)| o.pull.is_none()) {
+            return;
+        }
+        self.line("    #[allow(unused_braces, unused_parens)]");
+        self.line("    fn pull(&mut self, layer: usize) {");
+        self.line("        match layer {");
+        for (k, o) in all() {
+            if let Some(p) = &o.pull {
+                let run = self.run(&p.action);
+                self.line(format!("            {k} => {run}"));
+            }
+        }
+        self.line("            _ => {}");
+        self.line("        }");
+        self.line("    }");
     }
 
     /// `run`, given the row `item` from the runtime: `i`, and in a nested
@@ -647,9 +767,14 @@ impl Gen {
             return self.run(close);
         }
         let k = ui.overlays.iter().position(|p| p.backdrop == o.backdrop);
+        let k = k.expect("one of them");
+        // One in a menu that is closed already: in the row that was shown.
+        let last = match o.submenu {
+            true => format!(".or(self.ruvi_last[{k}])"),
+            false => String::new(),
+        };
         format!(
-            "{{ let item = self.ruvi_open[{}]; {} }}",
-            k.expect("one of them"),
+            "{{ let item = self.ruvi_open[{k}]{last}; {} }}",
             self.with_item(close)
         )
     }

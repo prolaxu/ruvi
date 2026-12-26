@@ -3,6 +3,8 @@ use ruvi::NamedKey;
 
 page!(dialog, "dialog");
 page!(drawer, "drawer");
+page!(bottom_sheet, "bottom-sheet");
+page!(bottom_sheet_item, "bottom-sheet-item");
 page!(menu, "menu");
 page!(menu_item, "menu-item");
 page!(submenu, "submenu");
@@ -614,6 +616,118 @@ fn a_message_with_an_action() {
 }
 
 #[test]
+fn equal_messages_are_counted() {
+    let mut s = notify::screen();
+    let more = |s: &mut ruvi::testing::Screen<notify::UiState>| {
+        s.ui_mut().page.times += 1;
+        s.update();
+    };
+    more(&mut s);
+    assert!(s.shows("Copied") && !s.shows("1"));
+    s.wait(4.0);
+    more(&mut s);
+    assert!(s.shows("2"));
+    s.wait(4.0);
+    assert!(s.shows("Copied"), "its time started again");
+    assert_eq!((s.ui().page.opened, s.ui().page.closed), (1, 0));
+    s.wait(2.0);
+    assert!(!s.shows("Copied"));
+    assert_eq!(s.ui().page.times, 0, "the next one is the first");
+    assert_eq!((s.ui().page.opened, s.ui().page.closed), (1, 1));
+}
+
+#[test]
+fn a_message_that_changes() {
+    let mut s = notify::screen();
+    s.ui_mut().page.sync = true;
+    s.update();
+    s.wait(100.0);
+    assert!(s.shows("Syncing"), "for as long as it takes");
+    s.ui_mut().page.how = "positive".into();
+    s.update();
+    assert!(s.shows("Synced"));
+    let [_, y, ..] = around(&s, "Synced").rect;
+    let icon = s.ui().texts().iter().find(|t| t.y > y && t.weight == 0);
+    assert_eq!(icon.map(|t| t.color), Some(notify::colors::POSITIVE));
+    s.wait(4.0);
+    assert!(s.ui().page.sync, "5 seconds from then on");
+    s.wait(2.0);
+    assert!(!s.ui().page.sync);
+}
+
+#[test]
+fn a_message_says_how_long_it_stays() {
+    let mut s = notify::screen();
+    s.ui_mut().page.timed = true;
+    s.update();
+    let line = |s: &ruvi::testing::Screen<notify::UiState>| {
+        let [x, y, w, h] = around(s, "Timed").rect;
+        let mut boxes = s.drawn().iter().map(|b| b.rect);
+        let on = |b: &[f32; 4]| b[0] > x && b[1] > y && b[1] < y + h && b[3] == 2.0;
+        boxes.find(on).map_or(0.0, |b| b[2] / (w - 24.0))
+    };
+    assert_eq!(line(&s), 0.0, "no line without a timeout");
+    s.wait(50.0);
+    assert!(s.ui().page.timed);
+    s.ui_mut().page.secs = 10.0;
+    s.update();
+    s.update();
+    assert!(near(line(&s), 1.0), "{}", line(&s));
+    s.wait(5.0);
+    s.update();
+    assert!((line(&s) - 0.5).abs() < 0.02, "{}", line(&s));
+    s.hover("Timed");
+    s.wait(1.0);
+    s.update();
+    assert!(near(line(&s), 1.0), "it waits, and begins again");
+    s.point_at(500.0, 700.0);
+    s.wait(9.0);
+    assert!(s.ui().page.timed);
+    s.wait(2.0);
+    assert!(!s.ui().page.timed);
+    // A number that isn't one.
+    s.ui_mut().page.secs = f32::NAN;
+    s.ui_mut().page.timed = true;
+    s.update();
+    s.wait(100.0);
+    assert!(s.ui().page.timed);
+}
+
+#[test]
+fn messages_are_never_over_each_other() {
+    for (w, h) in [
+        (320.0, 640.0),
+        (390.0, 800.0),
+        (760.0, 600.0),
+        (1100.0, 700.0),
+    ] {
+        let mut s = notify::screen();
+        s.resize(w, h);
+        let p = &mut s.ui_mut().page;
+        (p.lost, p.gone, p.sync, p.saved) = (true, true, true, true);
+        (p.busy, p.times, p.timed) = (true, 3, true);
+        s.update();
+        let all = [
+            "Offline", "Deleted", "Syncing", "Copied", "Saved", "Working", "Timed",
+        ];
+        let at = all.map(|t| (t, around(&s, t).rect));
+        for (n, (a, [x, y, aw, ah])) in at.iter().enumerate() {
+            assert!(*x >= 0.0 && *y >= 0.0 && x + aw <= w && y + ah <= h, "{a}");
+            for (b, [bx, by, bw, bh]) in &at[n + 1..] {
+                let beside = x + aw <= *bx || bx + bw <= *x;
+                let over = y + ah <= *by || by + bh <= *y;
+                assert!(beside || over, "{a} and {b} at {w}");
+            }
+        }
+        // Each in its corner where there is room.
+        if w > 1000.0 {
+            let y = |k: usize| at[k].1[1] + at[k].1[3];
+            assert!(near(y(0), y(1)) && near(y(1), y(3)), "{at:?}");
+        }
+    }
+}
+
+#[test]
 fn a_message_on_a_phone() {
     let mut s = notify::screen();
     s.resize(320.0, 600.0);
@@ -760,4 +874,289 @@ fn a_split_button() {
     assert!(label(&s, "Over it").y < label(&s, "Over").y, "above");
     s.press(NamedKey::Escape);
     s.check();
+}
+
+#[test]
+fn all_of_them_say_that_they_opened_and_closed() {
+    /// Opens it and closes it from state, and looks at what the page heard.
+    macro_rules! says {
+        ($($module:ident $open:ident,)*) => {$({
+            let mut s = $module::screen();
+            s.ui_mut().page.$open = true;
+            s.update();
+            let p = &s.ui().page;
+            assert_eq!((p.opened, p.closed), (1, 0), stringify!($module));
+            s.ui_mut().page.$open = false;
+            s.update();
+            let p = &s.ui().page;
+            assert_eq!((p.opened, p.closed), (1, 1), stringify!($module));
+        })*};
+    }
+    says! {
+        dialog open, drawer left, menu open, context_menu menu, confirm ask,
+        popover open, tooltip tip, btn_dropdown open, bottom_sheet open,
+    }
+    // And those with a state of their own.
+    let mut s = select::screen();
+    s.click("Size");
+    assert_eq!((s.ui().page.opened, s.ui().page.closed), (1, 0));
+    s.press(NamedKey::Escape);
+    assert_eq!((s.ui().page.opened, s.ui().page.closed), (1, 1));
+    let mut s = autocomplete::screen();
+    s.click("Where to");
+    s.type_text("b");
+    assert_eq!((s.ui().page.opened, s.ui().page.closed), (1, 0));
+    s.click("Bern");
+    assert_eq!((s.ui().page.opened, s.ui().page.closed), (1, 1));
+}
+
+#[test]
+fn a_dropdown_opened_by_the_app() {
+    let mut s = btn_dropdown::screen();
+    s.click("Export");
+    assert!(s.ui().page.open && s.shows("PDF"));
+    s.press(NamedKey::Escape);
+    assert!(!s.ui().page.open);
+    // The others open by themselves.
+    s.click("Import");
+    assert!(s.shows("CSV") && !s.ui().page.open);
+}
+
+#[test]
+fn a_tooltip_that_stays() {
+    let mut s = tooltip::screen();
+    s.ui_mut().page.tip = true;
+    s.update();
+    assert!(s.shows("Ctrl+S"));
+    s.point_at(900.0, 700.0);
+    s.click("Open");
+    s.press(NamedKey::Escape);
+    assert!(s.shows("Ctrl+S"), "as long as the app says so");
+    s.ui_mut().page.tip = false;
+    s.update();
+    assert!(!s.shows("Ctrl+S"));
+    s.hover("Save");
+    assert!(s.shows("Ctrl+S"), "and still by the pointer");
+}
+
+/// Where the finger went that opens or closes something.
+fn swipe<V: View>(s: &mut ruvi::testing::Screen<V>, from: (f32, f32), to: (f32, f32)) {
+    s.swipe(from, to);
+    s.wait(1.0);
+    s.update();
+}
+
+#[test]
+fn a_drawer_by_a_finger() {
+    let mut s = drawer::screen();
+    s.resize(390.0, 800.0);
+    // In from the left edge, and out again.
+    swipe(&mut s, (4.0, 400.0), (200.0, 410.0));
+    assert!(s.ui().page.left && label(&s, "Menu").x < 100.0);
+    let at = s
+        .drawn()
+        .iter()
+        .filter(|b| b.rect == [0.0, 0.0, 300.0, 800.0]);
+    assert!(at.count() > 0, "all of it is there");
+    swipe(&mut s, (250.0, 400.0), (40.0, 410.0));
+    assert!(!s.ui().page.left);
+    assert_eq!((s.ui().page.opened, s.ui().page.closed), (1, 1));
+    // And from the right.
+    swipe(&mut s, (386.0, 300.0), (180.0, 300.0));
+    assert!(s.ui().page.right);
+    swipe(&mut s, (100.0, 300.0), (380.0, 300.0));
+    assert!(!s.ui().page.right, "also beside it");
+    // Not from the middle, nor up and down, nor too little.
+    swipe(&mut s, (100.0, 400.0), (300.0, 400.0));
+    swipe(&mut s, (4.0, 100.0), (10.0, 500.0));
+    assert!(!s.ui().page.left && !s.ui().page.right);
+    // The wrong way does nothing.
+    s.ui_mut().page.left = true;
+    s.update();
+    swipe(&mut s, (50.0, 400.0), (280.0, 400.0));
+    assert!(s.ui().page.left);
+    s.tap("Row");
+    assert_eq!(s.ui().page.rows, 1, "a tap is still one");
+    s.ui_mut().page.left = false;
+    // One that has to be answered, and one that doesn't want it.
+    s.ui_mut().page.stuck = true;
+    s.update();
+    swipe(&mut s, (250.0, 400.0), (20.0, 400.0));
+    assert!(s.ui().page.stuck);
+    s.ui_mut().page.stuck = false;
+    s.ui_mut().page.held = true;
+    s.update();
+    swipe(&mut s, (250.0, 400.0), (20.0, 400.0));
+    assert!(s.ui().page.held);
+}
+
+#[test]
+fn a_drawer_follows_the_finger() {
+    let mut s = drawer::screen();
+    s.resize(390.0, 800.0);
+    s.ui_mut().page.left = true;
+    s.update();
+    // The mouse is for what is in it.
+    s.hold((250.0, 400.0), (100.0, 400.0));
+    let x = |s: &ruvi::testing::Screen<drawer::UiState>| {
+        let mut all = s.drawn().iter().map(|b| b.rect);
+        all.find(|r| r[2] == 300.0 && r[3] == 800.0).map(|r| r[0])
+    };
+    assert_eq!(x(&s), Some(0.0));
+    s.let_go();
+    assert!(s.ui().page.left);
+}
+
+#[test]
+fn a_bottom_sheet() {
+    let mut s = bottom_sheet::screen();
+    s.ui_mut().page.open = true;
+    s.update();
+    let read = s.read_out();
+    assert!(read.contains("menu \"Share\""), "{read}");
+    assert!(read.contains("\"Close\""), "{read}");
+    s.click("Link");
+    assert_eq!(
+        (s.ui().page.picked.as_str(), s.ui().page.open),
+        ("l", false)
+    );
+    // A disabled one can't be chosen.
+    s.ui_mut().page.open = true;
+    s.update();
+    s.click("Fax");
+    assert_eq!(s.ui().page.picked, "l");
+    // With the keyboard: the first, and the handle comes last.
+    s.ui_mut().page.open = true;
+    s.update();
+    s.press(NamedKey::ArrowDown);
+    s.press(NamedKey::Enter);
+    assert_eq!(s.ui().page.picked, "m");
+    s.ui_mut().page.open = true;
+    s.update();
+    s.press(NamedKey::End);
+    s.press(NamedKey::Enter);
+    assert_eq!(
+        (s.ui().page.picked.as_str(), s.ui().page.open),
+        ("m", false)
+    );
+    s.ui_mut().page.open = true;
+    s.update();
+    s.reader_press("Close");
+    assert!(!s.ui().page.open);
+    s.ui_mut().page.open = true;
+    s.update();
+    s.click_at(10.0, 10.0);
+    assert!(!s.ui().page.open);
+    assert_eq!(s.ui().page.under, 0);
+    // One of its own.
+    s.ui_mut().page.own = true;
+    s.update();
+    s.click("Keep");
+    assert_eq!(
+        (s.ui().page.picked.as_str(), s.ui().page.own),
+        ("kept", false)
+    );
+    // And one with a field stays while it is used.
+    s.ui_mut().page.form = true;
+    s.update();
+    s.type_text("Ann");
+    s.click("Name");
+    assert!(s.ui().page.form);
+    assert_eq!(s.ui().page.name, "Ann");
+}
+
+#[test]
+fn a_bottom_sheet_is_dragged_down() {
+    for mouse in [false, true] {
+        let mut s = bottom_sheet::screen();
+        s.resize(390.0, 800.0);
+        let drag = |s: &mut ruvi::testing::Screen<bottom_sheet::UiState>, from, to| {
+            if mouse {
+                s.drag_at(from, to);
+                s.update();
+            } else {
+                swipe(s, from, to);
+            }
+        };
+        s.ui_mut().page.open = true;
+        s.update();
+        let at = label(&s, "Share");
+        let at = (at.x + 10.0, at.y + 5.0);
+        drag(&mut s, at, (at.0, at.1 - 100.0));
+        assert!(s.ui().page.open, "up does nothing");
+        drag(&mut s, at, (at.0, 780.0));
+        assert!(!s.ui().page.open, "mouse: {mouse}");
+        assert_eq!(s.ui().page.picked, "", "and nothing is chosen");
+        for (field, text) in [("stuck", "Agree"), ("fixed", "Still")] {
+            let p = &mut s.ui_mut().page;
+            (p.stuck, p.fixed) = (field == "stuck", field == "fixed");
+            s.update();
+            let at = label(&s, text);
+            let at = (at.x + 5.0, at.y + 5.0);
+            drag(&mut s, at, (at.0, 795.0));
+            assert!(s.shows(text), "{text}");
+        }
+    }
+    // A long one scrolls first, and goes down from its top.
+    let mut s = bottom_sheet::screen();
+    s.resize(320.0, 480.0);
+    s.ui_mut().page.many();
+    s.ui_mut().page.open = true;
+    s.update();
+    swipe(&mut s, (150.0, 400.0), (150.0, 100.0));
+    assert!(s.place_of("Share").is_none_or(|r| r.y < 0.0));
+    swipe(&mut s, (150.0, 150.0), (150.0, 200.0));
+    assert!(s.ui().page.open, "back up in the list");
+    for _ in 0..4 {
+        swipe(&mut s, (150.0, 100.0), (150.0, 450.0));
+    }
+    assert!(!s.ui().page.open);
+    s.check();
+}
+
+#[test]
+fn a_bottom_sheet_as_a_grid() {
+    for width in [320.0, 1000.0] {
+        let mut s = bottom_sheet::screen();
+        s.resize(width, 700.0);
+        s.ui_mut().page.grid = true;
+        s.update();
+        let (mail, link) = (label(&s, "Mail"), label(&s, "Link"));
+        assert!(near(mail.y, link.y) && link.x > mail.x + 60.0, "beside it");
+        let line = around(&s, "Mail").rect;
+        // The arrows go to all four sides.
+        s.press(NamedKey::ArrowRight);
+        s.press(NamedKey::ArrowRight);
+        s.press(NamedKey::Enter);
+        assert_eq!(s.ui().page.picked, "l");
+        s.ui_mut().page.grid = true;
+        s.update();
+        s.press(NamedKey::ArrowRight);
+        s.press(NamedKey::ArrowDown);
+        s.press(NamedKey::Enter);
+        let below = if width < 500.0 { "p" } else { "n" };
+        assert_eq!(s.ui().page.picked, below, "{line:?}");
+        s.check();
+    }
+}
+
+#[test]
+fn bottom_sheet_item() {
+    let mut s = bottom_sheet_item::screen();
+    assert!(s.shows("To Ann"));
+    assert_eq!(
+        label(&s, "Delete").color,
+        bottom_sheet_item::colors::NEGATIVE
+    );
+    let face = by_id(&s, "face")[0].rect;
+    assert!(label(&s, "Tall").y > face[1] + 20.0, "under it");
+    s.click("Fax");
+    assert_eq!(s.ui().page.picked, 0);
+    // A picture is in front of the text, where an icon would be.
+    let x = label(&s, "Fax").x;
+    s.ui_mut().page.face = "face.png".into();
+    s.update();
+    assert!(label(&s, "Fax").x > x + 24.0);
+    s.click("Delete");
+    assert_eq!((s.ui().page.picked, s.ui().page.open), (10, false));
 }

@@ -104,7 +104,15 @@ impl<V: View> Engine<V> {
         };
         let around = || {
             let mut all = self.view.meta().interactive.iter();
-            all.any(|it| it.index == i && it.boxes.0 <= from && to <= it.boxes.1)
+            let clicked = all.any(|it| it.index == i && it.boxes.0 <= from && to <= it.boxes.1);
+            // One with only a gesture, or that hears of the pointer.
+            let watches = self.view.meta().watches;
+            let mut told = (0..self.watch.len()).map(|k| self.watch.place(k));
+            clicked
+                || told.any(|(w, at)| {
+                    let long = watches[w].end - watches[w].index;
+                    at == i && i <= from && to <= i + long
+                })
         };
         (from..to).contains(&i) || self.groups.place(i) > self.groups.place(from) || around()
     }

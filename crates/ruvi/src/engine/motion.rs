@@ -43,6 +43,9 @@ pub(crate) struct Motion {
     tap_left: f32,
     pub focus: Option<usize>,
     pub focus_visible: bool,
+    /// The boxes of an element that is panned now: what moves in it goes with
+    /// the finger, and only eases once that is gone.
+    pub follows: std::ops::Range<usize>,
     focus_amount: f32,
     reduced: bool,
     /// `reduced` whatever the window says.
@@ -64,6 +67,7 @@ impl Motion {
             tap_left: 0.0,
             focus: None,
             focus_visible: false,
+            follows: 0..0,
             focus_amount: 0.0,
             reduced,
             forced: reduced,
@@ -169,6 +173,9 @@ impl Motion {
             shown.rect[1] = goal.rect[1];
             // Without a width it isn't one, but says where the box moves to.
             if goal.clip[2] > 0.0 || shown.clip[2] > 0.0 {
+                shown.clip = goal.clip;
+            }
+            if goal.clip[2] <= 0.0 && self.follows.contains(&i) {
                 shown.clip = goal.clip;
             }
             if turning {
@@ -443,7 +450,7 @@ impl Motion {
 const SETTLE: [f32; 8] = [0.4, 0.004, 0.004, 0.004, 0.2, 0.004, 0.4, 0.05];
 
 /// Fraction of the remaining distance to cover in `dt` for an ease lasting about `seconds`.
-fn ease_factor(dt: f32, seconds: f32) -> f32 {
+pub(super) fn ease_factor(dt: f32, seconds: f32) -> f32 {
     1.0 - (-dt * 3.0 / seconds.max(1e-3)).exp()
 }
 

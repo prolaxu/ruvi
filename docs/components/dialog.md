@@ -8,6 +8,8 @@ A `maximized` one covers the window: give it a button that closes it. A `seamles
 
 [Example: Sizes, and one that has to be answered](../../site/live/demos/overlays/dialog-kinds.rui)
 
+`@open` and `@close` run when it came and when it went, whatever did that.
+
 ## API
 
 [API: dialog](../../crates/ruvi-build/kit/overlays/dialog.rui)

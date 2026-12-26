@@ -16,6 +16,7 @@
 //! - `regions`: what scrolls and clips which boxes
 //! - `roving`: arrow keys in a tab list, radio group or toolbar
 //! - `scrolling`: `<scroll>` areas and virtual lists
+//! - `slides`: drawers and sheets that go with a finger
 //! - `sound`: what has to hold after any input, for the stress test
 //! - `text`: text fields, the caret and the clipboard
 //! - `motion`: transitions, hover and press states, ripples
@@ -45,6 +46,7 @@ mod regions;
 mod roving;
 mod scroll;
 mod scrolling;
+mod slides;
 mod sound;
 mod submenus;
 mod text;
@@ -122,6 +124,8 @@ pub(crate) struct Engine<V> {
     finger: Option<touch::Finger>,
     /// What the press may become, or is: `@pan`, `@swipe` and the like.
     gesture: Option<gestures::Gesture>,
+    /// The drawer or sheet that moves, by a finger or by itself.
+    slide: Option<slides::Slide>,
     /// Selecting text with the mouse in the focused text box.
     selecting: bool,
     /// When and where the last press was, for double-clicks.
@@ -133,8 +137,11 @@ pub(crate) struct Engine<V> {
     hover_dirty: bool,
     /// Seconds of animation so far, starting over now and then.
     clock: f64,
-    /// When each overlay with a `timeout` opened.
-    opened: Vec<Option<Instant>>,
+    /// The time of each overlay with a `timeout`, while it is open.
+    opened: Vec<Option<effects::Running>>,
+    /// Those with an `@open` or `@closed`, and the row each was last said to
+    /// be open for: 0 if it isn't in a list.
+    turned: Vec<(usize, Option<usize>)>,
     /// When the text whose `@change` waits was last edited.
     edited: Option<Instant>,
     /// The open dialogs and menus, and what had the focus before each.
@@ -183,6 +190,11 @@ impl<V: View> Engine<V> {
             dropping: files::Dropping::default(),
             clicked: NOWHERE,
             opened: vec![None; view.meta().layers.len()],
+            turned: {
+                let layers = view.meta().layers.iter().enumerate();
+                let tell = layers.filter(|(_, l)| l.tells);
+                tell.map(|(k, _)| (k, None)).collect()
+            },
             edited: None,
             view,
             frame: Frame::default(),
@@ -201,6 +213,7 @@ impl<V: View> Engine<V> {
             drag_from: (0.0, 0.0),
             finger: None,
             gesture: None,
+            slide: None,
             selecting: false,
             last_press: None,
             hscroll: (None, 0.0),
@@ -388,6 +401,7 @@ impl<V: View> Engine<V> {
         self.layout(fonts);
         self.reveal_asked();
         self.leave_hidden();
+        self.tell_turned(fonts);
         let (mut moving, caret_moved) = self.fill_frame(dt, fonts);
         if caret_moved {
             // What is placed at the caret goes there in this same frame.
@@ -406,6 +420,7 @@ impl<V: View> Engine<V> {
         let turning = self.theme.step(dt, reduced);
         let paint = self.theme.paint(meta.theme);
         let boxes = self.view.boxes();
+        self.motion.follows = self.panned();
         let mut moving = turning | self.motion.step(dt, boxes, meta, paint, turning);
         for s in std::iter::once(&mut self.scroll).chain(&mut self.areas) {
             s.reduced = reduced;
@@ -430,6 +445,7 @@ impl<V: View> Engine<V> {
         );
         self.apply_regions();
         moving |= self.apply_effects(dt);
+        moving |= self.apply_slide(dt);
         let paint = self.theme.paint(meta.theme);
         self.motion
             .decorate(meta, paint, &self.frame.boxes, &mut self.frame.extras);

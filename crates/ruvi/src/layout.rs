@@ -738,6 +738,33 @@ pub enum Place {
     Caret,
 }
 
+/// The top of the message `at` (`[x, y, w, h]`): further `up`, or down, than it
+/// is if it would be over one of those `there`, as long as the window has room.
+pub fn beside(there: &mut Vec<[f32; 4]>, at: [f32; 4], up: bool, window: f32) -> f32 {
+    const GAP: f32 = 8.0;
+    let [x, from, w, h] = at;
+    let mut y = from;
+    // Each step passes at least one of them.
+    for _ in 0..there.len() {
+        let over = |r: &&[f32; 4]| {
+            x < r[0] + r[2] && r[0] < x + w && y < r[1] + r[3] + GAP && r[1] < y + h + GAP
+        };
+        let Some(r) = there.iter().find(over) else {
+            break;
+        };
+        y = if up {
+            r[1] - GAP - h
+        } else {
+            r[1] + r[3] + GAP
+        };
+    }
+    if y < 0.0 || y + h > window {
+        y = from;
+    }
+    there.push([x, y, w, h]);
+    y
+}
+
 /// The top-left corner of an overlay of `size` in a `win` window. Anchored
 /// ones go `gap` pixels from `anchor` (`[x, y, w, h]`), with their `align`
 /// side in line with its, on the other side of it when only that one has

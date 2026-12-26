@@ -3,6 +3,8 @@
 <rscript>
 #[derive(ruvi::Store)]
 pub struct Page {
+    pub opened: u32,
+    pub closed: u32,
     pub open: bool,
     pub over: bool,
     pub hits: u32,
@@ -14,7 +16,7 @@ pub struct Page {
     <col class="gap-4">
         <box class="h-60" />
         <box class="w-40 h-10" @click="page.open = true"><text>Filter</text>
-            <popover v-model="page.open" width="200"><box class="h-8" @click="page.hits += 1"><text>Inside</text></box></popover>
+            <popover v-model="page.open" width="200" @open="page.opened += 1" @close="page.closed += 1"><box class="h-8" @click="page.hits += 1"><text>Inside</text></box></popover>
         </box>
         <box class="w-40 h-10" @click="page.over = true"><text>Above</text>
             <popover v-model="page.over" above><text>Over it</text></popover>
