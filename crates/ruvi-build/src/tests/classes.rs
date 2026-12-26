@@ -175,3 +175,84 @@ fn labels_that_move_in_what_cuts_them_off() {
     assert!(clip.contains("texts: (0, 1)"), "{clip}");
     assert!(!code.contains("clip_text_more(0, 0)"));
 }
+
+#[test]
+fn files_come_from_outside() {
+    let sys = |attrs: &str| app(&format!("<col><box {attrs} /></col>"));
+    let out = code(&sys(
+        "@drop-files=\"sys.status = $event\" @drag-files=\"$event && sys.count += 1\"",
+    ));
+    for want in [
+        "Watches::DropFiles",
+        "Watches::DragFiles",
+        "::ruvi::__dropped()",
+    ] {
+        assert!(out.contains(want), "{want}");
+    }
+    let quiet = code(&sys("@drop-files=\"sys.count += 1\""));
+    assert!(!quiet.contains("__dropped"), "who doesn't ask gets no copy");
+    for (attrs, want) in [
+        (
+            "@drop-files=\"sys.status = $event.name\"",
+            "write just $event",
+        ),
+        ("@drop-files=\"sys.load = $event\"", "f32"),
+        (
+            "@drag-files=\"sys.load = $event.x\"",
+            "@drag-files has only $event",
+        ),
+    ] {
+        let (m, line) = fail(&sys(attrs));
+        assert!(m.contains(want) && line > 0, "{attrs}: {m}");
+    }
+}
+
+#[test]
+fn text_has_lines_and_lists_a_sum() {
+    let out = code(&app(
+        "<col><text>{{ file_name(line(sys.label, 1)) }} {{ lines(sys.label) }} {{ sum(sys.procs, 'cpu') }} {{ join(sys.procs, 'name') }}</text></col>",
+    ));
+    assert!(
+        out.contains("__names") && out.contains("sum::<f64>()"),
+        "{out}"
+    );
+    let (m, _) = fail(&app("<col><text>{{ sum(sys.procs, 'name') }}</text></col>"));
+    assert!(m.contains("have no f32 field 'name'"), "{m}");
+    let (m, _) = fail(&app("<col><text>{{ sum(sys.procs) }}</text></col>"));
+    assert!(m.contains("write sum(cart.items, 'price')"), "{m}");
+}
+
+#[test]
+fn an_arc_can_start_anywhere() {
+    let ring = |attrs: &str| app(&format!("<col><box border=\"4 #ffffff\" {attrs} /></col>"));
+    let out = code(&ring("arc=\"0.5\" arc-from=\"-0.25\" arc-back"));
+    assert!(out.contains("arc_from: 0.75, arc_back: true"), "{out}");
+    let plain = code(&ring("arc=\"0.5\""));
+    assert!(!plain.contains("arc_from"), "it costs others nothing");
+    for (attrs, want) in [
+        ("arc-from=\"0.5\"", "arc-from is about an arc"),
+        ("arc-back", "arc-back is about an arc"),
+        ("arc=\"1\" arc-back=\"no\"", "arc-back takes no value"),
+        ("arc=\"1\" :arc-from=\"sys.load\"", "arc-from"),
+    ] {
+        let (m, line) = fail(&ring(attrs));
+        assert!(m.contains(want) && line > 0, "{attrs}: {m}");
+    }
+}
+
+#[test]
+fn the_wheel_tells_how_far() {
+    let sys = |src: &str| app(&format!("<col><box @wheel=\"{src}\" /></col>"));
+    let out = code(&sys("$event.focus && sys.load += $event.y"));
+    assert!(out.contains("Watches::Wheel") && out.contains("return false;"));
+    let (m, _) = fail(&sys("sys.load = $event.dy"));
+    assert!(m.contains("@wheel has $event.x and $event.y"), "{m}");
+}
+
+#[test]
+fn a_slider_can_go_below_zero() {
+    let out = code(&app(
+        "<col><box role=\"slider\" aria-label=\"Balance\" aria-valuenow=\"-0.5\" aria-valuemin=\"-1\" aria-valuemax=\"1\" /></col>",
+    ));
+    assert!(out.contains("-1.0"));
+}

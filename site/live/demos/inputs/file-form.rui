@@ -1,0 +1,27 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Job {
+    pub name: String,
+    pub letter: String,
+    pub sent: bool,
+}
+
+impl Job {
+    pub fn send(&mut self) {
+        self.sent = true;
+    }
+}
+</rscript>
+
+<template title="In a form" height="280">
+    <form class="p-6 gap-3" greedy @submit="job.send">
+        <input v-model="job.name" label="Name" :rules="[required]" />
+        <file v-model="job.letter" label="Letter" accept=".pdf" :rules="[required('Add your letter')]" />
+        <row class="gap-3 items-center">
+            <btn type="submit" label="Send" />
+            <text v-if="job.sent" class="text-sm text-positive">Sent</text>
+        </row>
+    </form>
+</template>

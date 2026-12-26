@@ -44,9 +44,12 @@ Each has a page with examples. On [the website](https://prolaxu.github.io/ruvi/d
 - [Rating](components/rating.md) Up to five stars.
 - [Slider](components/slider.md) A number, by dragging.
 - [Range](components/range.md) From and to.
+- [Knob](components/knob.md) A number, by turning it.
 - [Date](components/date.md) A day, from a calendar.
 - [Time](components/time.md) A time of day.
 - [Color picker](components/color-picker.md) By hue, or typed.
+- [File](components/file.md) Files, chosen or dropped.
+- [Uploader](components/uploader.md) Files, and how far each is sent.
 
 </div>
 
@@ -157,5 +160,5 @@ Each is a file like one of yours, in [`crates/ruvi-build/kit`](../crates/ruvi-bu
 What you may miss if you come from Quasar:
 
 - **Date and time**: a calendar without a field around it, and other calendars than the Gregorian one.
-- **Larger parts**: an editor, a carousel, file upload and a table with paging built in.
+- **Larger parts**: an editor, a carousel and a table with paging built in.
 - A `<scroll>` inside a `v-for`.

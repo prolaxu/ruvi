@@ -13,6 +13,7 @@ mod disabled;
 mod effects;
 mod events;
 mod fields;
+mod files;
 mod flow;
 mod forms;
 mod frames;

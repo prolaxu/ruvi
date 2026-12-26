@@ -1,4 +1,4 @@
-//! The desktop's file dialogs.
+//! Files from outside: the desktop's dialogs, and what a field takes of them.
 
 use crate::Background;
 use std::cell::RefCell;
@@ -103,6 +103,28 @@ impl Files {
         self.ask(Kind::Many, to);
     }
 
+    /// Asks for one file, like [`Files::open`]. What is chosen goes where files
+    /// that are dropped go: to the `@drop-files` of the element that was
+    /// clicked, or the nearest one around it. In a `@click` only.
+    ///
+    /// ```ignore
+    /// // <col @drop-files="album.add"><btn label="Add" @click="album.choose" /></col>
+    /// pub fn choose(&mut self) {
+    ///     ruvi::Files::new().filter("Pictures", &["png", "jpg"]).open_many_here();
+    /// }
+    /// pub fn add(&mut self, files: String) {
+    ///     self.photos.extend(ruvi::paths(&files).map(Photo::new));
+    /// }
+    /// ```
+    pub fn open_here(self) {
+        crate::asks::files_here(self, false);
+    }
+
+    /// [`Files::open_here`] for any number of files.
+    pub fn open_many_here(self) {
+        crate::asks::files_here(self, true);
+    }
+
     /// Asks for a folder.
     pub fn folder(self, to: &Background<Vec<PathBuf>>) {
         self.ask(Kind::Folder, to);
@@ -181,9 +203,232 @@ fn wait<T: 'static>(
     });
 }
 
+/// The files that `@drop-files` hands over, or that `<file>` and `<uploader>`
+/// hold: one path in each line of `text`.
+pub fn paths(text: &str) -> impl Iterator<Item = PathBuf> + '_ {
+    lines(text).map(PathBuf::from)
+}
+
+fn lines(text: &str) -> impl Iterator<Item = &str> {
+    text.split('\n').filter(|l| !l.is_empty())
+}
+
+/// Keeps `files` for the handler that runs next. False if there are none.
+pub(crate) fn hand_over(files: &[PathBuf]) -> bool {
+    let mut all = Vec::new();
+    for f in files {
+        // What is kept in text has to come out the same.
+        match f.to_str().filter(|t| !t.contains('\n')) {
+            Some(text) => all.push(text),
+            None => crate::util::say(&format!("{f:?}: such a name isn't supported")),
+        }
+    }
+    DROPPED.set(all.join("\n"));
+    !all.is_empty()
+}
+
+/// `$event` of `@drop-files`.
+#[doc(hidden)]
+pub fn __dropped() -> String {
+    DROPPED.with_borrow(Clone::clone)
+}
+
+/// The name of each file in `text`, with commas.
+#[doc(hidden)]
+pub fn __names(text: &str) -> String {
+    lines(text).map(name).collect::<Vec<_>>().join(", ")
+}
+
+/// What comes after the last `/`, or `\` where paths have those.
+fn name(path: &str) -> &str {
+    let end = path.trim_end_matches(std::path::is_separator);
+    end.rsplit(std::path::is_separator)
+        .next()
+        .filter(|n| !n.is_empty())
+        .unwrap_or(path)
+}
+
+/// What `<file>` and `<uploader>` take: their props. 0 is no limit.
+#[doc(hidden)]
+#[derive(Clone, Debug, Default)]
+pub struct __Limits {
+    pub accept: String,
+    pub multiple: bool,
+    pub max_file_size: f32,
+    pub max_total_size: f32,
+    pub max_files: f32,
+}
+
+/// Which files were taken, and which weren't.
+#[doc(hidden)]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct __Sifted {
+    /// A path in each line.
+    pub taken: String,
+    /// The size of those, together.
+    pub bytes: f64,
+    pub refused: String,
+    /// Why, in the same lines: the name of the prop, or `duplicate` or
+    /// `unreadable`.
+    pub reasons: String,
+    /// The first of those, for the user.
+    pub message: String,
+}
+
+impl __Limits {
+    /// The extensions that `accept` names, without the dot; none for any file.
+    fn extensions(&self) -> Vec<String> {
+        let mut all = Vec::new();
+        for one in self.accept.split(',').map(str::trim) {
+            let one = one.to_ascii_lowercase();
+            if matches!(one.as_str(), "*" | "*/*" | ".*") {
+                return Vec::new();
+            }
+            match one.split_once('/') {
+                None => all.extend(Some(one.trim_start_matches('.').to_string())),
+                Some((kind, of)) => match KINDS.iter().find(|k| k.0 == one) {
+                    Some((_, known)) => all.extend(known.iter().map(|e| e.to_string())),
+                    None if of == "*" && KINDS.iter().any(|k| k.0.starts_with(kind)) => {
+                        let same = KINDS.iter().filter(|k| k.0.split('/').next() == Some(kind));
+                        all.extend(same.flat_map(|k| k.1).map(|e| e.to_string()));
+                    }
+                    // Not one of those: nothing ends like that.
+                    None if of == "*" => all.push(one),
+                    None => all.push(of.to_string()),
+                },
+            }
+        }
+        all.retain(|e| !e.is_empty());
+        all
+    }
+
+    /// Opens the dialog for them: what is chosen goes to the `@drop-files`
+    /// around what was clicked.
+    pub fn ask(&self) {
+        let all = self.extensions();
+        let mut files = Files::new();
+        if !all.is_empty() {
+            let each: Vec<&str> = all.iter().map(String::as_str).collect();
+            files = files.filter(each.join(", ").to_uppercase(), &each);
+        }
+        match self.multiple {
+            true => files.open_many_here(),
+            false => files.open_here(),
+        }
+    }
+
+    /// Looks at the files `new`, for a field that keeps `count` others with
+    /// `bytes` in them; `known` tells whether it has one already.
+    pub fn sift(
+        &self,
+        new: &str,
+        count: usize,
+        bytes: f64,
+        known: impl Fn(&str) -> bool,
+    ) -> __Sifted {
+        use crate::words::{with, word};
+        let kinds = self.extensions();
+        let limit = |n: f32| (n > 0.0).then_some(f64::from(n));
+        let most = match self.multiple {
+            true => limit(self.max_files),
+            false => Some(1.0),
+        };
+        let (mut taken, mut refused, mut reasons) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut size, mut message) = (0.0, String::new());
+        for path in lines(new) {
+            let name = name(path);
+            // A folder has no content.
+            let found = std::fs::metadata(path).ok().filter(|m| m.is_file());
+            let len = found.map(|m| m.len() as f64);
+            let ends = |e: &String| {
+                let end = name.len().checked_sub(e.len() + 1);
+                let end = end.and_then(|at| name.get(at..));
+                end.is_some_and(|n| n.starts_with('.') && n[1..].eq_ignore_ascii_case(e))
+            };
+            let human = |n: f64| crate::fmt::bytes(n as u64);
+            let why = if !kinds.is_empty() && !kinds.iter().any(ends) {
+                Some(("accept", with("file_kind", &[&name])))
+            } else if let Some(max) = limit(self.max_file_size).filter(|m| len > Some(*m)) {
+                Some(("max-file-size", with("file_size", &[&name, &human(max)])))
+            } else if len.is_none() {
+                Some(("unreadable", with("file_unreadable", &[&name])))
+            } else if known(path) || taken.contains(&path) {
+                Some(("duplicate", with("file_twice", &[&name])))
+            } else if let Some(max) =
+                limit(self.max_total_size).filter(|m| bytes + size + len.unwrap_or_default() > *m)
+            {
+                Some(("max-total-size", with("files_size", &[&human(max)])))
+            } else {
+                let full = most.filter(|m| (count + taken.len()) as f64 >= *m);
+                full.map(|max| match max == 1.0 {
+                    true => ("max-files", word("one_file").to_string()),
+                    false => ("max-files", with("max_files", &[&max])),
+                })
+            };
+            match why {
+                None => {
+                    taken.push(path);
+                    size += len.unwrap_or_default();
+                }
+                Some((reason, text)) => {
+                    refused.push(path);
+                    reasons.push(reason);
+                    if message.is_empty() {
+                        message = text;
+                    }
+                }
+            }
+        }
+        if refused.len() > 1 {
+            message += &format!(" (+{})", refused.len() - 1);
+        }
+        __Sifted {
+            taken: taken.join("\n"),
+            bytes: size,
+            refused: refused.join("\n"),
+            reasons: reasons.join("\n"),
+            message,
+        }
+    }
+}
+
+/// How files of a kind end, for an `accept` like `image/*`. The desktop knows
+/// no more about a file than its name.
+const KINDS: &[(&str, &[&str])] = &[
+    ("image/png", &["png"]),
+    ("image/jpeg", &["jpg", "jpeg"]),
+    ("image/gif", &["gif"]),
+    ("image/webp", &["webp"]),
+    ("image/svg+xml", &["svg"]),
+    ("image/bmp", &["bmp"]),
+    ("image/avif", &["avif"]),
+    ("image/heic", &["heic", "heif"]),
+    ("image/tiff", &["tif", "tiff"]),
+    ("audio/mpeg", &["mp3"]),
+    ("audio/wav", &["wav"]),
+    ("audio/ogg", &["ogg", "oga", "opus"]),
+    ("audio/flac", &["flac"]),
+    ("audio/mp4", &["m4a"]),
+    ("audio/aac", &["aac"]),
+    ("video/mp4", &["mp4", "m4v"]),
+    ("video/webm", &["webm"]),
+    ("video/quicktime", &["mov"]),
+    ("video/x-matroska", &["mkv"]),
+    ("video/x-msvideo", &["avi"]),
+    ("text/plain", &["txt"]),
+    ("text/csv", &["csv"]),
+    ("text/html", &["html", "htm"]),
+    ("text/markdown", &["md"]),
+    ("text/css", &["css"]),
+    ("application/gzip", &["gz"]),
+    ("application/msword", &["doc"]),
+];
+
 thread_local! {
     /// The window dialogs open over.
     static WINDOW: RefCell<Weak<Window>> = const { RefCell::new(Weak::new()) };
+    /// What `@drop-files` hands over.
+    static DROPPED: RefCell<String> = const { RefCell::new(String::new()) };
     /// In a test: what the next dialogs answer.
     static ANSWERS: RefCell<Option<VecDeque<Vec<PathBuf>>>> = const { RefCell::new(None) };
 }
@@ -196,4 +441,53 @@ pub(crate) fn open_over(window: Weak<Window>) {
 /// without an answer is cancelled.
 pub(crate) fn pretend(next: Option<Vec<PathBuf>>) {
     ANSWERS.with_borrow_mut(|a| a.get_or_insert_default().extend(next));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn takes(accept: &str) -> __Limits {
+        __Limits {
+            accept: accept.into(),
+            multiple: true,
+            ..__Limits::default()
+        }
+    }
+
+    #[test]
+    fn accept_names_extensions() {
+        for (accept, want) in [
+            ("", &[][..]),
+            (" .PNG, jpg,, .tar.gz ", &["png", "jpg", "tar.gz"]),
+            ("image/jpeg,application/pdf", &["jpg", "jpeg", "pdf"]),
+            ("text/*", &["txt", "csv", "html", "htm", "md", "css"]),
+            (".png, */*", &[]),
+        ] {
+            assert_eq!(takes(accept).extensions(), want, "{accept}");
+        }
+        assert!(takes("image/*").extensions().contains(&"webp".into()));
+        // A kind that isn't known takes nothing, rather than everything.
+        assert_eq!(takes("font/*").extensions(), ["font/*"]);
+    }
+
+    #[test]
+    fn a_name_ends_as_it_should() {
+        let refused = |accept: &str, path: &str| {
+            let s = takes(accept).sift(path, 0, 0.0, |_| false);
+            s.reasons == "accept"
+        };
+        assert!(!refused(".png", "/x/A.PNG") && !refused(".tar.gz", "/x/a.tar.gz"));
+        assert!(refused(".png", "/x/png") && refused(".png", "/x/apng"));
+        assert!(refused(".png", "/x.png/a") && refused(".png", "/x/é"));
+        assert!(refused("font/*", "/x/a.ttf"));
+    }
+
+    #[test]
+    fn names_are_without_folders() {
+        assert_eq!(__names("/a/b.png\n/c d.txt\ne"), "b.png, c d.txt, e");
+        assert_eq!(__names("/a/folder/"), "folder");
+        assert_eq!((__names(""), __names("/")), ("".into(), "/".into()));
+        assert_eq!(paths("/a\n\n/b").count(), 2);
+    }
 }

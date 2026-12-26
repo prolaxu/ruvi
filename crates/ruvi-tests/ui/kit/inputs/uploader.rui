@@ -1,0 +1,63 @@
+<import src="ruvi:kit/inputs" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Sent {
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+    pub status: String,
+    pub progress: f32,
+    pub error: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 5)]
+    pub files: Vec<Sent>,
+    #[ruvi(max = 2)]
+    pub names: Vec<Name>,
+    pub busy: bool,
+    pub changed: u32,
+    pub started: u32,
+    pub stopped: u32,
+    pub reasons: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Name {
+    pub name: String,
+}
+
+impl Page {
+    pub fn add(&mut self, files: String) {
+        for path in ruvi::paths(&files) {
+            self.files.push(Sent {
+                name: path.file_name().unwrap_or_default().to_string_lossy().into(),
+                size: std::fs::metadata(&path).map_or(0, |m| m.len()),
+                path: path.display().to_string(),
+                ..Default::default()
+            });
+        }
+    }
+    pub fn remove(&mut self, n: i32) {
+        self.files.remove(n as usize);
+    }
+    pub fn rejected(&mut self, _files: String, reasons: String) {
+        self.reasons = reasons;
+    }
+}
+</rscript>
+
+<template title="uploader">
+    <col class="gap-4 p-4">
+        <uploader id="up" :files="page.files" label="Papers" multiple accept=".pdf, .txt" max-files="3" max-file-size="1000" max-total-size="1500" :uploading="page.busy"
+                  @added="page.add" @removed="page.remove" @change="page.changed += 1" @upload="page.started += 1" @abort="page.stopped += 1" @rejected="page.rejected" />
+        <uploader :files="page.names" color="info" text-color="#101010" square flat hide-upload-btn error error-message="Not that">
+            <template #header><text>Mine</text></template>
+            <text>Bring it on</text>
+        </uploader>
+        <uploader :files="page.files" label="Only shown" readonly />
+        <uploader :files="page.files" label="Gray" disable />
+    </col>
+</template>

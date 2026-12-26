@@ -1,0 +1,23 @@
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 1)]
+    pub zoom: f32,
+    pub across: f32,
+    pub outer: f32,
+    pub held: f32,
+    pub shut: bool,
+    pub zooms: bool,
+}
+</rscript>
+
+<template title="wheel" width="400" height="400">
+    <col class="p-4 gap-4">
+        <col id="around" class="p-4 gap-4 h-60" @wheel="page.outer += $event.y">
+            <box id="map" class="h-10" bg="#303030" :disabled="page.shut" @wheel="page.zooms && page.zoom += $event.y; page.zooms && page.across += $event.x"><text>Map</text></box>
+            <scroll id="list" class="h-20"><col class="h-40"><text>In a list</text></col></scroll>
+            <box id="field" class="h-10" bg="#404040" @click="page.held = 0" @wheel="$event.focus && page.held += $event.y"><text>Click me</text></box>
+        </col>
+        <col class="h-[2000]"><text>Below</text></col>
+    </col>
+</template>

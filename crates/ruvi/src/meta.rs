@@ -49,6 +49,10 @@ pub struct Effect {
     pub boxes: (usize, usize),
     pub texts: (usize, usize),
     pub animate: Option<Animate>,
+    /// Where its `arc` starts, in turns from the top, and whether it goes back
+    /// from there.
+    pub arc_from: f32,
+    pub arc_back: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,10 +119,12 @@ pub struct Pointing {
     pub icon: winit::window::CursorIcon,
 }
 
-/// `@scroll`, `@resize` or `@visible` on a box.
+/// `@scroll`, `@resize`, `@drop-files` and the like on a box.
 #[derive(Debug)]
 pub struct Watch {
     pub index: usize,
+    /// Behind the last box in it.
+    pub end: usize,
     pub list: Option<usize>,
     /// What [`crate::View::notice`] knows it by.
     pub id: &'static str,
@@ -133,6 +139,12 @@ pub enum Watches {
     /// The pointer comes onto it, and leaves it.
     Enter,
     Leave,
+    /// Files are dropped on it, or chosen for it. [`crate::__dropped`] has them.
+    DropFiles,
+    /// Files are held over the window, where it could get them.
+    DragFiles,
+    /// The wheel turns over it.
+    Wheel,
 }
 
 /// An `overflow-hidden` box: the boxes after it, up to `end`, are cut off at

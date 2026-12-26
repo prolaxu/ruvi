@@ -50,6 +50,8 @@ const style = {
   shadow: { doc: '`x y blur color`, `$shadow` or `none`. Bound, it picks between those: `:shadow="on ? \'$lift\' : \'none\'"`.', values: values.shadow, kind: 'shadow' },
   opacity: { doc: 'How solid the box and all in it are, 0 to 1. Bound: `:opacity="on ? 1 : 0.5"`.', kind: 'number' },
   arc: { doc: 'Draws only this part of a ring as wide as the `border`: 0 to 1, clockwise from the top. Bound: `:arc="job.done"`.', kind: 'number' },
+  'arc-from': { doc: 'Where the `arc` starts, in turns from the top: `0.25` is the right.', kind: 'number' },
+  'arc-back': { doc: 'The `arc` goes counterclockwise.', bare: true },
   animate: { doc: '`pulse` fades it out and in, `spin` turns its `arc`.', values: ['spin', 'pulse', 'none'] },
   transition: { doc: 'Milliseconds. Bound colors ease instead of jumping.', kind: 'number' },
 };
@@ -124,6 +126,9 @@ const events = {
   '@scroll': { doc: 'On a `<scroll>`, or in one: runs when it scrolls, at the start, and when its size changes. `$event.x` and `$event.y` are how far it is, `$event.max` how far it can go, `$event.size` how much of it shows, `$event.dx` and `$event.dy` what changed, `$event.down` whether it goes toward the end, `$event.turn` where it last turned round.', kind: 'action' },
   '@resize': { doc: 'Runs when the element gets its size and when that changes: `$event.w` and `$event.h`.', kind: 'action' },
   '@visible': { doc: 'Runs when the element comes into view (`$event` is true) and when it leaves it: `@visible="$event && feed.more"`.', kind: 'action' },
+  '@wheel': { doc: 'Runs when the wheel turns over the element: `$event.x` and `$event.y` in pixels, `$event.focus` while it has the keyboard. Nothing scrolls then. With conditions, `@wheel="$event.focus && page.turn($event.y)"`, the page scrolls while none holds.', kind: 'action' },
+  '@drop-files': { doc: 'Runs when files are dropped on the element. `$event` is their paths, one in each line: `@drop-files="album.add"` for `pub fn add(&mut self, files: String)`. `ruvi::Files::new().open_here()` in a `@click` in it hands over a chosen file the same way.', kind: 'action' },
+  '@drag-files': { doc: 'Runs when files are held over the window (`$event` is true), and when they aren\'t any more: `@drag-files="album.over = $event"`.', kind: 'action' },
   '@mouseenter': { doc: 'Runs when the pointer comes onto the element, or something in it.', kind: 'action' },
   '@mouseleave': { doc: 'Runs when the pointer leaves the element.', kind: 'action' },
   '@contextmenu': { doc: 'Runs on a right click. Open a `<context-menu>` with it.', kind: 'action' },
@@ -132,7 +137,7 @@ const events = {
     { doc: 'Runs when the key is pressed while this element, or one in it, has the focus. Letters, digits and `ctrl.`, `alt.`, `shift.` work too: `@keydown.ctrl.s`. On the outermost element, also when nothing has the focus. With `.capture` it comes before a text box uses the key.', kind: 'action' },
   ])),
   '@drag.parent': { doc: 'Like `@drag`, but measured across the parent box: for a handle that moves in it.', kind: 'action' },
-  '@drag': { doc: 'Runs while the pointer is pressed on the box and moves: `@drag="volume = $event.x * 100"`. `$event.x` and `$event.y` are 0 to 1 across the box; `$event.dx` and `$event.dy` are pixels since the last time; `$event.start` and `$event.end` say when it begins and ends.', kind: 'action' },
+  '@drag': { doc: 'Runs while the pointer is pressed on the box and moves: `@drag="volume = $event.x * 100"`. `$event.x` and `$event.y` are 0 to 1 across the box; `$event.dx` and `$event.dy` are pixels since the last time; `$event.start` and `$event.end` say when it begins and ends; `$event.set`, that a screen reader sets it.', kind: 'action' },
 };
 
 const container = {

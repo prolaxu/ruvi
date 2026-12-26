@@ -108,7 +108,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
             .is_some_and(|p| p.missing != Some(true))
             && !expr("option_picked").is_empty()
             && (matches!(expr("type"), "checkbox" | "toggle") || expr("multiple") == "true");
+        // Or, for an <uploader>, about how many files are in its list.
+        let files = !props.contains_key("model") && !expr("files").is_empty();
+        let picks = picks || files;
         let model = match picks {
+            true if files => format!("{}.len", expr("files")),
             true => format!("count({}, '{}')", expr("options"), expr("option_picked")),
             false => props.get("model").map_or("", |p| &p.expr).to_string(),
         };

@@ -1,5 +1,6 @@
 //! Tells handlers what happened to an element: `@scroll`, `@resize`,
-//! `@visible`, `@mouseenter` and `@mouseleave`. Looked at after each frame, and only if there are any.
+//! `@visible`, `@mouseenter`, `@mouseleave` and `@drag-files`. Looked at after
+//! each frame, and only if there are any.
 
 use super::*;
 use crate::{Notice, Watches};
@@ -49,6 +50,15 @@ impl Watching {
             busy: 0,
         }
     }
+
+    pub fn len(&self) -> usize {
+        self.all.len()
+    }
+
+    /// Of the `k`th: which watch it is, and of which box.
+    pub fn place(&self, k: usize) -> (usize, usize) {
+        (self.all[k].watch, self.all[k].index)
+    }
 }
 
 impl<V: View> Engine<V> {
@@ -91,6 +101,15 @@ impl<V: View> Engine<V> {
                 Watches::Scroll => self.scrolling_of(index, &t.last),
                 Watches::Resize => self.size_of(index, &t.last, t.new),
                 Watches::Visible => self.seen_of(index, &t.last),
+                // Told when it happens.
+                Watches::DropFiles | Watches::Wheel => None,
+                Watches::DragFiles => {
+                    let visible = self.dropping.held && self.can_drop_on(index);
+                    (visible != t.last.visible).then(|| Notice {
+                        visible,
+                        ..Notice::default()
+                    })
+                }
                 Watches::Enter | Watches::Leave => {
                     let visible = self.points_at(index);
                     if visible != t.last.visible && visible != (w.what == Watches::Enter) {
@@ -202,7 +221,19 @@ impl<V: View> Engine<V> {
 
     /// Whether some of box `i` can be seen, if that changed.
     fn seen_of(&self, i: usize, last: &Notice) -> Option<Notice> {
-        let b = self.frame.boxes.get(i)?;
+        self.frame.boxes.get(i)?;
+        let visible = self.in_view(i);
+        (visible != last.visible).then(|| Notice {
+            visible,
+            ..Notice::default()
+        })
+    }
+
+    /// Whether some of box `i` can be seen.
+    pub(super) fn in_view(&self, i: usize) -> bool {
+        let Some(b) = self.frame.boxes.get(i) else {
+            return false;
+        };
         let within = |[x, y, w, h]: [f32; 4], [ax, ay, aw, ah]: [f32; 4]| {
             // Without a height it only marks a place, like the end of a list,
             // and is at the very edge then.
@@ -213,13 +244,9 @@ impl<V: View> Engine<V> {
             meets(x, w, ax, aw) && meets(y, h, ay, ah)
         };
         let window = [0.0, 0.0, self.size.0, self.size.1];
-        let visible = (b.rect[2] > 0.0 || b.rect[3] > 0.0)
+        (b.rect[2] > 0.0 || b.rect[3] > 0.0)
             && within(b.rect, window)
             && (b.clip[2] <= 0.0 || within(b.rect, b.clip))
-            && self.view.boxes()[i].rect[2] > 0.0;
-        (visible != last.visible).then(|| Notice {
-            visible,
-            ..Notice::default()
-        })
+            && self.view.boxes()[i].rect[2] > 0.0
     }
 }

@@ -110,6 +110,22 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("hex_color", "Not a color like #ff8800"),
     ("pattern", "Not written as it should be"),
     ("same", "These are not the same"),
+    ("pick_file", "Choose a file"),
+    ("pick_files", "Choose files"),
+    ("drop_files", "Drop files here, or click to choose them"),
+    ("files", "{} files"),
+    ("upload", "Upload"),
+    ("stop", "Stop"),
+    ("uploading", "uploading"),
+    ("uploaded", "uploaded"),
+    ("failed", "failed"),
+    ("file_kind", "{} isn't of the right kind"),
+    ("file_size", "{} is bigger than {}"),
+    ("files_size", "Together more than {}"),
+    ("file_twice", "{} is there already"),
+    ("file_unreadable", "{} can't be read"),
+    ("one_file", "Only one file"),
+    ("max_files", "At most {} files"),
 ];
 
 type Words = Vec<(String, String)>;

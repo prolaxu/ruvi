@@ -245,3 +245,23 @@ fn a_language_ends_with_its_test() {
     drop(screen());
     assert!(screen().shows("Cancel, Tu"));
 }
+
+#[test]
+fn files_have_rules() {
+    let here = |name: &str| format!("{}/{name}", env!("CARGO_MANIFEST_DIR"));
+    let mut s = screen();
+    s.click("Send files");
+    assert!(s.shows("Add a photo") && s.shows("This is needed"));
+    assert_eq!(s.ui().page.sent, "");
+    s.drop_files("Photo", [here("Cargo.toml")]);
+    assert!(!s.shows("Add a photo"));
+    s.drop_files("Papers", [here("build.rs")]);
+    assert!(s.shows("Pick at least 2") && !s.shows("This is needed"));
+    s.drop_files("Papers", [here("Cargo.toml")]);
+    assert!(!s.shows("Pick at least 2"));
+    s.click("Send files");
+    assert_eq!(s.ui().page.sent, "files");
+    // It says so by itself once one is taken away.
+    s.reader_press(&format!("Remove {}", here("build.rs")));
+    assert!(s.shows("Pick at least 2"));
+}

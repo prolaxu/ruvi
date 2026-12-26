@@ -1,0 +1,31 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Album {
+    pub files: String,
+    pub over: bool,
+}
+
+impl Album {
+    pub fn add(&mut self, files: String) {
+        self.files = files;
+    }
+
+    pub fn choose(&mut self) {
+        ruvi::Files::new()
+            .filter("Pictures", &["png", "jpg"])
+            .open_many_here();
+    }
+}
+</rscript>
+
+<template title="Your own box" height="200">
+    <col class="p-6">
+        <col class="p-6 gap-3 rounded-xl items-center bg-surface-2" :border="album.over ? '2 ' + $primary : '2 ' + $line"
+             @drop-files="album.add" @drag-files="album.over = $event">
+            <text class="text-sm text-center">{{ album.over ? 'Let go' : album.files == '' ? 'Drop pictures here' : file_name(album.files) }}</text>
+            <btn flat label="Choose pictures" @click="album.choose" />
+        </col>
+    </col>
+</template>

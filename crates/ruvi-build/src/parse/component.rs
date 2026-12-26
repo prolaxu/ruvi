@@ -557,8 +557,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             ));
         }
         if let Some(rules) = rules {
-            let mut has = ["model", "error", "error_message"].iter();
-            if has.all(|p| declared.iter().any(|(d, _)| d == p)) {
+            let has = |p: &str| declared.iter().any(|(d, _)| *d == p);
+            let holds = has("model") || has("files"); // <uploader>
+            if holds && has("error") && has("error_message") {
                 check = Some(self.rules(node, tag, &rules, &lazy, &mut props, &mut events)?);
             } else if self.components.contains_key(root.tag_name().name()) {
                 // For the field it is made of.

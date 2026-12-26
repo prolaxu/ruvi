@@ -4,6 +4,7 @@ use ruvi::{NamedKey, View};
 
 page!(slider, "slider");
 page!(range, "range");
+page!(knob, "knob");
 page!(more, "more-sliders");
 page!(marked, "marked-sliders");
 
@@ -526,4 +527,197 @@ fn a_knob_can_follow_the_pointer() {
     assert!((ends(&s).1 - x(20.0 / 24.0)).abs() < 2.0);
     s.drag_from("Apart", 0.8, 0.1);
     assert_eq!((s.ui().page.from, s.ui().page.to), (9.0, 13.0), "min-range");
+}
+
+/// Drags across knob `id` from one place to the next, in shares of its size
+/// from its middle. It is let go at the end.
+fn turn(s: &mut Screen<knob::UiState>, id: &str, places: &[(f32, f32)]) {
+    let [x, y, w, h] = by_id(s, id)[0].rect;
+    let ring = s
+        .drawn()
+        .iter()
+        .find(|b| b.extra[3] == 1.0 && b.bounds().contains(x + w / 2.0, y + 9.0));
+    let [_, _, size, _] = ring.expect("a ring").rect;
+    let _ = h;
+    let at = |(a, b): (f32, f32)| (x + w / 2.0 + a * size, y + size / 2.0 + b * size);
+    s.hold(at(places[0]), at(places[0]));
+    for p in places {
+        let (x, y) = at(*p);
+        s.point_at(x, y);
+    }
+    s.let_go();
+}
+
+/// The filled arcs: where each starts and how long it is, in turns.
+fn arcs(s: &Screen<knob::UiState>) -> Vec<(f32, f32)> {
+    let arcs = s
+        .drawn()
+        .iter()
+        .filter(|b| b.extra[3] > 0.0 && b.extra[3] < 1.0);
+    let round = |v: f32| (v * 1000.0).round() / 1000.0;
+    arcs.map(|b| (round(b.extra[2]), round(b.extra[3])))
+        .collect()
+}
+
+#[test]
+fn a_knob_is_turned() {
+    let mut s = knob::screen();
+    s.check();
+    assert!(s.shows("20") && s.shows("Gain"));
+    assert_eq!(arcs(&s)[0], (0.0, 0.2));
+    turn(&mut s, "gain", &[(0.4, 0.0)]);
+    assert_eq!(
+        (s.ui().page.gain, s.ui().page.changed),
+        (25.0, 1),
+        "a quarter"
+    );
+    assert_eq!((s.ui().page.dragged, s.shows("25")), (25.0, true));
+    // Out of it, where only the way from the middle counts.
+    turn(
+        &mut s,
+        "gain",
+        &[(0.4, 0.0), (0.0, 0.4), (-0.4, 0.4), (-3.0, 0.0)],
+    );
+    assert_eq!((s.ui().page.gain, s.ui().page.changed), (75.0, 2));
+    // Over the top it stops at the end, and goes back from there.
+    turn(
+        &mut s,
+        "gain",
+        &[(-0.4, 0.0), (-0.1, -0.4), (0.1, -0.4), (0.4, 0.0)],
+    );
+    assert_eq!(s.ui().page.gain, 100.0);
+    turn(
+        &mut s,
+        "gain",
+        &[(-0.4, 0.0), (-0.1, -0.4), (0.1, -0.4), (-0.4, 0.0)],
+    );
+    assert_eq!(s.ui().page.gain, 75.0);
+    turn(&mut s, "gain", &[(0.4, 0.0), (0.1, -0.4), (-0.1, -0.4)]);
+    assert_eq!(s.ui().page.gain, 0.0);
+    // Its very middle is nowhere.
+    s.ui_mut().page.gain = 40.0;
+    s.update();
+    turn(&mut s, "gain", &[(0.0, 0.4), (0.0, 0.0)]);
+    assert_eq!(s.ui().page.gain, 50.0);
+}
+
+#[test]
+fn a_knob_has_limits_and_another_start() {
+    let mut s = knob::screen();
+    // From the right, counterclockwise, half of it full.
+    let half = |s: &Screen<knob::UiState>| arcs(s)[1];
+    assert_eq!(half(&s), (0.75, 0.5), "from the left on to the right");
+    turn(&mut s, "inner", &[(0.0, -0.4)]);
+    assert_eq!(s.ui().page.inner, 2.5, "a quarter back from the right");
+    turn(&mut s, "inner", &[(0.4, -0.05)]);
+    assert_eq!(s.ui().page.inner, 2.0, "inner-min");
+    turn(&mut s, "inner", &[(0.4, 0.1)]);
+    assert_eq!(s.ui().page.inner, 8.0, "inner-max");
+    // Any number, from -1 to 1.
+    turn(&mut s, "any", &[(0.4, 0.0)]);
+    assert!((s.ui().page.any + 0.5).abs() < 0.001, "{}", s.ui().page.any);
+    assert!(s.shows("-0.50"), "its own text in the middle");
+    s.press(NamedKey::ArrowRight);
+    assert!(
+        (s.ui().page.any + 0.48).abs() < 0.001,
+        "{}",
+        s.ui().page.any
+    );
+    // Out of its limits, it is full.
+    s.ui_mut().page.gain = 300.0;
+    s.update();
+    let full = s.drawn().iter().filter(|b| b.extra[3] == 1.0).count();
+    assert_eq!(full, 6, "five tracks and that");
+    // `readonly` and `disable`: nothing.
+    let before = s.ui().page.shown;
+    for label in ["Shown", "Off"] {
+        let at = s.place_of(label).unwrap();
+        s.click_at(at.x + 5.0, at.y - 10.0);
+        s.press(NamedKey::ArrowRight);
+        s.wheel(-40.0);
+    }
+    assert_eq!(s.ui().page.shown, before);
+}
+
+#[test]
+fn a_knob_by_keys_wheel_and_reader() {
+    let mut s = knob::screen();
+    s.press(NamedKey::Tab);
+    for (key, want) in [
+        (NamedKey::ArrowRight, 21.0),
+        (NamedKey::ArrowUp, 22.0),
+        (NamedKey::ArrowLeft, 21.0),
+        (NamedKey::ArrowDown, 20.0),
+        (NamedKey::PageUp, 30.0),
+        (NamedKey::PageDown, 20.0),
+        (NamedKey::Home, 0.0),
+        (NamedKey::End, 100.0),
+        (NamedKey::ArrowRight, 100.0),
+    ] {
+        s.press(key);
+        assert_eq!(s.ui().page.gain, want, "{key:?}");
+    }
+    assert_eq!(s.ui().page.changed, 9);
+    // The wheel, over the one that has the keyboard.
+    let [x, y, w, _] = by_id(&s, "gain")[0].rect;
+    let label = |s: &Screen<knob::UiState>| s.place_of("Gain").unwrap().y;
+    let top = label(&s);
+    s.point_at(x + w / 2.0, y + 50.0);
+    s.wheel(80.0);
+    assert_eq!(
+        (s.ui().page.gain, label(&s)),
+        (98.0, top),
+        "nothing scrolls"
+    );
+    // A touchpad: a step for as much as a notch.
+    for _ in 0..5 {
+        s.wheel(-10.0);
+    }
+    assert_eq!(s.ui().page.gain, 99.0);
+    // Another one lets the page scroll.
+    let [x, y, w, _] = by_id(&s, "inner")[0].rect;
+    s.point_at(x + w / 2.0, y + 50.0);
+    s.wheel(80.0);
+    s.settle();
+    assert_eq!((s.ui().page.inner, label(&s)), (5.0, top - 80.0));
+    s.wheel(-80.0);
+    s.settle();
+    // A screen reader.
+    let out = s.read_out();
+    assert!(out.contains("slider \"Gain\""), "{out}");
+    s.reader_set("Gain", "40");
+    assert_eq!(s.ui().page.gain, 40.0);
+    s.reader_set("Gain", "100");
+    assert_eq!(
+        s.ui().page.gain,
+        100.0,
+        "and not 0, which is the same place"
+    );
+    s.reader_set("Inner", "4");
+    assert_eq!(s.ui().page.inner, 4.0);
+    s.reader_step("Gain", false);
+    assert_eq!(s.ui().page.gain, 99.0);
+}
+
+#[test]
+fn a_knob_by_touch() {
+    let mut s = knob::screen();
+    let [x, y, w, _] = by_id(&s, "gain")[0].rect;
+    let (cx, cy) = (x + w / 2.0, y + 50.0);
+    s.swipe((cx + 40.0, cy), (cx, cy + 40.0));
+    s.settle();
+    assert_eq!(s.ui().page.gain, 50.0);
+    assert_eq!(by_id(&s, "gain")[0].rect[1], y, "the page stays");
+}
+
+#[test]
+fn a_slider_goes_below_zero_by_any_amount() {
+    let mut s = more::screen();
+    s.drag("Balance", 0.25);
+    assert_eq!(s.ui().page.balance, -0.5);
+    s.press(NamedKey::ArrowRight);
+    let now = s.ui().page.balance;
+    assert!((now + 0.48).abs() < 0.001, "a hundredth of the way: {now}");
+    s.press(NamedKey::Home);
+    assert_eq!(s.ui().page.balance, -1.0);
 }

@@ -2,6 +2,8 @@ use super::*;
 use ruvi::NamedKey;
 
 page!(color_picker, "color-picker");
+page!(file, "file");
+page!(uploader, "uploader");
 page!(form, "form");
 page!(input, "input");
 page!(textarea, "textarea");
@@ -663,6 +665,11 @@ fn field_frame() {
     s.reader_press("Clear");
     assert_eq!(s.ui().page.cleared, 1);
     assert!(s.ui().page.open, "not a click on the field");
+    // Of several lines, its corners stay those of one, off the label.
+    let grown = by_id(&s, "grown")[0].rect;
+    let inside = |b: &&BoxInstance| b.rect[3] > 90.0 && b.rect[1] >= grown[1] - 0.5;
+    let mut round = s.ui().boxes().iter().filter(inside).map(|b| b.style[0]);
+    assert!(grown[3] > 90.0 && round.any(|r| r == 26.0));
 }
 
 #[test]
@@ -1503,4 +1510,212 @@ fn color_picker() {
     s.resize(320.0, 900.0);
     s.click("Glass");
     s.check();
+}
+
+/// Files to drop, made anew: `a.png` with 10 bytes, `b.txt` with 600, `c.txt`
+/// with 700, `d.pdf` with 300, `big.txt` with 2000, `e.PDF` with 20, and a
+/// folder `f.txt`.
+fn some_files(of: &str) -> impl Fn(&str) -> String {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(of);
+    std::fs::create_dir_all(dir.join("f.txt")).unwrap();
+    let sizes = [
+        ("a.png", 10),
+        ("b.txt", 600),
+        ("c.txt", 700),
+        ("d.pdf", 300),
+        ("big.txt", 2000),
+        ("e.PDF", 20),
+    ];
+    for (name, size) in sizes {
+        std::fs::write(dir.join(name), vec![b'x'; size]).unwrap();
+    }
+    move |name| dir.join(name).display().to_string()
+}
+
+#[test]
+fn a_file_can_be_chosen() {
+    let at = some_files("chosen");
+    let mut s = file::screen();
+    assert!(s.shows("Choose a file") && s.shows("Choose files"));
+    s.choose_files([at("a.png")]);
+    s.click("Photo");
+    s.settle();
+    assert_eq!(s.ui().page.one, at("a.png"));
+    assert_eq!((s.ui().page.changed, s.shows("a.png")), (1, true));
+    // Cancelled.
+    s.click("Photo");
+    s.settle();
+    assert_eq!(
+        (s.ui().page.one.clone(), s.ui().page.changed),
+        (at("a.png"), 1)
+    );
+    // Of another kind: it says so, and what was there stays.
+    s.choose_files([at("b.txt")]);
+    s.click("Photo");
+    s.settle();
+    assert_eq!(
+        (s.ui().page.one.clone(), s.ui().page.changed),
+        (at("a.png"), 1)
+    );
+    assert_eq!(
+        (&*s.ui().page.refused, &*s.ui().page.reasons),
+        (&*at("b.txt"), "accept")
+    );
+    assert!(s.shows("b.txt isn't of the right kind"));
+    // By keyboard, and the message goes.
+    s.choose_files([at("a.png")]);
+    s.press(NamedKey::Tab);
+    s.press_with(ruvi::ModifiersState::SHIFT, ruvi::Key::Named(NamedKey::Tab));
+    s.press(NamedKey::Enter);
+    s.settle();
+    assert!(!s.shows("b.txt isn't of the right kind"));
+    let out = s.read_out();
+    assert!(
+        out.contains("button \"Photo\"") && out.contains("a.png"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_file_field_holds_several_within_limits() {
+    let at = some_files("several");
+    let mut s = file::screen();
+    let have = |s: &Screen<file::UiState>| -> Vec<String> {
+        let all = ruvi::paths(&s.ui().page.many);
+        all.map(|p| p.file_name().unwrap().to_str().unwrap().to_string())
+            .collect()
+    };
+    s.drop_files("Papers", [at("b.txt"), at("big.txt")]);
+    assert_eq!(have(&s), ["b.txt"]);
+    assert_eq!(s.ui().page.reasons, "max-file-size");
+    assert!(
+        s.shows("big.txt is bigger than 1000 B"),
+        "{:?}",
+        s.read_out()
+    );
+    assert!(s.shows("1 / 3 (600 B)"));
+    // Added; one that is there, one too much for the total, and a folder.
+    s.drop_files(
+        "Papers",
+        [
+            at("a.png"),
+            at("b.txt"),
+            at("c.txt"),
+            at("d.pdf"),
+            at("e.PDF"),
+            at("f.txt"),
+        ],
+    );
+    assert_eq!(have(&s), ["b.txt", "a.png", "c.txt"].map(String::from));
+    assert_eq!(
+        s.ui().page.reasons,
+        "duplicate\nmax-total-size\nmax-files\nunreadable"
+    );
+    assert!(s.shows("b.txt is there already (+3)"));
+    assert!(s.shows("3 / 3 (1.3 KB)"));
+    assert_eq!(s.ui().page.changed, 2);
+    // The label keeps off the border, also over two lines of chips.
+    for w in [800.0, 320.0] {
+        s.resize(w, 800.0);
+        s.settle();
+        let label = s.place_of("Papers").unwrap();
+        let frame = by_id(&s, "many");
+        let top = frame.iter().find(|b| b.extra[0] > 0.0).unwrap().rect[1];
+        assert!(label.y - top >= 5.0, "{w}: {} and {top}", label.y);
+    }
+    // A chip's button.
+    s.reader_press("Remove a.png");
+    assert_eq!(have(&s), ["b.txt", "c.txt"].map(String::from));
+    assert!(s.shows("2 / 3 (1.3 KB)") && !s.shows("a.png"));
+    // The app changes it: the size isn't known then.
+    s.ui_mut().page.many = at("d.pdf");
+    s.update();
+    assert!(s.shows("d.pdf") && s.shows("1 / 3"));
+    s.reader_press("Clear");
+    assert_eq!((s.ui().page.many.as_str(), s.ui().page.cleared), ("", 1));
+}
+
+#[test]
+fn a_file_field_shows_that_files_are_held() {
+    let mut s = file::screen();
+    let border = |s: &Screen<file::UiState>, id: &str| {
+        let boxes = by_id(s, id);
+        boxes
+            .iter()
+            .find(|b| b.extra[0] > 0.0)
+            .map(|b| b.border_color)
+    };
+    let (one, line) = (border(&s, "one"), border(&s, "many"));
+    assert!(one.is_some() && one == line);
+    s.hold_files(true);
+    s.settle();
+    assert_ne!(border(&s, "one"), one);
+    assert_ne!(border(&s, "many"), line);
+    assert!(s.shows("Help"), "`hide-hint` shows it now");
+    s.hold_files(false);
+    s.settle();
+    assert_eq!(border(&s, "one"), one);
+    assert!(!s.shows("Help"));
+    assert!(
+        s.shows("Something") && s.shows("many"),
+        "display-value and counter-label"
+    );
+}
+
+#[test]
+fn an_uploader_shows_what_the_app_says() {
+    let at = some_files("uploader");
+    let mut s = uploader::screen();
+    let names = |s: &Screen<uploader::UiState>| -> Vec<String> {
+        s.ui().page.files.iter().map(|f| f.name.clone()).collect()
+    };
+    assert!(s.shows("0 files") && s.shows("Bring it on") && s.shows("Mine"));
+    s.choose_files([at("b.txt"), at("a.png"), at("e.PDF")]);
+    s.click("Drop files here, or click to choose them");
+    s.settle();
+    assert_eq!(names(&s), ["b.txt", "e.PDF"]);
+    assert_eq!(
+        (s.ui().page.reasons.as_str(), s.ui().page.changed),
+        ("accept", 1)
+    );
+    assert!(s.shows("a.png isn't of the right kind") && s.shows("2 files · 620 B"));
+    // Those that are there count.
+    s.drop_files(
+        "Papers",
+        [at("b.txt"), at("big.txt"), at("d.pdf"), at("c.txt")],
+    );
+    assert_eq!(names(&s), ["b.txt", "e.PDF", "d.pdf"]);
+    assert_eq!(
+        s.ui().page.reasons,
+        "duplicate\nmax-file-size\nmax-total-size"
+    );
+    // How it goes.
+    let sent = |s: &mut Screen<uploader::UiState>, n: usize, status: &str, progress: f32| {
+        let f = &mut s.ui_mut().page.files[n];
+        (f.status, f.progress) = (status.into(), progress);
+        s.update();
+    };
+    sent(&mut s, 0, "uploading", 0.4);
+    assert!(s.shows("600 B · uploading 40%"));
+    assert!(s.read_out().contains("progress"), "{}", s.read_out());
+    sent(&mut s, 0, "uploaded", 1.0);
+    sent(&mut s, 1, "failed", 0.0);
+    assert!(s.shows("600 B · uploaded") && s.shows("20 B · failed"));
+    s.ui_mut().page.files[1].error = "No room".into();
+    s.update();
+    assert!(s.shows("20 B · No room"));
+    // Its buttons.
+    s.reader_press("Upload");
+    s.ui_mut().page.busy = true;
+    s.update();
+    s.reader_press("Stop");
+    assert_eq!((s.ui().page.started, s.ui().page.stopped), (1, 1));
+    s.reader_press("Remove e.PDF");
+    assert_eq!(names(&s), ["b.txt", "d.pdf"]);
+    assert_eq!(s.ui().page.changed, 3);
+    // One that only shows them, and one that is off.
+    for label in ["Only shown", "Gray"] {
+        s.drop_files(label, [at("e.PDF")]);
+        assert_eq!(names(&s).len(), 2, "{label}");
+    }
 }

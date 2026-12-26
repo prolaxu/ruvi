@@ -26,9 +26,10 @@ pub struct Page {
                 <template #append><icon name="expand" /></template>
             </field-frame>
         </box>
-        <field-frame drawn outlined square dense label="A"><text>a</text></field-frame>
+        <field-frame drawn outlined square dense tall label="A"><text>a</text></field-frame>
         <field-frame drawn filled rounded label="B"><text>b</text></field-frame>
         <field-frame drawn standout active label="C"><text>c</text></field-frame>
         <field-frame drawn borderless label="D"><text>d</text></field-frame>
+        <box id="grown"><field-frame drawn rounded tall label="E"><col class="h-24" /></field-frame></box>
     </col>
 </template>

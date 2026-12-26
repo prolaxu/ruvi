@@ -35,9 +35,12 @@
 - [Rating](components/rating.md)
 - [Slider](components/slider.md)
 - [Range](components/range.md)
+- [Knob](components/knob.md)
 - [Date](components/date.md)
 - [Time](components/time.md)
 - [Color picker](components/color-picker.md)
+- [File](components/file.md)
+- [Uploader](components/uploader.md)
 
 # Display
 

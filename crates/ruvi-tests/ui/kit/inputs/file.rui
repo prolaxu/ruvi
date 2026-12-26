@@ -1,0 +1,35 @@
+<import src="ruvi:kit/inputs" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub one: String,
+    pub many: String,
+    pub changed: u32,
+    pub cleared: u32,
+    pub refused: String,
+    pub reasons: String,
+}
+
+impl Page {
+    pub fn rejected(&mut self, files: String, reasons: String) {
+        (self.refused, self.reasons) = (files, reasons);
+    }
+}
+</rscript>
+
+<template title="file">
+    <col class="gap-4 p-4">
+        <file id="one" v-model="page.one" label="Photo" accept="image/*" @change="page.changed += 1" @rejected="page.rejected" />
+        <file id="many" v-model="page.many" label="Papers" multiple append max-files="3" max-file-size="1000" max-total-size="1500" use-chips counter clearable
+              hint="Up to three" error-message="Wrong" @change="page.changed += 1" @clear="page.cleared += 1" @rejected="page.rejected" />
+        <file id="looks" v-model="page.one" placeholder="None yet" display-value="Something" prefix="<" suffix=">" counter counter-label="many" loading
+              error no-error-icon error-message="Not that" hide-bottom-space color="info" label-color="info" bg-color="surface" outlined rounded dense />
+        <file v-model="page.one" label="Filled" filled square readonly />
+        <file v-model="page.one" label="Standout" standout disable />
+        <file v-model="page.one" label="Bare" borderless hint="Help" hide-hint>
+            <template #prepend><icon name="image" /></template>
+            <template #append><icon name="folder" /></template>
+        </file>
+    </col>
+</template>

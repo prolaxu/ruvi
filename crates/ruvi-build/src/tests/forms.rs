@@ -248,3 +248,18 @@ fn the_words_of_the_kit() {
     let (message, _) = fail(&app("<text>{{ word('min_length') }}</text>"));
     assert!(message.contains("min_length"), "{message}");
 }
+
+#[test]
+fn rules_of_an_uploader_are_about_how_many() {
+    let up = |rules: &str| {
+        lists(&format!(
+            r#"<uploader :files="page.places" rules="{rules}"/>"#
+        ))
+    };
+    let out = code(&up("required, max_picked(3)"));
+    assert!(out.contains("rules::min_picked") && out.contains("rules::max_picked"));
+    let (m, _) = fail(&up("email"));
+    assert!(m.contains("email isn't for picked options"), "{m}");
+    let (m, _) = fail(&lists(r#"<uploader :files="page.at" />"#));
+    assert!(m.contains("this prop takes a list"), "{m}");
+}

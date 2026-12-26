@@ -86,6 +86,7 @@ For the grid, order, automatic margins and the rest, use [classes](layout-grid.m
 | `transition` | Milliseconds. State changes ease instead of jumping. |
 | `opacity` | 0 to 1, or `opacity-50`: fades the box and all in it. Bound: `:opacity="on ? 1 : 0.5"`. |
 | `arc` | 0 to 1: draws only that part of a ring as wide as the `border`, clockwise from the top. Bound: `:arc="job.done"`. |
+| `arc-from`, `arc-back` | Where the `arc` starts, in turns from the top (`0.25` is the right), and that it goes on from there counterclockwise. |
 | `animate` | `pulse` fades the box out and in; `spin` turns its `arc`. As classes, `animate-pulse` and `animate-spin`; `animate-none` stops one. Only what is on screen is redrawn, and `RUVI_REDUCED_MOTION=1` keeps it still. |
 | `id` | snake_case. Clicks report it, Tab can focus it, and it generates a `BOX_<ID>` index. |
 | `class` | Name of a `<class>`. |
@@ -103,7 +104,7 @@ Any of these makes a box interactive:
 | `hover-lift` | Pixels the box rises on hover. |
 | `ripple` | A color, `true`, or `none`. As classes, `ripple`, `ripple-accent/20` and `ripple-none`. |
 | `@click` | An action: `store.name`, or with what the method takes, `store.name(i, 'text', n + 1)`. See [Stores](guide.md#stores-are-rust). |
-| `@drag` | Runs while the pointer is pressed on the box: `$event.x` and `$event.y` are 0 to 1 across it, `$event.dx` and `$event.dy` are how many pixels it moved since the last time. `$event.start` is true when it begins and `$event.end` when it is let go; a handler without `$event.end` isn't run for that. `@drag.parent` measures across its parent instead, for a handle that moves in it. |
+| `@drag` | Runs while the pointer is pressed on the box: `$event.x` and `$event.y` are 0 to 1 across it, `$event.dx` and `$event.dy` are how many pixels it moved since the last time. `$event.start` is true when it begins and `$event.end` when it is let go; a handler without `$event.end` isn't run for that. `@drag.parent` measures across its parent instead, for a handle that moves in it. `$event.set` is true when a screen reader sets the value of a `role="slider"`; `$event.x` and `$event.y` are both how far that is from its smallest to its largest then. |
 | `@keydown.<key>` | Runs when the key is pressed while this element, or one in it, has the focus: `@keydown.enter`, `@keydown.ctrl.s`. The page's outermost element also hears keys when nothing has the focus, so shortcuts go there. Keys are `a`-`z`, `0`-`9`, `left`, `right`, `up`, `down`, `home`, `end`, `page-up`, `page-down`, `enter`, `space`, `esc`, `delete`, `backspace`, `insert` and `tab`, after any of `ctrl.`, `alt.` and `shift.`. A text field keeps the keys it uses itself, unless the name ends in `.capture`: `@keydown.tab.capture`. A method that returns `false` lets the key through. |
 | `cursor` | The pointer's shape over it: `cursor-grab` as a class. |
 | `@contextmenu` | Runs on a right click, like `@click`. |
@@ -148,6 +149,9 @@ An interactive box with an `id` or `@click` is clickable. It shows a pointer cur
 | `@scroll` | On a `<scroll>`, or on something in one: when it scrolls, when it first shows, and when its size or its content's changes. `$event.x`, `$event.y`: how far it is scrolled. `$event.dx`, `$event.dy`: since the last time. `$event.size`: how much of it shows. `$event.max`: how far it can go. `$event.down`: true on the way to the end. `$event.turn`: where it last turned round. |
 | `@resize` | When it gets its size, and when that changes: `$event.w` and `$event.h`. |
 | `@visible` | When it comes into view (`$event` is true) and when it leaves it, by scrolling or otherwise. In a `v-for` too, `virtual` or not. |
+| `@wheel` | When the wheel turns over it, or two fingers move there: `$event.x` and `$event.y`, in pixels. `$event.focus` is true while it, or something in it, has the keyboard. Nothing scrolls then, unless a list in it can. As with a key, what none of its conditions holds for goes on: `@wheel="page.zooming && page.zoom($event.y)"`. |
+| `@drop-files` | When files are dropped on it. `$event` is their paths, one in each line. [More](guide.md#dropped-files) |
+| `@drag-files` | When files are held over the window (`$event` is true), and when they aren't any more. |
 | `@mouseenter`, `@mouseleave` | When the pointer comes onto it, or something in it, and when it leaves. Not for a finger. |
 
 They run after the layout, before it is drawn, so what they change shows in the same frame. A handler that changes the size it is told about is told again, a few times a frame at most. Nothing is worked out for elements without them.
@@ -210,7 +214,8 @@ The [guide](guide.md#screen-readers) has an example.
 | `page.todos.len` | How many items. |
 | `count(page.todos, 'done')` | For how many of them a bool field is true. |
 | `find(page.people, 'id', page.picked, 'name')` | The `name` of the first whose `id` is that; empty if there is none. |
-| `join(page.people, 'invited', 'name')` | The names of those that are invited, with commas. |
+| `join(page.people, 'invited', 'name')` | The names of those that are invited, with commas. Without `'invited'`, of all. |
+| `sum(page.items, 'price')` | A number field of all of them, added up. |
 
 In a component that takes any list, `pub options: Vec<_>`, a prop can name a field: `o[option_label]` is the field of `o` that `option_label` says. `o.caption ?? ''` is `''` if the items have no `caption`. Both are settled when the app is built, so the name can't follow state.
 

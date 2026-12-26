@@ -72,6 +72,8 @@ pub(super) const STYLE_ATTRS: &[&str] = &[
     "opacity",
     "animate",
     "arc",
+    "arc-from",
+    "arc-back",
 ];
 pub(super) const TEXT_STYLE_ATTRS: &[&str] = &[
     "size",
@@ -315,6 +317,9 @@ pub(super) const WATCH_ATTRS: &[&str] = &[
     "@visible",
     "@mouseenter",
     "@mouseleave",
+    "@drop-files",
+    "@drag-files",
+    "@wheel",
 ];
 /// The pointer's shapes, as `winit::window::CursorIcon` has them.
 pub(super) const CURSORS: &[(&str, &str)] = &[

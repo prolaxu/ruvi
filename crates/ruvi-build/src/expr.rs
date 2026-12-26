@@ -141,6 +141,14 @@ pub enum Func {
     Replace,
     /// `clock12('14:30')`: `2:30 PM`.
     Clock12,
+    /// `line(text, n)`: the line with that place, from 0; none is ''.
+    Line,
+    /// `lines(text)`: how many there are that aren't empty.
+    Lines,
+    /// `file_name(path)`: without the folders; of each line, with commas.
+    FileName,
+    /// `sum(list, 'price')`: of a number field.
+    Sum,
     /// `initials(name)`: `Ada Lovelace` -> `AL`.
     Initials,
     /// `letter(text, n)`: the letter with that place, from 0; none is ''.
@@ -197,6 +205,9 @@ const FUNCS: &[(&str, &[VarType], VarType)] = {
         ("replace", &[String, String, String], String),
         ("clock12", &[String], String),
         ("letter", &[String, F32], String),
+        ("line", &[String, F32], String),
+        ("lines", &[String], F32),
+        ("file_name", &[String], String),
         ("hex", &[Color], String),
         ("is_dark", &[], Bool),
         ("part", &[String, F32], String),
@@ -204,6 +215,7 @@ const FUNCS: &[(&str, &[VarType], VarType)] = {
         ("count", &[], F32),
         ("find", &[], String),
         ("join", &[], String),
+        ("sum", &[], F32),
     ]
 };
 
@@ -827,6 +839,17 @@ impl Parser<'_> {
                     VarType::String,
                 )
             }
+            ("sum", [of]) => (
+                Expr::Call(Func::Sum, vec![list, read(of, &[VarType::F32])?]),
+                VarType::F32,
+            ),
+            ("join", [shown]) => (
+                Expr::Call(
+                    Func::Join,
+                    vec![list, Expr::Str("true".into()), read(shown, SHOWN)?],
+                ),
+                VarType::String,
+            ),
             ("join", [on, shown]) => (
                 Expr::Call(Func::Join, vec![list, read(on, ON)?, read(shown, SHOWN)?]),
                 VarType::String,
@@ -835,7 +858,8 @@ impl Parser<'_> {
                 return self.err(match name {
                     "count" => "write count(page.todos, 'done')",
                     "find" => "write find(page.people, 'id', page.picked, 'name')",
-                    _ => "write join(page.people, 'invited', 'name')",
+                    "sum" => "write sum(cart.items, 'price')",
+                    _ => "write join(page.people, 'name'), or join(page.people, 'invited', 'name')",
                 })
             }
         })
@@ -851,7 +875,7 @@ impl Parser<'_> {
             ));
         };
         self.i += 1;
-        if matches!(name, "count" | "find" | "join") {
+        if matches!(name, "count" | "find" | "join" | "sum") {
             let from = self.i;
             let found = self.about_list(name);
             if found.is_err() {
@@ -932,6 +956,9 @@ impl Parser<'_> {
             "replace" => Func::Replace,
             "clock12" => Func::Clock12,
             "letter" => Func::Letter,
+            "line" => Func::Line,
+            "lines" => Func::Lines,
+            "file_name" => Func::FileName,
             "hex" => Func::Hex,
             "is_dark" => Func::IsDark,
             "part" => Func::Part,
@@ -1318,7 +1345,7 @@ impl Expr {
                 a.rust(sym),
                 b.rust(sym)
             ),
-            Expr::Call(func @ (Func::Count | Func::Find | Func::Join), args) => {
+            Expr::Call(func @ (Func::Count | Func::Find | Func::Join | Func::Sum), args) => {
                 let list = args[0].rust(sym);
                 let read = |k: usize| match &args[k] {
                     Expr::Str(code) => code.as_str(),
@@ -1328,11 +1355,17 @@ impl Expr {
                     Func::Count => {
                         format!("({list}.iter().filter(|o| {}).count() as f32)", read(1))
                     }
+                    // Added up as f64: many small ones count next to a big one.
+                    Func::Sum => format!("({list}.iter().map(|o| ({}) as f64).sum::<f64>() as f32)", read(1).trim_end_matches(".to_string()")),
                     Func::Find => format!(
                         "{OWNED}({{ let ruvi_v = ({}).to_string(); {list}.iter().find(|o| {} == ruvi_v).map(|o| {}).unwrap_or_default() }})",
                         args[2].rust(sym),
                         read(1),
                         read(3)
+                    ),
+                    Func::Join if read(1) == "true" => format!(
+                        "{OWNED}({list}.iter().map(|o| {}).collect::<::std::vec::Vec<_>>().join(\", \"))",
+                        read(2)
                     ),
                     _ => format!(
                         "{OWNED}({list}.iter().filter(|o| {}).map(|o| {}).collect::<::std::vec::Vec<_>>().join(\", \"))",
@@ -1398,7 +1431,7 @@ impl Expr {
                             values.join(", ")
                         )
                     }
-                    Func::Count | Func::Find | Func::Join => unreachable!("written above"),
+                    Func::Count | Func::Find | Func::Join | Func::Sum => unreachable!("written above"),
                     Func::Part => format!(
                         "{OWNED}(({}).split('|').nth(({}) as usize).map(String::from).unwrap_or_default())",
                         a[0], a[1]
@@ -1412,6 +1445,15 @@ impl Expr {
                     }
                     Func::Clock12 => format!("{OWNED}(::ruvi::fmt::clock12(&{}))", a[0]),
                     Func::Initials => format!("{OWNED}(::ruvi::fmt::initials(&{}))", a[0]),
+                    Func::Line => format!(
+                        "{OWNED}(({}).split('\\n').nth(({}) as usize).map(String::from).unwrap_or_default())",
+                        a[0], a[1]
+                    ),
+                    Func::Lines => format!(
+                        "(({}).split('\\n').filter(|l| !l.is_empty()).count() as f32)",
+                        a[0]
+                    ),
+                    Func::FileName => format!("{OWNED}(::ruvi::__names(&{}))", a[0]),
                     Func::Letter => format!(
                         "{OWNED}(({}).chars().nth(({}) as usize).map(String::from).unwrap_or_default())",
                         a[0], a[1]

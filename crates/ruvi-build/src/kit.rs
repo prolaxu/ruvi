@@ -61,6 +61,8 @@ const MODULES: &[(&str, &str)] = modules![
     "kit/inputs/time",
     "kit/inputs/date",
     "kit/inputs/color-picker",
+    "kit/inputs/file",
+    "kit/inputs/uploader",
     "kit/lists",
     "kit/lists/list",
     "kit/lists/item",
@@ -115,6 +117,7 @@ const MODULES: &[(&str, &str)] = modules![
     "kit/sliders",
     "kit/sliders/slider",
     "kit/sliders/range",
+    "kit/sliders/knob",
 ];
 
 /// The names `<import src>` accepts.

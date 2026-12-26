@@ -680,6 +680,21 @@ impl<'a, 'input> Ctx<'a, 'input> {
             .share(node, "opacity")?
             .filter(|e| *e != Expr::Num(1.0));
         let arc = self.share(node, "arc")?;
+        let arc_from = self.signed_attr(node, "arc-from")?;
+        let arc_back = match self.attr(node, "arc-back").as_deref() {
+            None | Some("false") => false,
+            Some("" | "true") => true,
+            Some(_) => return Err(self.err(node, "arc-back takes no value")),
+        };
+        if arc.is_none() && (arc_from.is_some() || arc_back) {
+            let what = if arc_back { "arc-back" } else { "arc-from" };
+            return Err(self.err(
+                node,
+                format!(
+                    "{what} is about an arc: the box needs one, like arc=\"0.25\" and a border"
+                ),
+            ));
+        }
         let animate =
             match self.attr(node, "animate").as_deref() {
                 None | Some("none") => None,
@@ -844,6 +859,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 animate: animate.filter(|_| self.effects.animation),
                 subtree: Default::default(),
                 arc,
+                arc_from: arc_from.unwrap_or(0.0).rem_euclid(1.0),
+                arc_back,
                 line: None,
                 raised: base.free.is_some(),
                 corners,
@@ -1384,10 +1401,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
     }
 
-    /// `@scroll`, `@resize`, `@visible`, `@mouseenter` and `@mouseleave`.
+    /// `@scroll`, `@resize`, `@drop-files` and the others in `WATCH_ATTRS`.
     fn watches(&self, node: XNode) -> Result<Vec<Watch>, Error> {
         let mut out = Vec::new();
-        let names = ["Scroll", "Resize", "Visible", "Enter", "Leave"];
+        let names = [
+            "Scroll",
+            "Resize",
+            "Visible",
+            "Enter",
+            "Leave",
+            "DropFiles",
+            "DragFiles",
+            "Wheel",
+        ];
         for (key, name) in WATCH_ATTRS.iter().zip(names) {
             if let Some(src) = self.raw(node, key) {
                 let a = self.event(node, key, &src)?;
@@ -1586,7 +1612,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 }
                 (None, VarType::String) => Expr::Str(v),
                 (None, VarType::Bool) => Expr::Bool(self.flag(node, attr)?),
-                (None, _) => Expr::Num(self.attr_number(node, attr)?.unwrap_or_default()),
+                (None, _) => Expr::Num(self.signed_attr(node, attr)?.unwrap_or_default()),
             };
             out.fields.retain(|f| f.0 != field);
             // What can never open or be picked has no such state to tell.

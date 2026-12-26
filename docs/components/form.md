@@ -58,7 +58,7 @@ Anything else is itself.
 
 A field that is hidden or has `disable` isn't looked at. An `:error` of your own comes before the rules, for what only a server knows.
 
-Rules also work on a field without a `<form>`, and for `<input>`, `<textarea>`, `<number-input>`, `<select>`, `<autocomplete>`, `<checkbox>`, `<radio>`, `<toggle>`, `<option-group>`, `<date>`, `<time>` and `<color-picker>`. With radios, give them to the last one. A component of your own takes `rules` if it has the props `model`, `error` and `error_message`, or if its outermost element is a field.
+Rules also work on a field without a `<form>`, and for `<input>`, `<textarea>`, `<number-input>`, `<select>`, `<autocomplete>`, `<checkbox>`, `<radio>`, `<toggle>`, `<option-group>`, `<date>`, `<time>`, `<color-picker>`, `<file>` and `<uploader>`. With radios, give them to the last one. A component of your own takes `rules` if it has the props `model`, `error` and `error_message`, or if its outermost element is a field.
 
 They can't be in the rows of a `virtual` list.
 

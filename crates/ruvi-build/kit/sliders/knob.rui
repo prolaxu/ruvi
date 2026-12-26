@@ -1,0 +1,151 @@
+<!-- A number on a ring, by turning it: <knob v-model="audio.gain" max="10" show-value label="Gain"/>.
+     Drag round it, or use the arrow keys, Page Up / Down, Home and End, or the
+     wheel once it has the keyboard. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// The number.
+    pub model: f32,
+    /// The smallest value, at the start of the ring.
+    #[ruvi(default = 0)]
+    pub min: f32,
+    /// The largest value, all round.
+    #[ruvi(default = 100)]
+    pub max: f32,
+    /// The smallest it can be set to, on a ring that starts lower.
+    pub inner_min: Option<f32>,
+    /// The largest it can be set to, on a ring that goes on.
+    pub inner_max: Option<f32>,
+    /// What values are a multiple of, counted from `min`; 0 for any, and
+    /// a hundredth of the way for a key.
+    #[ruvi(default = 1)]
+    pub step: f32,
+    /// What it is for, under it.
+    #[ruvi(default = "")]
+    pub label: String,
+    /// The number, in the middle.
+    pub show_value: bool,
+    /// The size of that text, in pixels.
+    #[ruvi(default = 14)]
+    pub font_size: f32,
+    /// Its width and height, in pixels.
+    #[ruvi(default = 64)]
+    pub size: f32,
+    /// The width of the ring, in pixels.
+    #[ruvi(default = 8)]
+    pub thickness: f32,
+    /// Where the ring starts, in degrees, clockwise from the top.
+    #[ruvi(default = 0)]
+    pub angle: f32,
+    /// Fills it the other way round.
+    pub reverse: bool,
+    /// The color of the filled part.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    /// The color of the rest of the ring.
+    #[ruvi(default = "$track")]
+    pub track_color: ruvi::Color,
+    /// The color inside the ring.
+    pub center_color: Option<ruvi::Color>,
+    /// Only shows it: no drags, keys, wheel or focus.
+    pub readonly: bool,
+    /// Grayed out: no drags, keys, wheel or focus.
+    pub disable: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It was let go after a drag, or a key or the wheel moved it.
+    Change,
+    /// It is being dragged: the number now.
+    DragValue(f32),
+}
+
+/// Its own state.
+#[derive(ruvi::Store)]
+pub struct RuviKnob {
+    /// Where the pointer is, in pixels from the middle.
+    #[ruvi(skip)]
+    at: (f32, f32),
+    /// How far round that is, 0 to 1.
+    pub share: f32,
+    /// What the wheel turned that is no whole step yet.
+    #[ruvi(skip)]
+    rest: f32,
+    /// The steps it turned.
+    pub steps: f32,
+}
+
+/// Pixels of the wheel for one step.
+const NOTCH: f32 = 40.0;
+
+impl RuviKnob {
+    /// The pointer went down at `x`, `y`, 0 to 1 across it.
+    pub fn press(&mut self, x: f32, y: f32, size: f32, from: f32, back: bool) {
+        self.at = ((x - 0.5) * size, (y - 0.5) * size);
+        self.share = self.around(from, back);
+    }
+
+    /// It moved on, maybe out of the box.
+    pub fn go(&mut self, dx: f32, dy: f32, from: f32, back: bool) {
+        self.at = (self.at.0 + dx, self.at.1 + dy);
+        let share = self.around(from, back);
+        // It stops at both ends, and doesn't jump from one to the other.
+        self.share = match (share - self.share).abs() > 0.5 {
+            true => self.share.round(),
+            false => share,
+        };
+    }
+
+    /// A screen reader wants it `share` full.
+    pub fn set(&mut self, share: f32) {
+        self.share = share;
+    }
+
+    fn around(&self, from: f32, back: bool) -> f32 {
+        let (x, y) = self.at;
+        if x.hypot(y) < 1.0 {
+            return self.share; // the very middle is nowhere
+        }
+        let turns = x.atan2(-y) / std::f32::consts::TAU - from / 360.0;
+        (if back { -turns } else { turns }).rem_euclid(1.0)
+    }
+
+    /// Up is more. A touchpad sends many small ones.
+    pub fn wheel(&mut self, y: f32) {
+        if y * self.rest < 0.0 {
+            self.rest = 0.0;
+        }
+        self.rest += y;
+        self.steps = 0.0 - (self.rest / NOTCH).trunc();
+        self.rest %= NOTCH;
+    }
+}
+</rscript>
+
+<template>
+    <col class="w-fit gap-1 items-center" :opacity="disable ? 0.5 : 1">
+        <box role="slider" :aria-label="label" :aria-valuenow="model" :aria-valuemin="min" :aria-valuemax="max" :aria-readonly="readonly" class="rounded-full" :width="size" :height="size"
+             arc="1" :border="thickness + ' ' + track_color" :disabled="disable || readonly"
+             @keydown.left="model = clamp(snap(model + (0 - (step > 0 ? step : (max - min) / 100)), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.right="model = clamp(snap(model + (step > 0 ? step : (max - min) / 100), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.down="model = clamp(snap(model + (0 - (step > 0 ? step : (max - min) / 100)), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.up="model = clamp(snap(model + (step > 0 ? step : (max - min) / 100), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.page-down="model = clamp(snap(model + (min - max) / 10, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.page-up="model = clamp(snap(model + (max - min) / 10, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.home="model = (inner_min.is_some() ? clamp(inner_min, min, max) : min); $emit('change')" @keydown.end="model = (inner_max.is_some() ? clamp(inner_max, min, max) : max); $emit('change')"
+             @wheel="$event.focus && $event.y != 0 && wheel($event.y); $event.focus && $event.y != 0 && steps != 0 && model = clamp(snap(model + steps * (step > 0 ? step : (max - min) / 100), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $event.focus && $event.y != 0 && steps != 0 && $emit('change')"
+             @drag="$event.set && set($event.x); $event.start && !$event.set && press($event.x, $event.y, size, angle, reverse); !$event.start && go($event.dx, $event.dy, angle, reverse);
+                    model = clamp(snap(min + share * (max - min), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('drag-value', model); $event.end && $emit('change')">
+            <box v-if="center_color.is_some()" class="absolute rounded-full" :left="thickness" :top="thickness" :width="size - 2 * thickness" :height="size - 2 * thickness" :bg="center_color" />
+            <box v-if="!reverse" class="absolute left-0 top-0" :width="size" :height="size" :arc="clamp(percent(model - min, max - min) / 100, 0, 1)" :arc-from="angle / 360" :border="thickness + ' ' + color" />
+            <box v-else class="absolute left-0 top-0" :width="size" :height="size" :arc="clamp(percent(model - min, max - min) / 100, 0, 1)" :arc-from="angle / 360" arc-back :border="thickness + ' ' + color" />
+            <box class="absolute left-0 top-0 justify-center items-center" :width="size" :height="size">
+                <slot><text v-if="show_value" class="font-semibold text-text whitespace-nowrap" :size="font_size">{{ model }}</text></slot>
+            </box>
+        </box>
+        <text v-if="label != ''" class="text-sm text-muted text-center">{{ label }}</text>
+    </col>
+</template>

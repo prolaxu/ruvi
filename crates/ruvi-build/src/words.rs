@@ -89,6 +89,22 @@ pub const WORDS: &[(&str, usize)] = &[
     ("hex_color", 0),
     ("pattern", 0),
     ("same", 0),
+    ("pick_file", 0),
+    ("pick_files", 0),
+    ("drop_files", 0),
+    ("files", 1),
+    ("upload", 0),
+    ("stop", 0),
+    ("uploading", 0),
+    ("uploaded", 0),
+    ("failed", 0),
+    ("file_kind", 1),
+    ("file_size", 2),
+    ("files_size", 1),
+    ("file_twice", 1),
+    ("file_unreadable", 1),
+    ("one_file", 0),
+    ("max_files", 1),
 ];
 
 #[cfg(test)]

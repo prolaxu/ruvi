@@ -560,12 +560,19 @@ impl Gen {
         let watches: Vec<_> = first().flat_map(|b| b.watches.clone()).collect();
         if !watches.is_empty() {
             self.line("    #[allow(unused_braces, unused_parens, unused_variables)]");
-            self.line("    fn notice(&mut self, id: &str, ev: &::ruvi::Notice, item: ::std::option::Option<usize>) {");
+            self.line("    fn notice(&mut self, id: &str, ev: &::ruvi::Notice, item: ::std::option::Option<usize>) -> bool {");
             self.line("        match id {");
             for (_, id, a) in &watches {
-                self.line(format!("            {id:?} => {{ {} }}", self.with_item(a)));
+                let files = match a.steps.iter().any(|s| s.uses_payload(DROPPED)) {
+                    true => format!("let ev{DROPPED} = ::ruvi::__dropped(); "),
+                    false => String::new(),
+                };
+                self.line(format!(
+                    "            {id:?} => {{ {files}{} true }}",
+                    self.with_item(a)
+                ));
             }
-            self.line("            _ => {}");
+            self.line("            _ => false,");
             self.line("        }");
             self.line("    }");
         }

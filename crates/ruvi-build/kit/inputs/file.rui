@@ -1,0 +1,206 @@
+<!-- A field for files, chosen or dropped: <file v-model="form.photo" label="Photo"
+     accept="image/*"/>. The model is the path; with `multiple`, one in each line,
+     which `ruvi::paths` takes apart. What is in the files, the app reads. -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/inputs/field-frame" />
+<import src="ruvi:kit/display/chip" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// The path, or one in each line.
+    pub model: String,
+    /// What it is for, above the names.
+    #[ruvi(default = "")]
+    pub label: String,
+    /// More than one file.
+    pub multiple: bool,
+    /// New files are added to those that are there. Without it they take their
+    /// place.
+    pub append: bool,
+    /// The kinds of files, with commas: `.pdf`, `image/*`, `image/png`. Any,
+    /// if there is none.
+    #[ruvi(default = "")]
+    pub accept: String,
+    /// The most bytes a file has; 0 for no limit.
+    #[ruvi(default = 0)]
+    pub max_file_size: f32,
+    /// The most bytes all of them have together; 0 for no limit.
+    #[ruvi(default = 0)]
+    pub max_total_size: f32,
+    /// The most files; 0 for no limit.
+    #[ruvi(default = 0)]
+    pub max_files: f32,
+    /// Shown while it is empty, instead of "Choose a file".
+    pub placeholder: Option<String>,
+    /// Shown instead of the names.
+    pub display_value: Option<String>,
+    /// Each file is a chip, which has a button that removes it. Shows 20.
+    pub use_chips: bool,
+    /// Text in front of the names.
+    #[ruvi(default = "")]
+    pub prefix: String,
+    /// Text after them.
+    #[ruvi(default = "")]
+    pub suffix: String,
+    /// Shows how many there are under the field, and how much is in them.
+    pub counter: bool,
+    /// Shown there instead.
+    pub counter_label: Option<String>,
+    /// Has a button that empties it, while something is in it.
+    pub clearable: bool,
+    /// Shows a spinner.
+    pub loading: bool,
+    /// Help, under the field.
+    pub hint: Option<String>,
+    /// Shows the hint only while files are held over the window.
+    pub hide_hint: bool,
+    /// Something is wrong: red, with `error_message` instead of the hint.
+    pub error: bool,
+    /// What is wrong, under the field.
+    pub error_message: Option<String>,
+    /// No icon when something is wrong.
+    pub no_error_icon: bool,
+    /// No room under the field while there is nothing to say there.
+    pub hide_bottom_space: bool,
+    /// Its color while files are held over the window.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    /// The color of the label.
+    #[ruvi(default = "$muted")]
+    pub label_color: ruvi::Color,
+    /// The background.
+    pub bg_color: Option<ruvi::Color>,
+    /// Only a border, not filled.
+    pub outlined: bool,
+    /// Filled, without a border.
+    pub filled: bool,
+    /// Filled, and in its color while files are held over the window.
+    pub standout: bool,
+    /// No border and no background.
+    pub borderless: bool,
+    /// Fully round ends.
+    pub rounded: bool,
+    /// Square corners.
+    pub square: bool,
+    /// Less tall.
+    pub dense: bool,
+    /// Only shows it: no clicks, drops, keys or focus.
+    pub readonly: bool,
+    /// Grayed out: no clicks, drops, keys or focus.
+    pub disable: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// Files were taken or removed.
+    Change,
+    /// The button that empties it was clicked.
+    Clear,
+    /// Files weren't taken: their paths, and why, a line for each. That is
+    /// `accept`, `max-file-size`, `max-total-size`, `max-files`, `duplicate` or
+    /// `unreadable`. The field shows it as well.
+    Rejected(String, String),
+}
+
+/// Its own state.
+#[derive(ruvi::Store)]
+pub struct RuviFile {
+    /// Files are held over the window.
+    pub over: bool,
+    #[ruvi(skip)]
+    takes: ruvi::__Limits,
+    /// What the model should be now, and whether that is something else.
+    pub next: String,
+    pub changed: bool,
+    pub refused: String,
+    pub reasons: String,
+    /// What the user is told about those.
+    pub message: String,
+    /// How much is in the files `of`.
+    pub size: f64,
+    pub of: String,
+}
+
+impl RuviFile {
+    pub fn limits(&mut self, accept: String, multiple: bool, size: f32, total: f32, files: f32) {
+        self.takes = ruvi::__Limits {
+            accept,
+            multiple,
+            max_file_size: size,
+            max_total_size: total,
+            max_files: files,
+        };
+    }
+
+    pub fn ask(&mut self) {
+        self.takes.ask();
+    }
+
+    /// New files, for a field that has those in `model`.
+    pub fn take(&mut self, new: &str, model: String, append: bool) {
+        let kept = match append && self.takes.multiple {
+            true => model.clone(),
+            false => String::new(),
+        };
+        let count = ruvi::paths(&kept).count();
+        let bytes = size_of(&kept);
+        let known = |path: &str| kept.split('\n').any(|k| k == path);
+        let s = self.takes.sift(new, count, bytes, known);
+        (self.refused, self.reasons, self.message) = (s.refused, s.reasons, s.message);
+        self.changed = !s.taken.is_empty();
+        self.next = match (s.taken.is_empty(), kept.is_empty()) {
+            (true, _) => return self.next = model,
+            (_, true) => s.taken,
+            _ => format!("{kept}\n{}", s.taken),
+        };
+        (self.size, self.of) = (bytes + s.bytes, self.next.clone());
+    }
+
+    /// Without file `n`.
+    pub fn drop_one(&mut self, model: String, n: usize) {
+        let left = model.split('\n').enumerate().filter(|(k, _)| *k != n);
+        self.next = left.map(|(_, l)| l).collect::<Vec<_>>().join("\n");
+        self.message.clear();
+        (self.size, self.of) = (size_of(&self.next), self.next.clone());
+    }
+
+    pub fn forget(&mut self) {
+        self.message.clear();
+    }
+}
+
+fn size_of(files: &str) -> f64 {
+    let len = |p: std::path::PathBuf| std::fs::metadata(p).map_or(0, |m| m.len()) as f64;
+    ruvi::paths(files).map(len).sum()
+}
+</rscript>
+
+<template>
+    <box class="pressable w-full min-w-[150]" :aria-label="label == '' ? (multiple ? word('pick_files') : word('pick_file')) : label" :aria-invalid="error || message != ''"
+         :aria-description="message != '' ? message : error && error_message != '' ? error_message : model != '' ? file_name(model) : hint"
+         :disabled="disable || readonly" :opacity="disable ? 0.5 : 1"
+         @click="limits(accept, multiple, max_file_size, max_total_size, max_files); forget(); ask()"
+         @drag-files="over = $event"
+         @drop-files="limits(accept, multiple, max_file_size, max_total_size, max_files); take($event, model, append);
+                      changed && model = next; changed && $emit('change'); refused != '' && $emit('rejected', refused, reasons)">
+        <field-frame drawn :tall="use_chips" :active="over" :dense="dense" :color="color" :label="label" :label-color="label_color" :bg-color="bg_color" :outlined="outlined"
+                     :filled="filled" :standout="standout" :borderless="borderless" :rounded="rounded" :square="square"
+                     :prefix="prefix" :suffix="suffix" :hint="hint" :hide-hint="hide_hint" :error="error || message != ''"
+                     :error-message="message != '' ? message : error_message" :no-error-icon="no_error_icon" :hide-bottom-space="hide_bottom_space"
+                     :loading="loading" :counter="counter"
+                     :length="counter_label.is_some() ? counter_label : lines(model) + (max_files > 0 ? ' / ' + max_files : '') + (model != '' && of == model ? ' (' + bytes(size) + ')' : '')"
+                     :clearable="clearable && model != '' && !readonly && !disable" @clear="model = ''; forget(); $emit('clear'); $emit('change')">
+            <template #prepend v-if="$slots.prepend"><slot name="prepend" /></template>
+            <row v-if="use_chips && model != ''" class="flex-wrap gap-1">
+                <chip v-for="n in 20" v-if="n <= lines(model)" dense :clickable="false" :label="file_name(line(model, n - 1))" :removable="!readonly && !disable"
+                      @remove="drop_one(model, n - 1); model = next; $emit('change')" />
+                <text v-if="lines(model) > 20" class="text-xs text-muted">+{{ lines(model) - 20 }}</text>
+            </row>
+            <text v-else class="text-sm truncate" :color="standout && over ? $on-primary : model == '' ? $faint : $text">{{ display_value.is_some() ? display_value : model != '' ? file_name(model) : placeholder.is_some() ? placeholder : multiple ? word('pick_files') : word('pick_file') }}</text>
+            <template #append>
+                <slot name="append"><icon name="attach_file" class="text-sm" :color="standout && over ? $on-primary : $muted" /></slot>
+            </template>
+        </field-frame>
+    </box>
+</template>

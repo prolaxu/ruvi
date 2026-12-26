@@ -34,6 +34,7 @@ use winit::window::CursorIcon;
 mod access;
 mod audit;
 mod effects;
+mod files;
 mod hit;
 mod inspect;
 mod keyboard;
@@ -101,6 +102,7 @@ pub(crate) struct Engine<V> {
     /// What is painted over what.
     groups: Groups,
     watch: watch::Watching,
+    dropping: files::Dropping,
     /// Where the last click was, for `ruvi::scroll_around`.
     clicked: (f32, f32),
     cursor: (f32, f32),
@@ -171,6 +173,7 @@ impl<V: View> Engine<V> {
             shifts: Vec::new(),
             groups: Groups::of(view.meta()),
             watch: watch::Watching::of(view.meta()),
+            dropping: files::Dropping::default(),
             clicked: NOWHERE,
             opened: vec![None; view.meta().layers.len()],
             edited: None,
@@ -240,6 +243,7 @@ impl<V: View> Engine<V> {
 
     /// Background work has something: the stores take it.
     pub fn background(&mut self) {
+        self.files_chosen();
         self.view.background();
         self.sync();
     }
@@ -261,6 +265,9 @@ impl<V: View> Engine<V> {
         }
         for (id, ask) in crate::asks::take_forms() {
             self.view.form(&id, ask);
+        }
+        if let Some((files, many)) = crate::asks::take_files() {
+            self.ask_files(files, many);
         }
         if let Some(ask) = crate::asks::take_reveal() {
             self.reveal_next = Some(ask);

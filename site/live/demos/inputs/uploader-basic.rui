@@ -1,0 +1,82 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Paper {
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+    pub status: String,
+    pub progress: f32,
+    pub error: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct Sending {
+    #[ruvi(max = 10)]
+    pub files: Vec<Paper>,
+    pub busy: bool,
+}
+
+impl Sending {
+    pub fn init(&mut self) {
+        let paper = |name: &str, size, status: &str| Paper {
+            name: name.into(),
+            size,
+            status: status.into(),
+            ..Default::default()
+        };
+        self.files = vec![
+            paper("Contract.pdf", 182_000, "uploaded"),
+            paper("Photos of the house.zip", 24_600_000, ""),
+            paper("Notes.txt", 1_300, ""),
+        ];
+    }
+
+    pub fn add(&mut self, files: String) {
+        for path in ruvi::paths(&files) {
+            self.files.push(Paper {
+                name: path.file_name().unwrap_or_default().to_string_lossy().into(),
+                size: std::fs::metadata(&path).map_or(0, |m| m.len()),
+                path: path.display().to_string(),
+                ..Default::default()
+            });
+        }
+    }
+
+    pub fn remove(&mut self, index: i32) {
+        self.files.remove(index as usize);
+    }
+
+    /// Here an app starts to send them.
+    pub fn start(&mut self) {
+        self.busy = true;
+        self.go_on();
+    }
+
+    pub fn stop(&mut self) {
+        self.busy = false;
+        for f in self.files.iter_mut().filter(|f| f.status == "uploading") {
+            f.status = "failed".into();
+            f.error = "Stopped".into();
+        }
+    }
+
+    /// And here it hears how far it is.
+    pub fn go_on(&mut self) {
+        for f in self.files.iter_mut().filter(|f| f.status != "uploaded") {
+            f.progress = if f.status == "uploading" { f.progress + 0.3 } else { 0.1 };
+            f.status = if f.progress < 1.0 { "uploading" } else { "uploaded" }.into();
+        }
+        self.busy = self.files.iter().any(|f| f.status == "uploading");
+    }
+}
+</rscript>
+
+<template title="Uploader" height="420">
+    <col class="p-6 gap-3">
+        <uploader :files="sending.files" label="Papers" multiple max-files="10" max-file-size="50000000" :uploading="sending.busy"
+                  @added="sending.add" @removed="sending.remove" @upload="sending.start" @abort="sending.stop" />
+        <btn flat label="A moment later" :disable="!sending.busy" @click="sending.go_on" />
+    </col>
+</template>

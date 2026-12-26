@@ -28,6 +28,10 @@ impl<V: View> Engine<V> {
             };
             // What the layout keeps the fade in is where an arc starts.
             let mut show = 1.0 - std::mem::take(&mut b.extra[2]).clamp(0.0, 1.0);
+            if e.arc_from != 0.0 || e.arc_back {
+                let back = if e.arc_back { b.extra[3] } else { 0.0 };
+                b.extra[2] = (e.arc_from - back).rem_euclid(1.0);
+            }
             let r = b.bounds().intersect(window);
             if r.w <= 0.0 || r.h <= 0.0 {
                 continue;
@@ -35,7 +39,7 @@ impl<V: View> Engine<V> {
             let still = self.motion.reduced();
             match e.animate {
                 Some(Animate::Spin) if !still => {
-                    b.extra[2] = (self.clock / SPIN_SECONDS).fract() as f32;
+                    b.extra[2] = (b.extra[2] + (self.clock / SPIN_SECONDS) as f32).fract();
                     moving = true;
                 }
                 Some(Animate::Pulse) if !still => {
@@ -64,6 +68,7 @@ impl<V: View> Engine<V> {
     /// waited long enough. Returns when to look again. The time stops while
     /// the pointer is on an overlay.
     pub fn timers(&mut self, now: Instant) -> Option<Instant> {
+        self.files_landed();
         let mut next = self.hold(now);
         if let Some((wait, again)) = self.view.late(false) {
             let since = self.edited.filter(|_| !again).unwrap_or(now);
@@ -148,12 +153,16 @@ mod tests {
                 boxes: (0, 1),
                 texts: (0, 0),
                 animate: Some(Animate::Spin),
+                arc_from: 0.0,
+                arc_back: false,
             },
             Effect {
                 index: 1,
                 boxes: (1, 2),
                 texts: (0, 0),
                 animate: Some(Animate::Pulse),
+                arc_from: 0.0,
+                arc_back: false,
             },
         ],
     };

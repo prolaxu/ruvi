@@ -76,7 +76,9 @@ pub use background::{Background, Sender};
 pub use clock::now as __now;
 pub use edit::{__rows_in, Editing, Sel};
 pub use error::Error;
-pub use files::Files;
+#[doc(hidden)]
+pub use files::{__Limits, __Sifted, __dropped, __names};
+pub use files::{paths, Files};
 #[doc(hidden)]
 pub use into_text::{__set, __text, __write, IntoText};
 pub use kit::color::Color;

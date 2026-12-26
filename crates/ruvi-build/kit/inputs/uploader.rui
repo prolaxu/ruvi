@@ -1,0 +1,181 @@
+<!-- A box to drop files on, with a list of those that are there and how far each
+     is: <uploader :files="page.files" @added="page.add" @removed="page.remove"/>.
+     It sends nothing by itself: the app does, and says in the list how it goes. -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/feedback/linear-progress" />
+<import src="ruvi:kit/feedback/spinner" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// The files: a list of the store, whose items have a `name`. They can have
+    /// a `size` in bytes, a `path`, a `status` (`uploading`, `uploaded`,
+    /// `failed`, or anything else while it waits), a `progress` from 0 to 1 and
+    /// an `error`.
+    pub files: Vec<_>,
+    /// What it is for, at the top.
+    #[ruvi(default = "")]
+    pub label: String,
+    /// More than one file.
+    pub multiple: bool,
+    /// The kinds of files, with commas: `.pdf`, `image/*`, `image/png`. Any,
+    /// if there is none.
+    #[ruvi(default = "")]
+    pub accept: String,
+    /// The most bytes a file has; 0 for no limit.
+    #[ruvi(default = 0)]
+    pub max_file_size: f32,
+    /// The most bytes all of them have together; 0 for no limit.
+    #[ruvi(default = 0)]
+    pub max_total_size: f32,
+    /// The most files; 0 for no limit.
+    #[ruvi(default = 0)]
+    pub max_files: f32,
+    /// Its color.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    /// The color of what is on that.
+    #[ruvi(default = "$on-primary")]
+    pub text_color: ruvi::Color,
+    /// Square corners.
+    pub square: bool,
+    /// No border.
+    pub flat: bool,
+    /// The app is sending files: the button to start is one to stop.
+    pub uploading: bool,
+    /// Has no button to start: the app does it when files are added.
+    pub hide_upload_btn: bool,
+    /// Something is wrong: red, with `error_message` under it.
+    pub error: bool,
+    /// What is wrong.
+    pub error_message: Option<String>,
+    /// Only shows the files: none can be added or removed.
+    pub readonly: bool,
+    /// Grayed out: no clicks, drops, keys or focus.
+    pub disable: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// New files: their paths, one in each line, for `ruvi::paths`.
+    Added(String),
+    /// The button of a file was clicked: its place in the list, from 0.
+    Removed(i32),
+    /// One of the two happened.
+    Change,
+    /// The button to start was clicked.
+    Upload,
+    /// And the one to stop.
+    Abort,
+    /// Files weren't taken: their paths, and why, a line for each. That is
+    /// `accept`, `max-file-size`, `max-total-size`, `max-files`, `duplicate` or
+    /// `unreadable`. The uploader shows it as well.
+    Rejected(String, String),
+}
+
+/// Its own state.
+#[derive(ruvi::Store)]
+pub struct RuviUploader {
+    /// Files are held over the window.
+    pub over: bool,
+    #[ruvi(skip)]
+    takes: ruvi::__Limits,
+    pub new: String,
+    pub refused: String,
+    pub reasons: String,
+    /// What the user is told about those.
+    pub message: String,
+}
+
+impl RuviUploader {
+    pub fn limits(&mut self, accept: String, multiple: bool, size: f32, total: f32, files: f32) {
+        self.takes = ruvi::__Limits {
+            accept,
+            multiple,
+            max_file_size: size,
+            max_total_size: total,
+            max_files: files,
+        };
+    }
+
+    pub fn ask(&mut self) {
+        self.message.clear();
+        self.takes.ask();
+    }
+
+    /// New files, besides `count` with `bytes` in them, whose paths are `there`.
+    pub fn take(&mut self, new: &str, count: usize, bytes: f32, there: &str) {
+        let known = |path: &str| there.split(", ").any(|p| p == path);
+        let s = self.takes.sift(new, count, f64::from(bytes), known);
+        (self.refused, self.reasons, self.message) = (s.refused, s.reasons, s.message);
+        self.new = s.taken;
+    }
+
+    pub fn forget(&mut self) {
+        self.message.clear();
+    }
+}
+</rscript>
+
+<template>
+    <col role="group" :aria-label="label == '' ? word('upload') : label" class="w-full gap-1" :opacity="disable ? 0.5 : 1"
+         @drag-files="over = $event && !disable && !readonly"
+         @drop-files="limits(accept, multiple, max_file_size, max_total_size, max_files);
+                      !disable && !readonly && take($event, files.len, sum(files, 'size') ?? 0, join(files, 'path') ?? '');
+                      !disable && !readonly && new != '' && $emit('added', new);
+                      !disable && !readonly && new != '' && $emit('change');
+                      !disable && !readonly && refused != '' && $emit('rejected', refused, reasons)">
+        <col class="bg-surface-2 overflow-hidden" :class="{ 'rounded-xl': !square }"
+             :border="error || message != '' ? '1 ' + $negative : over ? '1 ' + color : flat ? 'none' : '1 ' + $line-field">
+            <row class="px-4 min-h-14 py-2 gap-2 items-center" :bg="color">
+                <slot name="header">
+                    <col>
+                        <text v-if="label != ''" class="text-sm font-semibold truncate" :color="text_color">{{ label }}</text>
+                        <text class="text-xs truncate" :color="text_color">{{ word('files', files.len) }}{{ (sum(files, 'size') ?? 0) > 0 ? ' · ' + bytes(sum(files, 'size') ?? 0) : '' }}</text>
+                    </col>
+                </slot>
+                <spinner v-if="uploading" size="20" :color="text_color" />
+                <box v-if="!readonly" class="pressable w-10 h-10 rounded-full justify-center items-center hover:bg-wash/10" :disabled="disable" :aria-label="multiple ? word('pick_files') : word('pick_file')"
+                     @click="limits(accept, multiple, max_file_size, max_total_size, max_files); ask()">
+                    <icon name="add" class="text-base" :color="text_color" />
+                </box>
+                <box v-if="!hide_upload_btn && !readonly && !uploading" class="pressable w-10 h-10 rounded-full justify-center items-center hover:bg-wash/10" :disabled="disable || files.len == 0"
+                     :opacity="files.len == 0 ? 0.5 : 1" :aria-label="word('upload')" @click="$emit('upload')">
+                    <icon name="cloud-upload" class="text-base" :color="text_color" />
+                </box>
+                <box v-if="!hide_upload_btn && !readonly && uploading" class="pressable w-10 h-10 rounded-full justify-center items-center hover:bg-wash/10" :disabled="disable"
+                     :aria-label="word('stop')" @click="$emit('abort')">
+                    <icon name="close" class="text-base" :color="text_color" />
+                </box>
+            </row>
+            <box v-if="files.len == 0 && !readonly" class="pressable" :disabled="disable" @click="limits(accept, multiple, max_file_size, max_total_size, max_files); ask()">
+                <col class="px-4 py-8 gap-2 items-center" :bg="over ? alpha(color, 0.12) : transparent">
+                    <slot>
+                        <icon name="cloud-upload" class="text-2xl" :color="over ? color : $muted" />
+                        <text class="text-sm text-muted text-center">{{ word('drop_files') }}</text>
+                    </slot>
+                </col>
+            </box>
+            <col v-if="files.len > 0" role="list" :bg="over ? alpha(color, 0.12) : transparent">
+                <col v-for="(f, i) in files" role="listitem" class="px-4 py-2 gap-1.5 border-t border-line">
+                    <row class="gap-3 items-center">
+                        <icon :name="(f.status ?? '') == 'uploaded' ? 'check_circle' : (f.status ?? '') == 'failed' ? 'error' : 'file'" class="text-base"
+                              :color="(f.status ?? '') == 'uploaded' ? $positive : (f.status ?? '') == 'failed' ? $negative : $muted" />
+                        <col>
+                            <text class="text-sm text-text truncate">{{ f.name }}</text>
+                            <text class="text-xs truncate" :color="(f.status ?? '') == 'failed' ? $negative : $muted">{{ (f.size ?? 0) > 0 ? bytes(f.size ?? 0) : '' }}{{ (f.size ?? 0) > 0 && match (f.status ?? '') { 'uploading' | 'uploaded' | 'failed': true, _: false } ? ' · ' : '' }}{{ match (f.status ?? '') { 'uploading': word('uploading') + ' ' + round(clamp((f.progress ?? 0) * 100, 0, 100)) + '%', 'uploaded': word('uploaded'), 'failed': (f.error ?? '') != '' ? (f.error ?? '') : word('failed'), _: '' } }}</text>
+                        </col>
+                        <box v-if="!readonly" class="pressable w-8 h-8 rounded-full justify-center items-center hover:bg-wash/8" :disabled="disable" :aria-label="word('remove', f.name)"
+                             @click="forget(); $emit('removed', i); $emit('change')">
+                            <icon name="close" class="text-xs text-muted" />
+                        </box>
+                    </row>
+                    <linear-progress v-if="(f.status ?? '') == 'uploading'" :value="f.progress ?? 0" size="3" :color="color" />
+                </col>
+            </col>
+        </col>
+        <col class="px-3.5 min-h-5" aria-hidden="true">
+            <text v-if="message != '' || error && error_message.is_some()" class="text-xs text-negative">{{ message != '' ? message : error_message }}</text>
+        </col>
+    </col>
+</template>

@@ -272,6 +272,10 @@ pub enum Stay {
     },
 }
 
+/// The number of the value that `@drop-files` carries. Those of a component's
+/// events count from 1.
+pub const DROPPED: usize = 0;
+
 /// `@scroll`, `@resize`, `@visible` and the like: what `ruvi::Watches` calls it, an id
 /// of its own, and the handler.
 pub type Watch = (&'static str, String, Action);
@@ -1013,6 +1017,10 @@ pub struct GenBox {
     pub subtree: ((usize, usize), (usize, usize)),
     /// The part of its border that is drawn, in turns.
     pub arc: Option<Expr>,
+    /// Where it starts, in turns from the top, and whether it goes back from
+    /// there.
+    pub arc_from: f32,
+    pub arc_back: bool,
     /// A `<line>`, drawn across the box: 2 from its top left, 3 from its
     /// bottom left, and 2 more for a curved one.
     pub line: Option<Expr>,
@@ -1058,7 +1066,7 @@ pub struct Aria {
 impl GenBox {
     /// Whether it fades or moves with what is in it.
     pub fn has_effect(&self) -> bool {
-        self.opacity.is_some() || self.animate.is_some()
+        self.opacity.is_some() || self.animate.is_some() || self.arc_from != 0.0 || self.arc_back
     }
 
     /// The id clicks report: its own, else its action's path.

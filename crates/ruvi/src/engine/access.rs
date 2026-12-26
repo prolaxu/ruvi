@@ -710,6 +710,7 @@ impl<V: View> Engine<V> {
                     x: share,
                     y: share,
                     start: true,
+                    set: true,
                     ..Default::default()
                 };
                 if let Some(id) = it.id {

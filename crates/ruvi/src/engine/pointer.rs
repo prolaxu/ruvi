@@ -13,6 +13,7 @@ impl<V: View> Engine<V> {
     ) -> Option<Event<'static>> {
         self.cursor = at;
         self.outside = false;
+        self.find_lost();
         self.drag_to(false, false);
         if self.selecting && self.pressing {
             if let Some(c) = self.text_hit(fonts) {
@@ -113,7 +114,11 @@ impl<V: View> Engine<V> {
 
     /// The wheel turned sideways, or with Shift held.
     pub fn wheel_sideways(&mut self, dx: f32) {
-        if let Some(k) = self.area_for_wheel(dx, true) {
+        let area = self.area_for_wheel(dx, true);
+        if self.wheel_used((dx, 0.0), area) {
+            return;
+        }
+        if let Some(k) = area {
             self.areas[k].scroll_by(dx);
             self.redraw = true;
         }
@@ -122,7 +127,11 @@ impl<V: View> Engine<V> {
     /// The wheel turned by `dy` logical pixels: scrolls the area under the
     /// pointer, or the page unless a dialog is over it.
     pub fn wheel(&mut self, dy: f32) {
-        if let Some(k) = self.area_for_wheel(dy, false) {
+        let area = self.area_for_wheel(dy, false);
+        if self.wheel_used((0.0, dy), area) {
+            return;
+        }
+        if let Some(k) = area {
             self.areas[k].scroll_by(dy);
         } else if self.top_layer().is_none_or(|l| !l.fixed) && self.scroll.can_scroll() {
             self.scroll.scroll_by(dy);
@@ -130,6 +139,44 @@ impl<V: View> Engine<V> {
             return;
         }
         self.redraw = true;
+    }
+
+    /// Gives the wheel to the innermost `@wheel` under the pointer that has a
+    /// use for it, unless `area`, which would scroll, is in there.
+    fn wheel_used(&mut self, (x, y): (f32, f32), area: Option<usize>) -> bool {
+        if self.watch.len() == 0 || (x, y) == (0.0, 0.0) {
+            return false;
+        }
+        let meta = self.view.meta();
+        let area = area.map(|k| self.groups.place(meta.scrolls[k].index));
+        let mut on: Vec<_> = (0..self.watch.len())
+            .map(|k| self.watch.place(k))
+            .filter(|&(w, i)| {
+                meta.watches[w].what == crate::Watches::Wheel
+                    && self.hit(i, self.cursor)
+                    && self.reachable(i)
+                    && !self.is_off(i)
+                    && area.is_none_or(|a| self.groups.place(i) >= a)
+            })
+            .collect();
+        on.sort_by_key(|&(_, i)| std::cmp::Reverse(self.groups.place(i)));
+        let focus = self.typing_in().or(self.motion.focus);
+        let focus = focus.map(|k| meta.interactive[k].index);
+        for (w, i) in on {
+            let w = &meta.watches[w];
+            let ev = crate::Notice {
+                x,
+                y,
+                visible: focus.is_some_and(|f| (i..i + w.end - w.index).contains(&f)),
+                ..Default::default()
+            };
+            if self.view.notice(w.id, &ev, self.item_of(i)) {
+                self.sync();
+                self.redraw = true;
+                return true;
+            }
+        }
+        false
     }
 
     /// Checks again what is under a still cursor, if content moved.
@@ -160,6 +207,7 @@ impl<V: View> Engine<V> {
             dy: self.cursor.1 - from.1,
             start,
             end,
+            set: false,
         };
         if self.view.drag(id, ev, self.item_of(it.index)) {
             self.sync();

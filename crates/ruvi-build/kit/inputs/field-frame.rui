@@ -42,6 +42,8 @@ pub struct Props {
     /// line.
     #[ruvi(default = 0)]
     pub rows: f32,
+    /// Its content can be more than a line, like chips: it keeps off the border.
+    pub tall: bool,
     /// Text in front of the content, like `$`.
     #[ruvi(default = "")]
     pub prefix: String,
@@ -84,7 +86,8 @@ pub enum Emits {
              :class="{
                  'px-3.5 transition-160': drawn,
                  'rounded-[10]': drawn && !rounded && !square,
-                 'rounded-full': drawn && rounded,
+                 'rounded-full': drawn && rounded && !tall && rows == 0,
+                 'rounded-[26]': drawn && rounded && (tall || rows > 0),
                  'items-start py-2.5': rows > 0
              }"
              :bg="!drawn || borderless ? transparent : standout && active ? color : outlined ? transparent : bg_color.is_some() ? bg_color : active && !filled ? $surface : $surface-2"
@@ -96,7 +99,7 @@ pub enum Emits {
                 <col v-if="label != ''" class="w-0 h-[14]" />
                 <text class="text-sm whitespace-nowrap" :color="standout && active ? $on-primary : $muted">{{ prefix }}</text>
             </col>
-            <box class="gap-0.5" :class="{ 'gap-1': rows > 0 }">
+            <box class="gap-0.5" :class="{ 'gap-1': rows > 0, 'py-1.5': tall }">
                 <text v-if="label != ''" class="text-[11] font-semibold whitespace-nowrap" :color="standout && active ? $on-primary : error ? $negative : active ? color : label_color">{{ label }}</text>
                 <slot />
             </box>

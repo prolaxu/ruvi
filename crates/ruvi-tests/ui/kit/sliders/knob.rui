@@ -1,0 +1,31 @@
+<import src="ruvi:kit/sliders" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = 20)]
+    pub gain: f32,
+    #[ruvi(default = 5)]
+    pub inner: f32,
+    #[ruvi(default = 0)]
+    pub any: f32,
+    #[ruvi(default = 30)]
+    pub shown: f32,
+    pub changed: u32,
+    pub dragged: f32,
+}
+</rscript>
+
+<template title="knob">
+    <col class="p-4 gap-4">
+        <row class="gap-4 flex-wrap">
+            <knob id="gain" v-model="page.gain" label="Gain" show-value font-size="13" size="100" thickness="10" color="info" track-color="line" center-color="surface-2"
+                  @change="page.changed += 1" @drag-value="page.dragged = $event" />
+            <knob id="inner" v-model="page.inner" label="Inner" min="0" max="10" inner-min="2" inner-max="8" step="0.5" angle="90" reverse size="100" @change="page.changed += 1" />
+            <knob id="any" v-model="page.any" label="Any" min="-1" max="1" step="0"><text>{{ fixed(page.any, 2) }}</text></knob>
+            <knob v-model="page.shown" label="Shown" readonly />
+            <knob v-model="page.shown" label="Off" disable />
+        </row>
+        <col class="h-[2000]" />
+    </col>
+</template>

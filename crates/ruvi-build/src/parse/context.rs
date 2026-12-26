@@ -201,6 +201,9 @@ pub(super) enum Told {
     Scroll,
     Resize,
     Visible,
+    /// `@drag-files`.
+    Held,
+    Wheel,
 }
 
 impl Told {
@@ -210,6 +213,8 @@ impl Told {
             "@scroll" => Some(Told::Scroll),
             "@resize" => Some(Told::Resize),
             "@visible" => Some(Told::Visible),
+            "@drag-files" => Some(Told::Held),
+            "@wheel" => Some(Told::Wheel),
             _ => None,
         }
     }
@@ -225,6 +230,7 @@ impl Told {
                 ("dx", false),
                 ("dy", false),
                 ("end", true),
+                ("set", true),
             ],
             Told::Scroll => &[
                 ("x", false),
@@ -237,16 +243,19 @@ impl Told {
                 ("max", false),
             ],
             Told::Resize => &[("w", false), ("h", false)],
-            Told::Visible => &[("", true)],
+            Told::Visible | Told::Held => &[("", true)],
+            Told::Wheel => &[("x", false), ("y", false), ("focus", true)],
         }
     }
 
     fn says(self) -> &'static str {
         match self {
-            Told::Drag => "a drag has $event.x and $event.y (0 to 1 across the box), $event.dx and $event.dy (pixels since the last one), $event.start and $event.end (true when it begins and ends)",
+            Told::Drag => "a drag has $event.x and $event.y (0 to 1 across the box), $event.dx and $event.dy (pixels since the last one), $event.start and $event.end (true when it begins and ends) and $event.set (a screen reader sets it: x and y are both how far from the smallest to the largest)",
             Told::Scroll => "@scroll has $event.x and $event.y (how far it is scrolled), $event.dx and $event.dy (since the last one), $event.down (true on the way to the end), $event.turn (where it last turned round), $event.size (how much shows) and $event.max (how far it can go)",
             Told::Resize => "@resize has $event.w and $event.h",
             Told::Visible => "@visible has only $event, which is true when it came into view",
+            Told::Held => "@drag-files has only $event, which is true while files are held over the window",
+            Told::Wheel => "@wheel has $event.x and $event.y (how far it turned, in pixels) and $event.focus (true while the element has the keyboard)",
         }
     }
 
@@ -257,7 +266,7 @@ impl Told {
         let Some(&(field, flag)) = found else {
             return Err(format!("$event{name}: {}", self.says()));
         };
-        let field = if self == Told::Visible {
+        let field = if matches!(self, Told::Visible | Told::Held) || short == "focus" {
             "visible"
         } else {
             field

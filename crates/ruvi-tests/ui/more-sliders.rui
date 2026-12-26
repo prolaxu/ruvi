@@ -17,6 +17,7 @@ pub struct Page {
     #[ruvi(default = 5)]
     pub odd: f32,
     pub free: f32,
+    pub balance: f32,
     #[ruvi(default = 20)]
     pub lo: f32,
     #[ruvi(default = 60)]
@@ -49,6 +50,7 @@ pub struct Line {
         <slider v-model="page.fixed" label="Fixed" readonly />
         <slider v-model="page.odd" label="Odd" min="9" max="3" />
         <slider v-model="page.free" label="Free" step="0" max="1" />
+        <slider v-model="page.balance" label="Balance" step="0" min="-1" max="1" />
         <range v-model:lo="page.lo" v-model:hi="page.hi" label="Whole" drag-range step="5" :label-value="page.lo + ' to ' + page.hi" @change="page.ranged += 1" />
         <range v-model:lo="page.from" v-model:hi="page.to" label="Apart" min-range="10" max-range="30" dense track-color="line" track-size="4" thumb-color="info" thumb-size="12" />
         <range v-model:lo="page.from" v-model:hi="page.to" label="Locked" readonly />

@@ -17,7 +17,8 @@ pub struct Props {
     pub inner_min: Option<f32>,
     /// The largest it can be set to, on a track that goes on.
     pub inner_max: Option<f32>,
-    /// What values are a multiple of, counted from `min`; 0 for any.
+    /// What values are a multiple of, counted from `min`; 0 for any, and
+    /// a hundredth of the way for a key.
     #[ruvi(default = 1)]
     pub step: f32,
     /// What it is for, above it.
@@ -98,10 +99,10 @@ impl RuviSlider {
         <col v-if="!vertical && label_always" class="h-6" />
         <box v-if="!vertical" role="slider" :aria-label="label" :aria-valuenow="model" :aria-valuemin="min" :aria-valuemax="max" :aria-readonly="readonly" class="justify-center transition-160" :class="{ 'mx-2.5': (markers > 0 || marks.is_some() || label_always) }"
              :height="thumb_size > (dense ? 20 : 28) ? thumb_size : dense ? 20 : 28" :disabled="disable || readonly" :opacity="disable ? 0.5 : 1"
-             @keydown.left="model = clamp(snap(model + (reverse ? step : 0 - step), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
-             @keydown.right="model = clamp(snap(model + (reverse ? 0 - step : step), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
-             @keydown.down="model = clamp(snap(model - step, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
-             @keydown.up="model = clamp(snap(model + step, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.left="model = clamp(snap(model + (reverse ? (step > 0 ? step : (max - min) / 100) : 0 - (step > 0 ? step : (max - min) / 100)), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.right="model = clamp(snap(model + (reverse ? 0 - (step > 0 ? step : (max - min) / 100) : (step > 0 ? step : (max - min) / 100)), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.down="model = clamp(snap(model - (step > 0 ? step : (max - min) / 100), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.up="model = clamp(snap(model + (step > 0 ? step : (max - min) / 100), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
              @keydown.page-down="model = clamp(snap(model - (max - min) / 10, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
              @keydown.page-up="model = clamp(snap(model + (max - min) / 10, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
              @keydown.home="model = (inner_min.is_some() ? clamp(inner_min, min, max) : min); $emit('change')" @keydown.end="model = (inner_max.is_some() ? clamp(inner_max, min, max) : max); $emit('change')"
@@ -131,10 +132,10 @@ impl RuviSlider {
         </box>
         <box v-else role="slider" :aria-label="label" :aria-valuenow="model" :aria-valuemin="min" :aria-valuemax="max" :aria-readonly="readonly" class="items-center transition-160" :class="{ 'my-2': (markers > 0 || marks.is_some() || label_always), 'mr-9': markers > 0 && marker_labels && marks.is_none(), 'mr-14': marks.is_some(), 'mr-3': markers > 0 && !marker_labels && marks.is_none(), 'ml-9': label_always }"
              :width="thumb_size > (dense ? 20 : 28) ? thumb_size : dense ? 20 : 28" :height="length" :disabled="disable || readonly" :opacity="disable ? 0.5 : 1"
-             @keydown.left="model = clamp(snap(model + (0 - step), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
-             @keydown.right="model = clamp(snap(model + step, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
-             @keydown.down="model = clamp(snap(model + (reverse ? step : 0 - step), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
-             @keydown.up="model = clamp(snap(model + (reverse ? 0 - step : step), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.left="model = clamp(snap(model + (0 - (step > 0 ? step : (max - min) / 100)), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.right="model = clamp(snap(model + (step > 0 ? step : (max - min) / 100), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.down="model = clamp(snap(model + (reverse ? (step > 0 ? step : (max - min) / 100) : 0 - (step > 0 ? step : (max - min) / 100)), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
+             @keydown.up="model = clamp(snap(model + (reverse ? 0 - (step > 0 ? step : (max - min) / 100) : (step > 0 ? step : (max - min) / 100)), step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
              @keydown.page-down="model = clamp(snap(model - (max - min) / 10, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
              @keydown.page-up="model = clamp(snap(model + (max - min) / 10, step, min), (inner_min.is_some() ? clamp(inner_min, min, max) : min), (inner_max.is_some() ? clamp(inner_max, min, max) : max)); $emit('change')"
              @keydown.home="model = (inner_min.is_some() ? clamp(inner_min, min, max) : min); $emit('change')" @keydown.end="model = (inner_max.is_some() ? clamp(inner_max, min, max) : max); $emit('change')"

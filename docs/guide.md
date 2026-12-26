@@ -159,8 +159,9 @@ Expressions are compiled to Rust and type-checked at build time:
 | Cases | `match state { 'R' \| 'D': $ok, 'Z': $danger, _: $faint }` (the `_` arm is required, and last) |
 | Format | `bytes(n)` → `1.5 KB`, `thousands(n)` → `1,234`, `duration(secs)` → `3h 2m`, `fixed(n, 1)` → `12.3`, `clock12('14:30')` → `2:30 PM` |
 | Numbers | `percent(part, whole)`, `round`, `floor`, `ceil`, `abs`, `min(a, b)`, `max(a, b)`, `clamp(x, lo, hi)`, `snap(x, step, from)` (the nearest step, without float noise: `0.7`, not `0.70000005`) |
-| Lists | `list.len`, `count(list, 'done')`, `find(list, 'id', value, 'name')`, `join(list, 'done', 'name')`: [all about them](reference.md#lists-in-expressions) |
+| Lists | `list.len`, `count(list, 'done')`, `find(list, 'id', value, 'name')`, `join(list, 'done', 'name')`, `sum(list, 'price')`: [all about them](reference.md#lists-in-expressions) |
 | Letters | `letter(text, n)`: the character at place `n`, from 0; `replace(text, '/', ' to ')`; `mask(text)`: a dot for each; `masked(text, 'phone')`: in an [input mask](components/input.md#masks) |
+| Lines | `lines(text)`: how many; `line(text, n)`: one, from 0; `file_name(text)`: the last part of a path, of several with commas |
 | Colors | `$token/20` (a fifth of its opacity), `alpha(color, 0.5)`, `mix(a, b, t)`, `light-dark(#fff, #000)` |
 | Theme | `is_dark()` |
 | Words | `word('cancel')`: what the kit says by itself, in [the app's language](theming.md#the-kits-words). `part('a\|b', 1)`: a part of a list |
@@ -238,6 +239,37 @@ impl Photos {
 ```
 
 `open_many`, `folder` and `save` ask for the other things; `title`, `start_in` and `name` set up the dialog. In a test no dialog opens: `screen.choose_files(["a.png"])` says what the next one answers.
+
+For a form, the kit has [`<file>`](components/file.md) and [`<uploader>`](components/uploader.md).
+
+### Dropped files
+
+`@drop-files` on any box runs when files are dropped on it. `$event` is a `String` with a path in each line; an action written alone gets it, and `ruvi::paths` takes it apart. `@drag-files` says that files are held over the window (`$event` is true), and that they aren't any more.
+
+`Files::open_here` and `open_many_here`, in the action of a `@click`, open a dialog whose answer goes to the `@drop-files` of the box that was clicked, or the nearest around it. So both ways end in one place:
+
+```html
+<col @drop-files="album.add" @drag-files="album.over = $event" :border="album.over ? '2 ' + $primary : '2 ' + $line">
+    <btn label="Choose pictures" @click="album.choose" />
+</col>
+```
+
+```rust
+pub fn choose(&mut self) {
+    ruvi::Files::new().filter("Pictures", &["png", "jpg"]).open_many_here();
+}
+pub fn add(&mut self, files: String) {
+    self.photos.extend(ruvi::paths(&files).map(Photo::new));
+}
+```
+
+No system says where over the window the files are. So:
+
+- With one such box in sight, a drop anywhere in the window is for it.
+- With several, it goes to the innermost one that the pointer is on when it next moves, which is right after the drop. All of them hear `@drag-files`.
+- While a dialog is open, only what is in the dialog counts.
+
+[Where files can be dropped](platforms.md#files-that-are-dropped) depends on the system, so always have a button too. In a test, `screen.drop_files("Drop pictures here", ["a.png"])` drops some, and `screen.hold_files(true)` holds them over the window.
 
 ### Files and components
 
@@ -357,7 +389,7 @@ import confirm-button from "components/confirm-button.rui";
 
 ### The built-in kit
 
-`import { btn, input } from "ruvi:kit";` brings in those two and the kit's theme, and `import "ruvi:kit";` all 80 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component pages](components.md) have them all with their props and examples, and `cargo run -p gallery` shows them.
+`import { btn, input } from "ruvi:kit";` brings in those two and the kit's theme, and `import "ruvi:kit";` all 83 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component pages](components.md) have them all with their props and examples, and `cargo run -p gallery` shows them.
 
 `ruvi:theme` is just the theme, and `ruvi:kit/buttons` one section. Each component is a file like yours, with its props in `<rscript>`, so [its source](../crates/ruvi-build/kit) is also an example to copy.
 

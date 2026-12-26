@@ -9,6 +9,11 @@
 
 <rscript>
 #[derive(ruvi::Item)]
+pub struct Paper {
+    pub name: String,
+}
+
+#[derive(ruvi::Item)]
 pub struct Guest {
     pub name: String,
     pub mail: String,
@@ -29,6 +34,9 @@ pub struct Team {
 
 #[derive(ruvi::Store)]
 pub struct Page {
+    pub photo: String,
+    #[ruvi(max = 3)]
+    pub papers: Vec<Paper>,
     pub note: String,
     #[ruvi(default = 5)]
     pub seats: f32,
@@ -94,6 +102,16 @@ impl Page {
         ruvi::words::set(words).expect("words");
     }
 
+    pub fn add(&mut self, files: String) {
+        self.papers.extend(ruvi::paths(&files).map(|p| Paper {
+            name: p.display().to_string(),
+        }));
+    }
+
+    pub fn drop_paper(&mut self, n: i32) {
+        self.papers.remove(n as usize);
+    }
+
     pub fn drop_last(&mut self) {
         self.guests.pop();
     }
@@ -139,6 +157,11 @@ impl Page {
             <form v-for="(t, ti) in page.teams" greedy @submit="page.save_team(ti)">
                 <input v-for="tag in t.tags" v-model="tag.text" :label="'Tag of ' + t.name" :rules="[required, max_length(3)]" />
                 <btn type="submit" :label="'Save team ' + ti" />
+            </form>
+            <form greedy @submit="page.sent = 'files'">
+                <file v-model="page.photo" label="Photo" :rules="[required('Add a photo')]" />
+                <uploader :files="page.papers" label="Papers" multiple :rules="[required, min_picked(2)]" @added="page.add" @removed="page.drop_paper" />
+                <btn type="submit" label="Send files" />
             </form>
             <btn label="Second" @click="page.second" />
             <btn label="French" @click="page.french" />

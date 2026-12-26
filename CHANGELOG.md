@@ -26,12 +26,14 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - New: **inner-loading**, which covers a part of the page while it loads; **fab-action**, for a floating button that opens; **field-frame**, what the fields are made of.
 - **Forms**: `<form @submit>` runs only when every field keeps its `rules`, and else the first that doesn't says what is wrong and gets the keyboard. `:rules="[required, min_length(3), page.is_free]"` works on every field, with ready rules and your own, and `lazy-rules`. `ruvi::submit`, `validate`, `reset` and `reset_validation` do it from a store. [Form](docs/components/form.md) has all of it.
 - New: **option-group**, radio buttons, checkboxes or toggles for a list of the store: `:options="page.sizes"`, with `option-value`, `option-label`, `option-disable` and `option-picked` to name the fields. `<select>`, `<autocomplete>` and `<btn-toggle>` take `options` too, and a `<select multiple>` then shows what is picked.
+- New: **file**, a field for files, with `accept`, `max-files`, `max-file-size`, `max-total-size`, `use-chips` and `@rejected`; and **uploader**, a box to drop files on with a list of how far each is. The app sends them; the list says how it goes. Both take `rules`.
 - `error` and `error-message` on checkbox, radio, toggle and number-input, which has a `hint` too; `type="submit"` on buttons.
 - **What the kit says by itself can be in any language**: `<defaults for="words" cancel="Abbrechen"/>`, `ruvi::words::set([...])`, and `word('cancel')` in your own components. See [Your look](docs/theming.md#the-kits-words).
 - **Buttons**: `xs` and `xl`, `square`, `align`, `stack`, `percentage`, content of your own. A `<btn-group>` or `<btn-toggle>` hands its color, size and look down to the buttons in it.
 - **Fields**: `hint`, `error`, `counter`, `prefix`, `suffix`, `clearable`, `loading`, `readonly`, `debounce`, slots before and after, and five looks. `<number-input>` can be typed in.
 - **Input masks**: `mask="##/##/####"` on `<input>` and on any box with `v-model`, with `fill-mask`, `reverse-fill-mask` for amounts and `unmasked-value`; `masked(text, 'phone')` in expressions.
 - **Checkbox, radio, toggle, rating**: sizes, icons, `left-label`; half checked boxes and half stars.
+- New: **knob**, a number on a ring: by dragging round it, the keys, or the wheel once it has the keyboard. With `angle`, `reverse`, `inner-min`, `inner-max` and content of your own.
 - **Slider, range**: `vertical` ones, `reverse` sliders, `drag-range`, `min-range`, `max-range`; marks (`markers`, `marker-labels`, `marks`), `label-always`, and `:snap="false"` for a knob that follows the pointer.
 - **Date, time**: `min`, `max`, the first day of the week, arrow keys, seconds. Dates with `range`, `multiple`, `today-btn`, marked days (`events`), and months and years to choose from; times with AM and PM (`:format24h="false"`) and `now-btn`.
 - **Overlays**: `persistent`, sides and alignment, `maximized` and `seamless` dialogs; menus with Home, End and typed letters; messages with an `action` that wait while you point at them.
@@ -62,6 +64,10 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - `$emit('change')` works on the root of a component with `v-model`.
 - Misspelled props, events and components: the error names the closest one.
 - `ruvi::reveal(id, top, bottom)` scrolls a `<scroll>` just enough to show a part of it.
+
+- **`@wheel`**: the wheel over a box, for zooming and turning, and **`arc-from`** and **`arc-back`** for rings that start elsewhere than at the top.
+- **`@drop-files`** and **`@drag-files`** on any box, for files from outside the window: on Windows, macOS and X11. `ruvi::Files::open_here()` hands what is chosen to the same place, and `ruvi::paths(&text)` takes the text apart.
+- `sum(page.items, 'price')`, `join(page.items, 'name')`, `lines(text)`, `line(text, 0)` and `file_name(path)` in expressions.
 
 ### Dark, light, and your own look
 
@@ -100,6 +106,7 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - With more than 64 pictures, broken ones were read again and again.
 - What the pointer was over stayed lit when the page moved under it.
 - `<defaults>` for an optional prop, like `ok` of a `<confirm>`, were taken for not given in `.is_some()`.
+- A `<slider>` or `<range>` with a `min` below 0 didn't compile, and with `step="0"` the arrow keys didn't move it.
 - Clearing a `<search>` didn't run `@change`; the keyboard moved only one end of a `<range>`; `<pagination>` could hide the current page.
 
 ### Smaller and lighter

@@ -1,0 +1,23 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Looks {
+    #[ruvi(default = "/home/ada/notes.txt")]
+    pub one: String,
+    #[ruvi(default = "/home/ada/sea.jpg\n/home/ada/hills at noon.jpg\n/home/ada/town.png")]
+    pub many: String,
+}
+</rscript>
+
+<template title="Looks" height="440">
+    <col class="p-6 gap-3">
+        <file v-model="looks.one" label="Outlined" outlined clearable />
+        <file v-model="looks.one" label="Filled" filled dense>
+            <template #prepend><icon name="description" class="text-sm text-muted" /></template>
+        </file>
+        <file v-model="looks.many" label="With chips" multiple use-chips counter />
+        <file v-model="looks.one" label="Something is wrong" error error-message="The server didn't want it" />
+        <file v-model="looks.one" label="Off" disable />
+    </col>
+</template>

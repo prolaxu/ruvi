@@ -1,6 +1,6 @@
 //! What a store can ask of the window it is in, and of the app.
 
-use crate::{App, View, WindowConfig};
+use crate::{App, Files, View, WindowConfig};
 use std::any::Any;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -19,6 +19,8 @@ struct Asks {
     scroll: Option<Where>,
     forms: Vec<(String, FormAsk)>,
     control: Option<usize>,
+    /// And whether more than one can be chosen.
+    files: Option<(Files, bool)>,
 }
 
 /// A `<scroll>` by its `id`, or the one around what was clicked, and how far
@@ -299,6 +301,14 @@ where
         }
     });
     handle
+}
+
+pub(crate) fn files_here(files: Files, many: bool) {
+    ASKS.with_borrow_mut(|a| a.files = Some((files, many)));
+}
+
+pub(crate) fn take_files() -> Option<(Files, bool)> {
+    ASKS.with_borrow_mut(|a| a.files.take())
 }
 
 pub(crate) fn take_windows() -> Vec<NewWindow> {

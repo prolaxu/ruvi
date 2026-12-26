@@ -396,6 +396,28 @@ impl<V: View, A: App<V>> Screen<V, A> {
         crate::files::pretend(Some(files.into_iter().map(Into::into).collect()));
     }
 
+    /// Holds files over the window, as `@drag-files` tells; `false` takes them
+    /// away again.
+    pub fn hold_files(&mut self, held: bool) {
+        self.engine.files_held(held);
+        self.update();
+    }
+
+    /// Drops files from outside on the element that shows `text`.
+    pub fn drop_files<P: Into<std::path::PathBuf>>(
+        &mut self,
+        text: &str,
+        files: impl IntoIterator<Item = P>,
+    ) {
+        let at = self.scroll_to(text, 0);
+        self.hold_files(true);
+        for f in files {
+            self.engine.file_dropped(f.into());
+        }
+        self.engine.timers(Instant::now());
+        self.point_at(at.0, at.1);
+    }
+
     /// Waits for [`crate::Background`] work to finish and shows what it
     /// brought. Panics if it takes more than ten seconds.
     pub fn settle(&mut self) {

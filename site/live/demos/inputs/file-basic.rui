@@ -1,0 +1,17 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Letter {
+    pub photo: String,
+    pub papers: String,
+}
+</rscript>
+
+<template title="Files" height="260">
+    <col class="p-6 gap-3">
+        <file v-model="letter.photo" label="Photo" accept="image/*" clearable />
+        <file v-model="letter.papers" label="Papers" multiple append use-chips counter max-files="5" max-file-size="10000000" accept=".pdf, .docx, .txt"
+              hint="PDF, Word or text, up to 10 MB each" />
+    </col>
+</template>

@@ -15,12 +15,16 @@ pub struct Drag {
     pub start: bool,
     /// It was let go.
     pub end: bool,
+    /// Nobody drags: a screen reader sets the value. `x` and `y` are both how
+    /// far that is from the smallest to the largest.
+    pub set: bool,
 }
 
 /// What `@scroll`, `@resize` and `@visible` say. Each fills in its own part.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Notice {
-    /// `@scroll`: how far it is scrolled, in pixels.
+    /// `@scroll`: how far it is scrolled, in pixels. `@wheel`: how far the
+    /// wheel turned.
     pub x: f32,
     pub y: f32,
     /// And since it was last told.
@@ -37,7 +41,8 @@ pub struct Notice {
     pub w: f32,
     pub h: f32,
     /// `@visible`: some of it can be seen. The runtime also has here whether
-    /// the pointer is on it, for `@mouseenter` and `@mouseleave`.
+    /// the pointer is on it, for `@mouseenter` and `@mouseleave`, and whether
+    /// it has the focus, for `@wheel`.
     pub visible: bool,
 }
 
@@ -106,9 +111,11 @@ pub trait View {
         let _ = (id, key, item);
         false
     }
-    /// Runs the `@scroll`, `@resize` or `@visible` handler `id`.
-    fn notice(&mut self, id: &str, ev: &Notice, item: Option<usize>) {
+    /// Runs the `@scroll`, `@resize`, `@wheel` or the like with this `id`.
+    /// Returns true if it had a use for it.
+    fn notice(&mut self, id: &str, ev: &Notice, item: Option<usize>) -> bool {
         let _ = (id, ev, item);
+        false
     }
     /// Runs the `@contextmenu` handler `id`.
     fn context(&mut self, id: &str, item: Option<usize>) -> bool {
@@ -270,7 +277,7 @@ impl<V: View + ?Sized> View for Box<V> {
     fn keydown(&mut self, id: &str, key: &str, item: Option<usize>) -> bool {
         (**self).keydown(id, key, item)
     }
-    fn notice(&mut self, id: &str, ev: &Notice, item: Option<usize>) {
+    fn notice(&mut self, id: &str, ev: &Notice, item: Option<usize>) -> bool {
         (**self).notice(id, ev, item)
     }
     fn context(&mut self, id: &str, item: Option<usize>) -> bool {

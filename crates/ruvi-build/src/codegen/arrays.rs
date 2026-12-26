@@ -114,11 +114,13 @@ impl Gen {
         let effects: Vec<String> = effects
             .map(|(i, b)| {
                 format!(
-                    "::ruvi::Effect {{ index: {i}, boxes: {:?}, texts: {:?}, animate: {} }}",
+                    "::ruvi::Effect {{ index: {i}, boxes: {:?}, texts: {:?}, animate: {}, arc_from: {:?}, arc_back: {:?} }}",
                     b.subtree.0,
                     b.subtree.1,
                     b.animate
-                        .map_or("None".into(), |a| format!("Some(::ruvi::Animate::{a})"))
+                        .map_or("None".into(), |a| format!("Some(::ruvi::Animate::{a})")),
+                    b.arc_from,
+                    b.arc_back,
                 )
             })
             .collect();
@@ -373,10 +375,11 @@ impl Gen {
             })
             .collect();
         let watches: Vec<String> = first()
-            .flat_map(|(i, b)| b.watches.iter().map(move |w| (i, w)))
-            .map(|(i, (what, id, _))| {
+            .flat_map(|(i, b)| b.watches.iter().map(move |w| (i, b, w)))
+            .map(|(i, b, (what, id, _))| {
                 format!(
-                    "::ruvi::Watch {{ index: {i}, list: {:?}, id: {id:?}, what: ::ruvi::Watches::{what} }}",
+                    "::ruvi::Watch {{ index: {i}, end: {}, list: {:?}, id: {id:?}, what: ::ruvi::Watches::{what} }}",
+                    b.subtree.0 .1,
                     list(i)
                 )
             })

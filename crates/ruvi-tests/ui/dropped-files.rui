@@ -1,0 +1,61 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Album {
+    pub name: String,
+    pub files: String,
+    pub over: bool,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 3)]
+    pub albums: Vec<Album>,
+    pub over: bool,
+    pub all: String,
+    pub inner: String,
+    pub shut: bool,
+    pub rows: bool,
+    pub asking: bool,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let album = |name: &str| Album {
+            name: name.into(),
+            ..Default::default()
+        };
+        self.albums = ["Sea", "Hills", "Town"].map(album).to_vec();
+    }
+    /// Gets the files without being told about `$event`.
+    pub fn add(&mut self, files: String) {
+        self.all = files;
+    }
+    pub fn put_in_album(&mut self, n: usize, files: String) {
+        self.albums[n].files = files;
+    }
+    pub fn choose(&mut self) {
+        ruvi::Files::new().open_many_here();
+    }
+}
+</rscript>
+
+<template title="dropped files">
+    <col class="p-4 gap-4">
+        <col v-if="!page.rows" class="gap-4 p-4 h-40" bg="#202020" @drop-files="page.add" @drag-files="page.over = $event" :disabled="page.shut">
+            <text>Anywhere</text>
+            <box class="w-fit p-2" bg="#303030" @click="page.choose"><text>Choose</text></box>
+        </col>
+        <col v-if="page.rows" class="p-4 gap-2" bg="#202020" @drop-files="page.all = $event">
+            <text>Around</text>
+            <row v-for="(a, i) in page.albums" class="h-10" bg="#404040" @drop-files="page.put_in_album(i, $event)" @drag-files="a.over = $event" @click="page.choose">
+                <text>{{ a.name }}</text>
+            </row>
+        </col>
+        <text>Nowhere</text>
+        <dialog v-model="page.asking">
+            <file v-model="page.inner" label="In a dialog" />
+        </dialog>
+    </col>
+</template>

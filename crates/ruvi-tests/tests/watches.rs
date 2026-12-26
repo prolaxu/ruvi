@@ -133,3 +133,54 @@ fn it_has_no_issues() {
         screen().monkey(seed, 200);
     }
 }
+
+mod turned {
+    ruvi::include_ui!("wheel");
+}
+
+#[test]
+fn the_wheel_goes_to_the_innermost_that_wants_it() {
+    let mut s = Screen::with_size(turned::UiState::new(), 400.0, 400.0);
+    s.check();
+    let mid = |s: &Screen<turned::UiState>, id: &str| {
+        let [x, y, w, h] = crate::place(s, id);
+        (x + w / 2.0, y + h / 2.0)
+    };
+    let below = |s: &Screen<turned::UiState>| s.place_of("Below").unwrap().y;
+    let (map, list, field, top) = (mid(&s, "map"), mid(&s, "list"), mid(&s, "field"), below(&s));
+    // The map has no use for it now, so what is around it gets it.
+    s.point_at(map.0, map.1);
+    s.wheel(30.0);
+    let p = &s.ui().page;
+    assert_eq!((p.zoom, p.outer), (1.0, 30.0));
+    s.ui_mut().page.zooms = true;
+    s.update();
+    s.wheel(30.0);
+    s.wheel_sideways(-5.0);
+    let p = &s.ui().page;
+    assert_eq!((p.zoom, p.across, p.outer), (31.0, -5.0, 30.0));
+    // A disabled one never does.
+    s.ui_mut().page.shut = true;
+    s.update();
+    s.wheel(30.0);
+    assert_eq!((s.ui().page.zoom, s.ui().page.outer), (31.0, 60.0));
+    // A list in it scrolls first, and once it is at its end the others get it.
+    s.point_at(list.0, list.1);
+    s.wheel(500.0);
+    assert_eq!(s.ui().page.outer, 60.0);
+    s.settle();
+    s.wheel(10.0);
+    assert_eq!(s.ui().page.outer, 70.0);
+    // Only with the keyboard.
+    s.point_at(field.0, field.1);
+    s.wheel(10.0);
+    assert_eq!((s.ui().page.held, s.ui().page.outer), (0.0, 80.0));
+    s.click("Click me");
+    s.wheel(10.0);
+    assert_eq!((s.ui().page.held, s.ui().page.outer), (10.0, 80.0));
+    assert_eq!(below(&s), top, "and the page stays all the time");
+    s.point_at(200.0, 390.0);
+    s.wheel(30.0);
+    s.settle();
+    assert_eq!(below(&s), top - 30.0);
+}

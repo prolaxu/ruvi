@@ -15,7 +15,8 @@ pub struct Props {
     /// The largest value.
     #[ruvi(default = 100)]
     pub max: f32,
-    /// What values are a multiple of, counted from `min`; 0 for any.
+    /// What values are a multiple of, counted from `min`; 0 for any, and
+    /// a hundredth of the way for a key.
     #[ruvi(default = 1)]
     pub step: f32,
     /// The least that must be between the two.
@@ -143,10 +144,10 @@ impl RuviRange {
              :aria-description="high ? word('range_end', lo) : word('range_start', hi)" class="justify-center transition-160" :class="{ 'mx-2.5': (markers > 0 || marks.is_some() || label_always) }"
              :height="thumb_size > (dense ? 20 : 28) ? thumb_size : dense ? 20 : 28" :disabled="disable || readonly" :opacity="disable ? 0.5 : 1"
              @keydown.space="high = !high"
-             @keydown.left="both = false; pull(clamp(snap((high ? hi : lo) - step, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
-             @keydown.down="both = false; pull(clamp(snap((high ? hi : lo) - step, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
-             @keydown.right="both = false; pull(clamp(snap((high ? hi : lo) + step, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
-             @keydown.up="both = false; pull(clamp(snap((high ? hi : lo) + step, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @keydown.left="both = false; pull(clamp(snap((high ? hi : lo) - (step > 0 ? step : (max - min) / 100), step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @keydown.down="both = false; pull(clamp(snap((high ? hi : lo) - (step > 0 ? step : (max - min) / 100), step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @keydown.right="both = false; pull(clamp(snap((high ? hi : lo) + (step > 0 ? step : (max - min) / 100), step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @keydown.up="both = false; pull(clamp(snap((high ? hi : lo) + (step > 0 ? step : (max - min) / 100), step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
              @keydown.page-down="both = false; pull(clamp(snap((high ? hi : lo) - (max - min) / 10, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
              @keydown.page-up="both = false; pull(clamp(snap((high ? hi : lo) + (max - min) / 10, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
              @keydown.home="both = false; pull(min, lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
@@ -194,10 +195,10 @@ impl RuviRange {
              :class="{ 'my-2': (markers > 0 || marks.is_some() || label_always), 'mr-9': markers > 0 && marker_labels && marks.is_none(), 'mr-14': marks.is_some(), 'mr-3': markers > 0 && !marker_labels && marks.is_none(), 'ml-9': label_always }"
              :width="thumb_size > (dense ? 20 : 28) ? thumb_size : dense ? 20 : 28" :height="length" :disabled="disable || readonly" :opacity="disable ? 0.5 : 1"
              @keydown.space="high = !high"
-             @keydown.left="both = false; pull(clamp(snap((high ? hi : lo) - step, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
-             @keydown.down="both = false; pull(clamp(snap((high ? hi : lo) - step, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
-             @keydown.right="both = false; pull(clamp(snap((high ? hi : lo) + step, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
-             @keydown.up="both = false; pull(clamp(snap((high ? hi : lo) + step, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @keydown.left="both = false; pull(clamp(snap((high ? hi : lo) - (step > 0 ? step : (max - min) / 100), step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @keydown.down="both = false; pull(clamp(snap((high ? hi : lo) - (step > 0 ? step : (max - min) / 100), step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @keydown.right="both = false; pull(clamp(snap((high ? hi : lo) + (step > 0 ? step : (max - min) / 100), step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
+             @keydown.up="both = false; pull(clamp(snap((high ? hi : lo) + (step > 0 ? step : (max - min) / 100), step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
              @keydown.page-down="both = false; pull(clamp(snap((high ? hi : lo) - (max - min) / 10, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
              @keydown.page-up="both = false; pull(clamp(snap((high ? hi : lo) + (max - min) / 10, step, min), min, max), lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"
              @keydown.home="both = false; pull(min, lo, hi, min_range, max_range.is_some() ? max_range : 1000000000); (both || !high) && lo = clamp(low, min, max); (both || high) && hi = clamp(top, min, max); $emit('change')"

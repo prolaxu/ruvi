@@ -1,0 +1,45 @@
+<import src="ruvi:kit" />
+
+<rscript>
+use std::path::PathBuf;
+
+#[derive(ruvi::Store)]
+pub struct Reader {
+    pub path: String,
+    pub words: u32,
+    pub busy: bool,
+    pub error: String,
+    #[ruvi(skip)]
+    read: ruvi::Background<Result<String, String>>,
+}
+
+impl Reader {
+    /// Runs when a file was chosen. The reading itself is on another thread.
+    pub fn open(&mut self) {
+        let path = PathBuf::from(&self.path);
+        (self.words, self.busy) = (0, !self.path.is_empty());
+        self.error.clear();
+        if self.busy {
+            self.read
+                .run(move || std::fs::read_to_string(path).map_err(|e| e.to_string()));
+        }
+    }
+
+    pub fn on_background(&mut self) {
+        while let Some(text) = self.read.take() {
+            self.busy = false;
+            match text {
+                Ok(text) => self.words = text.split_whitespace().count() as u32,
+                Err(error) => self.error = error,
+            }
+        }
+    }
+}
+</rscript>
+
+<template title="Read a file" height="160">
+    <col class="p-6 gap-3">
+        <file v-model="reader.path" label="Text" accept="text/*" :loading="reader.busy" :error="reader.error != ''" :error-message="reader.error" @change="reader.open" />
+        <text class="text-sm text-muted">{{ reader.words }} words</text>
+    </col>
+</template>

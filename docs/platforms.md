@@ -29,6 +29,14 @@ ruvi::mobile!(run);
 - **Fingers**: a tap clicks, a swipe scrolls, a long press is `@contextmenu`, and `@drag` follows the finger. There is no `hover:` and no tooltip. `screen.tap("Save")`, `screen.swipe(from, to)` and `screen.long_press("Save")` do the same in tests.
 - **Shortcuts**: `@keydown.ctrl.s` is Cmd+S on a Mac.
 
+## Files that are dropped
+
+| | |
+| --- | --- |
+| Windows, macOS, Linux with X11 | `@drop-files` and `@drag-files` work, and so do `<file>` and `<uploader>`. |
+| Linux with Wayland | Nothing arrives: winit, which ruvi's windows are made with, doesn't pass it on. Buttons that open a dialog work. An app started with `WAYLAND_DISPLAY=` in front runs through X11 and can take drops. |
+| Browsers, phones | Neither drops nor dialogs. |
+
 ## Android
 
 ```sh

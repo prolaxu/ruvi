@@ -1134,6 +1134,19 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
                 out
             }
             WindowEvent::CursorLeft { .. } => engine.pointer_left(),
+            // They come one by one; `Engine::timers` takes them together.
+            WindowEvent::DroppedFile(path) => {
+                engine.file_dropped(path);
+                None
+            }
+            WindowEvent::HoveredFile(_) => {
+                engine.files_held(true);
+                None
+            }
+            WindowEvent::HoveredFileCancelled => {
+                engine.files_held(false);
+                None
+            }
             WindowEvent::MouseInput {
                 state,
                 button: MouseButton::Left,

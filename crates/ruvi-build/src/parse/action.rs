@@ -18,7 +18,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// inside `v-for`, one that takes the item's index: `store.open(i)`.
     pub(super) fn action(&self, node: XNode, key: &str, src: &str) -> Result<Action, Error> {
         self.told.set(Told::by(key));
+        // The files, which don't fit in a `ruvi::Notice`.
+        let files = (key == "@drop-files").then(|| {
+            let ty = ValTy::Is(VarType::String);
+            self.payload.replace(vec![Payload { n: DROPPED, ty }])
+        });
         let r = self.action_steps(node, key, src);
+        if let Some(around) = files {
+            self.payload.replace(around);
+        }
         self.told.set(None);
         r
     }
@@ -87,8 +95,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if steps.is_empty() && !any_emit {
             return Err(self.err(node, format!("{key} is empty")));
         }
-        // A key that no condition is there for goes on to what is around.
-        if key.starts_with("@keydown") && !always {
+        // A key that no condition is there for goes on to what is around, and
+        // so does the wheel.
+        if (key.starts_with("@keydown") || key == "@wheel") && !always {
             let none = any.map_or(Expr::Bool(true), not);
             steps.insert(0, Step::PassIf(none.simplify()));
         }
@@ -647,7 +656,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let give = |t: &RustTy, p: &Payload| (p.n, self.val_type(t).expect("it fits"));
         match payload.as_slice() {
             // Of `@visible` it is a value like any other.
-            [] if last == Some("$event") && self.told.get() != Some(Told::Visible) => {
+            [] if last == Some("$event")
+                && !matches!(self.told.get(), Some(Told::Visible | Told::Held)) =>
+            {
                 return Err(self.err(
                     node,
                     format!("{key} carries no value, so there is no $event"),
