@@ -20,6 +20,7 @@ struct Asks {
     forms: Vec<(String, FormAsk)>,
     control: Option<usize>,
     grew: Option<(f32, [bool; 2])>,
+    wait: Option<String>,
     /// And whether more than one can be chosen.
     files: Option<(Files, bool)>,
 }
@@ -170,6 +171,13 @@ pub fn __focus_box(index: usize) {
 #[doc(hidden)]
 pub fn __grew(by: f32, above: bool, from_start: bool) {
     ASKS.with_borrow_mut(|a| a.grew = Some((by, [above, from_start])));
+}
+
+/// When a `@timer` is asked for its time: the seconds, a space, and what makes
+/// them start over.
+#[doc(hidden)]
+pub fn __wait(text: &str) {
+    ASKS.with_borrow_mut(|a| a.wait = Some(text.into()));
 }
 
 /// Ends the app and closes all its windows, like [`crate::Control::exit`]: for
@@ -362,6 +370,10 @@ pub(crate) fn take_forms() -> Vec<(String, FormAsk)> {
 
 pub(crate) fn take_control() -> Option<usize> {
     ASKS.with_borrow_mut(|a| a.control.take())
+}
+
+pub(crate) fn take_wait() -> Option<String> {
+    ASKS.with_borrow_mut(|a| a.wait.take())
 }
 
 pub(crate) fn take_grew() -> Option<(f32, [bool; 2])> {

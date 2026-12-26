@@ -1,0 +1,53 @@
+<import src="ruvi:kit/display/carousel" />
+<import src="ruvi:kit/display/carousel-slide" />
+<import src="ruvi:kit/buttons/btn" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Photo {
+    pub id: String,
+    pub file: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub slide: String,
+    pub extra: bool,
+    pub seconds: f32,
+    pub came: usize,
+    pub photos: Vec<Photo>,
+    pub photo: String,
+    pub side: String,
+}
+
+impl Page {
+    pub fn arrived(&mut self) {
+        self.came += 1;
+    }
+}
+</rscript>
+
+<template title="carousel">
+    <col class="gap-4">
+        <carousel id="main" v-model="page.slide" arrows navigation swipeable :height="200" padding aria-label="Places" @transition="page.arrived">
+            <carousel-slide name="lake" img-src="../../assets/lake.png" img-alt="A lake"><text>The lake</text></carousel-slide>
+            <carousel-slide name="hill"><text>The hill</text><btn label="Climb" /></carousel-slide>
+            <carousel-slide v-if="page.extra" name="extra"><text>The extra</text></carousel-slide>
+            <carousel-slide name="town"><text>The town</text></carousel-slide>
+            <template #control="{ index, count }"><text>{{ 'At ' + (index + 1) + '/' + count }}</text></template>
+        </carousel>
+        <row><btn label="Onward" @click="main.next" /><btn label="Second" @click="main.go(1)" /></row>
+        <carousel id="shot" v-model="page.photo" thumbnails infinite vertical transition="fade" :height="180" :autoplay="page.seconds" navigation-position="left"
+                  control-color="#ff0000" control-background="#0000ff" prev-icon="remove" next-icon="add" arrows>
+            <carousel-slide v-for="p in page.photos" :key="p.id" :name="p.id" :img-src="p.file"><text>{{ 'Photo ' + p.id }}</text></carousel-slide>
+        </carousel>
+        <carousel id="free" infinite :height="100" transition="none">
+            <carousel-slide v-for="n in 3" :name="'s' + n"><text>{{ 'Free ' + n }}</text></carousel-slide>
+        </carousel>
+        <btn label="Loose" @click="free.previous" />
+        <carousel id="auto" infinite :height="100" autoplay="-4">
+            <carousel-slide name="a"><text>Auto a</text></carousel-slide>
+            <carousel-slide name="b"><text>Auto b</text></carousel-slide>
+        </carousel>
+    </col>
+</template>

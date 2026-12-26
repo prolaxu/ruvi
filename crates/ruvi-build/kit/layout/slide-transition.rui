@@ -1,0 +1,83 @@
+<!-- Content that opens and closes in its height, and pushes what is below:
+     <slide-transition :show="page.more">...</slide-transition>. While it is
+     closed, what is in it isn't there. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// Whether it is open.
+    pub show: bool,
+    /// How long it takes, in milliseconds.
+    #[ruvi(default = 300)]
+    pub duration: f32,
+    /// It also opens slowly when the page begins with it open.
+    pub appear: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It is all the way open.
+    Shown,
+    /// It is closed, and what was in it is gone.
+    Hidden,
+}
+
+#[derive(ruvi::Store)]
+pub struct RuviSlideTransition {
+    /// How high it is, and how high its content.
+    pub high: f32,
+    pub tall: f32,
+    pub open: bool,
+    /// On its way.
+    pub moves: bool,
+    /// It has just come to its end.
+    pub done: bool,
+    /// Where it was when it began to move, and how much of the time is over.
+    from: f32,
+    part: f32,
+    started: bool,
+}
+
+impl RuviSlideTransition {
+    pub fn look(&mut self, show: bool, appear: bool) {
+        let first = !std::mem::replace(&mut self.started, true);
+        if show == self.open {
+            return;
+        }
+        self.open = show;
+        (self.from, self.part) = (self.high, 0.0);
+        // At the start it is open as soon as it is known how high that is.
+        self.moves = !first || appear;
+    }
+
+    pub fn sized(&mut self, tall: f32) {
+        self.tall = tall;
+        if !self.moves {
+            self.high = tall;
+        }
+    }
+
+    pub fn step(&mut self, passed: f32, still: bool, duration: f32) {
+        self.part = match still || duration <= 0.0 {
+            true => 1.0,
+            false => (self.part + passed * 1000.0 / duration).min(1.0),
+        };
+        let t = self.part;
+        let eased = t * t * (3.0 - 2.0 * t);
+        let goal = if self.open { self.tall } else { 0.0 };
+        self.high = self.from + (goal - self.from) * eased;
+        self.done = t >= 1.0;
+        self.moves = !self.done;
+    }
+}
+</rscript>
+
+<template>
+    <box v-if="show || open || moves" v-watch="look(show, appear)" class="w-full overflow-hidden" :height="high"
+         @timer="step($event.passed, $event.still, duration); done && open && $emit('shown'); done && !open && $emit('hidden')" :timer="moves ? 0.008 : 0">
+        <box class="absolute left-0 right-0 top-0" @resize="sized($event.h)">
+            <slot />
+        </box>
+    </box>
+</template>

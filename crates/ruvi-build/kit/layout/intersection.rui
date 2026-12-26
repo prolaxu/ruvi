@@ -1,0 +1,59 @@
+<!-- What is in it is only there while it can be seen, for pages with much on
+     them: <intersection :height="200" once><big-chart/></intersection>.
+     With `keep` it is always there, and @visibility tells when it is seen. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// How high it is before its content was there, in pixels. After that it stays as high as that was.
+    #[ruvi(default = 100)]
+    pub height: f32,
+    /// Its content comes so many pixels before it can be seen.
+    #[ruvi(default = 0)]
+    pub margin: f32,
+    /// Once its content is there, it stays.
+    pub once: bool,
+    /// Its content is always there.
+    pub keep: bool,
+    /// How its content comes: `none`, `fade`, or `rise`, which also moves up a little.
+    #[ruvi(default = "none")]
+    pub transition: String,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It came into view (`$event` is true), or left it.
+    Visibility(bool),
+}
+
+#[derive(ruvi::Store)]
+pub struct RuviIntersection {
+    pub near: bool,
+    pub was: bool,
+    /// Its content has been there for a moment, and can move to its place.
+    pub settled: bool,
+    pub tall: f32,
+}
+
+impl RuviIntersection {
+    pub fn seen(&mut self, on: bool) {
+        self.near = on;
+        self.was |= on;
+        self.settled &= on;
+    }
+}
+</rscript>
+
+<template>
+    <box class="w-full">
+        <box class="absolute left-0 right-0" :top="0 - margin" :bottom="0 - margin" @visible="seen($event)" />
+        <box class="absolute left-0 right-0 top-0 bottom-0" @visible="$emit('visibility', $event)" />
+        <box v-if="keep || near || once && was" class="w-full transition-500" @resize="tall = $event.h"
+             :opacity="transition == 'none' || settled ? 1 : 0" :translate-y="transition == 'rise' && !settled ? 32 : 0"
+             @timer="settled = true" :timer="transition == 'none' || settled ? 0 : 0.01">
+            <slot />
+        </box>
+        <box v-else class="w-full" :height="tall > 0 ? tall : height" />
+    </box>
+</template>

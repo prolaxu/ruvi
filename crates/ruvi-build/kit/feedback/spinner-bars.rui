@@ -1,0 +1,23 @@
+<!-- A spinner of bars that go up and down: <spinner-bars />. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// Its width and height, in pixels.
+    #[ruvi(default = 24)]
+    pub size: f32,
+    /// Its color: a token's name, or any color.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+}
+</rscript>
+
+<template>
+    <row role="progressbar" :aria-label="word('loading')" class="items-center justify-between" :width="size" :height="size">
+        <box class="rounded-full animate-stretch" :width="size * 0.14" :height="size" :bg="color" />
+        <box class="rounded-full animate-stretch animate-delay-150" :width="size * 0.14" :height="size" :bg="color" />
+        <box class="rounded-full animate-stretch animate-delay-300" :width="size * 0.14" :height="size" :bg="color" />
+        <box class="rounded-full animate-stretch animate-delay-450" :width="size * 0.14" :height="size" :bg="color" />
+    </row>
+</template>

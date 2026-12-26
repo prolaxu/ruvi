@@ -1,0 +1,28 @@
+<!-- A spinner of nine dots that a wave goes through: <spinner-grid />. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// Its width and height, in pixels.
+    #[ruvi(default = 24)]
+    pub size: f32,
+    /// Its color: a token's name, or any color.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+}
+</rscript>
+
+<template>
+    <box role="progressbar" :aria-label="word('loading')" :width="size" :height="size">
+        <box class="absolute rounded-full animate-beat" :left="size * 0.0" :top="size * 0.0" :width="size * 0.26" :height="size * 0.26" :bg="color" />
+        <box class="absolute rounded-full animate-beat animate-delay-150" :left="size * 0.37" :top="size * 0.0" :width="size * 0.26" :height="size * 0.26" :bg="color" />
+        <box class="absolute rounded-full animate-beat animate-delay-300" :left="size * 0.74" :top="size * 0.0" :width="size * 0.26" :height="size * 0.26" :bg="color" />
+        <box class="absolute rounded-full animate-beat animate-delay-150" :left="size * 0.0" :top="size * 0.37" :width="size * 0.26" :height="size * 0.26" :bg="color" />
+        <box class="absolute rounded-full animate-beat animate-delay-300" :left="size * 0.37" :top="size * 0.37" :width="size * 0.26" :height="size * 0.26" :bg="color" />
+        <box class="absolute rounded-full animate-beat animate-delay-450" :left="size * 0.74" :top="size * 0.37" :width="size * 0.26" :height="size * 0.26" :bg="color" />
+        <box class="absolute rounded-full animate-beat animate-delay-300" :left="size * 0.0" :top="size * 0.74" :width="size * 0.26" :height="size * 0.26" :bg="color" />
+        <box class="absolute rounded-full animate-beat animate-delay-450" :left="size * 0.37" :top="size * 0.74" :width="size * 0.26" :height="size * 0.26" :bg="color" />
+        <box class="absolute rounded-full animate-beat animate-delay-600" :left="size * 0.74" :top="size * 0.74" :width="size * 0.26" :height="size * 0.26" :bg="color" />
+    </box>
+</template>

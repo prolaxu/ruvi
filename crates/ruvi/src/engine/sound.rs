@@ -60,8 +60,7 @@ impl<V: View> Engine<V> {
         let mut all = self.view.meta().effects.iter();
         all.any(|e| {
             let b = self.frame.boxes.get(e.index);
-            let r = b.map(|b| b.bounds().intersect(window));
-            e.animate.is_some() && r.is_some_and(|r| r.w > 0.0 && r.h > 0.0)
+            e.animate.is_some() && b.is_some_and(|b| super::effects::on_screen(b, window))
         })
     }
 }

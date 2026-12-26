@@ -49,6 +49,8 @@ pub struct Effect {
     pub boxes: (usize, usize),
     pub texts: (usize, usize),
     pub animate: Option<Animate>,
+    /// How many seconds it is behind the others.
+    pub late: f32,
     /// Where its `arc` starts, in turns from the top, and whether it goes back
     /// from there.
     pub arc_from: f32,
@@ -61,6 +63,12 @@ pub enum Animate {
     Spin,
     /// Fades out and in.
     Pulse,
+    /// Gets small and faint, and back.
+    Beat,
+    /// Gets low and high again, from its middle.
+    Stretch,
+    /// Grows from nothing and fades on the way.
+    Ping,
 }
 
 /// A box placed by `left` and `top`: its subtree, itself first.
@@ -149,6 +157,14 @@ pub enum Watches {
     DragFiles,
     /// The wheel turns over it.
     Wheel,
+    /// The keyboard comes to it, or to something in it, and leaves it.
+    FocusIn,
+    FocusOut,
+    /// [`crate::loading`] or [`crate::loading_bar`] was called.
+    Loading,
+    /// Some time went by while it can be seen. [`crate::__wait`] has how much
+    /// it waits for.
+    Timer,
     /// It is dragged, or swiped over, one of these ways: 1 is left, 2 right,
     /// 4 up and 8 down.
     Pan(u8),

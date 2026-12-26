@@ -488,7 +488,11 @@ impl<V: View> Engine<V> {
         if let Some(on) = aria.expanded {
             node.set_expanded(on);
         }
-        if let Some(v) = aria.value {
+        // Less than the least: how far a progress bar is isn't known.
+        let known = |v: &f32| {
+            aria.role != Some(Role::Progressbar) || aria.min.is_none_or(|least| *v >= least)
+        };
+        if let Some(v) = aria.value.filter(known) {
             node.set_numeric_value(f64::from(v));
         }
         if let Some(v) = aria.min {

@@ -1,0 +1,31 @@
+<import src="ruvi:kit/feedback/loading-bar" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub news: bool,
+    pub log: String,
+}
+
+impl Page {
+    pub fn load(&mut self) {
+        ruvi::loading_bar::start();
+    }
+    pub fn half(&mut self) {
+        ruvi::loading_bar::set(0.5);
+    }
+    pub fn done(&mut self) {
+        ruvi::loading_bar::stop();
+    }
+}
+</rscript>
+
+<template title="loading-bar">
+    <col class="p-8 gap-4">
+        <loading-bar @start="page.log += 'start '" @stop="page.log += 'stop '" />
+        <loading-bar id="side" :loading="page.news" position="left" size="5" color="negative" reverse />
+        <box @click="page.load"><text>Load</text></box>
+        <box @click="page.half"><text>Half</text></box>
+        <box @click="page.done"><text>Done</text></box>
+    </col>
+</template>

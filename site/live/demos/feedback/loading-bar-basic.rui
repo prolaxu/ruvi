@@ -1,0 +1,31 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct News {
+    pub text: String,
+    pub busy: bool,
+}
+
+impl News {
+    pub fn get(&mut self) {
+        self.busy = true;
+        ruvi::loading_bar::start();
+    }
+
+    pub fn came(&mut self) {
+        (self.text, self.busy) = ("Three new messages.".into(), false);
+        ruvi::loading_bar::stop();
+    }
+}
+</rscript>
+
+<template title="At the top of the window" height="150">
+    <col class="p-6 gap-3">
+        <loading-bar />
+        <btn label="Get the news" icon="refresh" :disable="news.busy" @click="news.get" />
+        <text class="text-sm text-muted">{{ news.busy ? 'One moment' : news.text }}</text>
+        <!-- Stands in for a request over the network. -->
+        <box v-if="news.busy" class="h-px" @timer="news.came" timer="3" />
+    </col>
+</template>

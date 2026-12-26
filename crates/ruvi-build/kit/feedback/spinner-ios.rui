@@ -1,0 +1,27 @@
+<!-- A spinner of eight dots in a ring that light up in turn: <spinner-ios />. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// Its width and height, in pixels.
+    #[ruvi(default = 24)]
+    pub size: f32,
+    /// Its color: a token's name, or any color.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+}
+</rscript>
+
+<template>
+    <box role="progressbar" :aria-label="word('loading')" :width="size" :height="size">
+        <box class="absolute rounded-full animate-pulse" :left="size * 0.410" :top="size * 0.010" :width="size * 0.18" :height="size * 0.18" :bg="color" />
+        <box class="absolute rounded-full animate-pulse animate-delay-200" :left="size * 0.693" :top="size * 0.127" :width="size * 0.18" :height="size * 0.18" :bg="color" />
+        <box class="absolute rounded-full animate-pulse animate-delay-400" :left="size * 0.810" :top="size * 0.410" :width="size * 0.18" :height="size * 0.18" :bg="color" />
+        <box class="absolute rounded-full animate-pulse animate-delay-600" :left="size * 0.693" :top="size * 0.693" :width="size * 0.18" :height="size * 0.18" :bg="color" />
+        <box class="absolute rounded-full animate-pulse animate-delay-800" :left="size * 0.410" :top="size * 0.810" :width="size * 0.18" :height="size * 0.18" :bg="color" />
+        <box class="absolute rounded-full animate-pulse animate-delay-1000" :left="size * 0.127" :top="size * 0.693" :width="size * 0.18" :height="size * 0.18" :bg="color" />
+        <box class="absolute rounded-full animate-pulse animate-delay-1200" :left="size * 0.010" :top="size * 0.410" :width="size * 0.18" :height="size * 0.18" :bg="color" />
+        <box class="absolute rounded-full animate-pulse animate-delay-1400" :left="size * 0.127" :top="size * 0.127" :width="size * 0.18" :height="size * 0.18" :bg="color" />
+    </box>
+</template>

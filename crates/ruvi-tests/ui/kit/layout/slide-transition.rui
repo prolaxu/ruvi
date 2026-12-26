@@ -1,0 +1,22 @@
+<import src="ruvi:kit/layout/slide-transition" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub open: bool,
+    pub grown: bool,
+    pub log: String,
+}
+</rscript>
+
+<template title="slide-transition">
+    <col>
+        <slide-transition show><text>Open from the start</text></slide-transition>
+        <slide-transition show appear duration="100"><text>Opens at the start</text></slide-transition>
+        <box class="h-8" @click="page.open = !page.open"><text>Toggle</text></box>
+        <slide-transition :show="page.open" @shown="page.log += 'shown '" @hidden="page.log += 'hidden '">
+            <box :height="page.grown ? 120 : 80"><text>More of it</text></box>
+        </slide-transition>
+        <text>Below</text>
+    </col>
+</template>

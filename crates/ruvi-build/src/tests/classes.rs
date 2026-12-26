@@ -124,6 +124,12 @@ fn events_that_watch() {
     assert!(e.contains("@scroll has $event.x and $event.y"), "{e}");
     let e = err("@resize=\"sys.load = $event.y\"");
     assert!(e.contains("@resize has $event.w and $event.h"), "{e}");
+    let e = err("@timer=\"sys.load = $event.y\" timer=\"5\"");
+    assert!(e.contains("@timer has $event.passed"), "{e}");
+    let e = err("@timer=\"sys.count += 1\"");
+    assert!(e.contains("@timer needs the seconds"), "{e}");
+    let e = err("timer=\"5\"");
+    assert!(e.contains("timer is for @timer"), "{e}");
     let e = err("@visible=\"sys.load = $event.y\"");
     assert!(e.contains("@visible has only $event"), "{e}");
     // Not a word of it where nothing watches.

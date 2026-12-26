@@ -9,8 +9,32 @@ pub struct DisplayPage {
     pub photo: String,
     pub removed: i32,
     pub loading: bool,
+    pub more: bool,
+    #[ruvi(default = "photo")]
+    pub slide: String,
+    pub covered: bool,
     #[ruvi(default = 0.7)]
     pub done: f32,
+}
+
+impl DisplayPage {
+    pub fn cover(&mut self) {
+        self.covered = true;
+        ruvi::loading::show("Two seconds");
+    }
+
+    pub fn start(&mut self) {
+        ruvi::loading_bar::start();
+    }
+
+    pub fn stop(&mut self) {
+        ruvi::loading_bar::stop();
+    }
+
+    pub fn uncover(&mut self) {
+        self.covered = false;
+        ruvi::loading::hide();
+    }
 }
 </rscript>
 
@@ -42,6 +66,39 @@ pub struct DisplayPage {
             <circular-progress :value="done" size="56"><text class="text-xs text-text">{{ done * 100 }}%</text></circular-progress>
             <circular-progress indeterminate color="warning" />
         </row>
+        <row class="gap-6 items-center flex-wrap">
+            <spinner-dots size="32" />
+            <spinner-bars size="32" color="info" />
+            <spinner-grid size="32" color="secondary" />
+            <spinner-ios size="32" color="text" />
+            <spinner-puff size="32" color="positive" />
+            <spinner-orbit size="32" color="warning" />
+        </row>
+        <carousel v-model="slide" :height="220" arrows navigation infinite swipeable class="rounded-xl" aria-label="Things to see">
+            <carousel-slide name="photo" img-src="../assets/photo.jpg" />
+            <carousel-slide name="words" class="bg-surface-2 items-center justify-center gap-2">
+                <icon name="star" class="text-3xl text-primary" />
+                <text class="font-semibold">A slide holds anything</text>
+            </carousel-slide>
+        </carousel>
+        <card flat class="p-4 gap-2">
+            <chat-message label="Today" name="Ada" initials-of="Ada" text="Did you see the lake?" stamp="9:40" />
+            <chat-message sent text="Not yet. Is it far?" stamp="9:43" />
+        </card>
+        <btn flat :label="more ? 'Less' : 'More'" :icon-right="more ? 'expand_less' : 'expand_more'" @click="more = !more" />
+        <slide-transition :show="more"><card flat class="w-full p-4"><text class="text-sm">What is below makes room for this.</text></card></slide-transition>
+        <parallax src="../assets/photo.jpg" alt="A picture that scrolls slower" :height="180">
+            <box class="w-fit px-4 py-2 rounded-lg bg-black/60"><text class="text-white font-semibold">Slower than the page</text></box>
+        </parallax>
+        <intersection once transition="rise" :height="60"><card flat class="w-full p-4"><text class="text-sm">This came when you scrolled to it.</text></card></intersection>
+        <row class="gap-3 flex-wrap">
+            <btn outline label="Cover the window" @click="cover" />
+            <btn outline label="Start the bar" @click="start" />
+            <btn outline label="Stop it" @click="stop" />
+        </row>
+        <loading />
+        <loading-bar />
+        <box v-if="covered" class="h-px" @timer="uncover" timer="2" />
         <banner text="Saved a moment ago" icon="check_circle" color="positive">
             <template #action><btn flat dense label="Undo" color="positive" /></template>
         </banner>

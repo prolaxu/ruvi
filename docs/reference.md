@@ -28,6 +28,7 @@ Every element also takes `v-if`, `v-else-if`, `v-else` and `v-for`, and with `v-
 | --- | --- |
 | `#[derive(ruvi::Props)] struct Props { ... }` | Its props, one per field. `String` is text, `f32` and other numbers a number, `bool` a flag (default `false`), `ruvi::Color` a color or token, `Todo` or `Vec<Todo>` a list's item or a list. `Option<String>` need not be given: test it with `note.is_some()` or `note.is_none()`. |
 | `#[ruvi(default = "...")]` on a prop | Its default; without one (and not a `bool`), the prop must be given. A prop that the component changes and that isn't given is its own state. |
+| `#[ruvi(each = "my-tab.name")]` on a `String` prop | What the attribute `name` is of each `<my-tab>` right in it, a line for each. The component finds it itself. |
 | `#[ruvi(from = "btn-group")]` on a prop | When it isn't given, it takes the value of the same prop of the nearest `<btn-group>` around it. Several names, `from = "list table"`: the nearest of any of them. |
 | `#[ruvi(start)]` on a prop | For one that the component changes. `page="3"` is then where it begins, and the component changes it by itself. Without it, a fixed value for such a prop is an error, since nothing would take the change. |
 | `$slots.footer`, `$slots['top-bar']` | Whether that slot was given; `$slots.default` for the children. Known when the app is built: what a `v-if="$slots.footer"` leaves out costs nothing. |
@@ -88,7 +89,7 @@ For the grid, order, automatic margins and the rest, use [classes](layout-grid.m
 | `opacity` | 0 to 1, or `opacity-50`: fades the box and all in it. Bound: `:opacity="on ? 1 : 0.5"`. |
 | `arc` | 0 to 1: draws only that part of a ring as wide as the `border`, clockwise from the top. Bound: `:arc="job.done"`. |
 | `arc-from`, `arc-back` | Where the `arc` starts, in turns from the top (`0.25` is the right), and that it goes on from there counterclockwise. |
-| `animate` | `pulse` fades the box out and in; `spin` turns its `arc`. As classes, `animate-pulse` and `animate-spin`; `animate-none` stops one. Only what is on screen is redrawn, and `RUVI_REDUCED_MOTION=1` keeps it still. |
+| `animate` | `pulse` fades the box out and in; `spin` turns its `arc`. As classes, `animate-pulse` and `animate-spin`; `animate-none` stops one. `beat`, `stretch` and `ping` make the box itself smaller and bigger: for spinners. `animate-delay="200"` is so many milliseconds behind the others. Only what is on screen is redrawn, and `RUVI_REDUCED_MOTION=1` keeps it still. |
 | `id` | snake_case. Clicks report it, Tab can focus it, and it generates a `BOX_<ID>` index. |
 | `class` | Name of a `<class>`. |
 
@@ -154,13 +155,16 @@ An interactive box with an `id` or `@click` is clickable. It shows a pointer cur
 
 | Attribute | Values |
 | --- | --- |
-| `@scroll` | On a `<scroll>`, or on something in one: when it scrolls, when it first shows, and when its size or its content's changes. `$event.x`, `$event.y`: how far it is scrolled. `$event.dx`, `$event.dy`: since the last time. `$event.size`: how much of it shows. `$event.max`: how far it can go. `$event.down`: true on the way to the end. `$event.turn`: where it last turned round. |
+| `@scroll` | On a `<scroll>`, or on something in one: when it scrolls, when it first shows, and when its size or its content's changes. `$event.x`, `$event.y`: how far it is scrolled. `$event.dx`, `$event.dy`: since the last time. `$event.size`: how much of it shows. `$event.max`: how far it can go. `$event.down`: true on the way to the end. `$event.turn`: where it last turned round. `$event.at`: how far this element is below the top of what shows. |
 | `@resize` | When it gets its size, and when that changes: `$event.w` and `$event.h`. |
 | `@visible` | When it comes into view (`$event` is true) and when it leaves it, by scrolling or otherwise. In a `v-for` too, `virtual` or not. |
 | `@wheel` | When the wheel turns over it, or two fingers move there: `$event.x` and `$event.y`, in pixels. `$event.focus` is true while it, or something in it, has the keyboard. Nothing scrolls then, unless a list in it can. As with a key, what none of its conditions holds for goes on: `@wheel="page.zooming && page.zoom($event.y)"`. |
 | `@drop-files` | When files are dropped on it. `$event` is their paths, one in each line. [More](guide.md#dropped-files) |
 | `@drag-files` | When files are held over the window (`$event` is true), and when they aren't any more. |
 | `@mouseenter`, `@mouseleave` | When the pointer comes onto it, or something in it, and when it leaves. Not for a finger. |
+| `@focusin`, `@focusout` | When the keyboard comes to it, or to something in it, and when it leaves: with Tab, or in a text box. A click alone brings no keyboard to a button. |
+| `@timer` with `timer="5"` | After so many seconds, and again after as many, as long as it can be seen. `timer` can follow state, 0 stops it, and it starts over when it changes or when `timer-key`, a text, does. `$event.passed` is how long it really was. `$event.still` is true for people who want less motion, and in a window with `no-animation`: don't move anything by yourself then. |
+| `@loading` | When code called something of `ruvi::loading` or `ruvi::loading_bar`, for a [cover](components/loading.md) of your own. |
 
 They run after the layout, before it is drawn, so what they change shows in the same frame. A handler that changes the size it is told about is told again, a few times a frame at most. Nothing is worked out for elements without them.
 
@@ -225,6 +229,7 @@ The [guide](guide.md#screen-readers) has an example.
 | `page.todos.len` | How many items. |
 | `count(page.todos, 'done')` | For how many of them a bool field is true. |
 | `find(page.people, 'id', page.picked, 'name')` | The `name` of the first whose `id` is that; empty if there is none. |
+| `each(page.people, 'name')` | The names of all, each on a line of its own: for `line(text, 0)` and `lines(text)`. |
 | `join(page.people, 'invited', 'name')` | The names of those that are invited, with commas. Without `'invited'`, of all. |
 | `sum(page.items, 'price')` | A number field of all of them, added up. |
 | `cell(row, column.name)` | In a `v-for`, the field of the row with that name, as text; empty if it has none. The name can follow state, so a table can have its columns in the store. |

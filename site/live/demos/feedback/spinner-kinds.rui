@@ -1,0 +1,13 @@
+<import src="ruvi:kit" />
+
+<template title="Kinds" height="180">
+    <row class="p-6 gap-8 items-center flex-wrap">
+        <spinner size="40" />
+        <spinner-dots size="40" />
+        <spinner-bars size="40" color="info" />
+        <spinner-grid size="40" color="secondary" />
+        <spinner-ios size="40" color="text" />
+        <spinner-puff size="40" color="positive" />
+        <spinner-orbit size="40" color="warning" />
+    </row>
+</template>

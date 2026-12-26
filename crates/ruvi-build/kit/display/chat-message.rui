@@ -1,0 +1,79 @@
+<!-- What somebody said:
+     <chat-message v-for="m in chat.said" :text="m.text" :sent="m.mine" :stamp="m.at"/>.
+     With `sent` it is at the right, in the brand color. The name and the
+     picture are given to the first or the last of several in a row. -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/display/avatar" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// What was said.
+    #[ruvi(default = "")]
+    pub text: String,
+    /// Each line of `text` is a bubble of its own, 20 at most.
+    pub split: bool,
+    /// It is yours: at the right.
+    pub sent: bool,
+    /// Who said it, above the text.
+    #[ruvi(default = "")]
+    pub name: String,
+    /// A picture of who said it: a file.
+    #[ruvi(default = "")]
+    pub avatar: String,
+    /// The initials of this name instead of a picture.
+    #[ruvi(default = "")]
+    pub initials_of: String,
+    /// Leaves the room of the picture free, so that several in a row are in line.
+    pub indent: bool,
+    /// When it was said, under the text.
+    #[ruvi(default = "")]
+    pub stamp: String,
+    /// A line above it, in the middle: the day.
+    #[ruvi(default = "")]
+    pub label: String,
+    /// The color of the bubble. Else the brand color for what you `sent`, and a gray.
+    pub bg_color: Option<ruvi::Color>,
+    /// The color of the text in it.
+    pub text_color: Option<ruvi::Color>,
+}
+</rscript>
+
+<template>
+    <col role="group" :aria-label="sent ? word('you') : name" class="w-full gap-1">
+        <slot name="label">
+            <box v-if="label != ''" class="w-full py-2 items-center"><text class="text-xs text-muted text-center">{{ label }}</text></box>
+        </slot>
+        <row class="w-full gap-2 items-end" :class="{ 'justify-end': sent }">
+            <box v-if="sent" class="w-1/6 shrink-0" />
+            <box v-if="!sent && (avatar != '' || initials_of != '' || indent || $slots.avatar)" class="w-8 shrink-0">
+                <slot name="avatar">
+                    <avatar v-if="avatar != ''" size="sm" :label="name"><img :src="avatar" alt="" fit="cover" class="w-8 h-8" /></avatar>
+                    <avatar v-if="avatar == '' && initials_of != ''" size="sm" :label="initials_of" />
+                </slot>
+            </box>
+            <col class="w-fit shrink gap-1" :class="{ 'items-end': sent }">
+                <box v-if="name != ''" class="w-fit px-1"><text class="text-xs text-muted">{{ name }}</text></box>
+                <col v-if="!split || $slots.default" class="w-fit px-3 py-2 gap-1 rounded-2xl" :bg="bg_color.is_some() ? bg_color : sent ? $primary : $surface-2">
+                    <slot>
+                        <text class="text-sm" :color="text_color.is_some() ? text_color : sent ? $on-primary : $text">{{ text }}</text>
+                    </slot>
+                    <slot name="stamp">
+                        <row v-if="stamp != ''" class="opacity-80" :class="{ 'justify-end': sent }"><text class="text-[11]" :color="text_color.is_some() ? text_color : sent ? $on-primary : $text">{{ stamp }}</text></row>
+                    </slot>
+                </col>
+                <col v-for="n in 20" v-if="split && !$slots.default && n <= lines(text)" class="w-fit px-3 py-2 gap-1 rounded-2xl" :bg="bg_color.is_some() ? bg_color : sent ? $primary : $surface-2">
+                    <text class="text-sm" :color="text_color.is_some() ? text_color : sent ? $on-primary : $text">{{ line(text, n - 1) }}</text>
+                    <row v-if="stamp != '' && n == lines(text)" class="opacity-80" :class="{ 'justify-end': sent }"><text class="text-[11]" :color="text_color.is_some() ? text_color : sent ? $on-primary : $text">{{ stamp }}</text></row>
+                </col>
+            </col>
+            <box v-if="sent && (avatar != '' || initials_of != '' || indent || $slots.avatar)" class="w-8 shrink-0">
+                <slot name="avatar">
+                    <avatar v-if="avatar != ''" size="sm" :label="name"><img :src="avatar" alt="" fit="cover" class="w-8 h-8" /></avatar>
+                    <avatar v-if="avatar == '' && initials_of != ''" size="sm" :label="initials_of" />
+                </slot>
+            </box>
+            <box v-if="!sent" class="w-1/6 shrink-0" />
+        </row>
+    </col>
+</template>

@@ -550,10 +550,25 @@ impl<V: View, A: App<V>> Screen<V, A> {
         self.deliver(None);
     }
 
+    /// A test sees everything where it ends up, as people do who ask for less
+    /// motion. After this, things move and run by themselves here too: a
+    /// `<carousel autoplay>` goes on, and a `@timer` hears that nothing has to
+    /// be still.
+    pub fn with_motion(&mut self) {
+        self.engine.move_freely();
+        self.update();
+    }
+
     /// Lets `seconds` go by: an `<overlay timeout>` closes when its are over.
     pub fn wait(&mut self, seconds: f32) {
         self.now += std::time::Duration::from_secs_f32(seconds);
         self.update();
+    }
+
+    /// Whether the app goes on drawing by itself, as with a spinner on screen.
+    /// What only moves to its place has two minutes for it.
+    pub fn keeps_drawing(&mut self) -> bool {
+        (0..240).all(|_| self.engine.frame(0.5, &mut Estimate))
     }
 
     /// What an input method does while composing: `text` at the caret, not

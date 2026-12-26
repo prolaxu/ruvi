@@ -219,6 +219,8 @@ Text wraps where it doesn't fit, and a word longer than the line breaks, so ther
 | --- | --- |
 | `transition`, `duration-300` | changes take 150 or 300 ms instead of none |
 | `animate-pulse`, `animate-spin`, `animate-none` | fades out and in, or turns the `arc` of a ring |
+| `animate-beat`, `animate-stretch`, `animate-ping` | gets small and faint and back, low and high again, or grows from nothing and fades. The box itself, not what is in it |
+| `animate-delay-200` | so many milliseconds later than the others |
 | `ripple`, `ripple-accent/20`, `ripple-none` | on a click |
 | `cursor-pointer`, `-text`, `-grab`, `-wait`, `-not-allowed`, `-col-resize`, … | the pointer's shape: Tailwind's names |
 

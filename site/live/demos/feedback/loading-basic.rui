@@ -1,0 +1,32 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Work {
+    pub saved: usize,
+    pub saving: bool,
+}
+
+impl Work {
+    pub fn store(&mut self) {
+        self.saving = true;
+        ruvi::loading::show("Saving your work");
+    }
+
+    pub fn done(&mut self) {
+        self.saving = false;
+        self.saved += 1;
+        ruvi::loading::hide();
+    }
+}
+</rscript>
+
+<template title="Over the whole window" height="200">
+    <col class="p-6 gap-3">
+        <loading delay="0.2" />
+        <btn label="Save" icon="save" @click="work.store" />
+        <text class="text-sm text-muted">{{ 'Saved ' + work.saved + ' times' }}</text>
+        <!-- Stands in for work that takes a while. -->
+        <box v-if="work.saving" class="h-px" @timer="work.done" timer="2" />
+    </col>
+</template>

@@ -508,7 +508,7 @@ impl Gen {
         }
         let n = ui.slot_count();
         let now = self.compared(ui);
-        self.line("    #[allow(unused_variables, unused_parens)]");
+        self.line("    #[allow(unused_variables, unused_assignments, unused_parens)]");
         self.line(format!(
             "    fn ruvi_watch(&mut self, all: bool) -> [bool; {n}] {{"
         ));

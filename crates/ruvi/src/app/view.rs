@@ -37,6 +37,9 @@ pub struct Notice {
     /// How much of the content shows, and how far it can be scrolled.
     pub size: f32,
     pub max: f32,
+    /// `@scroll`: how far the element is below the top of what shows, or
+    /// right of its left edge.
+    pub at: f32,
     /// `@resize`: the element's size.
     pub w: f32,
     pub h: f32,
@@ -49,6 +52,12 @@ pub struct Notice {
     pub end: bool,
     /// `@pan` and `@swipe`: `left`, `right`, `up` or `down`.
     pub way: &'static str,
+    /// `@timer`: the seconds since it began or last ran, and whether nothing
+    /// should move.
+    pub passed: f32,
+    pub still: bool,
+    /// `@timer`: nothing yet; the runtime asks how long to wait.
+    pub asks: bool,
 }
 
 /// Which effects a window has now.

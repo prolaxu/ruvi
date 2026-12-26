@@ -1,0 +1,68 @@
+<!-- Covers the whole window while something has to be waited for: one
+     <loading /> in the page, and `ruvi::loading::show("Saving")` and `hide()`
+     in the actions; or <loading :showing="page.saving" message="Saving" />.
+     What is inside it stands in for the spinner. -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/feedback/spinner" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// Whether it is there, also without `ruvi::loading::show()`.
+    pub showing: bool,
+    /// The text under the spinner. That of `ruvi::loading::show()` comes first.
+    #[ruvi(default = "")]
+    pub message: String,
+    /// So many seconds pass before it comes: what is done by then doesn't flicker.
+    #[ruvi(default = 0)]
+    pub delay: f32,
+    /// The width and height of the spinner, in pixels.
+    #[ruvi(default = 56)]
+    pub size: f32,
+    /// The color of the spinner: a token's name, or any color.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    /// The color of the text.
+    #[ruvi(default = "$text")]
+    pub text_color: ruvi::Color,
+    /// What is over the page.
+    #[ruvi(default = "$bg/85")]
+    pub background: ruvi::Color,
+}
+
+#[derive(ruvi::Store)]
+pub struct RuviLoading {
+    pub on: bool,
+    /// The time of `delay` is over.
+    pub waited: bool,
+    pub said: String,
+    pub turn: f32,
+}
+
+impl RuviLoading {
+    pub fn look(&mut self, showing: bool, message: &str, delay: f32, _turn: f32) {
+        let asked = ruvi::loading::shown();
+        let on = showing || asked.is_some();
+        if on != self.on {
+            (self.on, self.waited) = (on, on && delay <= 0.0);
+        }
+        if on {
+            self.said = asked.filter(|m| !m.is_empty()).unwrap_or_else(|| message.to_string());
+        }
+    }
+}
+</rscript>
+
+<template>
+    <box v-watch="look(showing, message, delay, turn)" @loading="turn += 1" class="w-0 h-0">
+        <box class="fixed left-0 top-0 w-px h-px" @timer="waited = true" :timer="waited ? 0 : on ? delay : 0" />
+        <overlay v-if="on && waited" position="center" persistent :backdrop="background">
+            <col role="alertdialog" :aria-label="said != '' ? said : word('loading')" class="w-fit p-4 gap-4 items-center">
+                <slot>
+                    <spinner :size="size" :color="color" thickness="4" />
+                    <text v-if="said != ''" class="text-sm text-center" :color="text_color">{{ said }}</text>
+                </slot>
+            </col>
+        </overlay>
+    </box>
+</template>

@@ -219,6 +219,7 @@ const FUNCS: &[(&str, &[VarType], VarType)] = {
         ("count", &[], F32),
         ("find", &[], String),
         ("join", &[], String),
+        ("each", &[], String),
         ("sum", &[], F32),
         ("cell", &[], String),
     ]
@@ -869,6 +870,14 @@ impl Parser<'_> {
                 ),
                 VarType::String,
             ),
+            ("each", [shown]) => {
+                let read = read(shown, SHOWN)?;
+                let ends = Expr::Str("\\n".into());
+                (
+                    Expr::Call(Func::Join, vec![list, Expr::Str("true".into()), read, ends]),
+                    VarType::String,
+                )
+            }
             ("join", [on, shown]) => (
                 Expr::Call(Func::Join, vec![list, read(on, ON)?, read(shown, SHOWN)?]),
                 VarType::String,
@@ -876,6 +885,7 @@ impl Parser<'_> {
             _ => {
                 return self.err(match name {
                     "count" => "write count(page.todos, 'done')",
+                    "each" => "write each(page.people, 'name'): a line for each",
                     "find" => "write find(page.people, 'id', page.picked, 'name')",
                     "sum" => "write sum(cart.items, 'price')",
                     _ => "write join(page.people, 'name'), or join(page.people, 'invited', 'name')",
@@ -931,7 +941,7 @@ impl Parser<'_> {
             ));
         };
         self.i += 1;
-        if matches!(name, "count" | "find" | "join" | "sum") {
+        if matches!(name, "count" | "find" | "join" | "each" | "sum") {
             let from = self.i;
             let found = self.about_list(name);
             if found.is_err() {
@@ -1421,6 +1431,10 @@ impl Expr {
                         args[2].rust(sym),
                         read(1),
                         read(3)
+                    ),
+                    Func::Join if args.len() == 4 => format!(
+                        "{OWNED}({list}.iter().map(|o| {} + \"\\n\").collect::<::std::string::String>())",
+                        read(2)
                     ),
                     Func::Join if read(1) == "true" => format!(
                         "{OWNED}({list}.iter().map(|o| {}).collect::<::std::vec::Vec<_>>().join(\", \"))",

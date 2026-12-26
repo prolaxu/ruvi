@@ -110,9 +110,11 @@ pub fn parse_with(source: &str, file: &str, load: Loader, module_ok: bool) -> Re
     let mut cx = Ctx::new(&docs, &names, &paths, &raw_scripts, load);
     let mut ui = cx.document(&order, module_ok)?;
     let linked = std::mem::take(&mut cx.linked);
+    let embeds = std::mem::take(&mut cx.embeds);
     drop(cx);
     ui.files = paths;
     ui.files.extend(linked);
+    ui.embeds = embeds;
     Ok(ui)
 }
 

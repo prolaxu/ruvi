@@ -179,6 +179,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         Ok(Ui {
             source_name: self.names[0].clone(),
             files: Vec::new(),
+            embeds: Vec::new(),
             title,
             app_id,
             icon,

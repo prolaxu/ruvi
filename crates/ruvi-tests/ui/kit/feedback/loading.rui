@@ -1,0 +1,30 @@
+<import src="ruvi:kit/feedback/loading" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub saving: bool,
+    pub clicks: usize,
+}
+
+impl Page {
+    pub fn show(&mut self) {
+        ruvi::loading::show("Working on it");
+    }
+    pub fn hide(&mut self) {
+        ruvi::loading::hide();
+    }
+    pub fn click(&mut self) {
+        self.clicks += 1;
+    }
+}
+</rscript>
+
+<template title="loading">
+    <col class="p-8 gap-4">
+        <loading delay="0.5" message="Wait" />
+        <box @keydown.h="page.hide" @click="page.show"><text>Show</text></box>
+        <box @click="page.click"><text>Page</text></box>
+        <loading :showing="page.saving" message="Saving" size="30" color="negative" text-color="positive" background="#ff0000" />
+    </col>
+</template>

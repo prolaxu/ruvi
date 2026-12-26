@@ -1,0 +1,21 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub more: bool,
+}
+</rscript>
+
+<template title="Open and close" height="260">
+    <col class="p-6 gap-3">
+        <btn :label="page.more ? 'Less' : 'More'" :icon-right="page.more ? 'expand_less' : 'expand_more'" flat @click="page.more = !page.more" />
+        <slide-transition :show="page.more">
+            <card flat class="w-full p-4 gap-1">
+                <text class="font-semibold">The details</text>
+                <text class="text-sm text-muted">What is below moves down as this opens, and back up as it closes. Then it is gone altogether.</text>
+            </card>
+        </slide-transition>
+        <text class="text-sm">What is below.</text>
+    </col>
+</template>

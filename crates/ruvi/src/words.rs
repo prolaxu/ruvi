@@ -140,6 +140,11 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("sort_by", "Sort by"),
     ("columns", "Columns"),
     ("expand_row", "Details of {}"),
+    ("carousel", "Carousel"),
+    ("slide_of", "Slide {} of {}"),
+    ("previous_slide", "Previous slide"),
+    ("next_slide", "Next slide"),
+    ("you", "You"),
 ];
 
 type Words = Vec<(String, String)>;

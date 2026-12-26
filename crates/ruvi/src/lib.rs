@@ -50,6 +50,8 @@ mod into_text;
 mod kit;
 #[doc(hidden)]
 pub mod layout;
+pub mod loading;
+pub mod loading_bar;
 pub mod mask;
 mod meta;
 mod render;
@@ -71,7 +73,7 @@ pub use app::{launch, run, App, Click, Control, Drag, Effects, Event, Notice, Vi
 pub use aria::{Aria, AriaMeta, Role};
 pub use asks::modifiers;
 #[doc(hidden)]
-pub use asks::{__focus_box, __grew};
+pub use asks::{__focus_box, __grew, __wait};
 pub use asks::{
     close, copy, exit, focus, focus_all, open_window, preload, reset, reset_validation, reveal,
     scroll_around, scroll_to, submit, validate, FormAsk, Opened,

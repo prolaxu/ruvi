@@ -113,8 +113,13 @@ fn declared(source: &str, start: &str) -> Vec<String> {
         true => "",
         false => body.split("\n}").next().unwrap_or(""),
     };
-    let lines = body.lines().map(str::trim);
-    lines
+    let lines: Vec<_> = body.lines().map(str::trim).collect();
+    let found = lines.iter().enumerate().map(|(k, l)| match k {
+        // What it finds out itself.
+        1.. if lines[k - 1].starts_with("#[ruvi(each") => "",
+        _ => *l,
+    });
+    found
         .filter(|l| !l.is_empty() && !l.starts_with(['#', '/']))
         .map(|l| {
             let l = l.strip_prefix("pub ").unwrap_or(l);

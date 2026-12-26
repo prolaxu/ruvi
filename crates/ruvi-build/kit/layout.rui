@@ -14,3 +14,6 @@
 <import src="ruvi:kit/layout/page-sticky" />
 <import src="ruvi:kit/layout/page-scroller" />
 <import src="ruvi:kit/layout/bar" />
+<import src="ruvi:kit/layout/slide-transition" />
+<import src="ruvi:kit/layout/intersection" />
+<import src="ruvi:kit/layout/parallax" />

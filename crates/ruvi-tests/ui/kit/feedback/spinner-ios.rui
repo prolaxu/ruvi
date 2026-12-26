@@ -1,0 +1,8 @@
+<import src="ruvi:kit/feedback/spinner-ios" />
+
+<template title="spinner-ios">
+    <col class="p-4 gap-4">
+        <spinner-ios />
+        <scroll id="list" class="h-20"><box class="h-[400]" /><spinner-ios id="big" size="50" color="negative" /></scroll>
+    </col>
+</template>

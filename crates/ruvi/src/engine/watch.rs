@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::{Notice, Watches};
+use std::time::Duration;
 
 /// Rounds of telling and laying out again in one frame.
 const ROUNDS: usize = 4;
@@ -18,6 +19,10 @@ pub(super) struct Watching {
     all: Vec<Told>,
     /// Whether one of them is a gesture.
     pub gestures: bool,
+    /// And one a `@timer`.
+    pub timers: bool,
+    /// What `crate::loading::version` was, if one has to hear of that.
+    loading: Option<u32>,
     /// Frames so far that ended with something still to tell.
     busy: u32,
     /// A handler had something scrolled, so what is seen is another part.
@@ -34,6 +39,8 @@ struct Told {
     /// Nothing yet.
     new: bool,
     last: Notice,
+    /// `@timer`: since when it waits, and what for.
+    since: Option<(Instant, String)>,
 }
 
 impl Watching {
@@ -47,11 +54,16 @@ impl Watching {
                 item: None,
                 new: true,
                 last: Notice::default(),
+                since: None,
             })
         });
         Watching {
             all: all.collect(),
             gestures: meta.watches.iter().any(|w| w.what.is_gesture()),
+            timers: meta.watches.iter().any(|w| w.what == Watches::Timer),
+            loading: (meta.watches.iter())
+                .any(|w| w.what == Watches::Loading)
+                .then_some(0),
             busy: 0,
             moved: false,
         }
@@ -68,6 +80,15 @@ impl Watching {
 }
 
 impl<V: View> Engine<V> {
+    /// Whether something loads, or stopped, and a component is there to show it.
+    pub(super) fn loading_changed(&mut self) -> bool {
+        let now = crate::loading::version();
+        match &mut self.watch.loading {
+            Some(seen) => std::mem::replace(seen, now) != now,
+            None => false,
+        }
+    }
+
     /// Runs the handlers of what changed in this frame, and brings the frame
     /// up to date with what they did. True while something moves because of
     /// that.
@@ -105,6 +126,7 @@ impl<V: View> Engine<V> {
     fn tell_once(&mut self) -> bool {
         let meta = self.view.meta();
         let mut any = false;
+        let keyboard = self.keyboard_at();
         for k in 0..self.watch.all.len() {
             let t = &self.watch.all[k];
             let (w, index) = (&meta.watches[t.watch], t.index);
@@ -118,7 +140,15 @@ impl<V: View> Engine<V> {
                 | Watches::Pan(_)
                 | Watches::Swipe(_)
                 | Watches::Hold(_)
-                | Watches::Repeat => None,
+                | Watches::Repeat
+                | Watches::Timer => None,
+                Watches::Loading => {
+                    let turn = crate::loading::version() as f32;
+                    (turn != t.last.turn).then(|| Notice {
+                        turn,
+                        ..Notice::default()
+                    })
+                }
                 Watches::DragFiles => {
                     let visible = self.dropping.held && self.can_drop_on(index);
                     (visible != t.last.visible).then(|| Notice {
@@ -126,9 +156,17 @@ impl<V: View> Engine<V> {
                         ..Notice::default()
                     })
                 }
-                Watches::Enter | Watches::Leave => {
-                    let visible = self.points_at(index);
-                    if visible != t.last.visible && visible != (w.what == Watches::Enter) {
+                Watches::Enter | Watches::Leave | Watches::FocusIn | Watches::FocusOut => {
+                    let (visible, comes) = match w.what {
+                        Watches::Enter | Watches::Leave => {
+                            (self.points_at(index), w.what == Watches::Enter)
+                        }
+                        _ => (
+                            keyboard.is_some_and(|b| (index..index + w.end - w.index).contains(&b)),
+                            w.what == Watches::FocusIn,
+                        ),
+                    };
+                    if visible != t.last.visible && visible != comes {
                         // For the other one of the two to say.
                         self.watch.all[k].last.visible = visible;
                         continue;
@@ -168,6 +206,80 @@ impl<V: View> Engine<V> {
         any
     }
 
+    /// The box that has the keyboard: a text box, or where the focus shows. A
+    /// click alone doesn't bring it.
+    fn keyboard_at(&mut self) -> Option<usize> {
+        let shown = self.motion.focus.filter(|_| self.motion.focus_visible);
+        let at = self.typing_in().or(shown)?;
+        Some(self.view.meta().interactive[at].index)
+    }
+
+    /// Runs each `@timer` whose time is over. Returns when to look again.
+    pub(super) fn wait_watches(&mut self, now: Instant) -> Option<Instant> {
+        if !self.watch.timers {
+            return None;
+        }
+        let meta = self.view.meta();
+        let still = self.motion.reduced();
+        let mut next: Option<Instant> = None;
+        for k in 0..self.watch.all.len() {
+            let t = &self.watch.all[k];
+            let (w, index) = (&meta.watches[t.watch], t.index);
+            if w.what != Watches::Timer {
+                continue;
+            }
+            let item = w.list.and_then(|_| self.item_of(index));
+            let ask = |view: &mut V| {
+                let ev = Notice {
+                    asks: true,
+                    ..Notice::default()
+                };
+                view.notice(w.id, &ev, item);
+                let text = crate::asks::take_wait()?;
+                let seconds: f32 = text.split(' ').next()?.parse().ok()?;
+                // So long that it never ends, or no number.
+                let fits = seconds > 0.0 && seconds < 1e9;
+                fits.then_some((Duration::from_secs_f32(seconds), text))
+            };
+            let on = self.in_view(index).then(|| ask(&mut self.view)).flatten();
+            let t = &mut self.watch.all[k];
+            if t.item != item {
+                (t.item, t.since) = (item, None);
+            }
+            let Some((wait, text)) = on else {
+                t.since = None;
+                continue;
+            };
+            let since = match &t.since {
+                Some((since, of)) if *of == text => *since,
+                _ => {
+                    t.since = Some((now, text));
+                    now
+                }
+            };
+            let mut end = since + wait;
+            if end <= now {
+                t.since = None;
+                let ev = Notice {
+                    passed: (now - since).as_secs_f32(),
+                    still,
+                    ..Notice::default()
+                };
+                self.view.notice(w.id, &ev, item);
+                self.sync();
+                self.redraw = true;
+                // It may wait for something else now.
+                let Some((wait, text)) = ask(&mut self.view) else {
+                    continue;
+                };
+                self.watch.all[k].since = Some((now, text));
+                end = now + wait;
+            }
+            next = Some(next.map_or(end, |n| n.min(end)));
+        }
+        next
+    }
+
     /// Whether the pointer is on box `i`, or on something in it. A finger
     /// isn't: it only touches what it presses.
     fn points_at(&self, i: usize) -> bool {
@@ -204,6 +316,16 @@ impl<V: View> Engine<V> {
         // The end of the way there counts, however short it is.
         let moved = by.abs() >= 0.5 || by != 0.0 && s.offset == s.drawn_to();
         let (size, max) = (s.view(), s.max());
+        let edge = area.map_or([0.0; 2], |k| {
+            let r = self.frame.boxes[scrolls[k].index].rect;
+            [r[0], r[1]]
+        });
+        let r = self.frame.boxes[i].rect;
+        let at = if sideways {
+            r[0] - edge[0]
+        } else {
+            r[1] - edge[1]
+        };
         let other = (size - last.size).abs() > 0.5 || (max - last.max).abs() > 0.5;
         if size <= 0.0 || !moved && !other {
             return None;
@@ -221,6 +343,7 @@ impl<V: View> Engine<V> {
             turn,
             size,
             max,
+            at,
             ..Notice::default()
         })
     }

@@ -3,6 +3,14 @@ use super::*;
 page!(banner, "banner");
 page!(linear_progress, "linear-progress");
 page!(skeleton, "skeleton");
+page!(spinner_dots, "spinner-dots");
+page!(spinner_bars, "spinner-bars");
+page!(spinner_grid, "spinner-grid");
+page!(spinner_ios, "spinner-ios");
+page!(spinner_puff, "spinner-puff");
+page!(spinner_orbit, "spinner-orbit");
+page!(loading_bar, "loading-bar");
+page!(loading, "loading");
 page!(spinner, "spinner");
 page!(circular_progress, "circular-progress");
 page!(inner_loading, "inner-loading");
@@ -221,4 +229,175 @@ fn inner_loading() {
     s.update();
     s.click("Under");
     assert_eq!(s.ui().page.clicked, 12);
+}
+
+/// One that is there, and one of another size and color.
+macro_rules! spinners {
+    ($($module:ident $boxes:literal,)*) => {$(
+        let mut s = $module::screen();
+        s.check();
+        let out = s.read_out();
+        assert_eq!(out.matches("progressindicator \"Loading\"").count(), 2, "{out}");
+        assert!(!out.contains("value"), "nobody knows how long: {out}");
+        let red = $module::colors::NEGATIVE;
+        let big = by_id(&s, "big")[0];
+        assert_eq!((big.rect[2], big.rect[3]), (50.0, 50.0));
+        let parts = s.ui().boxes().iter().filter(|b| b.rect[2] > 0.0);
+        let parts = parts.filter(|b| b.bg_color_start == red || b.border_color == red);
+        assert_eq!(parts.count(), $boxes, stringify!($module));
+    )*};
+}
+
+/// The first box of a color, at two moments.
+macro_rules! moves {
+    ($($module:ident)*) => {$(
+        let mut s = $module::screen();
+        let blue = $module::colors::PRIMARY;
+        let look = |s: &Screen<$module::UiState>| {
+            let mine = |b: &&ruvi::BoxInstance| b.bg_color_start[..3] == blue[..3];
+            let b = s.drawn().iter().find(mine).expect(stringify!($module));
+            (b.rect, b.bg_color_start[3])
+        };
+        let still = look(&s);
+        s.wait(0.3);
+        assert_eq!(look(&s), still, "less motion");
+        s.with_motion();
+        s.wait(0.3);
+        let then = look(&s);
+        s.wait(0.2);
+        assert_ne!(look(&s), then, stringify!($module));
+    )*};
+}
+
+#[test]
+fn spinners_move() {
+    moves!(spinner_dots spinner_bars spinner_grid spinner_ios);
+}
+
+#[test]
+fn a_spinner_out_of_sight_rests() {
+    let mut s = spinner_dots::screen();
+    s.with_motion();
+    assert!(s.keeps_drawing());
+    // The other one is further down in the list.
+    s.ui_mut().page.gone = true;
+    s.update();
+    assert!(!s.keeps_drawing());
+    ruvi::scroll_to("list", f32::MAX);
+    s.update();
+    assert!(s.keeps_drawing());
+}
+
+#[test]
+fn spinners_of_other_kinds() {
+    spinners! {
+        spinner_dots 3,
+        spinner_bars 4,
+        spinner_grid 9,
+        spinner_ios 8,
+        spinner_puff 2,
+        spinner_orbit 2,
+    }
+}
+
+#[test]
+fn a_loading_bar_from_code() {
+    let mut s = loading_bar::screen();
+    let bar = |s: &mut Screen<loading_bar::UiState>| {
+        let out = s.read_out();
+        out.lines()
+            .find(|l| l.contains("progressindicator"))
+            .map(str::to_string)
+    };
+    assert_eq!(bar(&mut s), None);
+    s.click("Load");
+    let b = bar(&mut s).expect("the bar");
+    assert!(!b.contains('0'), "how far it is isn't known: {b}");
+    let first = s.ui().loading_bar_1.done;
+    s.wait(0.4);
+    s.wait(0.4);
+    assert!(s.ui().loading_bar_1.done > first, "it creeps on");
+    s.click("Half");
+    assert!(bar(&mut s).expect("the bar").contains("50"));
+    s.wait(5.0);
+    assert_eq!(s.ui().loading_bar_1.done, 0.5, "it was told");
+    // Two are on their way, and one comes.
+    s.click("Load");
+    s.click("Done");
+    assert!(bar(&mut s).is_some());
+    s.click("Done");
+    assert_eq!(s.ui().loading_bar_1.done, 1.0);
+    s.wait(0.4);
+    assert_eq!(bar(&mut s), None);
+    assert_eq!(s.ui().page.log, "start stop ");
+    s.click("Done");
+    assert_eq!(bar(&mut s), None, "one too many does nothing");
+}
+
+#[test]
+fn a_loading_bar_from_state() {
+    let mut s = loading_bar::screen();
+    s.ui_mut().page.news = true;
+    s.update();
+    assert_eq!((s.ui().side.part, s.ui().loading_bar_1.part), (1.0, 0.0));
+    let red = |s: &Screen<loading_bar::UiState>| {
+        let all = s.ui().boxes().iter();
+        let mut all = all.filter(|b| b.bg_color_start == loading_bar::colors::NEGATIVE);
+        all.next().expect("the line").rect
+    };
+    let [x, y, w, h] = red(&s);
+    assert!(
+        x == 0.0 && w == 5.0 && h > 10.0 && y + h == 800.0,
+        "{y} {h}"
+    );
+    s.ui_mut().page.news = false;
+    s.update();
+    s.wait(0.4);
+    assert_eq!(s.ui().side.part, 0.0);
+}
+
+#[test]
+fn a_cover_over_the_window() {
+    let mut s = loading::screen();
+    s.click("Show");
+    // Not at once, by its delay. The other one has none.
+    let on = |s: &Screen<loading::UiState>| s.count("Working on it");
+    assert_eq!(on(&s), 1);
+    s.wait(0.6);
+    assert_eq!(on(&s), 2);
+    s.press(ruvi::NamedKey::Escape);
+    let page = s.place_of("Page").expect("the page");
+    s.click_at(page.x + 2.0, page.y + 2.0);
+    assert_eq!(
+        (on(&s), s.ui().page.clicks),
+        (2, 0),
+        "it stays, and nothing gets through"
+    );
+    assert!(s.read_out().contains("\"Working on it\""));
+    ruvi::loading::hide();
+    s.update();
+    assert_eq!(on(&s), 0);
+    s.click("Page");
+    assert_eq!(s.ui().page.clicks, 1);
+    s.ui_mut().page.saving = true;
+    s.update();
+    assert_eq!(label(&s, "Saving").color, loading::colors::POSITIVE);
+    s.ui_mut().page.saving = false;
+    s.update();
+    assert!(!s.shows("Saving"));
+}
+
+#[test]
+fn an_endless_bar_tells_no_number() {
+    let mut s = linear_progress::screen();
+    let out = s.read_out();
+    let bars: Vec<_> = out
+        .lines()
+        .filter(|l| l.contains("progressindicator"))
+        .collect();
+    let none = bars
+        .iter()
+        .filter(|l| !l.contains(char::is_numeric))
+        .count();
+    assert!(none >= 1 && none < bars.len(), "{out}");
 }

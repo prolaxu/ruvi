@@ -320,7 +320,10 @@ fn keys_effects_and_timeouts_are_checked() {
         ),
         (r#"<box opacity="2" />"#, "opacity is from 0 to 1"),
         (r#"<box class="animate-spin" />"#, "the box needs one"),
-        (r#"<box animate="bounce" />"#, "spin, pulse or none"),
+        (
+            r#"<box animate="bounce" />"#,
+            "spin, pulse, beat, stretch, ping or none",
+        ),
         (
             r#"<overlay timeout="3"><box /></overlay>"#,
             "timeout needs @close",

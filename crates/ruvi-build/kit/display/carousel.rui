@@ -1,0 +1,251 @@
+<!-- Slides, one at a time:
+     <carousel v-model="page.slide" arrows navigation infinite autoplay="5">
+         <carousel-slide name="lake" img-src="lake.jpg">...</carousel-slide>
+     </carousel>.
+     The slides are right in it, also by v-for and v-if. Only the one that is
+     shown takes part in anything. With an `id`, `photos`, a click can also run
+     `photos.next`, `photos.previous` and `photos.go(2)`. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// The `name` of the slide that is shown. The first one without it.
+    #[ruvi(default = "")]
+    pub model: String,
+    /// How high it is, in pixels.
+    #[ruvi(default = 400)]
+    pub height: f32,
+    /// How one slide makes room for the next: `slide`, `fade` or `none`.
+    #[ruvi(default = "slide")]
+    pub transition: String,
+    /// The slides go up and down, not left and right.
+    pub vertical: bool,
+    /// After the last slide comes the first, and before the first the last.
+    pub infinite: bool,
+    /// A finger or the mouse can push a slide away.
+    pub swipeable: bool,
+    /// The seconds each slide stays before the next comes by itself; less than 0 goes backwards. It waits while the pointer or the keyboard is in it, and for people who want less motion it never does.
+    #[ruvi(default = 0)]
+    pub autoplay: f32,
+    /// Buttons to the slides before and after.
+    pub arrows: bool,
+    /// A dot for each slide, to go to it.
+    pub navigation: bool,
+    /// Where the dots or the thumbnails are: `top`, `bottom`, `left` or `right`. Else at the bottom, or at the right of a `vertical` one.
+    #[ruvi(default = "")]
+    pub navigation_position: String,
+    /// A small picture for each slide, its `img-src`, instead of a dot.
+    pub thumbnails: bool,
+    /// What is on the slides stays clear of the arrows and the dots.
+    pub padding: bool,
+    /// The color of the arrows and the dots.
+    #[ruvi(default = "#ffffff")]
+    pub control_color: ruvi::Color,
+    /// What is behind them.
+    #[ruvi(default = "#00000080")]
+    pub control_background: ruvi::Color,
+    /// The icon of the button to the slide before.
+    #[ruvi(default = "")]
+    pub prev_icon: String,
+    /// The icon of the button to the next slide.
+    #[ruvi(default = "")]
+    pub next_icon: String,
+    /// What a screen reader calls it.
+    #[ruvi(default = "")]
+    pub aria_label: String,
+    /// The names of the slides in it, a line each. It finds them itself.
+    #[ruvi(each = "carousel-slide.name")]
+    pub names: String,
+    /// And their pictures.
+    #[ruvi(each = "carousel-slide.img-src")]
+    pub images: String,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// Another slide has come all the way.
+    Transition,
+}
+
+#[derive(ruvi::Item)]
+pub struct RuviSlide {
+    pub name: String,
+    pub image: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct RuviCarousel {
+    #[ruvi(max = 40)]
+    pub slides: Vec<RuviSlide>,
+    /// The slide that is there or comes, and the one that goes.
+    pub shown: String,
+    pub leaving: String,
+    /// They move the other way.
+    pub back: bool,
+    /// The one that comes is still beside, and doesn't move yet.
+    pub beside: bool,
+    /// Seconds until the next part of a change; 0: nothing changes.
+    pub busy: f32,
+    /// Where `shown` is, and how many there are.
+    pub at: f32,
+    pub count: f32,
+    pub wide: f32,
+    pub tall: f32,
+    /// The slide to go to, and whether to.
+    pub wanted: String,
+    pub asks: bool,
+    told: bool,
+    /// Which way, if that isn't by where they are: from the last to the first.
+    way: Option<bool>,
+    pub around: bool,
+    pub pointed: bool,
+    pub keyed: bool,
+}
+
+impl RuviCarousel {
+    pub fn next(&mut self) {
+        self.step(true);
+    }
+
+    pub fn previous(&mut self) {
+        self.step(false);
+    }
+
+    /// Goes to a slide by its number, from 0 on.
+    pub fn go(&mut self, i: usize) {
+        if let Some(s) = self.slides.get(i) {
+            self.wanted = s.name.clone();
+            (self.asks, self.told, self.way) = (true, false, None);
+        }
+    }
+
+    fn step(&mut self, on: bool) {
+        let (at, n) = (self.at as usize, self.slides.len());
+        let to = match on {
+            true if at + 1 < n => at + 1,
+            false if at > 0 => at - 1,
+            _ if !self.around || n < 2 => return,
+            true => 0,
+            false => n - 1,
+        };
+        self.go(to);
+        self.way = Some(!on);
+    }
+
+    pub fn swiped(&mut self, way: &str) {
+        self.step(way == "left" || way == "up");
+    }
+
+    pub fn look(&mut self, names: &str, images: &str, model: &str, around: bool, still: bool, asks: bool) {
+        self.around = around;
+        // Once: whoever it asks may not want to go there.
+        self.asks = asks && !self.told;
+        self.told = self.asks;
+        let names: Vec<&str> = names.lines().collect();
+        let mut images = images.lines();
+        let same = self.slides.len() == names.len()
+            && self.slides.iter().zip(&names).all(|(s, n)| s.name == *n);
+        if !same {
+            self.slides.clear();
+        }
+        for (k, n) in names.iter().enumerate() {
+            let image = images.next().unwrap_or_default();
+            match self.slides.get_mut(k) {
+                Some(s) if s.image == image => {}
+                Some(s) => s.image = image.to_string(),
+                None => self.slides.push(RuviSlide { name: n.to_string(), image: image.to_string() }),
+            }
+        }
+        self.count = names.len() as f32;
+        let find = |name: &str| names.iter().position(|n| *n == name);
+        let was = self.at as usize;
+        // One that isn't there any more leaves its place to the next.
+        let at = find(model).unwrap_or(match model.is_empty() {
+            true => 0,
+            false => was.min(names.len().saturating_sub(1)),
+        });
+        let name = names.get(at).copied().unwrap_or_default();
+        self.at = at as f32;
+        if name == self.shown {
+            return;
+        }
+        let old = std::mem::replace(&mut self.shown, name.to_string());
+        let way = self.way.take();
+        self.leaving.clear();
+        (self.beside, self.busy) = (false, 0.0);
+        if !still && find(&old).is_some() {
+            self.back = way.unwrap_or(at < was);
+            self.leaving = old;
+            (self.beside, self.busy) = (true, 0.01);
+        }
+    }
+
+    /// First the next slide is put beside, then both move, then one is gone.
+    pub fn go_on(&mut self) {
+        match self.beside {
+            true => (self.beside, self.busy) = (false, 0.6),
+            false => {
+                self.busy = 0.0;
+                self.leaving.clear();
+            }
+        }
+    }
+}
+</rscript>
+
+<template>
+    <box role="group" :aria-label="aria_label != '' ? aria_label : word('carousel')" class="w-full overflow-hidden rounded-xl" :height="height"
+         v-watch="look(names, images, model, infinite, transition == 'none', asks); asks && model = wanted"
+         @resize="wide = $event.w; tall = $event.h"
+         @mouseenter="autoplay != 0 && pointed = true" @mouseleave="autoplay != 0 && pointed = false"
+         @focusin="autoplay != 0 && keyed = true" @focusout="autoplay != 0 && keyed = false"
+         @swipe.horizontal="swipeable && !vertical && swiped($event.direction)" @swipe.vertical="swipeable && vertical && swiped($event.direction)"
+         @keydown.left="!vertical && previous" @keydown.right="!vertical && next" @keydown.up="vertical && previous" @keydown.down="vertical && next">
+        <box v-if="autoplay != 0" class="absolute inset-0" @timer="!$event.still && autoplay > 0 && next; !$event.still && autoplay < 0 && previous"
+             :timer="pointed || keyed ? 0 : abs(autoplay)" :timer-key="shown" />
+        <box class="absolute inset-0" @timer="!beside && $emit('transition'); go_on" :timer="busy">
+            <slot />
+        </box>
+        <box v-if="autoplay == 0 || pointed || keyed" role="status" class="absolute left-0 top-0 w-px h-px" :aria-label="count > 0 ? word('slide_of', at + 1, count) : ''" />
+        <box v-if="arrows && !vertical && (infinite && count > 1 || at > 0)" class="absolute left-2 top-0 bottom-0 w-10 justify-center">
+            <box role="button" class="ripple size-10 rounded-full items-center justify-center press:scale-95" :bg="control_background" :aria-label="word('previous_slide')" @click="previous">
+                <icon :name="prev_icon != '' ? prev_icon : 'chevron_left'" class="text-2xl" :color="control_color" />
+            </box>
+        </box>
+        <box v-if="arrows && !vertical && (infinite && count > 1 || at < count - 1)" class="absolute right-2 top-0 bottom-0 w-10 justify-center">
+            <box role="button" class="ripple size-10 rounded-full items-center justify-center press:scale-95" :bg="control_background" :aria-label="word('next_slide')" @click="next">
+                <icon :name="next_icon != '' ? next_icon : 'chevron_right'" class="text-2xl" :color="control_color" />
+            </box>
+        </box>
+        <box v-if="arrows && vertical && (infinite && count > 1 || at > 0)" class="absolute left-0 right-0 top-2 h-10 items-center">
+            <box role="button" class="ripple size-10 rounded-full items-center justify-center press:scale-95" :bg="control_background" :aria-label="word('previous_slide')" @click="previous">
+                <icon :name="prev_icon != '' ? prev_icon : 'expand_less'" class="text-2xl" :color="control_color" />
+            </box>
+        </box>
+        <box v-if="arrows && vertical && (infinite && count > 1 || at < count - 1)" class="absolute left-0 right-0 bottom-2 h-10 items-center">
+            <box role="button" class="ripple size-10 rounded-full items-center justify-center press:scale-95" :bg="control_background" :aria-label="word('next_slide')" @click="next">
+                <icon :name="next_icon != '' ? next_icon : 'expand_more'" class="text-2xl" :color="control_color" />
+            </box>
+        </box>
+        <box v-if="navigation || thumbnails" class="absolute p-2"
+             :class="{
+                 'left-0 right-0 bottom-0 items-center': navigation_position == 'bottom' || navigation_position == '' && !vertical,
+                 'left-0 right-0 top-0 items-center': navigation_position == 'top',
+                 'left-0 top-0 bottom-0 justify-center': navigation_position == 'left',
+                 'right-0 top-0 bottom-0 justify-center': navigation_position == 'right' || navigation_position == '' && vertical
+             }">
+            <row role="group" class="w-fit p-1 gap-1 rounded-2xl justify-center items-center flex-wrap" :bg="control_background"
+                 :class="{ 'flex-col flex-nowrap': navigation_position == 'left' || navigation_position == 'right' || navigation_position == '' && vertical }">
+                <box v-for="(s, i) in slides" role="tab" :aria-selected="i == at" :aria-label="word('slide_of', i + 1, count)" class="pressable rounded-lg items-center justify-center" :width="thumbnails ? 60 : 24" :height="thumbnails ? 44 : 24"
+                     :opacity="i == at ? 1 : 0.7" @click="go(i)">
+                    <box v-if="!thumbnails" class="rounded-full transition-200" :width="i == at ? 12 : 8" :height="i == at ? 12 : 8" :bg="control_color" />
+                    <box v-if="thumbnails" class="w-14 h-10 rounded-md overflow-hidden" :border="i == at ? '2 ' + control_color : '2 #00000000'">
+                        <img :src="s.image" fit="cover" alt="" class="w-14 h-10" />
+                    </box>
+                </box>
+            </row>
+        </box>
+        <slot name="control" :index="at" :count="count" />
+    </box>
+</template>

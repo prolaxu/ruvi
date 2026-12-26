@@ -714,6 +714,9 @@ pub enum Step {
     When(Expr, usize),
     /// In a `@keydown`: nothing here has a use for the key while this holds.
     PassIf(Expr),
+    /// In a `@timer`: when to run what is after it. The seconds, a space, and
+    /// what makes them start over.
+    Wait(Expr),
     /// `type="submit"`, and Enter in a form's text box.
     Form(FormStep),
 }
@@ -792,7 +795,11 @@ impl Step {
     pub fn expr(&self) -> Option<&Expr> {
         match self {
             Step::Set { value, .. } => Some(value),
-            Step::StopIf(e) | Step::Let(_, _, e) | Step::When(e, _) | Step::PassIf(e) => Some(e),
+            Step::StopIf(e)
+            | Step::Let(_, _, e)
+            | Step::When(e, _)
+            | Step::PassIf(e)
+            | Step::Wait(e) => Some(e),
             Step::Call(_) | Step::LetItem(..) | Step::Form(_) => None,
         }
     }
@@ -1045,8 +1052,10 @@ pub struct GenBox {
     pub copy: bool,
     /// How solid it and all in it are drawn, 0 to 1.
     pub opacity: Option<Expr>,
-    /// `animate="spin"` or `"pulse"`: the name of the `ruvi::Animate`.
+    /// `animate="spin"`, `"pulse"` and the like: the name of the `ruvi::Animate`.
     pub animate: Option<&'static str>,
+    /// `animate-delay`, in seconds.
+    pub late: f32,
     /// Its subtree's boxes and texts.
     pub subtree: ((usize, usize), (usize, usize)),
     /// The part of its border that is drawn, in turns.
@@ -1197,6 +1206,8 @@ pub struct Ui {
     pub source_name: String,
     /// Every file read, for `cargo:rerun-if-changed`.
     pub files: Vec<std::path::PathBuf>,
+    /// Pictures in the app that state can show, as `embedded:0` and so on.
+    pub embeds: Vec<std::path::PathBuf>,
     pub title: String,
     /// `app-id`; the crate's name if not given.
     pub app_id: Option<String>,

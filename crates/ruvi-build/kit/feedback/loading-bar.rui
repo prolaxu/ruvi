@@ -1,0 +1,91 @@
+<!-- A thin line at the edge of the window while something is on its way: one
+     <loading-bar /> in the page, and `ruvi::loading_bar::start()` and `stop()`
+     in the actions; or <loading-bar :loading="news.loading" />. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// Something is on its way, also without `ruvi::loading_bar::start()`.
+    pub loading: bool,
+    /// The edge it is at: `top`, `bottom`, `left` or `right`.
+    #[ruvi(default = "top")]
+    pub position: String,
+    /// How thick it is, in pixels.
+    #[ruvi(default = 3)]
+    pub size: f32,
+    /// Its color: a token's name, or any color.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    /// Fills from the other end.
+    pub reverse: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It comes.
+    Start,
+    /// It is full, and goes.
+    Stop,
+}
+
+#[derive(ruvi::Store)]
+pub struct RuviLoadingBar {
+    /// 0: not there. 1: on its way. 2: full, and going.
+    pub part: f32,
+    /// How far it is, 0 to 1.
+    pub done: f32,
+    /// Somebody says how far it is, so it doesn't creep on.
+    pub told: bool,
+    pub came: bool,
+    pub turn: f32,
+    /// How long the edge at its side is.
+    pub tall: f32,
+}
+
+impl RuviLoadingBar {
+    /// Something may have changed: `turn` says that code did it.
+    pub fn look(&mut self, loading: bool, _turn: f32) {
+        let (on, at) = ruvi::loading_bar::now();
+        self.came = (on || loading) && self.part != 1.0;
+        if on || loading {
+            if self.part != 1.0 {
+                (self.part, self.done) = (1.0, 0.08);
+            }
+            self.told = at.is_some();
+            if let Some(at) = at {
+                self.done = at;
+            }
+        } else if self.part == 1.0 {
+            (self.part, self.done) = (2.0, 1.0);
+        }
+    }
+
+    /// Slower and slower, so that it never is at the end too soon.
+    pub fn creep(&mut self) {
+        match self.part == 1.0 {
+            true => self.done += (0.95 - self.done).max(0.0) * 0.12,
+            false => (self.part, self.done) = (0.0, 0.0),
+        }
+    }
+}
+</rscript>
+
+<template>
+    <box v-watch="look(loading, turn); came && $emit('start')" @loading="turn += 1" class="fixed z-[900]"
+         :class="{
+             'top-0 left-0 right-0': position == 'top',
+             'bottom-0 left-0 right-0': position == 'bottom',
+             'top-0 bottom-0 left-0': position == 'left',
+             'top-0 bottom-0 right-0': position == 'right'
+         }">
+        <box v-if="part > 0 && (position == 'top' || position == 'bottom')" class="w-full" :height="size" role="progressbar" :aria-label="word('loading')" :aria-valuenow="told ? round(done * 100) : 0 - 1" aria-valuemin="0" aria-valuemax="100"
+             @timer="part == 2 && $emit('stop'); creep" :timer="part == 2 ? 0.35 : told ? 0 : 0.3">
+            <box class="absolute top-0 transition-300" :class="{ 'left-0': !reverse, 'right-0': reverse }" :height="size" :width="done * 100 + '%'" :bg="color" />
+        </box>
+        <box v-if="part > 0 && (position == 'left' || position == 'right')" class="h-full" @resize="tall = $event.h" :width="size" role="progressbar" :aria-label="word('loading')" :aria-valuenow="told ? round(done * 100) : 0 - 1" aria-valuemin="0" aria-valuemax="100"
+             @timer="part == 2 && $emit('stop'); creep" :timer="part == 2 ? 0.35 : told ? 0 : 0.3">
+            <box class="absolute left-0 transition-300" :class="{ 'top-0': !reverse, 'bottom-0': reverse }" :width="size" :height="done * tall" :bg="color" />
+        </box>
+    </box>
+</template>

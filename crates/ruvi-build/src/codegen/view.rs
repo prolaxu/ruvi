@@ -90,12 +90,23 @@ impl Gen {
 
     /// `View::image`: what each `<img>` box shows.
     pub(super) fn image_fn(&mut self, ui: &Ui) {
-        let boxes = ui.boxes.iter().enumerate();
+        // A component can hand on what its slides show, also embedded ones.
+        let embeds: String = (ui.embeds.iter().enumerate())
+            .map(|(k, path)| {
+                let path = path.display().to_string();
+                format!("\"embedded:{k}\" => ::ruvi::ImageSrc::Bytes(include_bytes!({path:?})), ")
+            })
+            .collect();
+        let boxes = ui.boxes.iter().enumerate().filter(|(_, b)| !b.copy);
         let imgs = boxes.filter_map(|(i, b)| {
             let value = match &b.image.as_ref()?.src {
                 ImgSrc::File(path) => format!(
                     "::ruvi::ImageSrc::Bytes(include_bytes!({:?}))",
                     path.display().to_string()
+                ),
+                ImgSrc::Expr(e) if !embeds.is_empty() => format!(
+                    "{{ let src = ::std::string::ToString::to_string(&({})); match &*src {{ {embeds}_ => ::ruvi::ImageSrc::Path(::std::borrow::Cow::Owned(src)) }} }}",
+                    self.in_row(i, e)
                 ),
                 ImgSrc::Expr(e) => format!(
                     "::ruvi::ImageSrc::Path(::std::borrow::Cow::Owned(::std::string::ToString::to_string(&({}))))",

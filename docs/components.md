@@ -64,6 +64,8 @@ Each has a page with examples. On [the website](https://prolaxu.github.io/ruvi/d
 - [Keyboard key](components/kbd.md) A key to press.
 - [Stat](components/stat.md) A number and its name.
 - [Empty state](components/empty-state.md) Nothing there yet.
+- [Carousel](components/carousel.md) Slides, one at a time.
+- [Chat message](components/chat-message.md) What people say to each other.
 
 </div>
 
@@ -91,6 +93,8 @@ Each has a page with examples. On [the website](https://prolaxu.github.io/ruvi/d
 - [Spinner](components/spinner.md) Something is going on.
 - [Skeleton](components/skeleton.md) Stands in while it loads.
 - [Inner loading](components/inner-loading.md) Covers a part of the page while it loads.
+- [Loading](components/loading.md) Covers the whole window.
+- [Loading bar](components/loading-bar.md) A thin line at the top.
 - [Notification](components/notify.md) Closes by itself.
 - [Tooltip](components/tooltip.md) A few words on hover.
 
@@ -130,6 +134,9 @@ Each has a page with examples. On [the website](https://prolaxu.github.io/ruvi/d
 - [Page sticky](components/page-sticky.md) Stays while the page scrolls.
 - [Page scroller](components/page-scroller.md) Back to the top.
 - [Bar](components/bar.md) The thin bar of a window.
+- [Slide transition](components/slide-transition.md) Opens and closes in its height.
+- [Intersection](components/intersection.md) There only while it can be seen.
+- [Parallax](components/parallax.md) A picture that scrolls slower.
 - [Separator](components/separator.md) A line, or space.
 - [Splitter](components/splitter.md) Two panes, beside or above each other.
 
@@ -163,5 +170,5 @@ Each is a file like one of yours, in [`crates/ruvi-build/kit`](../crates/ruvi-bu
 What you may miss if you come from Quasar:
 
 - **Date and time**: a calendar without a field around it, and other calendars than the Gregorian one.
-- **Larger parts**: an editor and a carousel.
+- **Larger parts**: an editor, and a video player ([why](guide.md#scroll-areas-and-images)).
 - A `<scroll>` inside a `v-for`.

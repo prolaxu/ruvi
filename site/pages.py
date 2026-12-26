@@ -79,6 +79,13 @@ def table(names, rows):
     return "\n".join([line(names), line(["---"] * len(names)), *map(line, rows)])
 
 
+def has_prop(tag, prop):
+    """Whether <tag> of the kit has the prop; else it is part of its state."""
+    source = next(KIT.glob(f"*/{tag}.rui")).read_text()
+    props = re.search(r"pub struct Props \{\n(.*?)\n\}", source, re.S)
+    return bool(props and re.search(rf"^\s*pub (r#)?{prop}: ", props[1], re.M))
+
+
 def api(file, name):
     source = file.read_text()
     # Not the notes at its top, nor the parts it is made of.
@@ -90,13 +97,16 @@ def api(file, name):
     rows = []
     props = re.search(r"pub struct Props \{\n(.*?)\n\}", source, re.S)
     for prop, kind, attrs, note in fields(props[1] if props else "", r"pub (?:r#)?(\w+): (.+),"):
-        if 'from = "ruvi-' in attrs:
+        around = re.search(r'from = "([^"]+)"', attrs)
+        if around and all(t.startswith("ruvi-") or not has_prop(t, prop) for t in around[1].split()):
             continue  # only for what a part of the kit tells another
+        if "each = " in attrs:
+            continue  # it finds that out itself
         if not note:
             fail(f"{file}: say what `{prop}` does in a `///` comment")
         note = re.sub(r"`(\w+)_(\w+)`", r"`\1-\2`", note)
         default = re.search(r'default = ("[^"]*"|[^,)]+)', attrs)
-        if around := re.search(r'from = "([^"]+)"', attrs):
+        if around:
             tags = " or ".join(f"`<{t}>`" for t in around[1].split())
             note += f" If not given, that of the {tags} around it."
         default = default[1].strip('"') if default else None
