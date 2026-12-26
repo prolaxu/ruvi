@@ -1,0 +1,34 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Signup {
+    pub name: String,
+    pub email: String,
+    pub agree: bool,
+    pub sent: String,
+}
+
+impl Signup {
+    pub fn send(&mut self) {
+        self.sent = format!("Welcome, {}!", self.name);
+    }
+
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+}
+</rscript>
+
+<template title="Sign up" height="380">
+    <form class="p-6" @submit="signup.send" @reset="signup.clear">
+        <input v-model="signup.name" label="Name" :rules="[required, min_length(3)]" />
+        <input v-model="signup.email" label="Email" lazy-rules :rules="[required, email]" />
+        <checkbox v-model="signup.agree" label="I have read the terms" :rules="[required('Please read them first')]" />
+        <row class="gap-2 items-center flex-wrap">
+            <btn type="submit" label="Sign up" />
+            <btn type="reset" flat label="Clear" />
+            <text class="text-sm text-positive">{{ signup.sent }}</text>
+        </row>
+    </form>
+</template>

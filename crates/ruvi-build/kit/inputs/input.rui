@@ -45,6 +45,21 @@ pub struct Props {
     /// The most characters it takes; 0 for any number.
     #[ruvi(default = 0)]
     pub maxlength: f32,
+    /// What is typed goes in this, like `##/##`: `#` is a digit, `S` a letter,
+    /// `N` either, `A` and `a` a letter made a capital or a small one, `X` and
+    /// `x` the same or a digit; anything else is added by itself, and `\`
+    /// goes before a mark that is no mark. Or `date`, `datetime`, `time`,
+    /// `fulltime`, `phone` or `card`.
+    #[ruvi(default = "")]
+    pub mask: String,
+    /// Shows this character where the mask is still empty; `_` without a
+    /// value.
+    pub fill_mask: Option<String>,
+    /// Fills the mask from the right, for an amount: `mask="#.##"
+    /// fill-mask="0"`.
+    pub reverse_fill_mask: bool,
+    /// The model is only what was typed, without what the mask adds.
+    pub unmasked_value: bool,
     /// No room under the field while there is nothing to say there.
     pub hide_bottom_space: bool,
     /// Has a button that empties it, while there is something in it.
@@ -93,6 +108,8 @@ pub enum Emits {
              'border-negative': error && !(hint.is_some() || error_message.is_some() || counter || color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square)
          }"
          :maxlength="maxlength" :readonly="readonly" :disabled="disable" :opacity="disable ? 0.5 : 1"
+         :mask="mask" :fill-mask="fill_mask.is_some() ? (fill_mask == '' ? '_' : fill_mask) : ''"
+         :reverse-fill-mask="reverse_fill_mask" :unmasked-value="unmasked_value"
          :aria-invalid="error" :aria-description="error && error_message != '' ? error_message : hint">
         <field-frame :drawn="hint.is_some() || error_message.is_some() || counter || color.is_some() || bg_color.is_some() || outlined || filled || standout || borderless || rounded || square" :active="focused" :dense="dense"
                      :label="label" :label-color="label_color" :color="color" :bg-color="bg_color" :outlined="outlined"
@@ -106,7 +123,7 @@ pub enum Emits {
             <template #append v-if="$slots.append"><slot name="append" /></template>
             <row class="items-center">
                 <text class="text-sm whitespace-nowrap" :color="standout && focused ? $on-primary : $text">{{ password || type == 'password' ? mask(model) : model }}</text>
-                <text class="text-sm text-faint whitespace-nowrap" v-if="model == ''">{{ placeholder }}</text>
+                <text class="text-sm text-faint whitespace-nowrap" v-if="model == '' && !(mask != '' && fill_mask.is_some())">{{ placeholder }}</text>
             </row>
         </field-frame>
     </box>

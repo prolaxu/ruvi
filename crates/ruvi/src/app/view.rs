@@ -129,6 +129,10 @@ pub trait View {
     fn focus_on(&mut self, path: &str) {
         let _ = path;
     }
+    /// Submits, validates or resets the form `id`.
+    fn form(&mut self, id: &str, ask: crate::FormAsk) {
+        let _ = (id, ask);
+    }
     /// Which row an overlay in the rows of a list shows (`layer` is its
     /// `Meta::layers` index); none when it is closed.
     fn open_row(&self, _layer: usize) -> Option<usize> {
@@ -280,6 +284,9 @@ impl<V: View + ?Sized> View for Box<V> {
     }
     fn focus_on(&mut self, path: &str) {
         (**self).focus_on(path)
+    }
+    fn form(&mut self, id: &str, ask: crate::FormAsk) {
+        (**self).form(id, ask)
     }
     fn open_row(&self, layer: usize) -> Option<usize> {
         (**self).open_row(layer)

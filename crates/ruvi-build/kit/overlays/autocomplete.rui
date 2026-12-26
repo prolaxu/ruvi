@@ -1,25 +1,38 @@
 <!-- A text field that suggests values while you type. Your store filters them:
      <autocomplete v-model="trip.city" label="City" @change="trip.search" :empty="trip.matches.len == 0">
      <select-option v-for="c in trip.matches" v-model="trip.city" :value="c.name" :label="c.name"/></autocomplete>
+     or, shorter, :options="trip.matches" with option-label="name".
      Down moves into the list, Enter picks, Esc closes it, Alt+Down opens it. The slot no-option is
      shown instead of the list when it is `empty`; prepend and append are in
      front of and after the text. -->
 
 <import src="ruvi:theme" />
 <import src="ruvi:kit/inputs/field-frame" />
+<import src="ruvi:kit/overlays/select-option" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
     /// The text.
     pub model: String,
+    /// What there is to pick, a list of the store, instead of options written
+    /// inside. Your store filters them. The items have a
+    /// `label`, which is what a pick writes, and may have a `caption`
+    /// and a bool `disable`.
+    pub options: Option<Vec<_>>,
+    /// The field of an option that is its text. Else `label`.
+    #[ruvi(default = "")]
+    pub option_label: String,
+    /// The bool field that grays an option out. Else `disable`, if it has one.
+    #[ruvi(default = "")]
+    pub option_disable: String,
     /// What it is for, inside the field.
     #[ruvi(default = "")]
     pub label: String,
     /// Shown while it is empty.
     #[ruvi(default = "")]
     pub placeholder: String,
-    /// Nothing to suggest: hides the list.
+    /// Nothing to suggest: hides the list. With `options` it knows by itself.
     pub empty: bool,
     /// Higher than this, in pixels, the list scrolls.
     #[ruvi(default = 288)]
@@ -81,7 +94,7 @@ pub struct RuviAutocomplete {
 
 <template>
     <!-- With a line under it, the frame in it is drawn, not the box itself. -->
-    <box role="combobox" :aria-expanded="open && !empty" :aria-invalid="error" :aria-description="error && error_message != '' ? error_message : hint"
+    <box role="combobox" :aria-expanded="open && !empty && !(options.is_some() && options.len == 0)" :aria-invalid="error" :aria-description="error && error_message != '' ? error_message : hint"
          v-model="model" class="justify-center transition-160"
          :class="{
              'px-3.5 rounded-[10] border border-line-field bg-surface-2 hover:border-line-hover focus:bg-surface': !(hint.is_some() || error_message.is_some() || bg_color.is_some()),
@@ -100,10 +113,15 @@ pub struct RuviAutocomplete {
                 <text class="text-sm text-faint whitespace-nowrap" v-if="model == ''">{{ placeholder }}</text>
             </row>
         </field-frame>
-        <overlay role="listbox" v-if="open && !empty" position="anchor" fit auto-close @close="open = false">
-            <scroll class="w-fit min-w-[240] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift" :max-height="max_height"><slot /></scroll>
+        <overlay role="listbox" v-if="open && !empty && !(options.is_some() && options.len == 0)" position="anchor" fit auto-close @close="open = false">
+            <scroll class="w-fit min-w-[240] p-1.5 gap-0.5 rounded-xl bg-surface-2 border border-line shadow-lift" :max-height="max_height">
+                <slot />
+                <col v-if="options.is_some()" class="gap-0.5">
+                    <select-option v-for="o in options" v-model="model" :value="o[option_label] ?? o.label" :label="o[option_label] ?? o.label" :caption="o.caption ?? ''" :disable="o[option_disable] ?? o.disable ?? false" />
+                </col>
+            </scroll>
         </overlay>
-        <overlay role="status" v-if="$slots.no-option && open && empty" position="anchor" fit passive @close="open = false">
+        <overlay role="status" v-if="$slots.no-option && open && (empty || (options.is_some() && options.len == 0))" position="anchor" fit passive @close="open = false">
             <box class="w-fit min-w-[240] p-3 rounded-xl bg-surface-2 border border-line shadow-lift"><slot name="no-option" /></box>
         </overlay>
     </box>

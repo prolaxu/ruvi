@@ -193,6 +193,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
             tokens: self.palette.all(),
             mode: self.mode.take(),
             fonts: std::mem::take(&mut self.fonts),
+            icons: self.icons.take().into_iter().collect(),
+            icon_font: None,
+            words: std::mem::take(&mut self.words),
+            forms: std::mem::take(&mut self.forms),
+            checks: std::mem::take(&mut self.checks),
             colors: self
                 .color_order
                 .iter()

@@ -158,9 +158,11 @@ Expressions are compiled to Rust and type-checked at build time:
 | Cases | `match state { 'R' \| 'D': $ok, 'Z': $danger, _: $faint }` (the `_` arm is required, and last) |
 | Format | `bytes(n)` → `1.5 KB`, `thousands(n)` → `1,234`, `duration(secs)` → `3h 2m`, `fixed(n, 1)` → `12.3` |
 | Numbers | `percent(part, whole)`, `round`, `floor`, `ceil`, `abs`, `min(a, b)`, `max(a, b)`, `clamp(x, lo, hi)`, `snap(x, step, from)` (the nearest step, without float noise: `0.7`, not `0.70000005`) |
-| Letters | `letter(text, n)`: the character at place `n`, from 0 |
+| Lists | `list.len`, `count(list, 'done')`, `find(list, 'id', value, 'name')`, `join(list, 'done', 'name')`: [all about them](reference.md#lists-in-expressions) |
+| Letters | `letter(text, n)`: the character at place `n`, from 0; `mask(text)`: a dot for each; `masked(text, 'phone')`: in an [input mask](components/input.md#masks) |
 | Colors | `$token/20` (a fifth of its opacity), `alpha(color, 0.5)`, `mix(a, b, t)`, `light-dark(#fff, #000)` |
 | Theme | `is_dark()` |
+| Words | `word('cancel')`: what the kit says by itself, in [the app's language](theming.md#the-kits-words). `part('a\|b', 1)`: a part of a list |
 
 Keep raw numbers in stores and format them in the template. Then Rust only copies plain facts, comparing numbers costs nothing, and text is formatted only when its value changed.
 
@@ -354,7 +356,7 @@ import confirm-button from "components/confirm-button.rui";
 
 ### The built-in kit
 
-`import { btn, input } from "ruvi:kit";` brings in those two and the kit's theme, and `import "ruvi:kit";` all 78 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component pages](components.md) have them all with their props and examples, and `cargo run -p gallery` shows them.
+`import { btn, input } from "ruvi:kit";` brings in those two and the kit's theme, and `import "ruvi:kit";` all 80 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component pages](components.md) have them all with their props and examples, and `cargo run -p gallery` shows them.
 
 `ruvi:theme` is just the theme, and `ruvi:kit/buttons` one section. Each component is a file like yours, with its props in `<rscript>`, so [its source](../crates/ruvi-build/kit) is also an example to copy.
 
@@ -405,11 +407,14 @@ To change how the whole kit answers a press, redeclare its class: `<class name="
 - From an action, `ruvi::focus("notes.title")` gives a field the keyboard, `ruvi::focus_all` also selects its text, and `ruvi::copy(text)` fills the clipboard.
 - `@submit="store.action"` runs on Enter, and `@change` after each edit; with `debounce="300"`, once the typing stops for that many milliseconds. `@focus` and `@blur` run when the keyboard comes and goes.
 - `readonly` leaves only selecting and copying, and `accept="number"` takes only what a number is written with.
+- `mask="##/##"` puts what is typed in a form, like a date or a [phone number](components/input.md#masks).
 - `maxlength="80"` limits the length.
 - `v-model.trim` takes the spaces around the text away when the field is left or submitted.
 - In a `v-for`, `v-model="todo.name"` edits that row's field. `ruvi::focus("page.todos[2].name")` goes to the third.
 - Input methods for Chinese, Japanese and other languages work: what is being composed shows at the caret, and is in the store once it is finished.
 - Inside the box, `focused` is a bool, for the caret and focus styles: `<box v-if="focused" .../>`.
+
+To check what is typed, a kit field takes `rules`, and a [`<form>`](components/form.md) looks at all of them before it is sent.
 
 From Rust, `ui.focus(Some("notes.title"))` moves the keyboard to a field, and `ui.focused_input()` tells you which field has it.
 

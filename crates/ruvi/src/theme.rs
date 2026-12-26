@@ -97,7 +97,17 @@ pub struct Theme {
     /// Each after those that its values name.
     pub tokens: &'static [Token],
     pub fonts: &'static [Font],
+    /// The font with the icons the app uses, or empty.
+    pub icons: &'static [u8],
+    /// `<defaults for="words">`: see [`crate::words`].
+    pub words: &'static [(&'static str, &'static str)],
 }
+
+/// The font with every icon, for a program with so many pages that a font for
+/// each would be more. It is in a binary only if something names it.
+///
+/// Font Awesome 4.7 (SIL OFL 1.1); see `assets/ICONS-LICENSE.md`.
+pub static ALL_ICONS: &[u8] = include_bytes!("../assets/icons.ttf");
 
 /// A color token.
 #[derive(Debug)]
@@ -126,6 +136,8 @@ impl Theme {
         mode: None,
         tokens: &[],
         fonts: &[],
+        icons: &[],
+        words: &[],
     };
 }
 
@@ -399,13 +411,20 @@ impl State {
         if names().next().is_none() || !name.is_empty() && names().any(|n| n == name) {
             return Ok(());
         }
-        let near = names().filter(|n| !n.is_empty());
-        let near = near.map(|n| (distance(name, n), n)).min();
         Err(UnknownColor {
             name: name.into(),
-            nearest: near.filter(|(d, n)| *d <= n.len() / 3 + 1).map(|x| x.1),
+            nearest: nearest(name, names().filter(|n| !n.is_empty())),
         })
     }
+}
+
+/// The one of `names` that `name` may be a misspelling of.
+pub(crate) fn nearest(
+    name: &str,
+    names: impl Iterator<Item = &'static str>,
+) -> Option<&'static str> {
+    let near = names.map(|n| (distance(name, n), n)).min();
+    near.filter(|(d, n)| *d <= n.len() / 3 + 1).map(|x| x.1)
 }
 
 /// How many letters to change, add or drop to get from `a` to `b`.
@@ -434,6 +453,7 @@ pub(crate) fn now(c: Color) -> Color {
 
 /// It is the turn of a window with this theme.
 pub(crate) fn enter(theme: &'static Theme) {
+    crate::words::enter(theme.words);
     STATE.with_borrow_mut(|s| {
         if !std::ptr::eq(s.theme, theme) {
             s.theme = theme;
@@ -445,6 +465,12 @@ pub(crate) fn enter(theme: &'static Theme) {
 /// Whether any color is something else than by default.
 pub(crate) fn changed() -> bool {
     CHANGED.get()
+}
+
+/// Something else that windows only show when they are written again changed:
+/// the words of the kit.
+pub(crate) fn touch() {
+    STAMP.set(STAMP.get().wrapping_add(1));
 }
 
 /// Differs after every change.
@@ -485,6 +511,7 @@ pub(crate) struct Undo;
 
 impl Drop for Undo {
     fn drop(&mut self) {
+        crate::words::forget();
         // Not there any more when the thread ends.
         let _ = STATE.try_with(|s| {
             let Ok(mut s) = s.try_borrow_mut() else {
@@ -610,6 +637,8 @@ mod tests {
             token("glass", [0.1, G, 0.1, 0.5], [0.9, 0.9, 0.9, 1.0], 2),
         ],
         fonts: &[],
+        icons: &[],
+        words: &[],
     };
 
     fn bg() -> Color {

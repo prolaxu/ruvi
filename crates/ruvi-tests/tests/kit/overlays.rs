@@ -108,6 +108,63 @@ fn select() {
 }
 
 #[test]
+fn a_select_shows_a_list() {
+    let mut s = select::screen();
+    s.click("City");
+    assert!(s.shows("Rome") && s.shows("No. 3"), "with captions");
+    s.click("Oslo");
+    assert_eq!(s.ui().page.city, "", "disabled");
+    s.click("Lima");
+    assert_eq!((s.ui().page.city.as_str(), s.ui().page.changed), ("3", 1));
+    assert!(
+        s.shows("Lima") && !s.shows("3") && !s.shows("Rome"),
+        "its text: {:?}",
+        s.texts()
+    );
+    s.ui_mut().page.city = "7".into();
+    s.update();
+    assert!(s.shows("7"), "one that isn't in the list");
+    s.ui_mut().page.city.clear();
+    s.update();
+
+    assert!(s.shows("None yet"));
+    s.click("Seen");
+    s.click("Rome");
+    s.click("Lima");
+    assert!(
+        s.ui().page.cities[0].seen && s.ui().page.cities[2].seen,
+        "it stays open"
+    );
+    assert!(
+        s.shows("Rome, Lima") && !s.shows("None yet"),
+        "{:?}",
+        s.texts()
+    );
+    assert_eq!(s.ui().page.changed, 3);
+    s.press(NamedKey::Escape);
+    s.reader_press("Clear");
+    assert_eq!(s.ui().page.cleared, 1);
+}
+
+#[test]
+fn an_autocomplete_shows_a_list() {
+    let mut s = autocomplete::screen();
+    s.click("Listed");
+    s.type_text("b");
+    assert!(s.shows("None of them"), "it knows that there is nothing");
+    let city = |name: &str| autocomplete::City {
+        name: name.into(),
+        shut: name == "Berlin",
+    };
+    s.ui_mut().page.matches = vec![city("Berlin"), city("Bern")];
+    s.update();
+    assert!(!s.shows("None of them") && s.shows("Berlin"));
+    s.press(NamedKey::ArrowDown);
+    s.press(NamedKey::Enter);
+    assert_eq!(s.ui().page.place, "Bern", "Berlin is off");
+}
+
+#[test]
 fn select_option() {
     let mut s = select_option::screen();
     s.click("Small");

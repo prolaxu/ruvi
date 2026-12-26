@@ -514,7 +514,7 @@ pub(super) fn headless<V: View>(
         eprintln!("ruvi: RUVI_DEV_HEADLESS is for ruvi dev, in a debug build");
         return;
     };
-    let mut fonts = crate::render::fonts();
+    let mut fonts = crate::render::fonts(engine.meta().theme);
     engine.deliver(Event::Start, handler);
     settle(&mut engine, &mut fonts);
     link.hello(&engine);

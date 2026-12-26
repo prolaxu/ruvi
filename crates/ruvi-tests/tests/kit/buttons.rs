@@ -329,6 +329,23 @@ fn btn_group_props() {
 }
 
 #[test]
+fn btn_toggle_with_a_list() {
+    let mut s = btn_toggle::screen();
+    s.click("MI");
+    assert_eq!((s.ui().page.unit.as_str(), s.ui().page.changed), ("mi", 1));
+    s.click("NM");
+    assert_eq!(s.ui().page.unit, "mi", "disabled");
+    s.click("MI");
+    assert_eq!((s.ui().page.unit.as_str(), s.ui().page.changed), ("", 2));
+    s.click("Uno");
+    s.click("Due");
+    assert_eq!(s.ui().page.other, "1", "fields by other names");
+    s.ui_mut().page.units.truncate(1);
+    s.update();
+    assert!(s.shows("KM") && !s.shows("MI"));
+}
+
+#[test]
 fn btn_toggle_props() {
     let mut s = btn_toggle::screen();
     let size = |s: &Screen<btn_toggle::UiState>| s.ui().page.size.clone();

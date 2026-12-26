@@ -35,6 +35,42 @@ impl Resolve for Scope<'_, '_, '_> {
         &self.cx.palette
     }
 
+    fn lacks(&self, path: &str) -> bool {
+        let Some((head, member)) = path.split_once('.') else {
+            return false;
+        };
+        let Some((a, RowName::Item)) = self.cx.row_named(head) else {
+            return false;
+        };
+        let l = &self.cx.lists[a.list];
+        !l.members.iter().any(|m| m.name == member) && !l.subs.iter().any(|s| s.0 == member)
+    }
+
+    fn list(&self, path: &str) -> Result<(Sym, Vec<Member>), String> {
+        let cx = self.cx;
+        if let Some((head, field)) = path.split_once('.') {
+            if let Some((a, RowName::Item)) = cx.row_named(head) {
+                let mut subs = cx.lists[a.list].subs.iter();
+                if let Some((_, item, _)) = subs.find(|s| s.0 == field) {
+                    let sym = Sym::Item {
+                        list: a.list,
+                        field: field.into(),
+                        ty: VarType::F32,
+                        access: Access::Plain,
+                        call: false,
+                    };
+                    return Ok((sym, cx.members_of(item)));
+                }
+            }
+        }
+        let full = cx.local(path);
+        let at = cx.split_store(&full);
+        match at.and_then(|(s, name)| cx.store_list(s, name)) {
+            Some(l) => Ok((Sym::List(l), cx.lists[l].members.clone())),
+            None => Err(format!("'{path}' is no list; write one like page.todos")),
+        }
+    }
+
     fn path(&self, path: &str) -> Result<(Sym, VarType), String> {
         let cx = self.cx;
         if let Some(axis) = path.strip_prefix("$event") {

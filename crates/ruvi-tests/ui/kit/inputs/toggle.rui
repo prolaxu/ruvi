@@ -4,6 +4,8 @@
 #[derive(ruvi::Store)]
 pub struct Page {
     pub on: bool,
+    pub told: bool,
+    pub bad: bool,
     pub red: bool,
     pub off: bool,
     pub night: bool,
@@ -18,5 +20,6 @@ pub struct Page {
         <toggle v-model="page.off" label="Off" disable />
         <toggle id="night" v-model="page.night" label="Night" size="xl" checked-icon="dark_mode" unchecked-icon="light_mode" icon-color="dark" left-label />
         <toggle id="fast" v-model="page.fast" icon="star" size="xs" dense keep-color><text>In a slot</text></toggle>
+        <toggle v-model="page.told" label="Told" :error="page.bad" error-message="Has to be on" />
     </col>
 </template>

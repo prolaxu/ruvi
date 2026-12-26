@@ -1,0 +1,41 @@
+<!-- Fields that are looked at together: <form @submit="signup.send">
+     <input v-model="signup.email" label="Email" :rules="[required, email]"/>
+     <btn type="submit" label="Sign up"/></form>. The submit button, and Enter in
+     a text field, run @submit if every field keeps its `rules`; else the first
+     that doesn't gets the keyboard and says what is wrong. A button with
+     type="reset" runs @reset. With an id, a store does the same with
+     ruvi::submit("signup"), validate, reset and reset_validation. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// Shows what is wrong with every field, not only with the first.
+    pub greedy: bool,
+    /// Its first text field gets the keyboard when it shows up, and after a
+    /// reset.
+    pub autofocus: bool,
+    /// The keyboard doesn't go to a field that is wrong.
+    pub no_error_focus: bool,
+    /// With `autofocus`: not after a reset.
+    pub no_reset_focus: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// All of it is right, and it was submitted.
+    Submit,
+    /// It was reset: empty the fields.
+    Reset,
+    /// It was submitted or validated, and all of it is right.
+    ValidationSuccess,
+    /// It was submitted or validated, and this is wrong first.
+    ValidationError(String),
+}
+</rscript>
+
+<template>
+    <col form role="form" class="gap-4" :greedy="greedy" :autofocus="autofocus" :no-error-focus="no_error_focus" :no-reset-focus="no_reset_focus"
+         @submit="$emit('submit')" @reset="$emit('reset')" @validation-success="$emit('validation-success')"
+         @validation-error="$emit('validation-error', $event)"><slot /></col>
+</template>

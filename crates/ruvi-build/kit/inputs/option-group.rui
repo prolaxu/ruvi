@@ -1,0 +1,84 @@
+<!-- Radio buttons, checkboxes or toggles for a list of the store:
+     <option-group v-model="page.size" :options="page.sizes"/>. The items have a
+     `value` and a `label`, or name others with `option-value` and
+     `option-label`; a bool `disable` grays one out. With type="checkbox" or
+     "toggle", more than one can be on: then an item's bool `picked` says so,
+     and there is no v-model. -->
+<import src="ruvi:theme" />
+<import src="ruvi:kit/inputs/radio" />
+<import src="ruvi:kit/inputs/checkbox" />
+<import src="ruvi:kit/inputs/toggle" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// The value picked, for radio buttons.
+    pub model: Option<String>,
+    /// What there is to pick: a list of the store.
+    pub options: Vec<_>,
+    /// `radio`, `checkbox` or `toggle`.
+    #[ruvi(default = "radio")]
+    pub r#type: String,
+    /// What it is about, above the options.
+    #[ruvi(default = "")]
+    pub label: String,
+    /// The field of an option that is its value. Else `value`.
+    #[ruvi(default = "")]
+    pub option_value: String,
+    /// The field of an option that is its text. Else `label`.
+    #[ruvi(default = "")]
+    pub option_label: String,
+    /// The bool field that grays an option out. Else `disable`, if it has one.
+    #[ruvi(default = "")]
+    pub option_disable: String,
+    /// The bool field that says whether a checkbox or toggle is on.
+    #[ruvi(default = "picked")]
+    pub option_picked: String,
+    /// Next to each other, as many as fit in a line.
+    pub inline: bool,
+    /// The color of what is on: a token's name, or any color.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+    /// `xs`, `sm`, `md`, `lg` or `xl`.
+    #[ruvi(default = "md")]
+    pub size: String,
+    /// The text comes first.
+    pub left_label: bool,
+    /// Less space around them.
+    pub dense: bool,
+    /// Something is wrong: red, with `error_message` under them.
+    pub error: bool,
+    /// What is wrong.
+    pub error_message: Option<String>,
+    /// All of them are grayed out: no clicks, keys or focus.
+    pub disable: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// Another one is picked, or one is turned on or off.
+    Change,
+}
+</rscript>
+
+<template>
+    <col :role="type == 'radio' ? 'radiogroup' : 'group'" :aria-label="label" :aria-invalid="error" :aria-description="error_message.is_some() && error ? error_message : ''" class="gap-1">
+        <!-- The group has it as its name. -->
+        <col v-if="label != ''" class="w-fit" aria-hidden="true"><text class="text-sm" :color="error ? $negative : $muted">{{ label }}</text></col>
+        <box v-if="type == 'radio'" :class="{ 'flex-row flex-wrap gap-x-5': inline }">
+            <radio v-for="o in options" v-model="model" :val="o[option_value] ?? o.value" :label="o[option_label] ?? o.label" :disable="disable || (o[option_disable] ?? o.disable ?? false)"
+                   :color="color" :size="size" :left-label="left_label" :dense="dense" :error="error" @update:model="$emit('change')" />
+        </box>
+        <box v-else-if="type == 'checkbox'" :class="{ 'flex-row flex-wrap gap-x-5': inline }">
+            <checkbox v-for="o in options" v-model="o[option_picked]" :label="o[option_label] ?? o.label" :disable="disable || (o[option_disable] ?? o.disable ?? false)"
+                      :color="color" :size="size" :left-label="left_label" :dense="dense" :error="error" @update:model="$emit('change')" />
+        </box>
+        <box v-else :class="{ 'flex-row flex-wrap gap-x-5': inline }">
+            <toggle v-for="o in options" v-model="o[option_picked]" :label="o[option_label] ?? o.label" :disable="disable || (o[option_disable] ?? o.disable ?? false)"
+                    :color="color" :size="size" :left-label="left_label" :dense="dense" :error="error" @update:model="$emit('change')" />
+        </box>
+        <col v-if="error_message.is_some()" class="min-h-4" aria-hidden="true">
+            <text v-if="error && error_message != ''" class="text-xs text-negative">{{ error_message }}</text>
+        </col>
+    </col>
+</template>

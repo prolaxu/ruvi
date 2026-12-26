@@ -57,13 +57,52 @@ pub struct Editing<'a> {
     pub readonly: bool,
     /// `accept="number"`: takes only what a number is written with.
     pub digits: bool,
+    /// Its `mask`. Its text is then shown in another form than it has in the
+    /// store, and `sel` counts in what is shown.
+    pub mask: Option<Box<dyn Shape>>,
+}
+
+/// How a box with a `mask` shows and edits its text. Behind a trait, so that
+/// an app without masks has none of it.
+pub trait Shape {
+    fn shown(&self, text: &str) -> String;
+    /// Keeps the caret where something can be typed.
+    fn clamp(&self, text: &str, sel: &mut Sel);
+    /// As [`insert`].
+    fn insert(&self, text: &mut String, sel: &mut Sel, s: &str, max: usize) -> bool;
+    /// As [`key`].
+    fn key(&self, text: &mut String, sel: &mut Sel, press: &KeyPress, max: usize) -> Outcome;
 }
 
 impl Editing<'_> {
+    /// The text as the box shows it, which `sel` is about.
+    pub fn shown(&self) -> std::borrow::Cow<'_, str> {
+        match &self.mask {
+            Some(m) => m.shown(self.text).into(),
+            None => self.text.as_str().into(),
+        }
+    }
+
+    /// Keeps the caret and the selection in it. `new`: it just got the
+    /// keyboard, and the caret goes to the end.
+    #[doc(hidden)]
+    pub fn __clamp(&mut self, new: bool) {
+        if new {
+            *self.sel = Sel::at(usize::MAX);
+        }
+        match &self.mask {
+            Some(m) => m.clamp(self.text, self.sel),
+            None => self.sel.clamp(self.text.chars().count()),
+        }
+    }
+
     /// [`insert`], if the box takes it. Returns true if that changed the text.
     pub fn insert(&mut self, s: &str) -> bool {
         if self.readonly {
             return false;
+        }
+        if let Some(m) = &self.mask {
+            return m.insert(self.text, self.sel, s, self.max);
         }
         if !self.digits {
             return insert(self.text, self.sel, s, self.max, self.multiline);
@@ -80,12 +119,16 @@ impl Editing<'_> {
         if self.digits && !typed.chars().all(in_number) {
             return Outcome::Moved;
         }
+        let on = |text: &mut String, sel: &mut Sel| match &self.mask {
+            Some(m) => m.key(text, sel, press, self.max),
+            None => key(text, sel, press, self.max, self.multiline),
+        };
         if !self.readonly {
-            return key(self.text, self.sel, press, self.max, self.multiline);
+            return on(self.text, self.sel);
         }
         // Tried on a copy: only the caret may move.
         let (mut text, mut sel) = (self.text.clone(), *self.sel);
-        let done = key(&mut text, &mut sel, press, self.max, self.multiline);
+        let done = on(&mut text, &mut sel);
         if done == Outcome::Changed {
             return Outcome::Moved;
         }

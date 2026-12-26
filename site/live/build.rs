@@ -5,6 +5,7 @@ use std::path::Path;
 
 fn main() {
     println!("cargo:rerun-if-changed=demos");
+    ruvi_build::share_icons();
     let mut names = Vec::new();
     for section in std::fs::read_dir("demos").expect("demos").flatten() {
         let section = section.path();

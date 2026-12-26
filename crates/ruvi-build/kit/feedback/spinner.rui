@@ -18,5 +18,5 @@ pub struct Props {
 </rscript>
 
 <template>
-    <box role="progressbar" aria-label="Loading" class="animate-spin" arc="0.7" :width="size" :height="size" :border="thickness + ' ' + color" />
+    <box role="progressbar" :aria-label="word('loading')" class="animate-spin" arc="0.7" :width="size" :height="size" :border="thickness + ' ' + color" />
 </template>

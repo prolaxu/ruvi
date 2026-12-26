@@ -21,6 +21,7 @@
 //! - `slots`: what a use site puts in a component
 //! - `element`: the layout tree
 //! - `list`: `v-for`
+//! - `form`: `<form>` and the `rules` of fields
 //! - `overlay`: `<overlay>`
 //! - `input`: `v-model` text fields
 //! - `action`: `@click` and other handlers
@@ -44,6 +45,7 @@ mod component;
 mod context;
 mod document;
 mod element;
+mod form;
 mod input;
 mod list;
 mod look;
@@ -61,6 +63,7 @@ use apart::*;
 use attrs::*;
 use component::*;
 use context::*;
+use form::*;
 use list::*;
 use names::*;
 use prepare::*;

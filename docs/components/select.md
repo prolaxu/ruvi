@@ -6,6 +6,16 @@ Picks one value from a list that opens. The store has the value; `display` is wh
 
 The arrow keys open it. In the list, Home, End and the first letters of an option work too.
 
+## From a list
+
+Instead of writing the options, give it a list of your store: `:options="trip.cities"`. The items have a `value` and a `label`, or name the fields: `option-value="id"`. They may have a `caption` and a bool `disable`. The closed field shows the option's label.
+
+With `multiple`, a bool field of each item says whether it is picked: `picked`, or the one that `option-picked` names.
+
+[Example: From a list](../../site/live/demos/inputs/select-options.rui)
+
+## More than one
+
 With `multiple` the list stays open, and each option says whether it is `selected` and what a click does.
 
 [Example: More than one](../../site/live/demos/inputs/select-multiple.rui)

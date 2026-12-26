@@ -7,6 +7,44 @@ pub struct Page {
     pub view: String,
     #[ruvi(default = "s")]
     pub size: String,
+    pub unit: String,
+    #[ruvi(max = 4)]
+    pub units: Vec<Unit>,
+    pub changed: u32,
+    pub other: String,
+    #[ruvi(max = 4)]
+    pub others: Vec<Other>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Other {
+    pub id: u32,
+    pub name: String,
+    pub gone: bool,
+}
+
+#[derive(ruvi::Item)]
+pub struct Unit {
+    pub value: String,
+    pub label: String,
+    pub disable: bool,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let unit = |value: &str, disable| Unit {
+            value: value.into(),
+            label: value.to_uppercase(),
+            disable,
+        };
+        let other = |id, name: &str, gone| Other {
+            id,
+            name: name.into(),
+            gone,
+        };
+        self.others = vec![other(1, "Uno", false), other(2, "Due", true)];
+        self.units = vec![unit("km", false), unit("mi", false), unit("nm", true)];
+    }
 }
 </rscript>
 
@@ -28,6 +66,8 @@ pub struct Page {
             <btn-option v-model="page.size" value="1" label="One" icon="add" />
             <btn-option v-model="page.size" value="2" label="One and a half" icon="add" />
         </btn-toggle>
+        <btn-toggle v-model="page.unit" :options="page.units" clearable @change="page.changed += 1" />
+        <btn-toggle id="named" v-model="page.other" :options="page.others" option-value="id" option-label="name" option-disable="gone" />
         <btn-toggle readonly><btn-option v-model="page.view" value="no" label="Fixed" /></btn-toggle>
         <btn-toggle disable><btn-option v-model="page.view" value="off" label="Off" /></btn-toggle>
         <btn-toggle id="many">

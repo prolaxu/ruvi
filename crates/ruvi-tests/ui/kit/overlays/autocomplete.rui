@@ -14,11 +14,13 @@ pub struct Page {
     pub bare: String,
     pub bad: bool,
     pub cleared: u32,
+    pub place: String,
 }
 
 #[derive(ruvi::Item)]
 pub struct City {
     pub name: String,
+    pub shut: bool,
 }
 
 impl Page {
@@ -26,7 +28,7 @@ impl Page {
         let typed = self.city.to_lowercase();
         let all = ["Berlin", "Bern", "Oslo"].into_iter();
         let found = all.filter(|c| c.to_lowercase().starts_with(&typed));
-        self.matches = found.map(|c| City { name: c.into() }).collect();
+        self.matches = found.map(|c| City { name: c.into(), shut: false }).collect();
     }
 }
 </rscript>
@@ -37,6 +39,9 @@ impl Page {
             <select-option v-for="c in page.matches" v-model="page.city" :value="c.name" :label="c.name" />
         </autocomplete>
         <autocomplete v-model="page.off" placeholder="Off" disable />
+        <autocomplete v-model="page.place" placeholder="Listed" :options="page.matches" option-label="name" option-disable="shut">
+            <template #no-option><text>None of them</text></template>
+        </autocomplete>
         <col v-if="page.more" class="gap-4">
             <autocomplete v-model="page.other" label="Other" hint="A place" :error="page.bad" error-message="No such place" clearable color="negative" max-height="100" loading outlined dense
                           :empty="page.other != 'a'" @clear="page.cleared += 1">

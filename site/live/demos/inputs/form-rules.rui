@@ -1,0 +1,36 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Account {
+    pub user: String,
+    pub password: String,
+    pub again: String,
+    pub plate: String,
+    #[ruvi(default = 2)]
+    pub seats: f32,
+    pub saved: u32,
+}
+
+impl Account {
+    /// A rule: what is wrong, or `None`.
+    pub fn free(&self, name: &str) -> Option<String> {
+        let taken = ["ada", "grace"].contains(&name);
+        taken.then(|| format!("{name} is taken"))
+    }
+}
+</rscript>
+
+<template title="Rules of all kinds" height="560">
+    <form class="p-6" greedy @submit="account.saved += 1">
+        <input v-model="account.user" label="User name" hint="ada and grace are taken" :rules="[required, account.free]" />
+        <input v-model="account.password" type="password" label="Password" lazy-rules :rules="[min_length(8, 'Use 8 characters or more')]" />
+        <input v-model="account.again" type="password" label="The same again" lazy-rules :rules="[same(account.password)]" />
+        <input v-model="account.plate" label="Number plate" hint="Like AB-1234" lazy-rules :rules="[pattern('AA-####')]" />
+        <number-input v-model="account.seats" label="Seats" max="9" :rules="[account.seats % 2 == 0 ? '' : 'They come in pairs']" />
+        <row class="gap-3 items-center">
+            <btn type="submit" label="Save" />
+            <text v-if="account.saved > 0" class="text-sm text-muted">Saved {{ account.saved }}x</text>
+        </row>
+    </form>
+</template>

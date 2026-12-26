@@ -2,6 +2,8 @@
 //! the parser adds to, and errors at the right line.
 
 use super::*;
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 pub(super) enum Fill {
@@ -430,8 +432,16 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) mode: Option<String>,
     /// `<font>`s: whether it is for `font-mono`, and the file.
     pub(super) fonts: Vec<(bool, PathBuf)>,
+    /// The icons that `<icon>`s show or can change to.
+    pub(super) icons: RefCell<BTreeSet<char>>,
     /// `<defaults for="notify" position="top">`, by component and prop.
     pub(super) defaults: HashMap<String, HashMap<String, String>>,
+    /// `<defaults for="words">`.
+    pub(super) words: Vec<(String, String)>,
+    pub(super) forms: Vec<Form>,
+    pub(super) checks: Vec<Check>,
+    /// The form around what is parsed now.
+    pub(super) form: Option<InForm>,
     pub(super) color_order: Vec<String>,
     pub(super) grads: HashMap<String, ([f32; 4], [f32; 4])>,
     pub(super) shadows: HashMap<String, Shadow>,
@@ -556,7 +566,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
             palette: Palette::default(),
             mode: None,
             fonts: Vec::new(),
+            icons: RefCell::default(),
             defaults: HashMap::new(),
+            words: Vec::new(),
+            forms: Vec::new(),
+            checks: Vec::new(),
+            form: None,
             color_order: Vec::new(),
             grads: HashMap::new(),
             shadows: HashMap::new(),

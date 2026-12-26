@@ -83,7 +83,7 @@ pub enum Emits {
         <icon v-if="icon_right != ''" :name="icon_right" class="text-xs" :class="{ 'text-[10]': size == 'xs', 'text-sm': size == 'lg', 'text-base': size == 'xl' }"
               :color="text_color.is_some() ? text_color : selected ? $on-primary : outline && color.is_some() ? color : $muted" />
         <box v-if="removable" class="pressable w-6 h-6 rounded-full justify-center items-center hover:bg-wash/10" :disabled="disable"
-             :aria-label="remove_aria_label.is_some() ? remove_aria_label : 'Remove ' + label" @click="model = false; $emit('remove')">
+             :aria-label="remove_aria_label.is_some() ? remove_aria_label : word('remove', label)" @click="model = false; $emit('remove')">
             <icon :name="icon_remove" class="text-[10]" :color="text_color.is_some() ? text_color : selected ? $on-primary : outline && color.is_some() ? color : $muted" />
         </box>
     </row>

@@ -124,6 +124,7 @@ fn kind(role: Role) -> Kind {
         Role::Toolbar => Kind::Toolbar,
         Role::Navigation => Kind::Navigation,
         Role::Search => Kind::Search,
+        Role::Form => Kind::Form,
     }
 }
 
@@ -724,7 +725,8 @@ impl<V: View> Engine<V> {
                     .editing()
                     .filter(|_| ask.action == Action::SetValue)
                 {
-                    (e.sel.anchor, e.sel.caret) = (0, e.text.chars().count());
+                    let len = e.shown().chars().count();
+                    (e.sel.anchor, e.sel.caret) = (0, len);
                 }
                 self.ime_commit(text);
             }
@@ -740,7 +742,7 @@ impl<V: View> Engine<V> {
                 };
                 let (from, to) = (at(sel.anchor), at(sel.focus));
                 if let Some(e) = self.view.editing() {
-                    let len = e.text.chars().count();
+                    let len = e.shown().chars().count();
                     (e.sel.anchor, e.sel.caret) = (from.min(len), to.min(len));
                 }
                 self.follow = true;

@@ -1,0 +1,14 @@
+<!-- A field of the app's own, made of the kit's: `rules` go on to that one. -->
+<import src="ruvi:kit/inputs/input" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    pub model: String,
+    pub label: String,
+}
+</rscript>
+
+<template>
+    <input v-model="model" :label="label" />
+</template>

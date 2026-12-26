@@ -232,7 +232,7 @@ fn file(tables: &[([u8; 4], Vec<u8>)]) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    const FONT: &[u8] = include_bytes!("../../ruvi/assets/icons.ttf");
+    use crate::ICONS as FONT;
 
     /// A glyph's outline with the parts it is made of, and its width.
     fn look(font: &[u8], c: char) -> (Vec<Vec<u8>>, [u8; 2]) {
@@ -277,6 +277,29 @@ mod tests {
         let t = tables(&small).unwrap();
         assert_eq!(glyph(t[b"cmap"], crate::icons::get("home").unwrap()), None);
         assert!(subset(FONT, &[]).is_some());
+    }
+
+    #[test]
+    fn only_the_icons_shown_are_kept() {
+        let ui = |body: &str| {
+            let page = format!("<template title=\"T\"><row>{body}</row></template>");
+            crate::parse::parse(&page, "t.rui").expect("a page").icons
+        };
+        let all = ["check", "close", "search"].map(|n| crate::icons::get(n).unwrap());
+        let mut shown =
+            ui("<icon name=\"search\"/><icon :name=\"is_dark() ? 'check' : 'close'\"/>");
+        for c in all {
+            assert!(shown.contains(&c), "{c:?} of {shown:?}");
+        }
+        shown.dedup();
+        assert_eq!(shown.len(), 3);
+        assert!(ui("<text>no icon</text>").is_empty());
+    }
+
+    #[test]
+    fn both_crates_have_the_same_font() {
+        let other = concat!(env!("CARGO_MANIFEST_DIR"), "/../ruvi/assets/icons.ttf");
+        assert!(std::fs::read(other).expect("the font") == FONT);
     }
 
     #[test]

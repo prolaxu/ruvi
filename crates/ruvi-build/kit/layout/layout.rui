@@ -69,12 +69,10 @@ pub struct Props {
     pub footer_elevated: bool,
     /// Shadows beside the drawers.
     pub drawer_elevated: bool,
-    /// What a screen reader calls the left drawer.
-    #[ruvi(default = "Navigation")]
-    pub left_aria_label: String,
-    /// What a screen reader calls the right drawer.
-    #[ruvi(default = "More")]
-    pub right_aria_label: String,
+    /// What a screen reader calls the left drawer; "Navigation" if not given.
+    pub left_aria_label: Option<String>,
+    /// What a screen reader calls the right drawer; "More" if not given.
+    pub right_aria_label: Option<String>,
     /// As tall as what it is in, not as the window: for one in a dialog or a card.
     pub container: bool,
     /// For `#drawer`, the column of one that has no other of these: its width, in pixels.
@@ -383,7 +381,7 @@ pub enum Emits {
                            :left-width="left_width" :right-width="right_width" :left-breakpoint="left_breakpoint" :right-breakpoint="right_breakpoint"
                            :left-behavior="left_behavior" :right-behavior="right_behavior" :left-overlay="left_overlay" :right-overlay="right_overlay"
                            :left-mini="left_mini" :right-mini="right_mini" :mini-width="mini_width" :mini-to-overlay="mini_to_overlay" :persistent="persistent"
-                           :left-aria-label="left_aria_label" :right-aria-label="right_aria_label"
+                           :left-aria-label="left_aria_label.is_some() ? left_aria_label : word('navigation')" :right-aria-label="right_aria_label.is_some() ? right_aria_label : word('more')"
                            :header-reveal="header_reveal" :footer-reveal="footer_reveal" :reveal-offset="reveal_offset" :bordered="bordered" :header-elevated="header_elevated" :footer-elevated="footer_elevated" :drawer-elevated="drawer_elevated" @reveal="$emit('reveal', $event)">
             <template #header><slot name="header" /></template>
             <template #footer><slot name="footer" /></template>

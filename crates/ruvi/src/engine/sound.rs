@@ -46,7 +46,7 @@ impl<V: View> Engine<V> {
             }
         }
         if let Some(e) = self.view.editing() {
-            let len = e.text.chars().count();
+            let len = e.shown().chars().count();
             if e.sel.caret > len || e.sel.anchor > len {
                 return Some(format!("{:?} in a text of {len}", e.sel));
             }

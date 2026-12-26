@@ -124,8 +124,10 @@ pub(super) fn assignment(stmt: &str) -> Option<(&str, String, String)> {
             continue;
         }
         let lhs = stmt[..lhs_end].trim();
+        // `item['done']`: a field that a prop names.
+        let path = lhs.strip_suffix(']').and_then(|l| l.split_once('['));
         let ok = !lhs.is_empty()
-            && lhs.chars().all(|c| {
+            && path.map_or(lhs, |(item, _)| item).chars().all(|c| {
                 c.is_alphanumeric() || c == '_' || c == '.' || c == expr::PROP || c == expr::ROW
             });
         return ok.then(|| (lhs, op, stmt[i + 1..].trim().to_string()));

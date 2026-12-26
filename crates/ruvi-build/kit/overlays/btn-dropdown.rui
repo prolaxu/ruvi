@@ -78,7 +78,7 @@ pub struct RuviDropdown {
         <row v-if="split" class="w-fit gap-0.5 items-center">
             <btn :label="label" :icon="icon" :color="color" :text-color="text_color" :flat="flat" :outline="outline" :rounded="rounded"
                  :dense="dense" :size="size" :loading="loading" :disable="disable || disable_main_btn" @click="$emit('main')" />
-            <btn aria-label="More" :icon="dropdown_icon" :color="color" :text-color="text_color" :flat="flat" :outline="outline" :rounded="rounded"
+            <btn :aria-label="word('more')" :icon="dropdown_icon" :color="color" :text-color="text_color" :flat="flat" :outline="outline" :rounded="rounded"
                  :dense="dense" :size="size" :disable="disable || disable_dropdown" :aria-expanded="open" @click="open = !open" />
         </row>
         <menu v-model="open" :above="above" :align="align" :fit="fit" :auto-close="auto_close" :persistent="persistent"><slot /></menu>

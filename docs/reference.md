@@ -117,10 +117,25 @@ These go on a box with `v-model`, a text field:
 | `@focus`, `@blur` | When the keyboard comes to it, and when it leaves. `@blur` runs before what the click elsewhere does. |
 | `readonly` | Its text can be selected and copied, not changed. Can follow state: `:readonly="page.locked"`. |
 | `accept="number"` | Takes only digits, a sign and a decimal mark (`.` or `,`), also when pasting. |
+| `mask="##/##"` | What is typed goes in this form; see [Masks](components/input.md#masks) for the marks. Can follow state. The `<text>` inside that shows the value shows it in the mask. |
+| `fill-mask="_"` | The character in the places that are empty; `_` without a value. It is only shown, not stored. |
+| `reverse-fill-mask` | Fills the mask from the right, for an amount. |
+| `unmasked-value` | The store gets only what was typed, without what the mask adds. |
 | `maxlength` | The most characters it takes; `0` is no limit. |
 | `debounce="300"` | `@change` waits that many milliseconds after the last edit. Enter, and leaving the field, end the wait. The text itself is always up to date. |
 
 A button inside such a box leaves it the keyboard if it had it.
+
+These are for [forms](components/form.md):
+
+| Attribute | Values |
+| --- | --- |
+| `rules` | On a kit field: what has to be true of it, `:rules="[required, min_length(3), page.free]"`. What isn't shows as its error. |
+| `lazy-rules` | They are looked at once the field was left; `ondemand`, only when the form is submitted or validated. |
+| `type` | On a `<btn>` in a `<form>`, `submit` or `reset`: what a click does there, after its `@click`. On a box of your own, too. |
+| `form` | Makes an element a form; the kit's `<form>` is one. It takes `greedy`, `autofocus`, `no-error-focus`, `no-reset-focus`, `@submit`, `@reset`, `@validation-success` and `@validation-error`. |
+
+`ruvi::submit("id")`, `validate`, `reset` and `reset_validation` do it from a store.
 
 In an action, `condition && statement` runs the statement only while the condition holds: `@click="!page.busy && page.save"`. In a `@keydown`, a key that none of its conditions holds for goes on to what is around the element.
 
@@ -177,7 +192,7 @@ What an element is and says is worked out from the page: a box with `@click` is 
 
 | Attribute | Values |
 | --- | --- |
-| `role` | What it is: `button`, `link`, `checkbox`, `switch`, `radio`, `radiogroup`, `tab`, `tablist`, `tabpanel`, `menu`, `menuitem`, `combobox`, `listbox`, `option`, `slider`, `progressbar`, `dialog`, `alertdialog`, `alert`, `status`, `tooltip`, `heading`, `img`, `list`, `listitem`, `tree`, `treeitem`, `table` and its parts. |
+| `role` | What it is: `button`, `link`, `checkbox`, `switch`, `radio`, `radiogroup`, `tab`, `tablist`, `tabpanel`, `menu`, `menuitem`, `combobox`, `listbox`, `option`, `slider`, `progressbar`, `dialog`, `alertdialog`, `alert`, `status`, `tooltip`, `heading`, `img`, `list`, `listitem`, `tree`, `treeitem`, `table` and its parts, `form`. |
 | `aria-label` | Its name, over the text in it. |
 | `aria-checked`, `aria-selected`, `aria-expanded` | True or false, usually bound: `:aria-checked="on"`. |
 | `aria-valuenow`, `aria-valuemin`, `aria-valuemax` | The numbers of a slider or a progress bar. |
@@ -187,6 +202,17 @@ What an element is and says is worked out from the page: a box with `@click` is 
 | `aria-hidden` | It and what is in it are left out. |
 
 The [guide](guide.md#screen-readers) has an example.
+
+## Lists in expressions
+
+| | |
+| --- | --- |
+| `page.todos.len` | How many items. |
+| `count(page.todos, 'done')` | For how many of them a bool field is true. |
+| `find(page.people, 'id', page.picked, 'name')` | The `name` of the first whose `id` is that; empty if there is none. |
+| `join(page.people, 'invited', 'name')` | The names of those that are invited, with commas. |
+
+In a component that takes any list, `pub options: Vec<_>`, a prop can name a field: `o[option_label]` is the field of `o` that `option_label` says. `o.caption ?? ''` is `''` if the items have no `caption`. Both are settled when the app is built, so the name can't follow state.
 
 ## Text
 
@@ -209,6 +235,7 @@ In a `<style>`; [Your look](theming.md) explains them.
 | `<theme mode>` | `dark` (the default), `light`, or `auto`: the system's. Once in an app. |
 | `<font name src>` | A `.ttf` or `.otf` file for `sans` (all text) or `mono` (`font-mono`), put in the binary. One per weight. |
 | `<defaults for="notify" position="top">` | Props of every `<notify>` that doesn't give them. |
+| `<defaults for="words" cancel="Abbrechen">` | [What the kit says](theming.md#the-kits-words) by itself. |
 
 | Where a color goes | |
 | --- | --- |
@@ -216,6 +243,7 @@ In a `<style>`; [Your look](theming.md) explains them.
 | `light-dark(a, b)` | `a` in light mode, `b` in dark mode. |
 | `dark:bg-line`, `light:text-faint` | A utility for one mode, for colors: background, text, border, shadow, ripple; before or after `hover:` and `press:`. It wins over the same utility without a mode. |
 | `is_dark()` | In an expression: whether the app is dark now. |
+| `word('cancel')`, `part('a\|b', 1)` | A word of the kit, and a part of a list. |
 
 | `ruvi::theme` | |
 | --- | --- |

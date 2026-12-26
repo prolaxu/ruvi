@@ -18,6 +18,8 @@ Each `<btn-option>` has the same `v-model`, a `String`. The one whose `value` it
 
 `<btn-toggle>` passes what is set on it to its options too. With `clearable`, a click on the picked one gives it up, and the field is empty. With `readonly` it can't be changed, but isn't grayed out.
 
+Its options can come from a list of your store: `<btn-toggle v-model="page.unit" :options="page.units" />`. The items have a `value` and a `label`, or `option-value` and `option-label` name them.
+
 [Example: Looks](../../site/live/demos/buttons/btn-toggle-looks.rui)
 
 ## API

@@ -26,8 +26,12 @@ pub struct Props {
     /// Text after the number, like `kg`.
     #[ruvi(default = "")]
     pub suffix: String,
-    /// Something is wrong: a red border.
+    /// Help, under the field.
+    pub hint: Option<String>,
+    /// Something is wrong: red, with `error_message` instead of the hint.
     pub error: bool,
+    /// What is wrong, under the field.
+    pub error_message: Option<String>,
     /// Less tall.
     pub dense: bool,
     /// Only shows it: it can be copied, not changed.
@@ -56,27 +60,35 @@ impl RuviNumber {
 </rscript>
 
 <template>
-    <row role="group" :aria-label="label" class="w-fit gap-2 items-center" :opacity="disable ? 0.5 : 1"
+    <row role="group" :aria-label="label" class="w-fit gap-2 items-center" :class="{ 'items-start': hint.is_some() || error_message.is_some() }" :opacity="disable ? 0.5 : 1"
          @keydown.down="!readonly && read(model, min, max); !readonly && model = clamp(snap(value - step, step, value), min, max); !readonly && typed != '' && typed = '' + model"
          @keydown.up="!readonly && read(model, min, max); !readonly && model = clamp(snap(value + step, step, value), min, max); !readonly && typed != '' && typed = '' + model">
-        <text v-if="label != ''" class="text-sm text-muted">{{ label }}</text>
-        <row class="w-fit rounded-[10] border border-line bg-surface-2 items-center" :class="{ 'border-negative': error }">
-            <box class="pressable w-9 h-9 justify-center items-center rounded-[10] hover:bg-wash/5 press:scale-95" :class="{ 'w-7 h-7': dense }"
-                 :disabled="disable || readonly" aria-label="Decrease" @click="model = clamp(snap(model - step, step, model), min, max)">
-                <text class="text-base" :color="model > min && !readonly ? $text : $faint">−</text>
-            </box>
-            <text v-if="prefix != ''" class="text-sm text-muted whitespace-nowrap">{{ prefix }}</text>
-            <box v-model="typed" accept="number" class="w-fit min-w-12 px-1 h-9 justify-center items-center" :class="{ 'h-7 min-w-9': dense }"
-                 :aria-label="label" :aria-invalid="error" :readonly="readonly" :disabled="disable"
-                 @focus="typed = '' + model" @submit="read(model, min, max); model = value; typed = '' + model"
-                 @blur="read(model, min, max); model = value; typed = ''">
-                <text class="text-sm font-semibold text-text whitespace-nowrap">{{ focused ? typed : '' + model }}</text>
-            </box>
-            <text v-if="suffix != ''" class="text-sm text-muted whitespace-nowrap">{{ suffix }}</text>
-            <box class="pressable w-9 h-9 justify-center items-center rounded-[10] hover:bg-wash/5 press:scale-95" :class="{ 'w-7 h-7': dense }"
-                 :disabled="disable || readonly" aria-label="Increase" @click="model = clamp(snap(model + step, step, model), min, max)">
-                <text class="text-base" :color="model < max && !readonly ? $text : $faint">+</text>
-            </box>
-        </row>
+        <col v-if="label != ''" class="w-fit justify-center" :class="{ 'h-9': hint.is_some() || error_message.is_some(), 'h-7': dense && (hint.is_some() || error_message.is_some()) }">
+            <text class="text-sm text-muted">{{ label }}</text>
+        </col>
+        <col class="w-fit">
+            <row class="w-fit rounded-[10] border border-line bg-surface-2 items-center" :class="{ 'border-negative': error }">
+                <box class="pressable w-9 h-9 justify-center items-center rounded-[10] hover:bg-wash/5 press:scale-95" :class="{ 'w-7 h-7': dense }"
+                     :disabled="disable || readonly" :aria-label="word('decrease')" @click="model = clamp(snap(model - step, step, model), min, max)">
+                    <text class="text-base" :color="model > min && !readonly ? $text : $faint">−</text>
+                </box>
+                <text v-if="prefix != ''" class="text-sm text-muted whitespace-nowrap">{{ prefix }}</text>
+                <box v-model="typed" accept="number" class="w-fit min-w-12 px-1 h-9 justify-center items-center" :class="{ 'h-7 min-w-9': dense }"
+                     :aria-label="label" :aria-invalid="error" :aria-description="error && error_message != '' ? error_message : hint" :readonly="readonly" :disabled="disable"
+                     @focus="typed = '' + model" @submit="read(model, min, max); model = value; typed = '' + model"
+                     @blur="read(model, min, max); model = value; typed = ''">
+                    <text class="text-sm font-semibold text-text whitespace-nowrap">{{ focused ? typed : '' + model }}</text>
+                </box>
+                <text v-if="suffix != ''" class="text-sm text-muted whitespace-nowrap">{{ suffix }}</text>
+                <box class="pressable w-9 h-9 justify-center items-center rounded-[10] hover:bg-wash/5 press:scale-95" :class="{ 'w-7 h-7': dense }"
+                     :disabled="disable || readonly" :aria-label="word('increase')" @click="model = clamp(snap(model + step, step, model), min, max)">
+                    <text class="text-base" :color="model < max && !readonly ? $text : $faint">+</text>
+                </box>
+            </row>
+            <col v-if="hint.is_some() || error_message.is_some()" class="w-fit pt-1 min-h-5" aria-hidden="true">
+                <text v-if="error && error_message != ''" class="text-xs text-negative">{{ error_message }}</text>
+                <text v-else class="text-xs text-faint">{{ hint }}</text>
+            </col>
+        </col>
     </row>
 </template>

@@ -14,6 +14,19 @@ pub struct Page {
     pub cleared: u32,
     #[ruvi(max = 30)]
     pub many: Vec<Many>,
+    pub city: String,
+    #[ruvi(max = 5)]
+    pub cities: Vec<City>,
+    pub changed: u32,
+}
+
+#[derive(ruvi::Item)]
+pub struct City {
+    pub id: u32,
+    pub name: String,
+    pub caption: String,
+    pub shut: bool,
+    pub seen: bool,
 }
 
 #[derive(ruvi::Item)]
@@ -23,6 +36,14 @@ pub struct Many {
 
 impl Page {
     pub fn init(&mut self) {
+        let city = |id, name: &str, shut| City {
+            id,
+            name: name.into(),
+            caption: format!("No. {id}"),
+            shut,
+            seen: false,
+        };
+        self.cities = vec![city(1, "Rome", false), city(2, "Oslo", true), city(3, "Lima", false)];
         self.many = (0..30).map(|n| Many { name: format!("n{n}") }).collect();
     }
 }
@@ -36,6 +57,8 @@ impl Page {
         </select>
         <select v-model="page.size" display="Shown" />
         <select v-model="page.off" label="Off" disable><text>Opened</text></select>
+        <select v-model="page.city" label="City" :options="page.cities" option-value="id" option-label="name" option-disable="shut" @change="page.changed += 1" />
+        <select label="Seen" multiple clearable :options="page.cities" option-label="name" option-picked="seen" placeholder="None yet" @change="page.changed += 1" @clear="page.cleared += 1" />
         <col v-if="page.more" class="gap-4">
             <select v-model="page.pick" label="Pick" placeholder="Nothing" hint="One of two" :error="page.bad" error-message="Not that" clearable color="negative" max-height="100" @clear="page.cleared += 1">
                 <template #prepend><icon name="home" /></template>

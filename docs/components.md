@@ -30,6 +30,7 @@ Each has a page with examples. On [the website](https://prolaxu.github.io/ruvi/d
 
 <div class="catalog">
 
+- [Form](components/form.md) Fields that are checked together.
 - [Input](components/input.md) A line of text.
 - [Textarea](components/textarea.md) Several lines of text.
 - [Number input](components/number-input.md) A number, with − and +.
@@ -38,6 +39,7 @@ Each has a page with examples. On [the website](https://prolaxu.github.io/ruvi/d
 - [Select](components/select.md) One from a list that opens.
 - [Checkbox](components/checkbox.md) On or off, in a form.
 - [Radio](components/radio.md) One of a few, all in sight.
+- [Option group](components/option-group.md) Radio buttons or checkboxes from a list.
 - [Toggle](components/toggle.md) A switch that works at once.
 - [Rating](components/rating.md) Up to five stars.
 - [Slider](components/slider.md) A number, by dragging.

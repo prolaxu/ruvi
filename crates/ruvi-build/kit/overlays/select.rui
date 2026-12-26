@@ -1,18 +1,38 @@
 <!-- Pick one value from a list: <select v-model="ui.size" label="Size">
      <select-option v-model="ui.size" value="s" label="Small"/>...</select>.
-     `display` is what the closed field shows (by default the value). Enter,
+     Or from a list of the store: <select v-model="ui.size" :options="ui.sizes"/>.
+     `display` is what the closed field shows (by default the option's label,
+     or the value). Enter,
      Space, Up and Down open it; in the list also Home, End and the first
      letters of an option move. The slots prepend and append put something in
      front of and after what is picked. -->
 <import src="ruvi:theme" />
 <import src="ruvi:kit/overlays/menu" />
+<import src="ruvi:kit/overlays/select-option" />
 <import src="ruvi:kit/inputs/field-frame" />
 
 <rscript>
 #[derive(ruvi::Props)]
 pub struct Props {
-    /// The value picked.
+    /// The value picked. Not with `multiple` and `options`.
+    #[ruvi(default = "")]
     pub model: String,
+    /// What there is to pick, a list of the store, instead of options written
+    /// inside. Its items have a `value` and a `label`, and may have a
+    /// `caption` and a bool `disable`.
+    pub options: Option<Vec<_>>,
+    /// The field of an option that is its value. Else `value`.
+    #[ruvi(default = "")]
+    pub option_value: String,
+    /// The field of an option that is its text. Else `label`.
+    #[ruvi(default = "")]
+    pub option_label: String,
+    /// The bool field that grays an option out. Else `disable`, if it has one.
+    #[ruvi(default = "")]
+    pub option_disable: String,
+    /// With `multiple`, the bool field that says whether an option is picked.
+    #[ruvi(default = "picked")]
+    pub option_picked: String,
     /// What it is for, inside the field.
     #[ruvi(default = "")]
     pub label: String,
@@ -22,19 +42,18 @@ pub struct Props {
     /// Shown while nothing is picked.
     #[ruvi(default = "")]
     pub placeholder: String,
-    /// The list stays open for more: give its options `selected` and `@click`.
+    /// The list stays open for more. With `options`, a bool field of each says
+    /// whether it is picked; else give its options `selected` and `@click`.
     pub multiple: bool,
     /// Higher than this, in pixels, the list scrolls.
     #[ruvi(default = 384)]
     pub max_height: f32,
     /// Help, under the field.
-    #[ruvi(default = "")]
-    pub hint: String,
+    pub hint: Option<String>,
     /// Something is wrong: red, with `error_message` instead of the hint.
     pub error: bool,
     /// What is wrong, under the field.
-    #[ruvi(default = "")]
-    pub error_message: String,
+    pub error_message: Option<String>,
     /// Has a button that empties it, while there is something in it.
     pub clearable: bool,
     /// Shows a spinner.
@@ -73,8 +92,10 @@ pub struct Props {
 
 #[derive(ruvi::Emits)]
 pub enum Emits {
-    /// It was emptied with its button.
+    /// It was emptied with its button. With `multiple`, do that here.
     Clear,
+    /// Something was picked from `options`, or given up.
+    Change,
 }
 
 /// Its own state: one copy per use.
@@ -92,17 +113,27 @@ pub struct RuviSelect {
                  :class="{ 'rounded-full': rounded, 'rounded-none': square, 'bg-transparent': outlined || borderless, 'border-0': filled || borderless, 'border-negative': error && !filled && !borderless }"
                  :height="label == '' || dense ? 42 : 52" :bg="bg_color" @click="open = !open" @keydown.down="open = true" @keydown.up="open = true" :disabled="disable || readonly" :opacity="disable ? 0.5 : 1">
                 <field-frame :label="label" :label-color="label_color" :prefix="prefix" :suffix="suffix" :active="open" :color="color" :error="error" :loading="loading" :dense="dense"
-                             :clearable="clearable && model != '' && !readonly && !disable" @clear="model = ''; $emit('clear')">
+                             :clearable="clearable && (model != '' || (multiple && (count(options, option_picked) ?? 0) > 0)) && !readonly && !disable" @clear="model = ''; $emit('clear')">
                     <template #prepend v-if="$slots.prepend"><slot name="prepend" /></template>
                     <template #append v-if="$slots.append"><slot name="append" /></template>
-                    <text v-if="display != '' || model != ''" class="text-sm text-text truncate">{{ display != '' ? display : model }}</text>
+                    <text v-if="display != ''" class="text-sm text-text truncate">{{ display }}</text>
+                    <text v-else-if="multiple && (count(options, option_picked) ?? 0) > 0" class="text-sm text-text truncate">{{ join(options, option_picked, option_label != '' ? option_label : 'label') ?? '' }}</text>
+                    <text v-else-if="model != ''" class="text-sm text-text truncate">{{ (find(options, option_value != '' ? option_value : 'value', model, option_label != '' ? option_label : 'label') ?? '') != '' ? (find(options, option_value != '' ? option_value : 'value', model, option_label != '' ? option_label : 'label') ?? '') : model }}</text>
                     <text v-else class="text-sm text-faint truncate">{{ placeholder }}</text>
                 </field-frame>
                 <icon :name="open ? 'expand_less' : 'expand_more'" class="text-sm text-muted" />
             </row>
-            <menu role="listbox" v-model="open" fit :auto-close="!multiple" :max-height="max_height"><slot /></menu>
+            <menu role="listbox" v-model="open" fit :auto-close="!multiple" :max-height="max_height">
+                <slot />
+                <col v-if="options.is_some() && !multiple" class="gap-0.5">
+                    <select-option v-for="o in options" v-model="model" :value="o[option_value] ?? o.value" :label="o[option_label] ?? o.label" :caption="o.caption ?? ''" :disable="o[option_disable] ?? o.disable ?? false" @update:model="$emit('change')" />
+                </col>
+                <col v-if="options.is_some() && multiple" class="gap-0.5">
+                    <select-option v-for="o in options" :selected="o[option_picked]" :label="o[option_label] ?? o.label" :caption="o.caption ?? ''" :disable="o[option_disable] ?? o.disable ?? false" @click="o[option_picked] = !o[option_picked]; $emit('change')" />
+                </col>
+            </menu>
         </box>
-        <col v-if="hint != '' || error_message != ''" class="px-3.5 pt-1 min-h-5" aria-hidden="true">
+        <col v-if="hint.is_some() || error_message.is_some()" class="px-3.5 pt-1 min-h-5" aria-hidden="true">
             <text v-if="error && error_message != ''" class="text-xs text-negative">{{ error_message }}</text>
             <text v-else class="text-xs text-faint">{{ hint }}</text>
         </col>

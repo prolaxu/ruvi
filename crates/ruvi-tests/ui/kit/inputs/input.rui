@@ -25,6 +25,7 @@ pub struct Page {
     #[ruvi(max = 3)]
     pub rows: Vec<Line>,
     pub looks: Looks,
+    pub masks: Masks,
 }
 
 #[derive(ruvi::Item)]
@@ -38,6 +39,20 @@ pub struct Looks {
     pub b: String,
     pub c: String,
     pub d: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Masks {
+    pub day: String,
+    pub phone: String,
+    pub amount: String,
+    pub code: String,
+    pub shape: String,
+    pub own: String,
+    pub told: String,
+    pub changed: u32,
+    #[ruvi(max = 3)]
+    pub rows: Vec<Line>,
 }
 </rscript>
 
@@ -63,5 +78,14 @@ pub struct Looks {
         <input id="filled" v-model="page.looks.b" label="Filled" filled bg-color="#102030" />
         <input id="standout" v-model="page.looks.c" label="Standout" standout rounded color="info" />
         <input id="borderless" v-model="page.looks.d" label="Borderless" borderless />
+        <input v-model="page.masks.day" label="Day" mask="##/##/####" placeholder="Day first" :error="page.bad"
+               @change="page.masks.changed += 1" clearable />
+        <input v-model="page.masks.phone" label="Phone" mask="phone" fill-mask unmasked-value placeholder="Never" :readonly="page.locked" />
+        <text id="said">{{ masked(page.masks.phone, 'phone') }}</text>
+        <input v-model="page.masks.amount" label="Amount" mask="#.##" fill-mask="0" reverse-fill-mask />
+        <input v-model="page.masks.code" label="Code" :mask="page.masks.shape" :password="page.shown" />
+        <box v-model="page.masks.own" mask="AA ##" fill-mask="·" aria-label="Own" class="border border-line h-8"><text>{{ page.masks.own }}</text></box>
+        <input :model="page.masks.told" @update:model="page.masks.told = $event" label="Told" mask="time" />
+        <input v-for="r in page.masks.rows" v-model="r.text" label="Part" :mask="r.text == '' ? 'S#' : 'S-#'" />
     </col>
 </template>

@@ -351,6 +351,7 @@ impl Gen {
         self.start(ui);
         self.apply(ui);
         self.popups(ui);
+        self.forms(ui);
         for li in 0..ui.lists.len() {
             if self.spans.iter().any(|sp| sp.list == li) {
                 self.fill(ui, li);
@@ -400,6 +401,9 @@ impl Gen {
             self.line("        self.ruvi_follow();");
         }
         self.refresh(ui, "self", "        ");
+        if !ui.checks.is_empty() {
+            self.line("        self.ruvi_checked();");
+        }
         let cmp: Vec<String> = (0..n)
             .map(|i| {
                 let p = self.slot_place(ui, i);
@@ -439,7 +443,12 @@ impl Gen {
         self.image_fn(ui);
         self.aria_fn(ui);
         self.effects_fn(ui);
+        self.form_view(ui);
         self.line("    fn restyle(&mut self) {");
+        if !ui.checks.is_empty() {
+            self.line("        // What they say can be in another language now.");
+            self.line("        self.ruvi_checked();");
+        }
         if !self.fixed(ui).is_empty() {
             self.line("        self.ruvi_start();");
         }

@@ -12,6 +12,7 @@
 //! - `state`: `UiState`, change tracking and filling list rows
 //! - `events`: the keyboard, `@click` and `@drag`
 //! - `view`: the rest of `ruvi::View`
+//! - `form`: forms and the `rules` of fields
 //! - `expr`: Rust for expressions
 //! - `popups`: overlays in the rows of lists
 //! - `rows`: names, numbers and places of list rows
@@ -26,6 +27,7 @@ mod consts;
 mod dev;
 mod events;
 mod expr;
+mod form;
 mod layout;
 mod popups;
 mod rows;

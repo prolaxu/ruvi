@@ -127,31 +127,31 @@ impl RuviColor {
             <col class="w-72 p-4 gap-3 rounded-xl bg-surface-2 border border-line shadow-lift">
                 <row class="gap-3 items-center">
                     <box class="w-[52] h-[52] rounded-lg border border-line" :bg="picked" />
-                    <input v-model="typed" label="Hex" :placeholder="hex(picked)" @change="read_typed" />
+                    <input v-model="typed" :label="word('hex')" :placeholder="hex(picked)" @change="read_typed" />
                 </row>
-                <slider v-model="hue" max="360" label="Hue" />
-                <slider v-model="saturation" label="Saturation" />
-                <slider v-model="brightness" label="Brightness" />
-                <slider v-if="format_model == 'hexa'" v-model="opacity" label="Opacity" />
+                <slider v-model="hue" max="360" :label="word('hue')" />
+                <slider v-model="saturation" :label="word('saturation')" />
+                <slider v-model="brightness" :label="word('brightness')" />
+                <slider v-if="format_model == 'hexa'" v-model="opacity" :label="word('opacity')" />
                 <row class="justify-between">
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#ef4444" aria-label="Red" @click="from = #ef4444; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#f97316" aria-label="Orange" @click="from = #f97316; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#f59e0b" aria-label="Amber" @click="from = #f59e0b; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#22c55e" aria-label="Green" @click="from = #22c55e; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#14b8a6" aria-label="Teal" @click="from = #14b8a6; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#06b6d4" aria-label="Cyan" @click="from = #06b6d4; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#ef4444" :aria-label="word('red')" @click="from = #ef4444; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#f97316" :aria-label="word('orange')" @click="from = #f97316; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#f59e0b" :aria-label="word('amber')" @click="from = #f59e0b; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#22c55e" :aria-label="word('green')" @click="from = #22c55e; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#14b8a6" :aria-label="word('teal')" @click="from = #14b8a6; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#06b6d4" :aria-label="word('cyan')" @click="from = #06b6d4; read()" />
                 </row>
                 <row class="justify-between">
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#3b82f6" aria-label="Blue" @click="from = #3b82f6; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#8b5cf6" aria-label="Violet" @click="from = #8b5cf6; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#ec4899" aria-label="Pink" @click="from = #ec4899; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#64748b" aria-label="Gray" @click="from = #64748b; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#ffffff" aria-label="White" @click="from = #ffffff; read()" />
-                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#000000" aria-label="Black" @click="from = #000000; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#3b82f6" :aria-label="word('blue')" @click="from = #3b82f6; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#8b5cf6" :aria-label="word('violet')" @click="from = #8b5cf6; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#ec4899" :aria-label="word('pink')" @click="from = #ec4899; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#64748b" :aria-label="word('gray')" @click="from = #64748b; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#ffffff" :aria-label="word('white')" @click="from = #ffffff; read()" />
+                    <box class="pressable w-7 h-7 rounded-md border border-line" bg="#000000" :aria-label="word('black')" @click="from = #000000; read()" />
                 </row>
                 <row class="justify-end">
                     <box class="pressable w-fit h-9 px-4 rounded-lg justify-center bg-primary" @click="model = picked; open = false">
-                        <text class="text-sm font-semibold text-on-primary">Set</text>
+                        <text class="text-sm font-semibold text-on-primary">{{ word('set') }}</text>
                     </box>
                 </row>
             </col>

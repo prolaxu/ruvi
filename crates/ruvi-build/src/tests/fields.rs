@@ -49,6 +49,55 @@ fn what_a_text_box_can_be_told() {
 }
 
 #[test]
+fn a_text_box_can_have_a_mask() {
+    let masked = |attrs: &str| {
+        app(&format!(
+            r#"<box v-model="sys.status" {attrs}><text>{{{{ sys.status }}}}</text></box>"#
+        ))
+    };
+    let own = code(&masked(r###"mask="##/##" fill-mask"###));
+    for part in [
+        "::ruvi::mask::__shape(",
+        r###"Borrowed("##/##")"###,
+        r#"Borrowed("_")"#,
+    ] {
+        assert!(own.contains(part), "{part}");
+    }
+    assert!(
+        own.contains("::ruvi::mask::show("),
+        "the text is shown in it"
+    );
+    // An empty one is none, and costs nothing.
+    assert!(!code(&masked(r#"mask="" :fill-mask="''""#)).contains("ruvi::mask"));
+    for (attrs, want) in [
+        (r#"mask="--""#, "the mask '--' has no place to type in"),
+        (r###"mask="\#""###, "has no place to type in"),
+        (
+            r###"mask="##" fill-mask="__""###,
+            "fill-mask is one character",
+        ),
+        (r###"mask="##" multiline"###, "can't be multiline"),
+        (r###"mask="##" accept="number""###, "can't be a number"),
+        (
+            r###"mask="##" caret="sys.at""###,
+            "caret can't follow a box with a mask",
+        ),
+        ("fill-mask", "fill-mask needs a mask"),
+        ("reverse-fill-mask", "reverse-fill-mask needs a mask"),
+        ("unmasked-value", "unmasked-value needs a mask"),
+        (r#":mask="sys.cpu""#, "mask"),
+    ] {
+        let (message, line) = fail(&masked(attrs));
+        assert!(message.contains(want) && line > 0, "{message}");
+    }
+    let (message, _) = fail(&app(r###"<box mask="##" />"###));
+    assert!(
+        message.contains("only applies to a box with v-model"),
+        "{message}"
+    );
+}
+
+#[test]
 fn a_component_can_tell_of_a_change() {
     let part = |name: &str, root: &str| {
         format!(

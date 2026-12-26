@@ -1,0 +1,37 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub name: String,
+    pub email: String,
+    pub german: bool,
+}
+
+const GERMAN: [(&str, &str); 3] = [
+    ("required", "Bitte ausfüllen"),
+    ("min_length", "Mindestens {} Zeichen"),
+    ("email", "Das ist keine E-Mail-Adresse"),
+];
+
+impl Page {
+    pub fn speak(&mut self) {
+        if self.german {
+            ruvi::words::set(GERMAN).expect("words of the kit");
+        } else {
+            ruvi::words::reset();
+        }
+        ruvi::validate("greeting");
+    }
+}
+</rscript>
+
+<template title="Another language" height="300">
+    <col class="p-6 gap-4">
+        <toggle v-model="page.german" label="Deutsch" @update:model="page.speak" />
+        <form id="greeting" greedy no-error-focus>
+            <input v-model="page.name" label="Name" :rules="[required, min_length(3)]" />
+            <input v-model="page.email" label="Email" :rules="[required, email]" />
+        </form>
+    </col>
+</template>

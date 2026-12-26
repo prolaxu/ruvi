@@ -17,7 +17,7 @@
 //! Expressions are parsed and type-checked at build time and compiled to
 //! plain Rust; nothing is interpreted at run time.
 
-use crate::model::VarType;
+use crate::model::{Member, VarType};
 use crate::theme::Palette;
 
 /// What a name in an expression refers to, resolved by the parser.
@@ -27,6 +27,8 @@ pub enum Sym {
     Var(usize),
     /// Number of items in `Ui::lists[i]` (shown items, at most its max).
     ListLen(usize),
+    /// `Ui::lists[i]` itself, for `count`, `find` and `join`.
+    List(usize),
     /// Index into `Ui::getters`.
     Getter(usize),
     /// A field (or, `call`, a `&self` method) of an item of list `list`:
@@ -125,6 +127,9 @@ pub enum Func {
     Mix,
     /// `mask(text)`: a dot per character, for passwords.
     Mask,
+    /// `masked(text, '##/##')`: as a box with that mask shows it. In such a
+    /// box it has the fill character and the two switches too.
+    Masked,
     /// `len(text)`: the number of characters.
     Len,
     Upper,
@@ -136,7 +141,21 @@ pub enum Func {
     Initials,
     /// `letter(text, n)`: the letter with that place, from 0; none is ''.
     Letter,
+    /// `part('Mo|Tu|We', n)`: the part with that place, from 0; none is ''.
+    Part,
     Hex,
+    /// `word('ok')`: what the kit says by itself, in the app's language, with
+    /// the values after it where it has a `{}`.
+    Word(&'static str),
+    /// `count(list, 'done')`: for how many items a bool field is true. The
+    /// arguments are the list and, as text, the code that reads the field.
+    Count,
+    /// `find(list, 'id', value, 'name')`: the last field of the first item
+    /// whose first field is that value; empty without one.
+    Find,
+    /// `join(list, 'done', 'name')`: the last field of each item for which the
+    /// first is true, with commas.
+    Join,
     /// `is_dark()`: whether the app is in its dark mode.
     IsDark,
     /// `'1 ' + color` where the color follows state: a border, and only that.
@@ -164,6 +183,7 @@ const FUNCS: &[(&str, &[VarType], VarType)] = {
         ("alpha", &[Color, F32], Color),
         ("mix", &[Color, Color, F32], Color),
         ("mask", &[String], String),
+        ("masked", &[String, String], String),
         ("len", &[String], F32),
         ("upper", &[String], String),
         ("capitalize", &[String], String),
@@ -173,6 +193,11 @@ const FUNCS: &[(&str, &[VarType], VarType)] = {
         ("letter", &[String, F32], String),
         ("hex", &[Color], String),
         ("is_dark", &[], Bool),
+        ("part", &[String, F32], String),
+        ("word", &[String], String),
+        ("count", &[], F32),
+        ("find", &[], String),
+        ("join", &[], String),
     ]
 };
 
@@ -199,6 +224,10 @@ pub const LIGHT_DARK: &str = "light-dark(";
 pub trait Resolve {
     fn token(&self, name: &str) -> Result<[f32; 4], String>;
     fn path(&self, path: &str) -> Result<(Sym, VarType), String>;
+    /// The list that `path` names, and what its items have.
+    fn list(&self, path: &str) -> Result<(Sym, Vec<Member>), String>;
+    /// Whether `path` is of an item, which doesn't have that.
+    fn lacks(&self, path: &str) -> bool;
     /// Where the colors go that are made of tokens.
     fn palette(&self) -> &Palette;
 }
@@ -610,10 +639,7 @@ impl Parser<'_> {
                     "true" => Ok((Expr::Bool(true), VarType::Bool)),
                     "false" => Ok((Expr::Bool(false), VarType::Bool)),
                     "transparent" => Ok((Expr::Color([0.0; 4]), VarType::Color)),
-                    path => match self.r.path(path) {
-                        Ok((sym, ty)) => Ok((Expr::Ref(sym), ty)),
-                        Err(e) => Err(e),
-                    },
+                    path => self.field(path),
                 }
             }
             _ if self.src[start..].starts_with(ROW) => {
@@ -621,8 +647,7 @@ impl Parser<'_> {
                 let t = take(self, |c| {
                     c.is_ascii_alphanumeric() || c == b'_' || c == b'.'
                 });
-                let (sym, ty) = self.r.path(t)?;
-                Ok((Expr::Ref(sym), ty))
+                self.field(t)
             }
             b'@' => self.err(
                 "'@' is for events (@click=\"...\"); inside a component use a prop by its name",
@@ -632,6 +657,182 @@ impl Parser<'_> {
                 self.err(format!("unexpected '{c}'"))
             }
         }
+    }
+
+    /// `path`, or what `[name]` and `??` after it say: `item[option_label]` is
+    /// the field that a prop names, and none if the name is empty.
+    /// `item.icon ?? ''` is `''` if the items have no such field, which is
+    /// known when the app is built.
+    fn field(&mut self, path: &str) -> Result<Typed, String> {
+        let mut named = None;
+        if self.s.get(self.i) == Some(&b'[') {
+            self.i += 1;
+            let (name, _) = self.ternary()?;
+            let Expr::Str(name) = name.simplify() else {
+                return self.err(format!(
+                    "{path}[...] takes the name of a field, as text that doesn't follow state"
+                ));
+            };
+            if !self.eat("]") {
+                return self.err("missing ']'");
+            }
+            named = Some(name);
+        }
+        let other = self.eat("??");
+        let (path, lacks) = match named {
+            Some(name) if name.is_empty() => {
+                if !other {
+                    return self.err(format!("{path}[''] is no field"));
+                }
+                return self.primary();
+            }
+            // One that is named has to be there.
+            Some(name) => (format!("{path}.{name}"), false),
+            None => (path.to_string(), other && self.r.lacks(path)),
+        };
+        if lacks {
+            return self.primary();
+        }
+        let (sym, ty) = self.r.path(&path)?;
+        if other {
+            self.unused(&format!("'{path}'"), ty)?;
+        }
+        Ok((Expr::Ref(sym), ty))
+    }
+
+    /// What is after a `??` that isn't needed. It may name a field that these
+    /// items don't have.
+    fn unused(&mut self, what: &str, ty: VarType) -> Result<(), String> {
+        let from = self.i;
+        match self.primary() {
+            Ok((_, or)) if or != ty => self.err(format!(
+                "{what} is a {}, and what is after ?? a {}",
+                ty.name(),
+                or.name()
+            )),
+            Ok(_) => Ok(()),
+            Err(_) => {
+                self.i = from;
+                self.skip_value();
+                Ok(())
+            }
+        }
+    }
+
+    /// To after the value that comes next, and the `??` after it.
+    fn skip_value(&mut self) {
+        self.ws();
+        let mut text = false;
+        while let Some(c) = self.s.get(self.i) {
+            match c {
+                b'\'' => text = !text,
+                _ if text => {}
+                b'(' | b'[' => {
+                    self.i += 1;
+                    self.skip_args();
+                    continue;
+                }
+                b'_' | b'.' | b'$' | b'#' | b'-' => {}
+                c if c.is_ascii_alphanumeric() || !c.is_ascii() => {}
+                _ => break,
+            }
+            self.i += 1;
+        }
+        if self.eat("??") {
+            self.skip_value();
+        }
+    }
+
+    /// To after the bracket that ends the arguments this is in.
+    fn skip_args(&mut self) {
+        let (mut depth, mut text) = (1, false);
+        while let Some(c) = self.s.get(self.i).filter(|_| depth > 0) {
+            match c {
+                b'\\' if text => self.i += 1,
+                b'\'' => text = !text,
+                b'(' | b'[' if !text => depth += 1,
+                b')' | b']' if !text => depth -= 1,
+                _ => {}
+            }
+            self.i += 1;
+        }
+    }
+
+    /// `count(list, 'done')`, `find(list, 'id', value, 'name')` and
+    /// `join(list, 'done', 'name')`, after the '('.
+    fn about_list(&mut self, name: &str) -> Result<Typed, String> {
+        self.ws();
+        if self.src[self.i..].starts_with(ROW) {
+            self.i += ROW.len_utf8();
+        }
+        let from = self.i;
+        while self
+            .s
+            .get(self.i)
+            .is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.'))
+        {
+            self.i += 1;
+        }
+        let path = &self.src[from..self.i];
+        let (list, members) = self.r.list(path)?;
+        let mut args = Vec::new();
+        while self.eat(",") {
+            args.push(self.ternary()?);
+        }
+        if !self.eat(")") {
+            return self.err(format!("expected ',' or ')' in {name}(...)"));
+        }
+        // The code that reads a field that holds one of `takes`.
+        let read = |arg: &Typed, takes: &[VarType]| {
+            let Expr::Str(field) = arg.0.clone().simplify() else {
+                return self.err(format!("{name}() takes the names of fields as text"));
+            };
+            let have = |m: &&Member| takes.contains(&m.ty);
+            let Some(m) = members.iter().filter(have).find(|m| m.name == field) else {
+                let names: Vec<&str> = members.iter().filter(have).map(|m| &*m.name).collect();
+                let kind = match takes {
+                    [t] => t.name().to_string(),
+                    _ => "text or number".into(),
+                };
+                return self.err(format!(
+                    "{name}(): the items of '{path}' have no {kind} field '{field}'; they have: {}",
+                    names.join(", ")
+                ));
+            };
+            let call = if m.call { "()" } else { "" };
+            Ok(Expr::Str(match (m.ty, m.access) {
+                (VarType::F32, _) => format!("(o.{field}{call} as f32).to_string()"),
+                (VarType::String, _) => format!("o.{field}{call}.to_string()"),
+                _ => format!("o.{field}{call}"),
+            }))
+        };
+        const SHOWN: &[VarType] = &[VarType::String, VarType::F32];
+        const ON: &[VarType] = &[VarType::Bool];
+        let list = Expr::Ref(list);
+        Ok(match (name, args.as_slice()) {
+            ("count", [on]) => (
+                Expr::Call(Func::Count, vec![list, read(on, ON)?]),
+                VarType::F32,
+            ),
+            ("find", [key, (value, VarType::String | VarType::F32), shown]) => {
+                let (key, shown) = (read(key, SHOWN)?, read(shown, SHOWN)?);
+                (
+                    Expr::Call(Func::Find, vec![list, key, value.clone(), shown]),
+                    VarType::String,
+                )
+            }
+            ("join", [on, shown]) => (
+                Expr::Call(Func::Join, vec![list, read(on, ON)?, read(shown, SHOWN)?]),
+                VarType::String,
+            ),
+            _ => {
+                return self.err(match name {
+                    "count" => "write count(page.todos, 'done')",
+                    "find" => "write find(page.people, 'id', page.picked, 'name')",
+                    _ => "write join(page.people, 'invited', 'name')",
+                })
+            }
+        })
     }
 
     /// `name(args)`, with the '(' next.
@@ -644,6 +845,20 @@ impl Parser<'_> {
             ));
         };
         self.i += 1;
+        if matches!(name, "count" | "find" | "join") {
+            let from = self.i;
+            let found = self.about_list(name);
+            if found.is_err() {
+                self.i = from;
+                self.skip_args();
+            }
+            // As after a field: known when the app is built.
+            return match (found, self.eat("??")) {
+                (Err(_), true) => self.primary(),
+                (Ok(e), true) => self.unused(&format!("{name}()"), e.1).map(|_| e),
+                (found, false) => found,
+            };
+        }
         let mut args = Vec::new();
         if !self.eat(")") {
             loop {
@@ -655,6 +870,9 @@ impl Parser<'_> {
                     return self.err(format!("expected ',' or ')' in {name}(...)"));
                 }
             }
+        }
+        if name == "word" {
+            return self.word(args);
         }
         if args.len() != params.len() {
             return self.err(format!(
@@ -699,6 +917,7 @@ impl Parser<'_> {
             "snap" => Func::Snap,
             "alpha" => Func::Alpha,
             "mask" => Func::Mask,
+            "masked" => Func::Masked,
             "len" => Func::Len,
             "upper" => Func::Upper,
             "lower" => Func::Lower,
@@ -707,6 +926,7 @@ impl Parser<'_> {
             "letter" => Func::Letter,
             "hex" => Func::Hex,
             "is_dark" => Func::IsDark,
+            "part" => Func::Part,
             _ => Func::Mix,
         };
         if func == Func::Mix {
@@ -718,6 +938,32 @@ impl Parser<'_> {
             }
         }
         Ok((Expr::Call(func, args), ret))
+    }
+
+    /// `word('min_length', 3)`.
+    fn word(&self, args: Vec<Typed>) -> Result<Typed, String> {
+        let mut args = args.into_iter();
+        let Some((Expr::Str(name), _)) = args.next().map(|(e, t)| (e.simplify(), t)) else {
+            return self.err("word() takes the name of a word, like word('cancel')");
+        };
+        let Some(&(name, holes)) = crate::words::WORDS.iter().find(|w| w.0 == name) else {
+            let hint = crate::utility::hint(&name, crate::words::WORDS.iter().map(|w| w.0));
+            return self.err(format!("the kit has no word '{name}'{hint}"));
+        };
+        let mut values = Vec::new();
+        for (e, t) in args {
+            if !matches!(t, VarType::F32 | VarType::String) {
+                return self.err(format!("a {} can't be in a word", t.name()));
+            }
+            values.push(e);
+        }
+        if values.len() != holes {
+            return self.err(format!(
+                "the word '{name}' takes {holes} values after its name, not {}",
+                values.len()
+            ));
+        }
+        Ok((Expr::Call(Func::Word(name), values), VarType::String))
     }
 
     /// `match x { a | b: v, ..., _: w }`, after the word `match`.
@@ -855,6 +1101,12 @@ impl Expr {
                 ),
                 _ => return None,
             },
+            Expr::Call(Func::Part, args) => match (args[0].fold()?, args[1].fold()?) {
+                (Expr::Str(s), Expr::Num(n)) => {
+                    Expr::Str(s.split('|').nth(n as usize).unwrap_or_default().into())
+                }
+                _ => return None,
+            },
             Expr::Call(Func::Mix, args) => {
                 match (args[0].fold()?, args[1].fold()?, args[2].fold()?) {
                     (Expr::Color(a), Expr::Color(b), Expr::Num(t)) => {
@@ -952,6 +1204,33 @@ impl Expr {
         })
     }
 
+    /// Puts `with(value)` where this text shows `value`: not where it is only
+    /// compared or counted.
+    pub fn show_as(&mut self, value: &Expr, with: &dyn Fn(Expr) -> Expr) {
+        if self == value {
+            *self = with(value.clone());
+            return;
+        }
+        match self {
+            Expr::If(_, a, b) => {
+                a.show_as(value, with);
+                b.show_as(value, with);
+            }
+            Expr::Bin(BinOp::Add, a, b) => {
+                a.show_as(value, with);
+                b.show_as(value, with);
+            }
+            Expr::Match(_, arms, rest) => {
+                arms.iter_mut().for_each(|a| a.1.show_as(value, with));
+                rest.show_as(value, with);
+            }
+            Expr::Call(Func::Mask | Func::Upper | Func::Lower, args) => {
+                args.iter_mut().for_each(|a| a.show_as(value, with));
+            }
+            _ => {}
+        }
+    }
+
     /// Calls `f` for every symbol this expression reads.
     pub fn each_sym(&self, f: &mut dyn FnMut(&Sym)) {
         match self {
@@ -1031,6 +1310,29 @@ impl Expr {
                 a.rust(sym),
                 b.rust(sym)
             ),
+            Expr::Call(func @ (Func::Count | Func::Find | Func::Join), args) => {
+                let list = args[0].rust(sym);
+                let read = |k: usize| match &args[k] {
+                    Expr::Str(code) => code.as_str(),
+                    _ => unreachable!("made by `about_list`"),
+                };
+                match func {
+                    Func::Count => {
+                        format!("({list}.iter().filter(|o| {}).count() as f32)", read(1))
+                    }
+                    Func::Find => format!(
+                        "{OWNED}({{ let ruvi_v = ({}).to_string(); {list}.iter().find(|o| {} == ruvi_v).map(|o| {}).unwrap_or_default() }})",
+                        args[2].rust(sym),
+                        read(1),
+                        read(3)
+                    ),
+                    _ => format!(
+                        "{OWNED}({list}.iter().filter(|o| {}).map(|o| {}).collect::<::std::vec::Vec<_>>().join(\", \"))",
+                        read(1),
+                        read(2)
+                    ),
+                }
+            }
             Expr::Call(func, args) => {
                 let a: Vec<String> = args.iter().map(|a| a.rust(sym)).collect();
                 match func {
@@ -1063,12 +1365,36 @@ impl Expr {
                         "{OWNED}(\"\\u{{2022}}\".repeat(({}).chars().count()))",
                         a[0]
                     ),
+                    Func::Masked => {
+                        let or = |k: usize, d: &'static str| a.get(k).map_or(d, |a| a.as_str());
+                        format!(
+                            "{OWNED}(::ruvi::mask::show(&{}, &{}, &{}, {}, {}))",
+                            a[0],
+                            a[1],
+                            or(2, "\"\""),
+                            or(3, "false"),
+                            or(4, "false")
+                        )
+                    }
                     Func::Len => format!("(({}).chars().count() as f32)", a[0]),
                     Func::Upper => format!("{OWNED}(({}).to_uppercase())", a[0]),
                     Func::Lower => format!("{OWNED}(({}).to_lowercase())", a[0]),
                     Func::Trim => format!("{OWNED}(({}).trim().to_string())", a[0]),
                     Func::Border => unreachable!("borders are split into width and color"),
                     Func::IsDark => "::ruvi::theme::is_dark()".into(),
+                    Func::Word(name) if a.is_empty() => format!("::ruvi::words::word({name:?})"),
+                    Func::Word(name) => {
+                        let values: Vec<String> = a.iter().map(|a| format!("&{a}")).collect();
+                        format!(
+                            "{OWNED}(::ruvi::words::with({name:?}, &[{}]))",
+                            values.join(", ")
+                        )
+                    }
+                    Func::Count | Func::Find | Func::Join => unreachable!("written above"),
+                    Func::Part => format!(
+                        "{OWNED}(({}).split('|').nth(({}) as usize).map(String::from).unwrap_or_default())",
+                        a[0], a[1]
+                    ),
                     Func::Hex => format!("{OWNED}(::ruvi::color::to_hex({}))", a[0]),
                     Func::Capitalize => {
                         format!("{OWNED}(::ruvi::fmt::capitalize(&{}))", a[0])

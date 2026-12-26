@@ -21,6 +21,7 @@
 
 # Inputs
 
+- [Form](components/form.md)
 - [Input](components/input.md)
 - [Textarea](components/textarea.md)
 - [Number input](components/number-input.md)
@@ -29,6 +30,7 @@
 - [Select](components/select.md)
 - [Checkbox](components/checkbox.md)
 - [Radio](components/radio.md)
+- [Option group](components/option-group.md)
 - [Toggle](components/toggle.md)
 - [Rating](components/rating.md)
 - [Slider](components/slider.md)

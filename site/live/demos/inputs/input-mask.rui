@@ -1,0 +1,21 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub day: String,
+    pub phone: String,
+    pub plate: String,
+    pub amount: String,
+}
+</rscript>
+
+<template title="Masks" height="400">
+    <col class="p-6 gap-3">
+        <input v-model="page.day" label="Day" mask="date" fill-mask :rules="[pattern('####-##-##')]" lazy-rules />
+        <input v-model="page.phone" label="Phone" mask="phone" fill-mask unmasked-value />
+        <input v-model="page.plate" label="Number plate" mask="AA-## XXX" placeholder="BE-12 AB3" />
+        <input v-model="page.amount" label="Amount" mask="#.##" fill-mask="0" reverse-fill-mask suffix="€" />
+        <text class="text-sm text-muted">In the store: {{ page.day }} {{ page.phone }} {{ page.plate }} {{ page.amount }}</text>
+    </col>
+</template>

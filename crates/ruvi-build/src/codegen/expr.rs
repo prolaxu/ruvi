@@ -60,6 +60,7 @@ impl Gen {
                 // say how many it doesn't show.
                 format!("({}.len() as f32)", self.list_in(*l, base, at))
             }
+            Sym::List(l) => self.list_in(*l, base, at),
             Sym::Getter(g) => {
                 let g = &self.getters[*g];
                 read(

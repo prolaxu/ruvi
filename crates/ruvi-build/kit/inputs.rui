@@ -1,6 +1,7 @@
-<!-- ruvi:kit/inputs: text fields, checkbox, toggle, radio, number, date, time, color-picker, search and rating. Part of ruvi:kit; import it alone with
+<!-- ruvi:kit/inputs: text fields, checkbox, toggle, radio, number, date, time, color-picker, search and rating, and the form around them. Part of ruvi:kit; import it alone with
      <import src="ruvi:kit/inputs"/>. -->
 <import src="ruvi:theme" />
+<import src="ruvi:kit/inputs/form" />
 <import src="ruvi:kit/inputs/input" />
 <import src="ruvi:kit/inputs/textarea" />
 <import src="ruvi:kit/inputs/field" />
@@ -8,6 +9,7 @@
 <import src="ruvi:kit/inputs/checkbox" />
 <import src="ruvi:kit/inputs/toggle" />
 <import src="ruvi:kit/inputs/radio" />
+<import src="ruvi:kit/inputs/option-group" />
 <import src="ruvi:kit/inputs/number-input" />
 <import src="ruvi:kit/inputs/search" />
 <import src="ruvi:kit/inputs/rating" />

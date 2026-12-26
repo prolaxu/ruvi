@@ -33,7 +33,7 @@ Debug builds leave out most debug info, to keep them small: each test program ho
 
 - `.cargo/config.toml` allows four compilers at once, so there is memory left for everything else. With 32 GB or more, set `CARGO_BUILD_JOBS=16`; with 8 GB, `CARGO_BUILD_JOBS=2`.
 - `nice -n 19 cargo build` only takes the processor time nobody else wants.
-- Without `-p` or `--workspace`, cargo leaves out the bigger examples and what only they need. Name what you work on: `cargo test -p ruvi-tests kit::buttons`.
+- Without `-p` or `--workspace`, cargo leaves out the bigger examples and what only they need. Name what you work on: `cargo test -p ruvi-tests --test components buttons`.
 - `--workspace` compiles the biggest packages at the same time and can take over 5 GB of memory. With 16 GB or less, test them one after another: `ruvi-tests`, `ruvi-live`, `ruvi-cli`, `mission-control`, then the others.
 - `target/` only ever grows. When it is over 20 GB, `cargo clean` it; the next build takes a few minutes.
 

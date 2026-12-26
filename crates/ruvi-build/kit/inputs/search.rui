@@ -10,8 +10,7 @@ pub struct Props {
     /// The text.
     pub model: String,
     /// Shown while it is empty.
-    #[ruvi(default = "Search")]
-    pub placeholder: String,
+    pub placeholder: Option<String>,
     /// Shows a spinner.
     pub loading: bool,
     /// The most characters it takes; 0 for any number.
@@ -60,7 +59,7 @@ pub enum Emits {
             <template #append v-if="$slots.append"><slot name="append" /></template>
             <row class="items-center">
                 <text class="text-sm whitespace-nowrap" :color="standout && focused ? $on-primary : $text">{{ model }}</text>
-                <text class="text-sm text-faint whitespace-nowrap" v-if="model == ''">{{ placeholder }}</text>
+                <text class="text-sm text-faint whitespace-nowrap" v-if="model == ''">{{ placeholder.is_some() ? placeholder : word('search') }}</text>
             </row>
         </field-frame>
     </box>

@@ -17,6 +17,8 @@ struct Asks {
     focus: Option<(String, bool)>,
     reveal: Option<Reveal>,
     scroll: Option<Where>,
+    forms: Vec<(String, FormAsk)>,
+    control: Option<usize>,
 }
 
 /// A `<scroll>` by its `id`, or the one around what was clicked, and how far
@@ -95,6 +97,56 @@ pub fn scroll_to(id: impl Into<String>, y: f32) {
 /// a `@click` only.
 pub fn scroll_around(y: f32) {
     ASKS.with_borrow_mut(|a| a.scroll = Some((None, y)));
+}
+
+/// What a form is asked to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FormAsk {
+    /// Runs its `@submit`, if all in it is right.
+    Submit,
+    /// Shows what is wrong in it.
+    Validate,
+    /// Runs its `@reset`, and shows nothing as wrong.
+    Reset,
+    /// Only the second of these.
+    ResetValidation,
+}
+
+fn ask_form(id: impl Into<String>, ask: FormAsk) {
+    ASKS.with_borrow_mut(|a| a.forms.push((id.into(), ask)));
+}
+
+/// Submits the `<form>` with this `id`, as its submit button does: it runs
+/// `@submit` if all in it is right, or shows what is wrong. In a list's rows
+/// the third one is `"form[2]"`. Call it in an action, on the UI's thread; it
+/// happens right after it.
+pub fn submit(id: impl Into<String>) {
+    ask_form(id, FormAsk::Submit);
+}
+
+/// Shows what is wrong in the `<form>` with this `id`, and tells its
+/// `@validation-success` or `@validation-error`. Call it like [`submit`].
+pub fn validate(id: impl Into<String>) {
+    ask_form(id, FormAsk::Validate);
+}
+
+/// Resets the `<form>` with this `id`, as its reset button does: it runs
+/// `@reset`, which empties the fields, and shows nothing as wrong. Call it
+/// like [`submit`].
+pub fn reset(id: impl Into<String>) {
+    ask_form(id, FormAsk::Reset);
+}
+
+/// Shows nothing in the `<form>` with this `id` as wrong, until it is changed
+/// or validated again. Call it like [`submit`].
+pub fn reset_validation(id: impl Into<String>) {
+    ask_form(id, FormAsk::ResetValidation);
+}
+
+/// Gives the keyboard to the control that is box `index`.
+#[doc(hidden)]
+pub fn __focus_box(index: usize) {
+    ASKS.with_borrow_mut(|a| a.control = Some(index));
 }
 
 /// Ends the app and closes all its windows, like [`crate::Control::exit`]: for
@@ -271,6 +323,14 @@ pub(crate) fn take_preloads() -> Vec<String> {
 
 pub(crate) fn take_focus() -> Option<(String, bool)> {
     ASKS.with_borrow_mut(|a| a.focus.take())
+}
+
+pub(crate) fn take_forms() -> Vec<(String, FormAsk)> {
+    ASKS.with_borrow_mut(|a| std::mem::take(&mut a.forms))
+}
+
+pub(crate) fn take_control() -> Option<usize> {
+    ASKS.with_borrow_mut(|a| a.control.take())
 }
 
 pub(crate) fn take_scroll() -> Option<Where> {

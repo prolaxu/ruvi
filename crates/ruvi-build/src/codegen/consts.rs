@@ -74,6 +74,19 @@ impl Gen {
             ));
         }
         self.line("    ],");
+        self.line(match (&ui.icon_font, ui.icons.is_empty()) {
+            (_, true) => "    icons: &[],".into(),
+            (Some(path), _) => format!(
+                "    icons: include_bytes!({:?}),",
+                path.display().to_string()
+            ),
+            (None, _) => "    icons: ::ruvi::theme::ALL_ICONS,".into(),
+        });
+        self.line("    words: &[");
+        for (name, text) in &ui.words {
+            self.line(format!("        ({name:?}, {text:?}),"));
+        }
+        self.line("    ],");
         self.line("};");
         self.line("");
     }

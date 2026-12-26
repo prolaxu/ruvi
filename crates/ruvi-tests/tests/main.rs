@@ -1,6 +1,5 @@
-//! Every page in `ui/`, driven through ruvi's engine: a module per feature,
-//! and `kit` for the components. One program, because each holds all of ruvi:
-//! `cargo test -p ruvi-tests kit::buttons` runs a part of it.
+//! Every page in `ui/` but the kit's, driven through ruvi's engine: a module
+//! per feature. `cargo test -p ruvi-tests --test pages scrolling` runs a part.
 
 mod app;
 mod background;
@@ -15,12 +14,12 @@ mod effects;
 mod events;
 mod fields;
 mod flow;
+mod forms;
 mod frames;
 mod free;
 mod grid;
 mod keyed;
 mod keys;
-mod kit;
 mod layers;
 mod models;
 mod narrow;

@@ -7,12 +7,16 @@ rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 publish = false
-# One test program, not one per file: tests/main.rs.
+# Two test programs, not one per file, because each holds all of ruvi.
 autotests = false
 
 [[test]]
 name = "pages"
 path = "tests/main.rs"
+
+[[test]]
+name = "components"
+path = "tests/components.rs"
 
 [dev-dependencies]
 ruvi.workspace = true

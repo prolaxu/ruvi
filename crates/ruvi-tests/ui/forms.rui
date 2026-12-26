@@ -1,0 +1,155 @@
+<import src="ruvi:kit/inputs" />
+<import src="ruvi:kit/overlays" />
+<import src="ruvi:kit/buttons/btn" />
+<import src="parts/name-field.rui" />
+
+<style>
+    <defaults for="words" min="Mindestens {}" email="Keine E-Mail-Adresse" />
+</style>
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Guest {
+    pub name: String,
+    pub mail: String,
+    pub phone: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Tag {
+    pub text: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Team {
+    pub name: String,
+    #[ruvi(max = 3)]
+    pub tags: Vec<Tag>,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub note: String,
+    #[ruvi(default = 5)]
+    pub seats: f32,
+    pub day: String,
+    pub at: String,
+    pub size: String,
+    pub city: String,
+    pub nick: String,
+    pub more: bool,
+    pub extra: String,
+    pub off: bool,
+    pub locked: String,
+    pub looked: u32,
+    pub sent: String,
+    pub open: bool,
+    pub title: String,
+    #[ruvi(max = 4)]
+    pub guests: Vec<Guest>,
+    #[ruvi(max = 3)]
+    pub teams: Vec<Team>,
+    pub editing: i32,
+    pub asked: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let guest = |name: &str| Guest {
+            name: name.into(),
+            ..Default::default()
+        };
+        self.guests = vec![guest("Ada"), guest(""), guest("Grace")];
+        let team = |name: &str, tags: &[&str]| Team {
+            name: name.into(),
+            tags: tags.iter().map(|t| Tag { text: t.to_string() }).collect(),
+        };
+        self.teams = vec![team("Red", &["a", "b"]), team("Blue", &["", "c"])];
+        self.editing = -1;
+    }
+
+    pub fn all(&mut self) {
+        self.sent += "all ";
+    }
+
+    pub fn save(&mut self, i: usize) {
+        self.sent += &format!("{} ", self.guests[i].name);
+    }
+
+    pub fn save_team(&mut self, i: usize) {
+        self.sent += &format!("team {i} ");
+    }
+
+    pub fn close(&mut self) {
+        self.sent += "dialog ";
+        self.open = false;
+    }
+
+    pub fn second(&mut self) {
+        ruvi::submit("guest[1]");
+    }
+
+    pub fn french(&mut self) {
+        let words = [("required", "À remplir"), ("cancel", "Annuler")];
+        ruvi::words::set(words).expect("words");
+    }
+
+    pub fn drop_last(&mut self) {
+        self.guests.pop();
+    }
+}
+</rscript>
+
+<template title="Forms" width="1000" height="1600">
+    <box class="p-4 gap-6 lg:flex-row lg:items-start">
+        <form id="all" class="lg:flex-1" greedy @submit="page.all">
+            <textarea v-model="page.note" label="Note" :rules="[required, max_length(9)]" />
+            <number-input v-model="page.seats" label="Seats" max="50" :rules="[min(2)]" />
+            <date v-model="page.day" label="Day" :rules="[required]" />
+            <time v-model="page.at" label="At" :rules="[required]" />
+            <select v-model="page.size" label="Size" :rules="[required]">
+                <select-option v-model="page.size" value="s" label="Small" />
+            </select>
+            <autocomplete v-model="page.city" label="City" :rules="[required]">
+                <select-option v-model="page.city" value="Rome" label="Rome" />
+            </autocomplete>
+            <name-field v-model="page.nick" label="Nick" :rules="[page.nick == 'x' ? 'Not x' : '']" />
+            <input v-if="page.more" v-model="page.extra" label="Extra" :rules="[required]" />
+            <input v-model="page.locked" label="Locked" :disable="page.off" :rules="[required]" />
+            <input v-model="page.title" label="Search" @submit="page.looked += 1" />
+            <btn type="submit" label="Send all" />
+            <btn label="Open" @click="page.open = true" />
+        </form>
+        <col class="lg:flex-1 gap-4">
+            <form v-for="(g, i) in page.guests" id="guest" @submit="page.save(i)">
+                <input v-model="g.name" label="Guest" :rules="[required]" />
+                <input v-model="g.mail" label="Mail" :rules="[email, g.mail == g.name && g.name != '' ? 'The name again' : '']" />
+                <row class="gap-2">
+                    <btn type="submit" :label="'Save ' + i" />
+                    <btn :label="'Edit ' + i" @click="page.editing = i" />
+                </row>
+                <overlay v-if="page.editing == i" @close="page.editing = -1">
+                    <col class="w-80 p-4 bg-surface">
+                        <input v-model="g.phone" label="Phone" :rules="[required]" />
+                    </col>
+                </overlay>
+            </form>
+        </col>
+        <col class="lg:flex-1 gap-4">
+            <form v-for="(t, ti) in page.teams" greedy @submit="page.save_team(ti)">
+                <input v-for="tag in t.tags" v-model="tag.text" :label="'Tag of ' + t.name" :rules="[required, max_length(3)]" />
+                <btn type="submit" :label="'Save team ' + ti" />
+            </form>
+            <btn label="Second" @click="page.second" />
+            <btn label="French" @click="page.french" />
+            <btn label="Drop" @click="page.drop_last" />
+            <text>{{ word('cancel') }}, {{ part(word('weekdays'), 1) }}</text>
+        </col>
+        <dialog v-model="page.open">
+            <form class="p-4" autofocus @submit="page.close">
+                <input v-model="page.asked" label="In the dialog" :rules="[required]" />
+                <btn type="submit" label="Done" />
+            </form>
+        </dialog>
+    </box>
+</template>

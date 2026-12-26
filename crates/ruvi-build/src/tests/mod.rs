@@ -7,6 +7,7 @@ use crate::{compile_str, parse, Error};
 mod classes;
 mod components;
 mod fields;
+mod forms;
 mod lists;
 mod models;
 mod mutations;

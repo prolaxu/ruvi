@@ -4,6 +4,8 @@
 #[derive(ruvi::Store)]
 pub struct Page {
     pub on: bool,
+    pub told: bool,
+    pub bad: bool,
     pub red: bool,
     pub more: bool,
     pub off: bool,
@@ -31,5 +33,6 @@ pub struct Line {
         <checkbox v-if="page.more" id="heart" v-model="page.heart" label="Heart" checked-icon="favorite" unchecked-icon="favorite_border" left-label size="lg" />
         <checkbox v-if="page.more" id="kept" v-model="page.kept" keep-color size="xs"><text class="text-sm">In a slot</text></checkbox>
         <checkbox v-for="r in page.rows" v-model="r.on" :label="r.name" />
+        <checkbox v-if="page.more" v-model="page.told" label="Told" :error="page.bad" error-message="Check it" />
     </col>
 </template>

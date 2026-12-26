@@ -139,6 +139,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
     pub(super) fn defaults(&mut self, style: XNode, app: bool) -> Result<(), Error> {
         for t in style.children().filter(|c| c.has_tag_name("defaults")) {
             let tag = self.required(t, "for")?;
+            if tag == "words" {
+                self.default_words(t)?;
+                continue;
+            }
             let Some(def) = self.components.get(&tag) else {
                 if !app || crate::kit::component("ruvi:kit", &tag).is_some() {
                     continue; // not in this file, or not used
@@ -173,6 +177,31 @@ impl<'a, 'input> Ctx<'a, 'input> {
             if self.defaults.insert(tag.clone(), given).is_some() {
                 return Err(self.err(t, format!("the defaults of <{tag}> are declared twice")));
             }
+        }
+        Ok(())
+    }
+
+    /// `<defaults for="words" cancel="Abbrechen" />`.
+    fn default_words(&mut self, node: XNode) -> Result<(), Error> {
+        for a in node.attributes().filter(|a| a.name() != "for") {
+            let name = a.name().replace('-', "_");
+            let Some(&(_, holes)) = crate::words::WORDS.iter().find(|w| w.0 == name) else {
+                let hint = utility::hint(&name, crate::words::WORDS.iter().map(|w| w.0));
+                return Err(self.err(node, format!("the kit has no word '{}'{hint}", a.name())));
+            };
+            if a.value().matches("{}").count() > holes {
+                return Err(self.err(
+                    node,
+                    format!(
+                        "the word '{}' has more {{}} than the {holes} values it is given",
+                        a.name()
+                    ),
+                ));
+            }
+            if self.words.iter().any(|w| w.0 == name) {
+                return Err(self.err(node, format!("the word '{}' is declared twice", a.name())));
+            }
+            self.words.push((name, a.value().to_string()));
         }
         Ok(())
     }

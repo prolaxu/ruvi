@@ -6,7 +6,7 @@
 <component name="ruvi-rating-star" props="model n icon icon-selected icon-half color no-dimming no-reset size off">
     <box class="pressable w-6 h-7 justify-center items-center press:scale-90"
          :class="{ 'w-4 h-5': size == 'xs', 'w-5 h-6': size == 'sm', 'w-9 h-10': size == 'lg', 'w-11 h-12': size == 'xl' }"
-         :disabled="off" role="radio" :aria-label="n == 1 ? '1 star' : n + ' stars'" :aria-checked="model == n"
+         :disabled="off" role="radio" :aria-label="n == 1 ? word('star') : word('stars', n)" :aria-checked="model == n"
          @click="model = !no_reset && model == n ? 0 : n">
         <icon :name="model >= n ? (icon_selected != '' ? icon_selected : icon) : icon_half != '' && model >= n - 0.5 ? icon_half : icon"
               class="text-xl" :class="{ 'text-xs': size == 'xs', 'text-base': size == 'sm', 'text-3xl': size == 'lg', 'text-4xl': size == 'xl' }"
@@ -50,7 +50,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <row role="radiogroup" aria-label="Rating" :aria-readonly="readonly" class="w-fit" :opacity="disable ? 0.5 : 1"
+    <row role="radiogroup" :aria-label="word('rating')" :aria-readonly="readonly" class="w-fit" :opacity="disable ? 0.5 : 1"
          @keydown.left="model = clamp(ceil(model) - 1, 0, max)" @keydown.right="model = clamp(floor(model) + 1, 0, max)"
          @keydown.down="model = clamp(ceil(model) - 1, 0, max)" @keydown.up="model = clamp(floor(model) + 1, 0, max)"
          @keydown.home="model = no_reset ? 1 : 0" @keydown.end="model = max">

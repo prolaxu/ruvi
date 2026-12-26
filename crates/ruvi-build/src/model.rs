@@ -676,6 +676,77 @@ pub enum Step {
     When(Expr, usize),
     /// In a `@keydown`: nothing here has a use for the key while this holds.
     PassIf(Expr),
+    /// `type="submit"`, and Enter in a form's text box.
+    Form(FormStep),
+}
+
+/// Submits or resets form `form`, which is in the rows of `list`, if it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormStep {
+    pub form: usize,
+    pub list: Option<usize>,
+    /// The name of the `ruvi::FormAsk`.
+    pub ask: &'static str,
+}
+
+/// A `<form>`.
+#[derive(Clone, Debug)]
+pub struct Form {
+    /// Its `id`, for `ruvi::submit("signup")`.
+    pub id: Option<String>,
+    pub list: Option<usize>,
+    /// Shows everything that is wrong, not only the first.
+    pub greedy: bool,
+    /// Whether the keyboard goes to the first field that is wrong.
+    pub focus_error: bool,
+    /// The text box that gets the keyboard after a reset.
+    pub focus: Option<usize>,
+    pub submit: Option<Action>,
+    pub reset: Option<Action>,
+    pub success: Option<Action>,
+    /// `@validation-error`: what is wrong is `$event` number `n`.
+    pub error: Option<(usize, Action)>,
+}
+
+/// The `rules` of a field.
+#[derive(Clone, Debug)]
+pub struct Check {
+    /// Its state, a `RuviCheck`.
+    pub store: usize,
+    pub ty: VarType,
+    pub value: Expr,
+    pub rules: Vec<Rule>,
+    /// `lazy-rules="ondemand"`: once it is right it is only looked at again
+    /// when it is asked for.
+    pub on_demand: bool,
+    pub disable: Expr,
+    pub list: Option<usize>,
+    pub form: Option<usize>,
+}
+
+/// One of them.
+#[derive(Clone, Debug)]
+pub enum Rule {
+    /// `min_length(3, 'Too short')`: a function of `ruvi::rules`. Without a
+    /// message of its own, it says the word of its name, with as many of
+    /// `args` as that has room for.
+    Ready {
+        name: &'static str,
+        args: Vec<Expr>,
+        said: usize,
+        message: Option<Expr>,
+    },
+    /// A Rust function that is given the value.
+    Function(String),
+    /// A method of a store that is given the value, and whether it takes a
+    /// `String`.
+    Method {
+        store: usize,
+        name: String,
+        owned: bool,
+    },
+    /// What is wrong, or empty.
+    Text(Expr),
 }
 
 impl Step {
@@ -684,7 +755,7 @@ impl Step {
         match self {
             Step::Set { value, .. } => Some(value),
             Step::StopIf(e) | Step::Let(_, _, e) | Step::When(e, _) | Step::PassIf(e) => Some(e),
-            Step::Call(_) | Step::LetItem(..) => None,
+            Step::Call(_) | Step::LetItem(..) | Step::Form(_) => None,
         }
     }
 
@@ -730,6 +801,7 @@ impl Action {
         self.row
             || self.steps.iter().any(|s| match s {
                 Step::Call(c) => !c.index.is_empty() || c.row.is_some(),
+                Step::Form(f) => f.list.is_some(),
                 s => s.reads_item() || s.sets_item() || s.uses(|s| matches!(s, Sym::Index(_))),
             })
     }
@@ -805,6 +877,8 @@ pub struct Input {
     pub readonly: Expr,
     /// `accept="number"`: only what can be in a number.
     pub digits: bool,
+    /// `mask="##/##"`, unless it is known to be empty.
+    pub mask: Option<Mask>,
     /// `debounce="300"`: the milliseconds without typing before `@change`; 0
     /// is right away.
     pub debounce: f32,
@@ -814,6 +888,27 @@ pub struct Input {
     pub caret: Option<String>,
     /// The text label inside that shows the value, for the caret.
     pub label: Option<usize>,
+}
+
+/// The mask of a text box. All of it can follow state.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mask {
+    pub mask: Expr,
+    /// `fill-mask`: what stands in the places that are empty; `''` for none.
+    pub fill: Expr,
+    /// `reverse-fill-mask`: filled from the right.
+    pub reverse: Expr,
+    /// `unmasked-value`: the store has only what was typed.
+    pub unmasked: Expr,
+}
+
+impl Mask {
+    /// `text` as the box shows it.
+    pub fn show(&self, text: Expr) -> Expr {
+        let of = [&self.mask, &self.fill, &self.reverse, &self.unmasked];
+        let args = std::iter::once(text).chain(of.into_iter().cloned());
+        Expr::Call(crate::expr::Func::Masked, args.collect())
+    }
 }
 
 impl Input {
@@ -945,6 +1040,8 @@ pub struct GenBox {
     pub context: Option<(String, Action)>,
     /// `role` and `aria-*`.
     pub aria: Option<Aria>,
+    /// The control of the field with these `rules`, in `Ui::checks`.
+    pub check: Option<usize>,
     /// The element it draws, in `Ui::origins`.
     pub origin: Option<usize>,
 }
@@ -1078,6 +1175,14 @@ pub struct Ui {
     pub mode: Option<String>,
     /// The app's own fonts: whether it is for `font-mono`, and the file.
     pub fonts: Vec<(bool, std::path::PathBuf)>,
+    /// The icons it shows, in order.
+    pub icons: Vec<char>,
+    /// The file with a font of just those; without it, the app gets all.
+    pub icon_font: Option<std::path::PathBuf>,
+    /// `<defaults for="words">`.
+    pub words: Vec<(String, String)>,
+    pub forms: Vec<Form>,
+    pub checks: Vec<Check>,
     /// Color tokens in declaration order, exported as `colors::NAME`.
     pub colors: Vec<(String, [f32; 4])>,
     pub stores: Vec<Store>,
@@ -1231,7 +1336,7 @@ impl Ui {
         let mut out = Vec::new();
         e.each_sym(&mut |s| match s {
             Sym::Var(i) => out.push(*i),
-            Sym::ListLen(l) => out.push(self.list_slot(*l)),
+            Sym::ListLen(l) | Sym::List(l) => out.push(self.list_slot(*l)),
             Sym::Getter(g) => out.extend(self.getters[*g].deps.iter().map(|d| self.dep_slot(*d))),
             Sym::Item { list, .. } | Sym::Index(list) => out.push(self.list_slot(*list)),
             Sym::Focused(_) => out.push(self.focus_slot()),

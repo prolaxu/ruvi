@@ -38,6 +38,7 @@ pub enum Role {
     Toolbar,
     Navigation,
     Search,
+    Form,
 }
 
 /// What an element's `role` and `aria-*` say now. `None`: not given.

@@ -87,6 +87,7 @@ const ROLES = [
   'menu', 'menuitem', 'combobox', 'listbox', 'option', 'slider', 'progressbar', 'dialog',
   'alertdialog', 'alert', 'status', 'tooltip', 'heading', 'img', 'list', 'listitem', 'tree',
   'treeitem', 'table', 'row', 'cell', 'columnheader', 'group', 'toolbar', 'navigation', 'search',
+  'form',
 ];
 
 /** For screen readers. What isn't said is worked out from the page. */
@@ -144,10 +145,22 @@ const container = {
     doc: 'Makes the box a text field that edits a `String` field of a store (`v-model="notes.title"`), or of a `v-for` item (`v-model="row.name"`): click to focus, type to edit, Tab to the next field, Esc to leave. `v-model.trim` drops the spaces around the text when it is left. Inside it, `focused` is true while it has the keyboard. `ruvi:kit` has a styled one: `<input v-model="..."/>`.',
     kind: 'model',
   },
+  form: { doc: 'The element is a form: fields in it with `rules` are checked together before `@submit` runs. `<form>` of `ruvi:kit` is one. Takes no value.', bare: true },
+  greedy: { doc: 'On a form: shows what is wrong with every field, not only the first.', bare: true },
+  'no-error-focus': { doc: 'On a form: a field that is wrong doesn\'t get the keyboard.', bare: true },
+  'no-reset-focus': { doc: 'On a form with `autofocus`: its first field doesn\'t get the keyboard after a reset.', bare: true },
+  '@reset': { doc: 'On a form: runs when it is reset. Empty the fields here.', kind: 'action' },
+  '@validation-success': { doc: 'On a form: all of it is right.', kind: 'action' },
+  '@validation-error': { doc: 'On a form: something is wrong; `$event` is the first message.', kind: 'action' },
+  type: { doc: 'In a form, what a click does after `@click`: `submit` or `reset`.', values: ['button', 'submit', 'reset'] },
   '@focus': { doc: 'With `v-model`: runs when the keyboard comes to it.', kind: 'action' },
   '@blur': { doc: 'With `v-model`: runs when the keyboard leaves it, before what the click elsewhere does.', kind: 'action' },
   readonly: { doc: 'With `v-model`: its text can be selected and copied, not changed.', bare: true },
   accept: { doc: 'With `v-model`: `number` takes only digits, a sign and a decimal mark.', values: ['number'] },
+  mask: { doc: 'With `v-model`: what is typed goes in this form: `#` a digit, `S` a letter, `N` either, `A`/`a` a capital or small letter, `X`/`x` the same or a digit. Or a name.', values: ['date', 'datetime', 'time', 'fulltime', 'phone', 'card'] },
+  'fill-mask': { doc: 'With `mask`: the character shown where it is still empty; `_` without a value.' },
+  'reverse-fill-mask': { doc: 'With `mask`: it fills from the right, for an amount.', bare: true },
+  'unmasked-value': { doc: 'With `mask`: the store gets only what was typed, without what the mask adds.', bare: true },
   debounce: { doc: 'With `v-model`: `@change` waits this many milliseconds after the last edit.', kind: 'number' },
   maxlength: { doc: 'With `v-model`: the most characters it takes; 0 is no limit.', kind: 'number' },
   autofocus: { doc: 'With `v-model`: has the keyboard when the window opens. Takes no value.', bare: true },
@@ -319,6 +332,11 @@ const functions = {
   mix: { sig: 'mix(a, b, t) -> color', doc: 'Between colors `a` (t = 0) and `b` (t = 1).' },
   'light-dark': { sig: 'light-dark(light, dark) -> color', doc: 'The first color in light mode, the second in dark mode.' },
   is_dark: { sig: 'is_dark() -> bool', doc: 'Whether the app is dark now.' },
+  count: { sig: 'count(list, field) -> f32', doc: 'For how many items of a list a bool field is true: `count(page.todos, \'done\')`.' },
+  find: { sig: 'find(list, field, value, shown) -> string', doc: 'A field of the first item where another one is that value: `find(page.people, \'id\', page.picked, \'name\')`.' },
+  join: { sig: 'join(list, field, shown) -> string', doc: 'A field of each item for which a bool field is true, with commas: `join(page.people, \'invited\', \'name\')`.' },
+  word: { sig: 'word(name, ...values) -> string', doc: 'What the kit says by itself, in the app\'s language: `word(\'cancel\')`, `word(\'min_length\', 3)`.' },
+  part: { sig: 'part(list, n) -> string', doc: 'The part at place `n`, from 0, of a text with `|` between its parts.' },
 };
 
 /** The element definition for `tag` inside `parent`. */

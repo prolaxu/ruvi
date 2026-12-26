@@ -1,0 +1,54 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Size {
+    pub value: String,
+    pub label: String,
+    pub disable: bool,
+}
+
+#[derive(ruvi::Item)]
+pub struct Topping {
+    pub label: String,
+    pub picked: bool,
+}
+
+#[derive(ruvi::Store)]
+pub struct Pizza {
+    #[ruvi(default = "m")]
+    pub size: String,
+    #[ruvi(max = 3)]
+    pub sizes: Vec<Size>,
+    #[ruvi(max = 4)]
+    pub toppings: Vec<Topping>,
+}
+
+impl Pizza {
+    pub fn init(&mut self) {
+        let size = |value: &str, label: &str, disable| Size {
+            value: value.into(),
+            label: label.into(),
+            disable,
+        };
+        self.sizes = vec![
+            size("s", "Small", false),
+            size("m", "Medium", false),
+            size("l", "Large, sold out", true),
+        ];
+        let topping = |label: &str| Topping {
+            label: label.into(),
+            picked: false,
+        };
+        self.toppings = ["Olives", "Basil", "Capers", "Onions"].map(topping).to_vec();
+    }
+}
+</rscript>
+
+<template title="From a list" height="300">
+    <col class="p-6 gap-4">
+        <option-group v-model="pizza.size" :options="pizza.sizes" label="Size" />
+        <option-group type="checkbox" :options="pizza.toppings" label="Toppings, two at most" :rules="[max_picked(2)]" inline />
+        <text class="text-sm text-muted">{{ count(pizza.toppings, 'picked') }} picked: {{ join(pizza.toppings, 'picked', 'label') }}</text>
+    </col>
+</template>

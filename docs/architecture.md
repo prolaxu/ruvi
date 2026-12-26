@@ -118,7 +118,7 @@ A window nobody can see (covered, minimized, a canvas out of view) draws no fram
 | What the UI does: clicks, keys, focus, scrolling, overlays | `crates/ruvi-tests`: a page in `ui/`, a file in `tests/` |
 | What `ruvi dev` finds wrong | `crates/ruvi-tests/ui/checks.rui`, `tests/checks.rs` |
 | The dev kit | `crates/ruvi-cli/tests/`: `window` (the tools, fed messages), `socket` and `state` (real apps, without a window), `check` and `command` (the program, as people and editors run it) |
-| A kit component | `crates/ruvi-tests`: its page in `ui/kit/<section>/`, its test in `tests/kit/<section>.rs` (all one program: a new file needs a `mod` line in `tests/main.rs`) |
+| A kit component | `crates/ruvi-tests`: its page in `ui/kit/<section>/`, its test in `tests/kit/<section>.rs` (one program for the kit, `tests/components.rs`, and one for the rest, `tests/main.rs`: a new file needs a `mod` line) |
 | That a page takes any input without breaking | `holds_up_under_stress` in its file in `crates/ruvi-tests/tests/`, with how an app would change its lists. `RUVI_STRESS=500 cargo test -p ruvi-tests stress` tries more seeds. |
 | One function of the runtime | `#[cfg(test)]` beside it |
 | An app or its components | The example's `tests/`, with component pages in `tests/ui/` (as in `examples/counter`) |

@@ -15,7 +15,7 @@ pub struct Page {
     <col class="gap-4">
         <btn label="Save" @click="page.saved += 1" />
         <btn icon="add" round @click="page.saved += 10" />
-        <btn label="Flat" flat />
+        <btn label="Flat" flat type="button" />
         <btn label="Big" size="lg" color="positive" />
         <btn label="Busy" loading @click="page.saved += 100" />
         <btn label="Send" :loading="page.sending" @click="page.sending = true; page.saved += 1000" />

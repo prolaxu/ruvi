@@ -146,15 +146,15 @@ fn seconds_of(text: &str) -> u32 {
         <overlay v-if="open" position="anchor" @close="open = false">
             <col class="w-fit p-4 gap-3 rounded-xl bg-surface-2 border border-line shadow-lift">
                 <row class="w-fit gap-3 items-center flex-wrap">
-                    <number-input aria-label="Hour" v-model="hour" max="23" />
+                    <number-input :aria-label="word('hour')" v-model="hour" max="23" />
                     <text class="text-base font-semibold text-muted">:</text>
-                    <number-input aria-label="Minute" v-model="minute" max="59" :step="step" />
+                    <number-input :aria-label="word('minute')" v-model="minute" max="59" :step="step" />
                     <text v-if="with_seconds" class="text-base font-semibold text-muted">:</text>
-                    <number-input v-if="with_seconds" aria-label="Second" v-model="second" max="59" />
+                    <number-input v-if="with_seconds" :aria-label="word('second')" v-model="second" max="59" />
                 </row>
                 <row class="justify-end">
                     <box class="pressable w-fit h-9 px-4 rounded-lg justify-center" :bg="color" @click="model = text; open = false">
-                        <text class="text-sm font-semibold text-on-primary">Set</text>
+                        <text class="text-sm font-semibold text-on-primary">{{ word('set') }}</text>
                     </box>
                 </row>
             </col>

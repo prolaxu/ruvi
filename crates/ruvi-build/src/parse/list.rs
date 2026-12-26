@@ -46,6 +46,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
         self.for_node.is_some_and(|n| self.has(n, "virtual"))
     }
 
+    /// Whether `node` repeats over an optional prop that wasn't given.
+    pub(super) fn no_list(&self, node: XNode) -> bool {
+        let spec = node.attribute("v-for").and_then(|s| s.rsplit_once(" in "));
+        let frame = self.frames.last();
+        let prop = spec.and_then(|(_, list)| frame?.props.get(list.trim()));
+        prop.is_some_and(|p| p.missing == Some(true))
+    }
+
     /// The list `name` of store `s`.
     pub(super) fn store_list(&self, s: usize, name: &str) -> Option<usize> {
         // The first is the store's own; the others repeat it elsewhere.

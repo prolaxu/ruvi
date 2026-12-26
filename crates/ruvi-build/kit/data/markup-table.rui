@@ -38,7 +38,7 @@ pub struct Props {
         </scroll>
         <slot v-else />
         <!-- `disabled` takes the clicks and does nothing with them. -->
-        <box v-if="loading" role="status" aria-label="Loading" disabled class="absolute inset-0 hover:scale-100" :bg="alpha($surface, 0.6)">
+        <box v-if="loading" role="status" :aria-label="word('loading')" disabled class="absolute inset-0 hover:scale-100" :bg="alpha($surface, 0.6)">
             <box class="h-0.5 bg-primary animate-pulse" />
         </box>
     </col>

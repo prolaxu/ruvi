@@ -42,7 +42,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
         clip: Option<usize>,
     ) -> Result<(), Error> {
         let around = self.enter(node);
+        let form = self.form;
+        if let Some(f) = &mut self.form {
+            f.popup = true;
+        }
         let r = self.overlay_in(node, clip);
+        self.form = form;
         self.origin = around;
         r
     }

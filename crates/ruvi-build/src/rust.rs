@@ -455,6 +455,8 @@ pub fn classify(ty: &Type) -> RustTy {
                 ("String", _) => RustTy::Text { owned: true },
                 ("Cow", _) => RustTy::Text { owned: false },
                 ("Color", _) => RustTy::Color,
+                // A prop that takes any list: its component names the fields.
+                ("Vec", [Type::Infer(_)]) => RustTy::List("_".into()),
                 ("Vec", [Type::Path(ip)]) => {
                     last(ip).map_or(RustTy::Other, |(n, _)| RustTy::List(n))
                 }

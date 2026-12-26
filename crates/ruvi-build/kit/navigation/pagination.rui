@@ -55,7 +55,7 @@ pub struct Props {
 <!-- The button of page `to`, or "…" for the pages up to there. -->
 <component name="ruvi-page-button" props="model to dots color ink round dense disable">
     <box class="pressable w-fit min-w-9 h-9 px-1 rounded-lg justify-center items-center hover:bg-wash/5 press:scale-95"
-         :class="{ 'min-w-7 h-7': dense, 'rounded-full': round }" :aria-label="'Page ' + to" :aria-selected="model == to"
+         :class="{ 'min-w-7 h-7': dense, 'rounded-full': round }" :aria-label="word('page_number', to)" :aria-selected="model == to"
          :disabled="disable" :bg="model == to ? color : #00000000" @click="model = to">
         <text class="text-sm whitespace-nowrap" :color="model == to ? ink : $text">{{ dots ? '…' : '' + to }}</text>
     </box>
@@ -101,7 +101,7 @@ impl RuviPageInput {
     }
 }
     </rscript>
-    <box v-model="typed" aria-label="Page" class="w-24 px-2 rounded-lg justify-center border border-line-field bg-surface-2 hover:border-line-hover transition-160 focus:bg-surface"
+    <box v-model="typed" :aria-label="word('page')" class="w-24 px-2 rounded-lg justify-center border border-line-field bg-surface-2 hover:border-line-hover transition-160 focus:bg-surface"
          :height="dense ? 28 : 36" :disabled="disable" maxlength="8"
          @submit="model = wanted >= min && wanted <= max ? wanted : model; typed = ''">
         <row class="justify-center">
@@ -112,11 +112,11 @@ impl RuviPageInput {
 </component>
 
 <template>
-    <row role="navigation" aria-label="Pages" class="w-fit gap-2 items-center" :class="{ 'gap-1 flex-wrap': max_pages > 0 && !input }" :opacity="disable ? 0.5 : 1">
-        <ruvi-page-arrow v-if="boundary_links" v-model="model" :to="min" icon="angle-double-left" label="First page" :round="round" :dense="dense" :disable="disable" />
-        <ruvi-page-arrow v-if="direction_links" v-model="model" :to="clamp((model > max ? max : model) - 1, min, max < min ? min : max)" icon="chevron_left" label="Previous page" :round="round" :dense="dense" :disable="disable" />
+    <row role="navigation" :aria-label="word('pages')" class="w-fit gap-2 items-center" :class="{ 'gap-1 flex-wrap': max_pages > 0 && !input }" :opacity="disable ? 0.5 : 1">
+        <ruvi-page-arrow v-if="boundary_links" v-model="model" :to="min" icon="angle-double-left" :label="word('first_page')" :round="round" :dense="dense" :disable="disable" />
+        <ruvi-page-arrow v-if="direction_links" v-model="model" :to="clamp((model > max ? max : model) - 1, min, max < min ? min : max)" icon="chevron_left" :label="word('previous_page')" :round="round" :dense="dense" :disable="disable" />
         <ruvi-page-input v-if="input" v-model="model" :min="min" :max="max" :dense="dense" :disable="disable" />
-        <box v-if="!input && max_pages == 0" class="w-fit px-2"><text class="text-sm text-muted">Page {{ model > max ? max : model }} of {{ max }}</text></box>
+        <box v-if="!input && max_pages == 0" class="w-fit px-2"><text class="text-sm text-muted">{{ word('page_of', model > max ? max : model, max) }}</text></box>
         <ruvi-page-number v-if="!input && max_pages > 0 && (min(5, floor(max_pages / 2)) * 2 + 1) > 0" v-model="model" k="0" :wide="min(5, floor(max_pages / 2)) * 2 + 1" :min="min" :max="max" :ends="boundary_numbers && max_pages >= 2" :ellipses="ellipses && max_pages >= (boundary_numbers ? 4 : 2)" :color="color" :ink="active_text_color" :round="round" :dense="dense" :disable="disable" />
         <ruvi-page-number v-if="!input && max_pages > 0 && (min(5, floor(max_pages / 2)) * 2 + 1) > 1" v-model="model" k="1" :wide="min(5, floor(max_pages / 2)) * 2 + 1" :min="min" :max="max" :ends="boundary_numbers && max_pages >= 2" :ellipses="ellipses && max_pages >= (boundary_numbers ? 4 : 2)" :color="color" :ink="active_text_color" :round="round" :dense="dense" :disable="disable" />
         <ruvi-page-number v-if="!input && max_pages > 0 && (min(5, floor(max_pages / 2)) * 2 + 1) > 2" v-model="model" k="2" :wide="min(5, floor(max_pages / 2)) * 2 + 1" :min="min" :max="max" :ends="boundary_numbers && max_pages >= 2" :ellipses="ellipses && max_pages >= (boundary_numbers ? 4 : 2)" :color="color" :ink="active_text_color" :round="round" :dense="dense" :disable="disable" />
@@ -128,7 +128,7 @@ impl RuviPageInput {
         <ruvi-page-number v-if="!input && max_pages > 0 && (min(5, floor(max_pages / 2)) * 2 + 1) > 8" v-model="model" k="8" :wide="min(5, floor(max_pages / 2)) * 2 + 1" :min="min" :max="max" :ends="boundary_numbers && max_pages >= 2" :ellipses="ellipses && max_pages >= (boundary_numbers ? 4 : 2)" :color="color" :ink="active_text_color" :round="round" :dense="dense" :disable="disable" />
         <ruvi-page-number v-if="!input && max_pages > 0 && (min(5, floor(max_pages / 2)) * 2 + 1) > 9" v-model="model" k="9" :wide="min(5, floor(max_pages / 2)) * 2 + 1" :min="min" :max="max" :ends="boundary_numbers && max_pages >= 2" :ellipses="ellipses && max_pages >= (boundary_numbers ? 4 : 2)" :color="color" :ink="active_text_color" :round="round" :dense="dense" :disable="disable" />
         <ruvi-page-number v-if="!input && max_pages > 0 && (min(5, floor(max_pages / 2)) * 2 + 1) > 10" v-model="model" k="10" :wide="min(5, floor(max_pages / 2)) * 2 + 1" :min="min" :max="max" :ends="boundary_numbers && max_pages >= 2" :ellipses="ellipses && max_pages >= (boundary_numbers ? 4 : 2)" :color="color" :ink="active_text_color" :round="round" :dense="dense" :disable="disable" />
-        <ruvi-page-arrow v-if="direction_links" v-model="model" :to="clamp(model + 1, min, max < min ? min : max)" icon="chevron_right" label="Next page" :round="round" :dense="dense" :disable="disable" />
-        <ruvi-page-arrow v-if="boundary_links" v-model="model" :to="max < min ? min : max" icon="angle-double-right" label="Last page" :round="round" :dense="dense" :disable="disable" />
+        <ruvi-page-arrow v-if="direction_links" v-model="model" :to="clamp(model + 1, min, max < min ? min : max)" icon="chevron_right" :label="word('next_page')" :round="round" :dense="dense" :disable="disable" />
+        <ruvi-page-arrow v-if="boundary_links" v-model="model" :to="max < min ? min : max" icon="angle-double-right" :label="word('last_page')" :round="round" :dense="dense" :disable="disable" />
     </row>
 </template>

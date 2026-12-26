@@ -3,6 +3,16 @@
 
 use super::*;
 
+/// `item['done']`, where a prop names the field, as `item.done`.
+fn field_named(src: &str) -> String {
+    let named = src.strip_suffix(']').and_then(|s| s.split_once('['));
+    let Some((item, name)) = named else {
+        return src.to_string();
+    };
+    let name = name.trim_matches(['(', ')', '\'', ' ']);
+    format!("{item}.{name}")
+}
+
 impl<'a, 'input> Ctx<'a, 'input> {
     /// `@click="store.action"`: a `pub fn action(&mut self)` of a store, or
     /// inside `v-for`, one that takes the item's index: `store.open(i)`.
@@ -412,6 +422,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// The field that `path` names, to be changed.
     pub(super) fn target(&self, node: XNode, key: &str, path: &str) -> Result<Target, Error> {
         let scope = Scope { cx: self };
+        let path = &field_named(path);
         let (sym, ty) = scope
             .path(path)
             .map_err(|m| self.err(node, format!("{key}: {m}")))?;

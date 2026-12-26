@@ -1,0 +1,98 @@
+<import src="ruvi:kit/inputs" />
+<import src="ruvi:kit/buttons/btn" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub name: String,
+    pub mail: String,
+    pub password: String,
+    pub again: String,
+    pub agree: bool,
+    pub sent: u32,
+    pub right: u32,
+    pub emptied: u32,
+    pub wrong: String,
+    pub code: String,
+    pub age: String,
+    pub size: String,
+    pub on: bool,
+    pub taken: bool,
+    pub last: String,
+}
+
+impl Page {
+    pub fn send(&mut self) {
+        self.sent += 1;
+        // The form is over: its rules don't look at what is emptied.
+        self.name.clear();
+    }
+
+    pub fn clear(&mut self) {
+        self.emptied += 1;
+        (self.name, self.mail) = Default::default();
+        self.agree = false;
+    }
+
+    pub fn failed(&mut self, message: String) {
+        self.wrong = message;
+    }
+
+    pub fn is_free(&self, name: &str) -> Option<String> {
+        (name == "ada").then(|| format!("{name} is taken"))
+    }
+
+    pub fn ask(&mut self) {
+        ruvi::submit("signup");
+    }
+
+    pub fn look(&mut self) {
+        ruvi::validate("signup");
+    }
+
+    pub fn forget(&mut self) {
+        ruvi::reset_validation("signup");
+    }
+
+    pub fn start_over(&mut self) {
+        ruvi::reset("signup");
+    }
+}
+</rscript>
+
+<template title="Form" width="1000" height="1000">
+    <box class="p-4 gap-6 lg:flex-row lg:items-start">
+        <form id="signup" class="lg:flex-1" autofocus @submit="page.send" @reset="page.clear" @validation-success="page.right += 1" @validation-error="page.failed">
+            <input v-model="page.name" label="Name" :rules="[required, min_length(3), page.is_free]" />
+            <input v-model="page.mail" label="Email" lazy-rules :rules="[email]" />
+            <checkbox v-model="page.agree" label="I agree" :rules="[required('You have to agree')]" />
+            <row class="gap-2 flex-wrap">
+                <btn type="submit" label="Sign up" />
+                <btn type="reset" flat label="Start again" />
+                <btn type="button" flat label="Nothing" />
+            </row>
+        </form>
+        <form class="lg:flex-1" greedy no-error-focus @submit="page.sent += 10">
+            <input v-model="page.password" type="password" label="Password" lazy-rules="ondemand" rules="required, min_length(8, 'Too short')" />
+            <input v-model="page.again" type="password" label="Again" lazy-rules="ondemand" :rules="[same(page.password)]" />
+            <input v-model="page.code" label="Code" :rules="[pattern('##-AA'), crate::rules::not_zero]" />
+            <input v-model="page.age" label="Age" :rules="[between(18, 99)]" :error="page.taken" error-message="Ask your parents" />
+            <row class="gap-4" role="radiogroup" aria-label="Size">
+                <radio v-model="page.size" val="s" label="Small" />
+                <radio v-model="page.size" val="l" label="Large" :rules="[required('Pick a size')]" />
+            </row>
+            <toggle v-model="page.on" label="News" :rules="[page.size == 'l' && !page.on ? 'Large ones need the news' : '']" />
+            <btn type="submit" label="Order" @click="page.right += 10" />
+        </form>
+        <col class="lg:flex-1 gap-2">
+            <btn label="Ask" @click="page.ask" />
+            <btn label="Look" @click="page.look" />
+            <btn label="Forget" @click="page.forget" />
+            <btn label="Restart" @click="page.start_over" />
+            <form autofocus no-reset-focus @reset="page.emptied += 10">
+                <input v-model="page.last" label="Last" />
+                <btn type="reset" label="Empty" />
+            </form>
+        </col>
+    </box>
+</template>

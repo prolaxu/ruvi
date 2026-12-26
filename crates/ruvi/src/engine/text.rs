@@ -22,7 +22,7 @@ impl<V: View> Engine<V> {
             let Some(e) = self.view.editing() else {
                 return false;
             };
-            let text = edit::selected(e.text, e.sel).to_string();
+            let text = edit::selected(&e.shown(), e.sel).to_string();
             if text.is_empty() {
                 return true;
             }
@@ -63,7 +63,7 @@ impl<V: View> Engine<V> {
         let Some(e) = self.view.editing() else {
             return false;
         };
-        let len = e.text.chars().count();
+        let len = e.shown().chars().count();
         let c = e.sel.caret;
         let to = if vertical {
             let up = key.is(NamedKey::ArrowUp);

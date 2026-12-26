@@ -217,6 +217,7 @@ pub(super) const ROLES: &[(&str, &str)] = &[
     ("toolbar", "Toolbar"),
     ("navigation", "Navigation"),
     ("search", "Search"),
+    ("form", "Form"),
 ];
 /// What a box with `v-model` also takes.
 pub(super) const INPUT_ATTRS: &[&str] = &[
@@ -232,6 +233,10 @@ pub(super) const INPUT_ATTRS: &[&str] = &[
     "readonly",
     "accept",
     "debounce",
+    "mask",
+    "fill-mask",
+    "reverse-fill-mask",
+    "unmasked-value",
 ];
 pub(super) const UI_ATTRS: &[&str] = &[
     "title",

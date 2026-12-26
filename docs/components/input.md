@@ -18,6 +18,8 @@ Plain is a border on a filled field. `outlined`, `filled`, `standout` and `borde
 
 `hint` is a line of help under the field. With `error`, the field turns red and `error-message` takes the hint's place. Bind `:error` to a getter: it runs again only when the text changes. `counter` shows how much is typed, and `clearable` adds a button that empties it.
 
+To check a field without a getter, give it [`rules`](form.md#rules): `:rules="[required, email]"`. In a [form](form.md), all fields are checked before it is sent.
+
 `type="number"` takes only what a number is written with. The value is still text; for a number in your store, use a [number input](number-input.md).
 
 [Example: Hints and errors](../../site/live/demos/inputs/input-hints.rui)
@@ -33,6 +35,29 @@ Plain is a border on a filled field. `outlined`, `filled`, `standout` and `borde
 `@submit` runs on Enter and `@change` after each edit. `@focus` and `@blur` when the keyboard comes and goes. `autofocus` works as on any [text box](../guide.md#text-input).
 
 [Example: Enter to submit](../../site/live/demos/inputs/input-submit.rui)
+
+## Masks
+
+With `mask`, what is typed goes in a form: `mask="##/##"` makes `12/31` of `1231`. Where a mark is, only what fits it can be typed; everything else in the mask is added by itself.
+
+| Mark | Takes |
+| --- | --- |
+| `#` | A digit. |
+| `S` | A letter. |
+| `N` | A letter or a digit. |
+| `A`, `a` | A letter, and makes it a capital or a small one. |
+| `X`, `x` | The same, or a digit. |
+| `\` | The next character is no mark: `\#`. |
+
+Some have a name: `date` (`####-##-##`, as `<date>` writes it), `datetime`, `time`, `fulltime`, `phone` (`(###) ### - ####`) and `card`.
+
+- `fill-mask` shows a `_`, or the character you give, where it is still empty. It is not in your store.
+- `unmasked-value` stores only what was typed: `5551234`, not `(555) 123 - 4`. `masked(page.phone, 'phone')` shows such a text in its mask anywhere.
+- `reverse-fill-mask` fills it from the right. `mask="#.##" fill-mask="0" reverse-fill-mask` is an amount of money: `1234` is `12.34`, and there is no limit to the front. A `0` that fills it is stored, being part of the number.
+
+A mask doesn't check that all of it is there: the rule [`pattern`](form.md#rules) does, with the same marks. `:mask` can follow your store, for a number that depends on a country.
+
+[Example: Masks](../../site/live/demos/inputs/input-mask.rui)
 
 ## Wait until the typing stops
 

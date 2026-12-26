@@ -55,7 +55,7 @@ impl RuviPageScroller {
 
 <template>
     <page-sticky :position="position" :offset-x="offset_x" :offset-y="offset_y" :expand="expand" @scroll="on = (reverse ? $event.max - $event.y : $event.y) > scroll_offset">
-        <box v-if="on" role="button" class="ripple press:scale-96 transition-160" :class="{ 'w-fit': !expand }" :aria-label="aria_label != '' ? aria_label : reverse ? 'To the end' : 'Back to top'" @click="go(reverse); $emit('scrolled')">
+        <box v-if="on" role="button" class="ripple press:scale-96 transition-160" :class="{ 'w-fit': !expand }" :aria-label="aria_label != '' ? aria_label : reverse ? word('to_end') : word('to_top')" @click="go(reverse); $emit('scrolled')">
             <slot>
                 <box class="size-10 rounded-full items-center justify-center shadow-lift" :bg="color">
                     <icon :name="reverse ? 'arrow_downward' : 'arrow_upward'" class="text-lg" :color="text_color" />

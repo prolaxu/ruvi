@@ -11,6 +11,8 @@ pub struct Page {
     #[ruvi(default = 2.5)]
     pub weight: f32,
     pub bad: bool,
+    pub told: f32,
+    pub odd_one: bool,
     #[ruvi(default = 50)]
     pub odd: f32,
 }
@@ -24,5 +26,6 @@ pub struct Page {
         <number-input v-model="page.fixed" label="Fixed" readonly />
         <number-input v-model="page.weight" label="Weight" min="-10" prefix="~" suffix="kg" dense :error="page.bad" />
         <number-input v-model="page.odd" label="Odd" min="10" max="5" />
+        <number-input id="told" v-model="page.told" label="Told" hint="In pairs" :error="page.odd_one" error-message="Not odd" dense />
     </col>
 </template>

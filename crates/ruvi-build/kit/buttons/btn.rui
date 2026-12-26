@@ -3,6 +3,7 @@
      rounded, round (a circle, for an icon), square, dense, size="xs" to "xl",
      stack (icon over text), align, no-wrap, stretch, `disable`, and `loading`
      to show it's busy and ignore clicks, with how far it is in `percentage`.
+     type="submit" and type="reset" are for a <form>.
      More to show goes inside; what turns while it loads, in <template #loading>. -->
 <import src="ruvi:theme" />
 
@@ -12,6 +13,9 @@ pub struct Props {
     /// The text on it.
     #[ruvi(default = "")]
     pub label: String,
+    /// `submit` or `reset` in a `<form>`: what a click does there, after `@click`.
+    #[ruvi(default = "button")]
+    pub r#type: String,
     /// An icon in front of the text.
     #[ruvi(default = "")]
     pub icon: String,
@@ -106,7 +110,7 @@ pub struct Props {
              'items-start': align == 'left' && stack,
              'items-end': align == 'right' && stack
          }"
-         :disabled="loading || disable" :opacity="disable ? 0.5 : 1"
+         :type="type" :disabled="loading || disable" :opacity="disable ? 0.5 : 1"
          :border="outline ? '1 ' + color : 'none'"
          :bg="flat || outline ? #00000000 : color">
         <box v-if="loading && percentage.is_some()" class="absolute left-0 top-0 h-full bg-white/25" :width="clamp(percentage, 0, 100) + '%'" />

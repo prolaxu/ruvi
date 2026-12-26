@@ -14,7 +14,11 @@ impl Gen {
         self.line("    fn ruvi_editing(&mut self) -> ::std::option::Option<::ruvi::Editing<'_>> {");
         self.line("        #[allow(unused_variables)]");
         self.line("        let (f, row) = self.ruvi_focus?;");
-        self.line("        let (text, max, multiline, readonly, digits, label, id) = match f {");
+        let masks = ui.inputs.iter().any(|i| i.mask.is_some());
+        let mask = if masks { ", mask" } else { "" };
+        self.line(format!(
+            "        let (text, max, multiline, readonly, digits, label, id{mask}) = match f {{"
+        ));
         for (k, i) in ui.inputs.iter().enumerate() {
             let around = self.cur_list.replace(i.list);
             let row = i.list.map_or(String::new(), |l| self.row_lets(l));
@@ -29,19 +33,33 @@ impl Gen {
                     )
                 }
             };
+            let of_mask = i.mask.iter();
+            let mut of_mask = of_mask.flat_map(|m| [&m.mask, &m.fill, &m.reverse, &m.unmasked]);
+            let fixed = i.readonly.is_const() && of_mask.all(Expr::is_const);
+            if let (Some(l), true, false) = (i.list, i.target.is_some(), fixed) {
+                before += &self.items_try(l, true);
+            }
             let readonly = match &i.readonly {
                 Expr::Bool(on) => on.to_string(),
                 e => {
-                    if let (Some(l), true) = (i.list, i.target.is_some()) {
-                        before += &self.items_try(l, true);
-                    }
                     let _ = write!(before, "let readonly = {}; ", self.code(e, At::Method));
                     "readonly".into()
                 }
             };
+            let shape = match &i.mask {
+                None if masks => ", ::std::option::Option::None".to_string(),
+                None => String::new(),
+                Some(m) => {
+                    let [mask, fill, reverse, unmasked] =
+                        [&m.mask, &m.fill, &m.reverse, &m.unmasked]
+                            .map(|e| self.code(e, At::Method));
+                    let _ = write!(before, "let mask = ::ruvi::mask::__shape(&{mask}, &{fill}, {reverse}, {unmasked}); ");
+                    ", mask".into()
+                }
+            };
             self.cur_list.set(around);
             self.line(format!(
-                "            {k} => {{ {row}{before}({text}, {}, {}, {readonly}, {}, {}, {:?}) }}",
+                "            {k} => {{ {row}{before}({text}, {}, {}, {readonly}, {}, {}, {:?}{shape}) }}",
                 i.max,
                 i.multiline,
                 i.digits,
@@ -62,12 +80,18 @@ impl Gen {
                 listed.join(" | ")
             ),
         });
-        self.line("        if self.ruvi_sel_of != self.ruvi_focus {");
+        self.line("        let new = self.ruvi_sel_of != self.ruvi_focus;");
+        self.line("        if new {");
         self.line("            self.ruvi_sel_of = self.ruvi_focus;");
-        self.line("            self.ruvi_sel = ::ruvi::Sel::at(text.chars().count());");
         self.line("        }");
-        self.line("        self.ruvi_sel.clamp(text.chars().count());");
-        self.line("        ::std::option::Option::Some(::ruvi::Editing { text, sel: &mut self.ruvi_sel, max, multiline, readonly, digits, label, id, item })");
+        let mask = if masks {
+            "mask"
+        } else {
+            "mask: ::std::option::Option::None"
+        };
+        self.line(format!("        let mut editing = ::ruvi::Editing {{ text, sel: &mut self.ruvi_sel, max, multiline, readonly, digits, label, id, item, {mask} }};"));
+        self.line("        editing.__clamp(new);");
+        self.line("        ::std::option::Option::Some(editing)");
         self.line("    }");
         self.line("");
         let carets: Vec<(usize, &String)> = ui
@@ -607,7 +631,7 @@ impl Gen {
 
     /// What closes overlay `o`: for one in a list's rows, in the row it shows.
     fn run_close(&self, ui: &Ui, o: &Overlay, close: &Action) -> String {
-        if o.list.is_none() {
+        if o.list.is_none() || !close.uses_index() {
             return self.run(close);
         }
         let k = ui.overlays.iter().position(|p| p.backdrop == o.backdrop);
@@ -661,6 +685,7 @@ impl Gen {
                     let _ = write!(out, "if {} {{ return false; }}", self.code(e, At::Method));
                 }
                 Step::Call(c) => out.push_str(&self.call(c, "self")),
+                Step::Form(f) => out.push_str(&self.ask_form(f)),
                 Step::Let(n, ty, e) => {
                     let code = self.code(e, At::Method);
                     // A number passed on as it is keeps its own type, so a

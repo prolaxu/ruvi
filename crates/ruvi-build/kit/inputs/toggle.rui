@@ -32,6 +32,10 @@ pub struct Props {
     /// `xs`, `sm`, `md`, `lg` or `xl`.
     #[ruvi(default = "md")]
     pub size: String,
+    /// Something is wrong: a red edge, and `error_message` under the text.
+    pub error: bool,
+    /// What is wrong.
+    pub error_message: Option<String>,
     /// Less space around it.
     pub dense: bool,
     /// Grayed out: no clicks, keys or focus.
@@ -40,18 +44,23 @@ pub struct Props {
 </rscript>
 
 <template>
-    <row role="switch" :aria-checked="model" class="pressable w-fit gap-2.5 py-1 items-center press:scale-97" :class="{ 'py-0 gap-2': dense }" @click="model = !model" :disabled="disable" :opacity="disable ? 0.5 : 1">
+    <row role="switch" :aria-checked="model" :aria-invalid="error" :aria-description="error_message.is_some() && error ? error_message : ''" class="pressable w-fit gap-2.5 py-1 items-center press:scale-97" :class="{ 'py-0 gap-2': dense, 'items-start': error_message.is_some() }" @click="model = !model" :disabled="disable" :opacity="disable ? 0.5 : 1">
         <text v-if="label != '' && left_label" class="text-sm text-text" :class="{ 'text-xs': size == 'xs', 'text-base': size == 'lg', 'text-lg': size == 'xl' }">{{ label }}</text>
         <row class="w-[38] h-[22] p-[3] rounded-full transition"
              :class="{ 'w-[26] h-4 p-0.5': size == 'xs', 'w-8 h-[18] p-0.5': size == 'sm', 'w-[46] h-[26]': size == 'lg', 'w-[58] h-8 p-1': size == 'xl' }"
-             :bg="model ? color : keep_color ? alpha(color, 0.35) : light-dark(alpha($text, 0.4), $track)">
+             :border="error ? '1 ' + $negative : 'none'" :bg="model ? color : keep_color ? alpha(color, 0.35) : light-dark(alpha($text, 0.4), $track)">
             <box class="h-0" :width="model ? (size == 'xs' ? 10 : size == 'sm' ? 14 : size == 'lg' ? 20 : size == 'xl' ? 26 : 16) : 0" />
             <box :bg="model && icon == '' && checked_icon == '' ? $knob-on : $knob" class="w-4 h-4 rounded-full justify-center items-center" :class="{ 'w-3 h-3': size == 'xs', 'w-3.5 h-3.5': size == 'sm', 'w-5 h-5': size == 'lg', 'w-6 h-6': size == 'xl' }">
                 <icon v-if="icon != '' || checked_icon != '' || unchecked_icon != ''" class="text-[10]" :class="{ 'text-[8]': size == 'xs', 'text-[9]': size == 'sm', 'text-xs': size == 'lg', 'text-sm': size == 'xl' }"
                       :name="model ? (checked_icon != '' ? checked_icon : icon) : unchecked_icon != '' ? unchecked_icon : icon" :color="icon_color" />
             </box>
         </row>
-        <text v-if="label != '' && !left_label" class="text-sm text-text" :class="{ 'text-xs': size == 'xs', 'text-base': size == 'lg', 'text-lg': size == 'xl' }">{{ label }}</text>
+        <col v-if="error_message.is_some()" class="w-fit gap-0.5">
+            <text v-if="label != '' && !left_label" class="text-sm text-text" :class="{ 'text-xs': size == 'xs', 'text-base': size == 'lg', 'text-lg': size == 'xl' }">{{ label }}</text>
+            <!-- Said as its description, not as part of its name. -->
+            <col v-if="error && error_message != ''" class="w-fit" aria-hidden="true"><text class="text-xs text-negative">{{ error_message }}</text></col>
+        </col>
+        <text v-else-if="label != '' && !left_label" class="text-sm text-text" :class="{ 'text-xs': size == 'xs', 'text-base': size == 'lg', 'text-lg': size == 'xl' }">{{ label }}</text>
         <slot />
     </row>
 </template>

@@ -25,7 +25,7 @@ One file says what an app looks like: `ui/theme.rui`, which its other files impo
 | `<theme mode="...">` | `dark`, `light`, or `auto` for what the system has. Without it an app is dark. |
 | `<color>` | A color of your own, or one of the kit's to replace it: [below](#the-kits-colors). |
 | `<font>` | The app's own [font](#fonts). |
-| `<defaults for="...">` | What a component's props are where you don't say, in the whole app. |
+| `<defaults for="...">` | What a component's props are where you don't say, in the whole app. `for="words"` are [the kit's words](#the-kits-words). |
 | `<class>` | A class of your own, or one of the kit's, like `card` or `pressable`. |
 
 ## Dark and light
@@ -113,6 +113,34 @@ Without a `<font>`, text has the system's font. `name="sans"` is for all text an
 ## Defaults for components
 
 `<defaults for="notify" position="bottom" />` is the same as writing `position="bottom"` on each `<notify>` that doesn't say. It works for the kit's components and yours, and is settled when the app is built. It also changes the ones that other components are made of.
+
+## The kit's words
+
+[Example: Another language](../site/live/demos/inputs/form-words.rui)
+
+What the kit says by itself, "Cancel", "Previous month" or "This is needed", are words that can be replaced. For an app in one language, in its `<style>`:
+
+```html
+<defaults for="words" cancel="Abbrechen" min_length="Mindestens {} Zeichen" weekdays="Mo|Di|Mi|Do|Fr|Sa|So" />
+```
+
+For more languages, or one that the user picks, in a store:
+
+```rust
+ruvi::words::set([("cancel", "Annuler"), ("min_length", "Au moins {} caractères")])?;
+ruvi::words::reset(); // as in the <style>
+```
+
+All windows change at once. `set` replaces what an earlier `set` said, so give it all words of a language; the ones it lacks are as in the `<style>`, or English. A name that isn't a word is an error, which names the closest. `{}` is where a number or a name goes; `months` and `weekdays` are lists, with a `|` between their parts and Monday first.
+
+`ruvi::words::ENGLISH` has them all:
+
+- **Buttons**: `ok`, `cancel`, `close`, `clear`, `set`, `more`, `remove`, `search`, `loading`.
+- **Fields**: `required`, `min_length`, `max_length`, `min`, `max`, `between`, `number`, `integer`, `email`, `url`, `date`, `time`, `hex_color`, `pattern`, `same`; these are the messages of the [rules](components/form.md#rules).
+- **Date and time**: `months`, `weekdays`, `date_format`, `previous_year`, `previous_month`, `next_month`, `next_year`, `hour`, `minute`, `second`.
+- **Only for screen readers**: `resize`, `expand`, `collapse`, `navigation`, `breadcrumbs`, `to_top`, `to_end`, `pages`, `page`, `page_number`, `first_page`, `previous_page`, `next_page`, `last_page`, `rating`, `star`, `stars`, `increase`, `decrease`, `partly_checked`, and the names of the colors in a color picker.
+
+In a component of your own, `word('cancel')` is such a word in an expression, `word('min_length', 3)` one with a value, and `part(word('weekdays'), 0)` a part of a list. In Rust they are `ruvi::words::word`, `with` and `part`. The props of a component that say something, like `ok` of `<confirm>`, come before them.
 
 ## Look at it
 

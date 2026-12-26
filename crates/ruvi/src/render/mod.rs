@@ -25,10 +25,13 @@ mod capture;
 mod drivers;
 mod fonts;
 
-/// The system's fonts, to measure text without a GPU.
+/// The system's fonts and the app's own, to measure text without a GPU.
 #[cfg_attr(target_family = "wasm", allow(dead_code))]
-pub(crate) fn fonts() -> impl crate::engine::Fonts {
-    fonts::Text::new()
+pub(crate) fn fonts(theme: &crate::theme::Theme) -> impl crate::engine::Fonts {
+    let mut text = fonts::Text::new();
+    text.use_icons(theme.icons);
+    text.use_own(theme.fonts);
+    text
 }
 
 mod frame;
@@ -506,6 +509,7 @@ impl Renderer {
     /// The app's own fonts, and what is drawn above the rest: overlays, and
     /// elements placed freely.
     pub fn set_meta(&mut self, meta: &crate::Meta) {
+        self.fonts.use_icons(meta.theme.icons);
         self.fonts.use_own(meta.theme.fonts);
         self.raised = meta.raised;
         self.groups = Groups::of(meta);

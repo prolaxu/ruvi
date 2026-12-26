@@ -19,6 +19,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         };
         let Some(inner) = binding(&src) else {
             let c = crate::icons::get(src.trim()).ok_or_else(|| unknown(src.trim()))?;
+            self.icons.borrow_mut().insert(c);
             return Ok(vec![Segment::Lit(c.to_string())]);
         };
         let (e, _) = self.parse_expr(node, ":name", inner)?;
@@ -37,10 +38,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
             })
         }
         let get = |n: &str| {
-            crate::icons::get(n).ok_or_else(|| match unknown(n) {
+            let c = crate::icons::get(n).ok_or_else(|| match unknown(n) {
                 Error::Schema { message, .. } => message,
                 e => e.to_string(),
-            })
+            })?;
+            self.icons.borrow_mut().insert(c);
+            Ok(c)
         };
         let e = map(e, &get).map_err(|m| {
             let m = match (m.is_empty(), self.bound_prop(inner)) {
@@ -94,6 +97,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 self.check_slot(c)?;
             }
             let has = |k: &str| self.has(c, k);
+            if self.no_list(c) {
+                chain = None;
+                continue;
+            }
             let mut show = if has("v-for") {
                 if has("v-else-if") || has("v-else") {
                     return Err(self.err(
@@ -542,7 +549,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             "@contextmenu",
             "disabled",
             "key",
+            "type",
         ]);
+        allowed.extend(FORM_ATTRS);
         allowed.extend(WATCH_ATTRS);
         if tag == "scroll" {
             allowed.push("sideways");
@@ -603,6 +612,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
             (None, None) => (None, 0),
         };
+        let action = self.form_button(node, action)?;
         let action = self.unless_disabled(node, action)?;
         let drag = self.unless_disabled(node, drag)?;
         let off = match self.has(node, "disabled") {
@@ -651,6 +661,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 }
             };
         let input = self.input(node, id.as_deref(), action.is_some())?;
+        let first_input = self.inputs.len();
+        let form = self.form(node, id.as_deref())?;
         let (image, natural) = if tag == "img" {
             let (i, n) = self.img(node)?;
             (Some(i), n)
@@ -822,6 +834,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 keys,
                 context,
                 aria,
+                check: None,
                 origin: self.origin,
             });
         } else if let Some(attr) = ["radius", "transition"]
@@ -853,6 +866,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let children = self.children(node, child_clip, flow);
         self.child_radius = given;
         let mut children = children?;
+        self.form_done(node, form, first_input)?;
         for (i, side) in utility::EDGES.iter().enumerate() {
             let Some(v) = self.attr(node, side) else {
                 continue;
@@ -919,6 +933,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     _ => false,
                 })
             });
+            if let (Some(t), Some(mask)) = (label, &self.inputs[k].mask) {
+                // It shows the text as the caret goes through it.
+                for s in &mut self.texts[t].template {
+                    if let Segment::Expr { expr, .. } = s {
+                        expr.show_as(value, &|text| mask.show(text));
+                    }
+                }
+            }
             self.inputs[k].label = label;
         }
 

@@ -212,11 +212,7 @@ impl RuviDate {
     }
 
     pub fn title(&self) -> String {
-        const NAMES: [&str; 12] = [
-            "January", "February", "March", "April", "May", "June", "July", "August", "September",
-            "October", "November", "December",
-        ];
-        let name = NAMES[self.month.clamp(1, 12) as usize - 1];
+        let name = ruvi::words::part("months", self.month.clamp(1, 12) as usize - 1);
         format!("{name} {}", self.year)
     }
 
@@ -246,9 +242,8 @@ impl RuviDate {
         };
         let weeks = (0..6).map(week).filter(|w| w.days.iter().any(|d| d.inside));
         let weeks = weeks.collect();
-        let names = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].iter().cycle();
-        let names = names.skip(self.late as usize).take(7).map(|n| RuviDay {
-            text: n.to_string(),
+        let names = (0..7).map(|n| RuviDay {
+            text: ruvi::words::part("weekdays", (n + self.late as usize) % 7),
             ..Default::default()
         });
         self.names = names.collect();
@@ -310,7 +305,7 @@ fn date_of(days: i32) -> (i32, i32, i32) {
                      :hide-hint="hide_hint" :error="error" :error-message="error_message" :no-error-icon="no_error_icon"
                      :hide-bottom-space="hide_bottom_space"
                      :clearable="clearable && model != '' && !readonly && !disable" @clear="model = ''; $emit('clear')">
-                <text class="text-sm whitespace-nowrap" :color="standout && open ? $on-primary : model == '' ? $faint : $text">{{ model == '' ? 'YYYY-MM-DD' : model }}</text>
+                <text class="text-sm whitespace-nowrap" :color="standout && open ? $on-primary : model == '' ? $faint : $text">{{ model == '' ? word('date_format') : model }}</text>
                 <template #append><icon name="calendar" class="text-sm" :color="standout && open ? $on-primary : $muted" /></template>
             </field-frame>
         </box>
@@ -320,17 +315,17 @@ fn date_of(days: i32) -> (i32, i32, i32) {
                  @keydown.left="step(-1)" @keydown.right="step(1)" @keydown.up="step(-7)" @keydown.down="step(7)"
                  @keydown.enter="ready && model = at; ready && open = false" @keydown.tab.capture="leave()">
                 <row class="items-center justify-between">
-                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" aria-label="Previous year" @click="year_back()">
+                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" :aria-label="word('previous_year')" @click="year_back()">
                         <icon name="angle-double-left" class="text-xs" :color="can_go_back ? $text : $faint" />
                     </box>
-                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" aria-label="Previous month" @click="back()">
+                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" :aria-label="word('previous_month')" @click="back()">
                         <icon name="chevron_left" class="text-xs" :color="can_go_back ? $text : $faint" />
                     </box>
                     <box class="items-center"><text class="text-sm font-semibold text-text whitespace-nowrap">{{ title }}</text></box>
-                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" aria-label="Next month" @click="forward()">
+                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" :aria-label="word('next_month')" @click="forward()">
                         <icon name="chevron_right" class="text-xs" :color="can_go_on ? $text : $faint" />
                     </box>
-                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" aria-label="Next year" @click="year_forward()">
+                    <box class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/8" :aria-label="word('next_year')" @click="year_forward()">
                         <icon name="angle-double-right" class="text-xs" :color="can_go_on ? $text : $faint" />
                     </box>
                 </row>

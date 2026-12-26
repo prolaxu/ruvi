@@ -44,7 +44,7 @@ pub enum Emits {
     <row role="treeitem" :aria-selected="selected" class="pressable h-8 pr-3 gap-1.5 items-center rounded-lg hover:bg-wash/5" :class="{ 'h-6 gap-1': dense }"
          :padding-left="max(level, 0) * 18" :bg="selected ? alpha(selected_color, 0.16) : #00000000" :disabled="disable" :opacity="disable ? 0.5 : 1"
          @keydown.right="!open && !leaf && $emit('toggled')" @keydown.left="open && !leaf && $emit('toggled')">
-        <box v-if="!leaf" class="pressable w-6 h-6 rounded items-center justify-center hover:bg-wash/8" :aria-label="open ? 'Collapse' : 'Expand'" :aria-expanded="open" :disabled="disable" @click="$emit('toggled')">
+        <box v-if="!leaf" class="pressable w-6 h-6 rounded items-center justify-center hover:bg-wash/8" :aria-label="open ? word('collapse') : word('expand')" :aria-expanded="open" :disabled="disable" @click="$emit('toggled')">
             <icon :name="open ? 'chevron-down' : 'chevron-right'" class="text-[10] text-muted" />
         </box>
         <box v-else class="w-6 h-6" />

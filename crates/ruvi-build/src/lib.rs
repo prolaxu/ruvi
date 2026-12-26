@@ -21,13 +21,14 @@ mod palette;
 mod parse;
 mod rust;
 mod setup;
-#[allow(dead_code)]
 mod subset;
 mod theme;
 mod utility;
+mod words;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 /// Why a `.rui` file could not be compiled.
 #[derive(Debug)]
@@ -143,6 +144,17 @@ pub fn compile(path: impl AsRef<Path>) {
     }
 }
 
+/// The same file as `ruvi`'s, which a published crate can't reach into.
+const ICONS: &[u8] = include_bytes!("../assets/icons.ttf");
+static ALL_ICONS: AtomicBool = AtomicBool::new(false);
+
+/// Call it before [`compile`] in a program with very many `.rui` files. They
+/// share one font with every icon (160 KB); otherwise each has a small one
+/// with the icons it shows (2 KB and up).
+pub fn share_icons() {
+    ALL_ICONS.store(true, Relaxed);
+}
+
 /// Compiles every `.rui` file directly in `dir`, each for
 /// `ruvi::include_ui!("<file stem>")`: the pages that test components, for
 /// example (`ruvi_build::compile_dir("tests/ui")`). Adding a file reruns the
@@ -201,8 +213,15 @@ fn write_ui(path: &Path, source: &str) -> Result<PathBuf, Error> {
             *s = model::Script::Linked(file);
         }
     }
-    let code = codegen::generate(&ui);
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    if !ALL_ICONS.load(Relaxed) && !ui.icons.is_empty() {
+        if let Some(font) = subset::subset(ICONS, &ui.icons) {
+            let file = dir.join("icons").join(format!("{stem}.ttf"));
+            write_if_changed(&file, &font)?;
+            ui.icon_font = Some(file);
+        }
+    }
+    let code = codegen::generate(&ui);
     let out = dir.join(format!("{stem}.rs"));
     write_if_changed(&out, &code)?;
     Ok(out)
@@ -210,8 +229,9 @@ fn write_ui(path: &Path, source: &str) -> Result<PathBuf, Error> {
 
 /// Writes `text` to `path`, creating its folder. An unchanged file is left
 /// alone so its mtime does not trigger rebuilds.
-fn write_if_changed(path: &Path, text: &str) -> Result<(), Error> {
-    if std::fs::read_to_string(path).ok().as_deref() == Some(text) {
+fn write_if_changed(path: &Path, text: impl AsRef<[u8]>) -> Result<(), Error> {
+    let text = text.as_ref();
+    if std::fs::read(path).ok().as_deref() == Some(text) {
         return Ok(());
     }
     let io = |source| Error::Io {

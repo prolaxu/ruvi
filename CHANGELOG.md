@@ -11,6 +11,7 @@
 - An attribute that can't differ between window widths is an error with `md:` and the like.
 - `mx-auto` and `m-auto` are real automatic margins.
 - `View::set_scrolled` takes both axes.
+- `<select error-message>` and `hint` keep the room for a line under the field also while they are empty, as the other fields do.
 - In light mode, the default `thumb-color` of a slider is the brand color.
 
 ### Runs in a browser
@@ -23,8 +24,13 @@
 The names are Quasar's. What 0.2.0 had looks and works as before.
 
 - New: **inner-loading**, which covers a part of the page while it loads; **fab-action**, for a floating button that opens; **field-frame**, what the fields are made of.
+- **Forms**: `<form @submit>` runs only when every field keeps its `rules`, and else the first that doesn't says what is wrong and gets the keyboard. `:rules="[required, min_length(3), page.is_free]"` works on every field, with ready rules and your own, and `lazy-rules`. `ruvi::submit`, `validate`, `reset` and `reset_validation` do it from a store. [Form](docs/components/form.md) has all of it.
+- New: **option-group**, radio buttons, checkboxes or toggles for a list of the store: `:options="page.sizes"`, with `option-value`, `option-label`, `option-disable` and `option-picked` to name the fields. `<select>`, `<autocomplete>` and `<btn-toggle>` take `options` too, and a `<select multiple>` then shows what is picked.
+- `error` and `error-message` on checkbox, radio, toggle and number-input, which has a `hint` too; `type="submit"` on buttons.
+- **What the kit says by itself can be in any language**: `<defaults for="words" cancel="Abbrechen"/>`, `ruvi::words::set([...])`, and `word('cancel')` in your own components. See [Your look](docs/theming.md#the-kits-words).
 - **Buttons**: `xs` and `xl`, `square`, `align`, `stack`, `percentage`, content of your own. A `<btn-group>` or `<btn-toggle>` hands its color, size and look down to the buttons in it.
 - **Fields**: `hint`, `error`, `counter`, `prefix`, `suffix`, `clearable`, `loading`, `readonly`, `debounce`, slots before and after, and five looks. `<number-input>` can be typed in.
+- **Input masks**: `mask="##/##/####"` on `<input>` and on any box with `v-model`, with `fill-mask`, `reverse-fill-mask` for amounts and `unmasked-value`; `masked(text, 'phone')` in expressions.
 - **Checkbox, radio, toggle, rating**: sizes, icons, `left-label`; half checked boxes and half stars.
 - **Slider, range**: `vertical` and `reverse` sliders, `drag-range`, `min-range`, `max-range`.
 - **Date, time**: `min`, `max`, the first day of the week, arrow keys, seconds.
@@ -47,6 +53,8 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 
 - **Named slots, as in Vue**: `<slot name="header">`, `<template #header>`, `v-if="$slots.header"`, and slots that hand values over, `<template #row="{ item }">`.
 - **Props that come from the component around**: `#[ruvi(default = "md", from = "btn-group")]`.
+- **Lists in expressions**: `count(page.todos, 'done')`, `find(page.people, 'id', page.picked, 'name')`, `join(page.people, 'invited', 'name')`.
+- **Props that take any list**: `pub options: Vec<_>`. The component reads a field that a prop names with `o[option_label]`, and `o.caption ?? ''` is for items without one. `Option<Vec<_>>` works too.
 - `:class` on a component adds to its own classes; before, a second one was ignored.
 - A `ruvi::Color` prop takes the names of tokens: `color="primary"`.
 - `$emit('change')` works on the root of a component with `v-model`.
@@ -88,12 +96,14 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - Computers that only have OpenGL 3.3: a shader needed 4.2.
 - With more than 64 pictures, broken ones were read again and again.
 - What the pointer was over stayed lit when the page moved under it.
+- `<defaults>` for an optional prop, like `ok` of a `<confirm>`, were taken for not given in `.is_some()`.
 - Clearing a `<search>` didn't run `@change`; the keyboard moved only one end of a `<range>`; `<pagination>` could hide the current page.
 
 ### Smaller and lighter
 
 - Release builds are 13 to 15% smaller, and a typical frame takes as long as before: the libraries that hardly matter for speed are built for size. New apps have this; for yours, copy the `[profile.release]` parts from the `Cargo.toml` of a new one.
 - The dev tools' code is no longer in release builds.
+- An app has only the icons it uses, not the whole icon font of 160 KB.
 - File dialogs and screen readers are the features `dialogs` and `screen-readers`, on by default, for apps that want to be without them.
 - The biggest example, `mission-control`, uses 9 MB less memory of its own.
 - Memory used to send a big frame to the GPU is given back.

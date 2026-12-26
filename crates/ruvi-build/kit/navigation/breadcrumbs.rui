@@ -24,7 +24,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <row role="navigation" aria-label="Breadcrumbs" class="w-fit gap-2 items-center flex-wrap"
+    <row role="navigation" :aria-label="word('breadcrumbs')" class="w-fit gap-2 items-center flex-wrap"
          :class="{
              'gap-0': gutter == 'none', 'gap-1': gutter == 'xs', 'gap-4': gutter == 'md', 'gap-6': gutter == 'lg', 'gap-12': gutter == 'xl',
              'w-full justify-center': align == 'center', 'w-full justify-end': align == 'right'

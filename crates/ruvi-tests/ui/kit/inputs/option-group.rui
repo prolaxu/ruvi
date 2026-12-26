@@ -1,0 +1,74 @@
+<import src="ruvi:kit/inputs/option-group" />
+<import src="ruvi:kit/inputs/form" />
+<import src="ruvi:kit/buttons/btn" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Size {
+    pub value: String,
+    pub label: String,
+    pub disable: bool,
+}
+
+#[derive(ruvi::Item)]
+pub struct Person {
+    pub id: u32,
+    pub name: String,
+    pub away: bool,
+    pub invited: bool,
+}
+
+#[derive(ruvi::Item)]
+pub struct Topping {
+    pub label: String,
+    pub picked: bool,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub size: String,
+    #[ruvi(max = 5)]
+    pub sizes: Vec<Size>,
+    pub host: String,
+    #[ruvi(max = 5)]
+    pub people: Vec<Person>,
+    #[ruvi(max = 5)]
+    pub toppings: Vec<Topping>,
+    pub changed: u32,
+    pub sent: u32,
+    pub bad: bool,
+    pub off: bool,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let size = |value: &str, label: &str, disable| Size {
+            value: value.into(),
+            label: label.into(),
+            disable,
+        };
+        self.sizes = vec![size("s", "Small", false), size("m", "Medium", true), size("l", "Large", false)];
+        let person = |id, name: &str, away| Person {
+            id,
+            name: name.into(),
+            away,
+            invited: false,
+        };
+        self.people = vec![person(1, "Ada", false), person(2, "Grace", true), person(3, "Linus", false)];
+        self.toppings = ["Olives", "Basil", "Capers"]
+            .map(|l| Topping { label: l.into(), picked: false })
+            .to_vec();
+    }
+}
+</rscript>
+
+<template title="option-group" width="900" height="900">
+    <form class="p-4" greedy @submit="page.sent += 1">
+        <option-group v-model="page.size" :options="page.sizes" label="Size" :rules="[required]" @change="page.changed += 1" />
+        <option-group id="hosts" v-model="page.host" :options="page.people" option-value="id" option-label="name" option-disable="away" inline dense left-label size="lg" color="positive"
+                      label="Host" :error="page.bad" error-message="Not them" :disable="page.off" />
+        <option-group id="tops" type="checkbox" :options="page.toppings" label="Toppings" :rules="[required('Take one'), max_picked(2)]" @change="page.changed += 1" />
+        <option-group type="toggle" :options="page.people" option-label="name" option-picked="invited" option-disable="away" label="Invite" inline />
+        <btn type="submit" label="Order" />
+    </form>
+</template>

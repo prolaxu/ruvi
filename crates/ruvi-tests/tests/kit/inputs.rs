@@ -2,6 +2,7 @@ use super::*;
 use ruvi::NamedKey;
 
 page!(color_picker, "color-picker");
+page!(form, "form");
 page!(input, "input");
 page!(textarea, "textarea");
 page!(field, "field");
@@ -9,11 +10,266 @@ page!(field_frame, "field-frame");
 page!(checkbox, "checkbox");
 page!(toggle, "toggle");
 page!(radio, "radio");
+page!(option_group, "option-group");
 page!(number_input, "number-input");
 page!(search, "search");
 page!(rating, "rating");
 page!(date, "date");
 page!(time, "time");
+
+fn select_all<V: View>(s: &mut Screen<V>) {
+    s.press_with(
+        ruvi::ModifiersState::CONTROL,
+        ruvi::Key::Character("a".into()),
+    );
+}
+
+#[test]
+fn a_form_is_sent_when_all_of_it_is_right() {
+    let mut s = form::screen();
+    assert_eq!(s.ui().focused_input(), Some("page.name"), "autofocus");
+    assert!(!s.shows("This is needed"), "nothing is wrong yet");
+    s.click("Sign up");
+    assert_eq!((s.ui().page.sent, s.ui().page.right), (0, 0));
+    assert!(
+        s.shows("This is needed") && !s.shows("You have to agree"),
+        "only the first"
+    );
+    assert_eq!(s.ui().page.wrong, "This is needed");
+    assert_eq!(s.ui().focused_input(), Some("page.name"));
+    // The next that is wrong gets the focus, a checkbox too.
+    s.type_text("Grace");
+    assert!(!s.shows("This is needed"), "it is right now");
+    s.press(NamedKey::Enter);
+    assert!(s.shows("You have to agree") && s.ui().page.sent == 0);
+    s.press(NamedKey::Space);
+    assert!(s.ui().page.agree && !s.shows("You have to agree"));
+    s.click("Sign up");
+    assert_eq!((s.ui().page.sent, s.ui().page.right), (1, 1));
+    assert_eq!(s.ui().page.name, "");
+    assert!(!s.shows("This is needed"), "it starts anew once it is sent");
+    s.click("Nothing");
+    assert_eq!(s.ui().page.sent, 1);
+}
+
+#[test]
+fn rules_are_looked_at_while_typing_or_after() {
+    let mut s = form::screen();
+    s.type_text("ad");
+    assert!(s.shows("At least 3 characters"));
+    s.type_text("a");
+    assert!(s.shows("ada is taken"), "a method of the store");
+    // `lazy-rules`: once it was left.
+    s.click("Email");
+    s.type_text("ada@");
+    assert!(!s.shows("Not an email address"));
+    s.click("Nothing");
+    assert!(s.shows("Not an email address"));
+    s.click("Email");
+    s.press(NamedKey::End);
+    s.type_text("example.com");
+    assert!(!s.shows("Not an email address"), "{:?}", s.texts());
+    s.press(NamedKey::Backspace);
+    s.press(NamedKey::Backspace);
+    assert!(s.shows("Not an email address"), "and from then on at once");
+    // Leaving one that was never typed in tells too.
+    let mut s = form::screen();
+    s.click("Email");
+    assert!(s.shows("This is needed"));
+}
+
+#[test]
+fn a_form_is_reset() {
+    let mut s = form::screen();
+    s.type_text("ab");
+    s.click("I agree");
+    s.click("Sign up");
+    assert!(s.shows("At least 3 characters"));
+    s.click("Start again");
+    let page = &s.ui().page;
+    assert_eq!(
+        (page.emptied, page.name.as_str(), page.agree),
+        (1, "", false)
+    );
+    assert!(!s.shows("At least 3 characters") && !s.shows("This is needed"));
+    assert_eq!(s.ui().focused_input(), Some("page.name"), "autofocus again");
+    s.click("Empty");
+    assert_eq!(s.ui().page.emptied, 11);
+    assert_eq!(s.ui().focused_input(), None, "no-reset-focus");
+}
+
+#[test]
+fn a_store_asks_a_form() {
+    let mut s = form::screen();
+    s.click("Look");
+    assert!(s.shows("This is needed"));
+    s.click("Forget");
+    assert!(!s.shows("This is needed"));
+    s.ui_mut().page.name = "Grace".into();
+    s.ui_mut().page.agree = true;
+    s.update();
+    s.click("Look");
+    assert_eq!((s.ui().page.right, s.ui().page.sent), (1, 0));
+    s.click("Ask");
+    assert_eq!((s.ui().page.right, s.ui().page.sent), (2, 1));
+    s.click("Restart");
+    assert_eq!(s.ui().page.emptied, 1);
+}
+
+#[test]
+fn a_greedy_form_shows_all_that_is_wrong() {
+    let mut s = form::screen();
+    s.click("Code");
+    s.type_text("12");
+    assert!(s.shows("Not written as it should be"));
+    s.type_text("-AB");
+    assert!(!s.shows("Not written as it should be"));
+    select_all(&mut s);
+    s.type_text("00-AB");
+    assert!(s.shows("Not one of ours"), "a function of the app");
+    s.click("Order");
+    assert!(
+        s.shows("This is needed") && s.shows("Pick a size"),
+        "{:?}",
+        s.texts()
+    );
+    assert!(!s.shows("Too short") && s.ui().page.sent == 0);
+    assert_eq!(s.ui().page.right, 10, "@click runs all the same");
+    // no-error-focus: the keyboard isn't taken.
+    assert_eq!(s.ui().focused_input(), None);
+    s.click("Password");
+    s.type_text("abc");
+    assert!(s.shows("Too short"));
+    s.type_text("defgh");
+    s.press(NamedKey::Backspace);
+    assert!(
+        !s.shows("Too short"),
+        "on demand: not until it is asked for"
+    );
+    s.type_text("h");
+    s.click("Large");
+    assert!(!s.shows("Pick a size"));
+    s.click("Again");
+    s.type_text("abc");
+    s.click("Order");
+    assert!(s.shows("These are not the same") && s.shows("Large ones need the news"));
+    s.click("News");
+    s.click("Again");
+    s.press(NamedKey::End);
+    s.type_text("defgh");
+    s.click("Code");
+    select_all(&mut s);
+    s.type_text("12-AB");
+    s.click("Age");
+    s.type_text("17");
+    assert!(s.shows("From 18 to 99"));
+    s.ui_mut().page.taken = true;
+    s.update();
+    assert!(
+        s.shows("Ask your parents"),
+        "the app's own error comes first"
+    );
+    s.ui_mut().page.taken = false;
+    select_all(&mut s);
+    s.type_text("18");
+    s.press(NamedKey::Enter);
+    assert_eq!(s.ui().page.sent, 10);
+}
+
+#[test]
+fn small_controls_say_what_is_wrong() {
+    fn check<V: View>(mut s: Screen<V>, text: &str, set: impl Fn(&mut V, bool)) {
+        assert!(!s.shows(text));
+        set(s.ui_mut(), true);
+        s.update();
+        assert!(s.shows(text));
+        let out = s.read_out();
+        let told = |l: &&str| l.contains("\"Told\"") && l.contains(text);
+        assert_eq!(out.lines().filter(told).count(), 1, "{out}");
+        let below = label(&s, text).y > label(&s, "Told").y;
+        assert!(below, "under its text");
+    }
+    let mut s = checkbox::screen();
+    s.ui_mut().page.more = true;
+    s.update();
+    check(s, "Check it", |v, bad| v.page.bad = bad);
+    check(radio::screen(), "Pick it", |v, bad| v.page.bad = bad);
+    check(toggle::screen(), "Has to be on", |v, bad| v.page.bad = bad);
+    let s = number_input::screen();
+    assert!(s.shows("In pairs"));
+    check(s, "Not odd", |v, bad| v.page.odd_one = bad);
+}
+
+#[test]
+fn an_option_group_shows_a_list() {
+    let mut s = option_group::screen();
+    s.click("Order");
+    assert!(
+        s.shows("This is needed") && s.shows("Take one"),
+        "{:?}",
+        s.texts()
+    );
+    s.click("Medium");
+    assert_eq!(s.ui().page.size, "", "disabled");
+    s.click("Large");
+    assert_eq!((s.ui().page.size.as_str(), s.ui().page.changed), ("l", 1));
+    assert!(!s.shows("This is needed"));
+    // From the picked one, over the disabled one.
+    s.press(NamedKey::Tab);
+    s.press_with(ruvi::ModifiersState::SHIFT, NamedKey::Tab.into());
+    s.press(NamedKey::ArrowUp);
+    s.press(NamedKey::Space);
+    assert_eq!(s.ui().page.size, "s");
+
+    // Other names, and a number for the value.
+    s.click("Linus");
+    assert_eq!(s.ui().page.host, "3");
+    s.click("Grace");
+    assert_eq!(s.ui().page.host, "3", "away");
+    let (ada, linus) = (label(&s, "Ada"), label(&s, "Linus"));
+    assert!(ada.y == linus.y && ada.x < linus.x, "inline");
+    assert_eq!(ada.size, 16.0, "lg");
+    s.ui_mut().page.bad = true;
+    s.update();
+    assert!(s.shows("Not them"));
+    s.ui_mut().page.off = true;
+    s.update();
+    s.click("Ada");
+    assert_eq!(s.ui().page.host, "3", "all are off");
+
+    s.click("Olives");
+    assert!(s.ui().page.toppings[0].picked && !s.shows("Take one"));
+    s.click("Basil");
+    s.click("Capers");
+    assert!(s.shows("Pick at most 2"), "{:?}", s.texts());
+    s.click("Order");
+    assert_eq!(s.ui().page.sent, 0);
+    s.click("Olives");
+    assert_eq!(s.ui().page.changed, 6);
+    s.click_nth("Linus", 1);
+    assert!(s.ui().page.people[2].invited && !s.ui().page.people[0].invited);
+    s.click("Order");
+    assert_eq!(s.ui().page.sent, 1);
+    let out = s.read_out();
+    assert!(!out.contains("text \"Size\""), "said once: {out}");
+    for part in [
+        "Size",
+        "radiobutton \"Small\", checked",
+        "checkbox \"Basil\", checked",
+        "switch \"Linus\", checked",
+    ] {
+        assert!(out.contains(part), "{part}: {out}");
+    }
+}
+
+#[test]
+fn a_screen_reader_is_told_what_is_wrong() {
+    let mut s = form::screen();
+    s.click("Sign up");
+    let out = s.read_out();
+    let name = out.lines().find(|l| l.contains("Name")).unwrap_or_default();
+    assert!(name.contains("This is needed"), "{out}");
+}
 
 #[test]
 fn input() {
@@ -190,6 +446,154 @@ fn inputs_work_in_rows_and_on_a_phone() {
         "{:?} {end}",
         text.clip
     );
+    s.check();
+}
+
+#[test]
+fn a_mask_adds_its_own_and_takes_what_fits() {
+    let mut s = input::screen();
+    assert!(s.shows("Day first"));
+    s.click("Day");
+    s.type_text("3x1");
+    assert_eq!(s.ui().page.masks.day, "31/");
+    s.type_text("12/2026");
+    assert_eq!(s.ui().page.masks.day, "31/12/2026");
+    assert!(s.shows("31/12/2026"), "{:?}", s.texts());
+    let changed = s.ui().page.masks.changed;
+    s.type_text("5x");
+    assert_eq!(s.ui().page.masks.changed, changed, "nothing more fits");
+    // Deleting goes over the mask's own.
+    for _ in 0..6 {
+        s.press(NamedKey::Backspace);
+    }
+    assert_eq!(s.ui().page.masks.day, "31/");
+    // Undo gives back the text and the caret.
+    let ctrl = |s: &mut Screen<input::UiState>, c: &str| {
+        s.press_with(
+            ruvi::ModifiersState::CONTROL,
+            ruvi::Key::Character(c.into()),
+        );
+    };
+    ctrl(&mut s, "z");
+    assert_eq!(s.ui().page.masks.day, "31/1");
+    for _ in 0..5 {
+        ctrl(&mut s, "z");
+    }
+    assert_eq!(s.ui().page.masks.day, "31/12/2026");
+    s.type_text("9");
+    assert_eq!(s.ui().page.masks.day, "31/12/2026", "at the end again");
+    ctrl(&mut s, "a");
+    ctrl(&mut s, "c");
+    assert_eq!(s.clipboard(), Some("31/12/2026"));
+    ctrl(&mut s, "x");
+    assert_eq!(s.ui().page.masks.day, "");
+    assert!(s.shows("Day first"));
+    s.click("Code");
+    s.type_text("no 5-1-1999");
+    ctrl(&mut s, "a");
+    ctrl(&mut s, "c");
+    s.click("Day");
+    ctrl(&mut s, "v");
+    assert_eq!(s.ui().page.masks.day, "51/19/99", "what fits of a paste");
+    // An input method, and a screen reader.
+    ctrl(&mut s, "a");
+    s.ime_commit("0102");
+    assert_eq!(s.ui().page.masks.day, "01/02/");
+    s.reader_set("Day", "2412");
+    assert_eq!(s.ui().page.masks.day, "24/12/");
+    assert!(
+        s.read_out().contains("textinput \"Day\" = \"24/12/\""),
+        "{}",
+        s.read_out()
+    );
+    // What the app sets is shown in the mask too.
+    s.ui_mut().page.masks.day = "01012030".into();
+    s.update();
+    assert!(s.shows("01/01/2030"));
+    s.check();
+}
+
+#[test]
+fn a_mask_can_be_filled_and_left_out_of_the_model() {
+    let mut s = input::screen();
+    assert!(s.shows("(___) ___ - ____") && !s.shows("Never"));
+    s.click("(___) ___ - ____");
+    let caret = |s: &mut Screen<input::UiState>| {
+        let editing = ruvi::View::editing(s.ui_mut());
+        editing.expect("it has the keyboard").sel.caret
+    };
+    assert_eq!(caret(&mut s), 1, "at the first empty place");
+    s.type_text("5551");
+    assert_eq!(s.ui().page.masks.phone, "5551");
+    assert!(s.shows("(555) 1__ - ____"), "{:?}", s.texts());
+    assert!(s.shows("(555) 1"), "masked()");
+    assert_eq!(caret(&mut s), 7);
+    s.press(NamedKey::End);
+    assert_eq!(caret(&mut s), 7, "not in the empty places");
+    s.press(NamedKey::Home);
+    s.press(NamedKey::Delete);
+    assert_eq!(s.ui().page.masks.phone, "551");
+    // Only to select while it is locked.
+    s.ui_mut().page.locked = true;
+    s.update();
+    s.type_text("9");
+    s.press(NamedKey::Delete);
+    assert_eq!(s.ui().page.masks.phone, "551");
+    s.press(NamedKey::End);
+    assert_eq!(caret(&mut s), 6);
+}
+
+#[test]
+fn a_mask_is_filled_from_the_right() {
+    let mut s = input::screen();
+    s.click("Amount");
+    assert!(s.shows("0.00"));
+    for (typed, want) in [
+        ("1", "0.01"),
+        ("2", "0.12"),
+        ("3", "1.23"),
+        ("4567", "12345.67"),
+    ] {
+        s.type_text(typed);
+        assert_eq!(s.ui().page.masks.amount, want);
+        assert!(s.shows(want), "{:?}", s.texts());
+    }
+    s.press(NamedKey::Backspace);
+    assert_eq!(s.ui().page.masks.amount, "1234.56");
+    s.press(NamedKey::Home);
+    s.press(NamedKey::Delete);
+    assert_eq!(s.ui().page.masks.amount, "234.56");
+}
+
+#[test]
+fn a_mask_follows_the_state_and_works_on_any_box() {
+    let mut s = input::screen();
+    s.click("Code");
+    s.type_text("a b1");
+    assert_eq!(s.ui().page.masks.code, "a b1", "without a mask");
+    s.ui_mut().page.masks.shape = "A-#".into();
+    s.update();
+    assert!(s.shows("A-1"), "{:?}", s.texts());
+    s.ui_mut().page.shown = true;
+    s.update();
+    assert!(s.shows("•••"), "a password with a mask");
+    // A box of one's own.
+    assert!(s.shows("·· ··"));
+    s.click("·· ··");
+    s.type_text("ab1");
+    assert_eq!(s.ui().page.masks.own, "AB 1");
+    assert!(s.shows("AB 1·"));
+    // One that is told what was typed.
+    s.click("Told");
+    s.type_text("0930");
+    assert_eq!(s.ui().page.masks.told, "09:30");
+    // In rows, with the row's own mask.
+    let line = |t: &str| input::Line { text: t.into() };
+    s.ui_mut().page.masks.rows = vec![line("a1"), line("")];
+    s.update();
+    assert!(s.shows("a-1"), "{:?}", s.texts());
+    s.reader_set("Part", "b2");
+    assert_eq!(s.ui().page.masks.rows[0].text, "b-2");
     s.check();
 }
 

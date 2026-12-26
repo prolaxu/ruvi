@@ -155,7 +155,7 @@ impl<V: View> Engine<V> {
     /// `reduced`: no animations.
     pub fn new(mut view: V, size: (f32, f32), reduced: bool) -> Self {
         crate::theme::enter(view.meta().theme);
-        if crate::theme::changed() {
+        if crate::theme::changed() || crate::words::changed() {
             view.restyle();
         }
         Self {
@@ -254,9 +254,13 @@ impl<V: View> Engine<V> {
         if let Some((path, all)) = crate::asks::take_focus() {
             self.view.focus_on(&path);
             if let Some(e) = self.view.editing().filter(|_| all) {
-                (e.sel.anchor, e.sel.caret) = (0, e.text.chars().count());
+                let len = e.shown().chars().count();
+                (e.sel.anchor, e.sel.caret) = (0, len);
             }
             (self.redraw, self.follow) = (true, true);
+        }
+        for (id, ask) in crate::asks::take_forms() {
+            self.view.form(&id, ask);
         }
         if let Some(ask) = crate::asks::take_reveal() {
             self.reveal_next = Some(ask);
@@ -276,6 +280,17 @@ impl<V: View> Engine<V> {
         self.redraw |= self.view.sync();
         self.retheme();
         self.redraw |= self.view.dirty();
+        if let Some(b) = crate::asks::take_control() {
+            // The field that is wrong, for a form.
+            let mut controls = self.view.meta().interactive.iter();
+            let at = controls.position(|it| it.index == b);
+            if let Some(k) = at.filter(|&k| self.usable(k)) {
+                self.give_focus(k);
+                // A text box shows it by its caret, as after a click.
+                self.motion.focus_visible = !self.view.meta().interactive[k].edit;
+                self.follow = true;
+            }
+        }
         // A text box that is disabled while typed in stops taking keys.
         if self.view.off().contains(&true) {
             let field = self.typing_in().map(|k| &self.view.meta().interactive[k]);

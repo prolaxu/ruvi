@@ -4,8 +4,8 @@ use super::*;
 
 impl<'a, 'input> Ctx<'a, 'input> {
     /// `v-model="store.field"` (with `@submit`, `@change`, `@focus`, `@blur`,
-    /// `maxlength`, `autofocus`, `readonly`, `accept` and `debounce`): makes the box a
-    /// text field editing that `String` field.
+    /// `maxlength`, `autofocus`, `readonly`, `accept`, `mask` and `debounce`):
+    /// makes the box a text field editing that `String` field.
     /// Returns its index in `inputs`. In `v-for`, each row's box is its own.
     pub(super) fn input(
         &mut self,
@@ -26,8 +26,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 "readonly",
                 "accept",
                 "debounce",
+                "mask",
+                "fill-mask",
+                "reverse-fill-mask",
+                "unmasked-value",
             ] {
-                if self.has(node, a) {
+                let forms = ["@submit", "autofocus"].contains(&a) && self.has(node, "form");
+                if self.has(node, a) && !forms {
                     return Err(self.err(
                         node,
                         format!("{a} only applies to a box with v-model=\"...\""),
@@ -90,7 +95,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
             let given = self.raw(node, key);
             given.map(|a| self.event(node, key, &a)).transpose()
         };
-        let (submit, change) = (event("@submit")?, event("@change")?);
+        let (mut submit, change) = (event("@submit")?, event("@change")?);
+        // Enter submits the form, unless the use site has something else to do.
+        let own = self.attrs(node);
+        let own = own.iter().any(|a| a.name == "@submit" && a.outer);
+        if let Some(f) = self.form.filter(|f| !f.popup && !own) {
+            submit = Some(self.asks_form(submit, f.form, "Submit"));
+        }
         let (focus, blur) = (event("@focus")?, event("@blur")?);
         let max = match self.attr_number(node, "maxlength")? {
             Some(n) if n >= 0.0 && n.fract() == 0.0 => n as usize,
@@ -129,8 +140,22 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ))
             }
         };
+        let mask = self.mask(node)?;
+        if mask.is_some() && (digits || multiline) {
+            let what = if multiline { "multiline" } else { "a number" };
+            return Err(self.err(
+                node,
+                format!("a box with a mask can't be {what}: the mask says what goes in it"),
+            ));
+        }
         let caret = match self.raw(node, "caret") {
             None => None,
+            Some(_) if mask.is_some() => {
+                return Err(self.err(
+                    node,
+                    "caret can't follow a box with a mask: it shows its text in another form",
+                ))
+            }
             Some(_) if self.alias.is_some() => {
                 return Err(self.err(node, "caret can't follow a box in v-for: each row has one"))
             }
@@ -185,12 +210,71 @@ impl<'a, 'input> Ctx<'a, 'input> {
             blur,
             readonly,
             digits,
+            mask,
             debounce,
             multiline,
             caret,
             label: None,
         });
         Ok(Some(k))
+    }
+
+    /// `mask`, `fill-mask`, `reverse-fill-mask` and `unmasked-value`.
+    fn mask(&self, node: XNode) -> Result<Option<Mask>, Error> {
+        // `fill-mask` alone, not a `:fill-mask` that is empty.
+        let bare = self.attrs(node).iter().any(|a| a.name == "fill-mask");
+        let text = |key: &str| match self.raw(node, key) {
+            None => Ok(Expr::Str(String::new())),
+            Some(v) if binding(&v).is_some() => {
+                let e = self.expr_of(node, key, &v, VarType::String)?;
+                Ok(e.simplify())
+            }
+            Some(v) => Ok(Expr::Str(v)),
+        };
+        let on = |key: &str| match self.has(node, key) {
+            true => Ok(self.condition(node, key)?.simplify()),
+            false => Ok(Expr::Bool(false)),
+        };
+        let mut mask = Mask {
+            mask: text("mask")?,
+            fill: text("fill-mask")?,
+            reverse: on("reverse-fill-mask")?,
+            unmasked: on("unmasked-value")?,
+        };
+        if bare && mask.fill == Expr::Str(String::new()) {
+            mask.fill = Expr::Str("_".into());
+        }
+        if let Expr::Str(m) = &mask.mask {
+            if m.is_empty() {
+                let none = Expr::Str(String::new());
+                let more = [
+                    ("fill-mask", mask.fill != none),
+                    ("reverse-fill-mask", mask.reverse != Expr::Bool(false)),
+                    ("unmasked-value", mask.unmasked != Expr::Bool(false)),
+                ];
+                return match more.iter().find(|m| m.1) {
+                    Some((key, _)) => Err(self.err(node, format!("{key} needs a mask=\"...\""))),
+                    None => Ok(None),
+                };
+            }
+            let named = ["date", "datetime", "time", "fulltime", "phone", "card"];
+            let mut escaped = false;
+            let place = |c: char| {
+                let is = !escaped && "#SNAaXx".contains(c);
+                escaped = !escaped && c == '\\';
+                is
+            };
+            if !named.contains(&m.as_str()) && !m.chars().any(place) {
+                return Err(self.err(
+                    node,
+                    format!("the mask '{m}' has no place to type in: # is a digit, S a letter, N either, A and a a capital and a small letter, X and x the same or a digit; or it is one of {}", named.join(", ")),
+                ));
+            }
+        }
+        if matches!(&mask.fill, Expr::Str(f) if f.chars().count() > 1) {
+            return Err(self.err(node, "fill-mask is one character, like fill-mask=\"_\""));
+        }
+        Ok(Some(mask))
     }
 
     /// The `String` field at `path`, for a text box to edit.

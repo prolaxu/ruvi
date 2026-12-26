@@ -5,6 +5,8 @@
 pub struct Page {
     pub size: String,
     pub off: String,
+    pub told: String,
+    pub bad: bool,
 }
 </rscript>
 
@@ -17,5 +19,6 @@ pub struct Page {
         <radio id="big" v-model="page.size" val="xl" label="Huge" size="xl" left-label dense :keep-color="false" />
         <radio id="star" v-model="page.size" val="star" label="Star" checked-icon="star" unchecked-icon="star-half-empty" />
         <radio v-model="page.size" val="slot"><text>In a slot</text></radio>
+        <radio v-model="page.told" val="t" label="Told" :error="page.bad" error-message="Pick it" />
     </col>
 </template>

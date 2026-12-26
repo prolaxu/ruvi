@@ -236,7 +236,8 @@ impl<V: View> Engine<V> {
         let shift = self.modifiers.shift_key();
         if let (Some(c), Some(e)) = (hit, self.view.editing()) {
             if double {
-                *e.sel = edit::word_at(e.text, c);
+                let word = edit::word_at(&e.shown(), c);
+                *e.sel = word;
             } else {
                 e.sel.caret = c;
                 if !shift {

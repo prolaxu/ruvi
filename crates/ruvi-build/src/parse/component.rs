@@ -158,8 +158,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         for (p, ty) in &types {
             let RustTy::Option(inner) = ty else { continue };
-            if var_type(inner).is_none() {
-                return Err(self.err(node, format!("component '{name}': prop '{p}' can be an Option of a number, bool, String or ruvi::Color")));
+            if var_type(inner).is_none() && !matches!(**inner, RustTy::List(_)) {
+                return Err(self.err(node, format!("component '{name}': prop '{p}' can be an Option of a number, bool, String, ruvi::Color or a Vec")));
             }
         }
         let sets = sets(root, &props);
@@ -304,6 +304,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
         let mut props = HashMap::new();
         let mut fallthrough = Vec::new();
+        // `rules` and `lazy-rules`.
+        let (mut rules, mut lazy) = (None, String::from("false"));
         // A `:class` as it is: it adds up with the root's own.
         for a in self.plain_attrs(node) {
             let base = a.name.strip_prefix(':').unwrap_or(&a.name);
@@ -360,7 +362,28 @@ impl<'a, 'input> Ctx<'a, 'input> {
             } else {
                 base.replace('-', "_")
             };
-            if !declared.iter().any(|(p, _)| *p == prop) {
+            let is_prop = declared.iter().any(|(p, _)| *p == prop);
+            if base == "rules" && !is_prop {
+                rules = Some(match a.outer {
+                    true => a.value.clone(),
+                    false => self.rules_given(&a.value),
+                });
+                continue;
+            }
+            if base == "lazy-rules" && !is_prop {
+                lazy = match a.value.trim().trim_matches('\'') {
+                    "" | "true" => "true".into(),
+                    v @ ("false" | "ondemand") => v.into(),
+                    v => {
+                        return Err(self.err(
+                            node,
+                            format!("lazy-rules takes no value, or ondemand, not '{v}'"),
+                        ))
+                    }
+                };
+                continue;
+            }
+            if !is_prop {
                 // Not a prop: it goes on the component's root element, as in Vue.
                 if let Some(ev) = base.strip_prefix('@').filter(|_| !is_element_attr(base)) {
                     let own = INTERACTION_ATTRS.iter().chain(WATCH_ATTRS);
@@ -492,10 +515,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
             if !props.contains_key(p) {
                 match d {
                     Some(d) => {
-                        let optional =
-                            matches!(types.get(p), Some(RustTy::Option(_))) && !app.contains_key(p);
+                        // One from the app's `<defaults>` is as good as given.
+                        let optional = matches!(types.get(p), Some(RustTy::Option(_)));
                         let given = Prop {
-                            missing: optional.then_some(true),
+                            missing: optional.then_some(!app.contains_key(p)),
                             ..self.given_text(p, types.get(p), d)
                         };
                         props.insert(p.clone(), given);
@@ -525,6 +548,34 @@ impl<'a, 'input> Ctx<'a, 'input> {
             };
             let h = self.handler(node, &attr, &src, vec![ValTy::Is(ty)])?;
             p.writer.get_or_insert_default().updates.push(h);
+        }
+        let mut check = None;
+        if rules.is_none() && lazy != "false" {
+            return Err(self.err(
+                node,
+                "lazy-rules says when the rules are looked at; there are none: rules=\"required\"",
+            ));
+        }
+        if let Some(rules) = rules {
+            let mut has = ["model", "error", "error_message"].iter();
+            if has.all(|p| declared.iter().any(|(d, _)| d == p)) {
+                check = Some(self.rules(node, tag, &rules, &lazy, &mut props, &mut events)?);
+            } else if self.components.contains_key(root.tag_name().name()) {
+                // For the field it is made of.
+                let mut pass = |name: &str, value: String| {
+                    fallthrough.push(Attr {
+                        name: name.into(),
+                        value,
+                        outer: true,
+                        trim: false,
+                        action: None,
+                    });
+                };
+                pass(":rules", rules);
+                pass(":lazy-rules", lazy);
+            } else {
+                return Err(self.err(node, format!("<{tag}> can't have rules: it has no props model, error and error_message to show what is wrong with")));
+            }
         }
         let local = match self.local_stores.get(tag).cloned() {
             None => None,
@@ -591,6 +642,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             events,
         });
         let before = self.overlays_so_far();
+        let first_box = self.boxes.len();
         let r = self.node(root, clip, flow).and_then(|mut n| {
             // The root's own v-if / v-show, with this use's props.
             for key in ["v-if", "v-show"] {
@@ -616,6 +668,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         });
         self.frames.pop();
         self.around.pop();
+        if let (Some(k), true) = (check, r.is_ok()) {
+            self.field_done(node, k, first_box, before)?;
+        }
         r
     }
 }
@@ -623,7 +678,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
 impl<'a, 'input> Ctx<'a, 'input> {
     /// A use site's handler `attr` of an event that carries `types`. Parsed
     /// here, where its names mean what the use site means.
-    fn handler(
+    pub(super) fn handler(
         &self,
         node: XNode,
         attr: &str,
@@ -692,6 +747,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 };
             }
         };
+        if list && item == "_" {
+            return match self.list_items(src) {
+                Some(_) => Ok(src.to_string()),
+                None => fail(format!(
+                    "this prop takes a list, like store.items, not '{written}'"
+                )),
+            };
+        }
         if !self.structs.iter().any(|s| s.name == *item) {
             return fail(format!("this prop is a {item}, and no <rscript> has a struct of that name; a prop is a number, bool, String, ruvi::Color, a list's item or a Vec of them"));
         }
@@ -996,6 +1059,14 @@ pub(super) fn subst_words(
                     out.push_str(if some != *missing { "true" } else { "false" });
                     i += len;
                 }
+                // No list is given: it has no items.
+                Some(Prop {
+                    missing: Some(true),
+                    ..
+                }) if !after_dot && no_items(&s[i..]) => {
+                    out.push('0');
+                    i += ".len".len();
+                }
                 Some(p) if !after_dot && (calls || !called) => {
                     let path = !p.expr.is_empty()
                         && p.expr
@@ -1019,6 +1090,12 @@ pub(super) fn subst_words(
         i += ch.len_utf8();
     }
     out
+}
+
+/// `.len` comes right after a prop.
+fn no_items(rest: &str) -> bool {
+    let after = rest.strip_prefix(".len");
+    after.is_some_and(|r| !r.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
 }
 
 /// `.is_some()` or `.is_none()` right after an optional prop: which one, and

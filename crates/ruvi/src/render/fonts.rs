@@ -96,6 +96,22 @@ impl Text {
         }
     }
 
+    /// Takes the icons of `<icon name="...">`, drawn as text with weight 0.
+    pub fn use_icons(&mut self, font: &'static [u8]) {
+        if font.is_empty() {
+            return;
+        }
+        let db = self.system.db_mut();
+        // Another version of it may be installed, with other icons.
+        let same =
+            |f: &&glyphon::fontdb::FaceInfo| f.families.iter().any(|(name, _)| name == ICON_FAMILY);
+        let others: Vec<_> = db.faces().filter(same).map(|f| f.id).collect();
+        others.into_iter().for_each(|id| db.remove_face(id));
+        // Read from the binary, not copied to the heap.
+        db.load_font_source(glyphon::fontdb::Source::Binary(std::sync::Arc::new(font)));
+        self.cache.clear();
+    }
+
     /// Takes the app's own fonts for `font-sans` and `font-mono`. Letters they
     /// don't have still come from the system's.
     pub fn use_own(&mut self, fonts: &'static [crate::theme::Font]) {
@@ -410,8 +426,7 @@ const SANS_FAMILIES: &[&str] = &[
     "Arial",
 ];
 
-/// Font Awesome 4.7 (SIL OFL 1.1); see `assets/ICONS-LICENSE.md`.
-const ICON_FONT: &[u8] = include_bytes!("../../assets/icons.ttf");
+/// What the font with the icons is called, whole or cut to those of the app.
 const ICON_FAMILY: &str = "FontAwesome";
 
 /// The system fonts, indexed but not loaded.
@@ -434,11 +449,6 @@ fn font_system() -> FontSystem {
         scan.load_font_source(glyphon::fontdb::Source::Binary(font));
     }
     let mut db = glyphon::fontdb::Database::new();
-    // The icons of `<icon name="...">`, drawn as text with weight 0.
-    // Read from the binary, not copied to the heap.
-    db.load_font_source(glyphon::fontdb::Source::Binary(std::sync::Arc::new(
-        ICON_FONT,
-    )));
     for face in scan.faces() {
         let mut face = face.clone();
         face.monospaced = false;
@@ -652,6 +662,7 @@ mod tests {
     fn text_off_screen_stays_shaped_through_an_animation() {
         // Icons: the one font every machine has.
         let mut t = Text::new();
+        t.use_icons(crate::theme::ALL_ICONS);
         let lay_out = |t: &mut Text, labels: &[&str]| {
             for l in labels {
                 t.measure(l, 14.0, 0, 0.0);

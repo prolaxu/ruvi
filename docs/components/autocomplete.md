@@ -13,6 +13,12 @@ While it is `empty`, what is in the slot `no-option` shows instead of the list:
 </autocomplete>
 ```
 
+Shorter, `:options` takes the list itself, and knows when it is empty. Picking writes the `label` of an item, or the field that `option-label` names:
+
+```html
+<autocomplete v-model="trip.city" :options="trip.matches" option-label="name" @change="trip.search" />
+```
+
 ## API
 
 [API: autocomplete](../../crates/ruvi-build/kit/overlays/autocomplete.rui)
