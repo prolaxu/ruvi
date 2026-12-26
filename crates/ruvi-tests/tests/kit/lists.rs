@@ -1,4 +1,5 @@
 use super::*;
+use ruvi::NamedKey;
 
 page!(tree_item, "tree-item");
 page!(list, "list");
@@ -6,6 +7,7 @@ page!(item, "item");
 page!(item_section, "item-section");
 page!(item_label, "item-label");
 page!(expansion_item, "expansion-item");
+page!(infinite_scroll, "infinite-scroll");
 
 #[test]
 fn list() {
@@ -281,4 +283,196 @@ fn tree_item_looks_and_disabled() {
     s.check();
     let deep = by_id(&s, "deep")[0].rect;
     assert_eq!(deep[2], 320.0, "a long name is cut short");
+}
+
+/// The first and the last line that shows in the `<scroll>` with this `id`,
+/// and how far under its top the first is.
+fn shown(s: &Screen<infinite_scroll::UiState>, id: &str) -> (String, String, f32) {
+    let r = by_id(s, id)[0].bounds();
+    let all = s.labels().iter().filter(|t| !t.text.is_empty());
+    let whole = |t: &&ruvi::TextLabel| t.clip.is_some_and(|c| c.contains(t.x + 1.0, t.y + 9.0));
+    let mut all: Vec<_> = all
+        .filter(|t| r.contains(t.x + 1.0, t.y + 9.0) && whole(t))
+        .collect();
+    all.sort_by(|a, b| a.y.total_cmp(&b.y));
+    let (a, b) = (all.first().expect("a line"), all.last().expect("a line"));
+    (a.text.to_string(), b.text.to_string(), a.y - r.y)
+}
+
+fn over(s: &mut Screen<infinite_scroll::UiState>, id: &str) {
+    let r = by_id(s, id)[0].bounds();
+    s.point_at(r.x + 50.0, r.y + 50.0);
+}
+
+#[test]
+fn infinite_scroll_fills_its_box_and_goes_on() {
+    let mut s = infinite_scroll::screen();
+    // 200 pixels, and 500 more: 35 lines of 20, 5 at a time.
+    let page =
+        |s: &Screen<infinite_scroll::UiState>| (s.ui().page.now.len(), s.ui().page.now_asked);
+    s.wait(0.1);
+    assert_eq!(page(&s), (35, 7), "until it is 500 pixels ahead");
+    s.wait(1.0);
+    assert_eq!(page(&s), (35, 7));
+    over(&mut s, "now");
+    s.wheel(90.0);
+    s.wait(1.0);
+    assert_eq!(page(&s), (40, 8));
+    s.wheel(1.0e6);
+    s.wait(1.0);
+    let n = s.ui().page.now.len();
+    assert!(n > 40 && n <= 95, "{n}");
+    // With `disable` no more, and more again without.
+    s.ui_mut().page.now_all = true;
+    s.update();
+    let n = page(&s);
+    s.wheel(1.0e6);
+    s.wait(1.0);
+    assert_eq!(page(&s), n);
+    assert_eq!(shown(&s, "now").1, format!("Line {}", n.0 - 1), "the end");
+    s.ui_mut().page.now_all = false;
+    s.update();
+    s.wait(1.0);
+    assert!(page(&s).0 > n.0);
+}
+
+#[test]
+fn infinite_scroll_waits_for_an_answer() {
+    let mut s = infinite_scroll::screen();
+    let asked = |s: &Screen<infinite_scroll::UiState>| s.ui().page.slow_asked;
+    let answer = |s: &mut Screen<infinite_scroll::UiState>, n: i32| {
+        s.ui_mut().page.answer(n);
+        s.update();
+    };
+    let spins = |s: &Screen<infinite_scroll::UiState>| {
+        let r = by_id(s, "asks")[0].rect;
+        r[3]
+    };
+    assert_eq!(asked(&s), 1);
+    assert_eq!(spins(&s), 57.0, "a spinner in 16 pixels of room");
+    s.wait(1.0);
+    assert_eq!(asked(&s), 1, "never two at once");
+    // The box isn't full yet.
+    answer(&mut s, 5);
+    assert_eq!(asked(&s), 2);
+    // An answer with nothing new, or an error: not on and on.
+    answer(&mut s, 0);
+    s.wait(1.0);
+    assert_eq!((asked(&s), s.ui().page.slow_loads), (2, false));
+    assert_eq!(spins(&s), 100.0, "no spinner");
+    s.ui_mut().page.answer(15);
+    s.update();
+    assert_eq!(asked(&s), 2, "400 pixels: more than 50 ahead");
+    over(&mut s, "slow");
+    s.wheel(160.0);
+    s.wait(1.0);
+    assert_eq!(asked(&s), 3, "less than 50 ahead");
+    // An error again: after it was away from the end, it asks again.
+    answer(&mut s, 0);
+    s.wheel(-100.0);
+    s.wait(1.0);
+    assert_eq!(asked(&s), 3);
+    s.wheel(100.0);
+    s.wait(1.0);
+    assert_eq!(asked(&s), 4);
+    answer(&mut s, 20);
+    assert_eq!(asked(&s), 4);
+    // It asks earlier with a greater `offset`.
+    s.ui_mut().page.offset = 1000.0;
+    s.update();
+    assert_eq!(asked(&s), 5);
+}
+
+#[test]
+fn infinite_scroll_at_the_top_keeps_what_shows() {
+    let mut s = infinite_scroll::screen();
+    let asked = |s: &Screen<infinite_scroll::UiState>| s.ui().page.chat_asked;
+    let answer = |s: &mut Screen<infinite_scroll::UiState>, n: i32| {
+        s.ui_mut().page.answer_chat(n);
+        s.update();
+        s.wait(1.0);
+    };
+    assert_eq!(asked(&s), 1);
+    assert_eq!(shown(&s, "chat").0, "Older ones come", "its own slot");
+    answer(&mut s, 20);
+    assert_eq!(asked(&s), 1, "once: 200 pixels are above");
+    let (first, last, y) = shown(&s, "chat");
+    assert_eq!(
+        (&*first, &*last),
+        ("Line -10", "Line -1"),
+        "starts at the end"
+    );
+    // Up to the top, less 25 pixels: what shows is moved by its line only.
+    over(&mut s, "chat");
+    s.wheel(-175.0);
+    s.wait(1.0);
+    assert_eq!(asked(&s), 2);
+    assert_eq!(
+        shown(&s, "chat").0,
+        "Line -19",
+        "not moved by the line over it"
+    );
+    let before = shown(&s, "chat");
+    answer(&mut s, 30);
+    assert_eq!(shown(&s, "chat"), before);
+    assert_eq!(asked(&s), 2);
+    // Something new at the end doesn't move what is read.
+    s.ui_mut().page.say("Hello".into());
+    s.update();
+    s.wait(1.0);
+    assert_eq!(shown(&s, "chat"), before);
+    // At the end it goes there.
+    s.wheel(1.0e6);
+    s.wait(1.0);
+    assert_eq!(shown(&s, "chat").1, "Hello");
+    s.ui_mut().page.say("World".into());
+    s.update();
+    s.wait(1.0);
+    let (_, last, at) = shown(&s, "chat");
+    assert_eq!((&*last, at), ("World", y));
+    // The last answer comes together with `disable`.
+    s.wheel(-1.0e6);
+    s.wait(1.0);
+    assert_eq!(asked(&s), 3);
+    let before = shown(&s, "chat");
+    assert_eq!(before.0, "Older ones come");
+    s.ui_mut().page.chat_all = true;
+    answer(&mut s, 40);
+    let after = shown(&s, "chat");
+    assert_eq!(after.1, before.1, "still the same line at the end");
+    s.wheel(-1.0e6);
+    s.wait(1.0);
+    assert_eq!((asked(&s), &*shown(&s, "chat").0), (3, "Line -90"));
+}
+
+#[test]
+fn infinite_scroll_at_the_top_without_loading() {
+    let mut s = infinite_scroll::screen();
+    assert_eq!(s.ui().page.older_asked, 1);
+    assert_eq!(shown(&s, "older").1, "Older 1");
+    over(&mut s, "older");
+    s.wheel(-195.0);
+    s.wait(1.0);
+    assert_eq!(s.ui().page.older_asked, 2);
+    assert_eq!(shown(&s, "older").0, "Older 20", "stays");
+}
+
+#[test]
+fn infinite_scroll_in_the_page() {
+    let mut s = infinite_scroll::screen();
+    s.resize(600.0, 400.0);
+    s.ui_mut().page.outer_on = true;
+    s.update();
+    s.wait(1.0);
+    assert_eq!(s.ui().page.outer_asked, 0, "far below");
+    s.point_at(300.0, 395.0);
+    s.press(NamedKey::End);
+    s.wait(2.0);
+    let n = s.ui().page.outer_asked;
+    assert!((1..4).contains(&n), "{n}");
+    assert_eq!(s.ui().page.outer.len() as i32, n * 20);
+    // Its first line shows, or is not far.
+    s.press(NamedKey::End);
+    s.wait(2.0);
+    assert!(s.ui().page.outer_asked > n, "the keyboard gets more too");
 }

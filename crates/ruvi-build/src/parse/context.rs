@@ -106,6 +106,9 @@ pub(super) struct Frame<'a, 'input> {
     /// What the use site gives for each slot: the element whose children
     /// they are. A slot that isn't here shows its fallback.
     pub(super) slots: HashMap<String, XNode<'a, 'input>>,
+    /// Its `rules` and `lazy-rules`, for the field in it with
+    /// `rules="$rules"`.
+    pub(super) rules: Option<(String, String)>,
     /// Unlike every other component's, also one used before.
     pub(super) id: usize,
 }

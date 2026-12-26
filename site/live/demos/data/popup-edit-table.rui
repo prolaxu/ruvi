@@ -1,0 +1,45 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Part {
+    pub name: String,
+    pub stock: i32,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub parts: Vec<Part>,
+    pub columns: Vec<ruvi::Column>,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let part = |name: &str, stock| Part { name: name.into(), stock };
+        self.parts = vec![part("Bolt M4", 120), part("Nut M4", 340), part("Washer", 75)];
+        self.columns = vec![
+            ruvi::Column::new("name", "Name").sortable(),
+            ruvi::Column::new("stock", "In stock").right().sortable(),
+        ];
+    }
+
+    /// The field holds text; the row, a number.
+    pub fn count(&mut self, row: usize, now: String) {
+        if let Ok(n) = now.parse() {
+            self.parts[row].stock = n;
+        }
+    }
+}
+</rscript>
+
+<template title="In a table" height="300">
+    <col class="p-6">
+        <data-table title="Parts" :rows="page.parts" :columns="page.columns" hide-bottom>
+            <template #body-cell="{ row, column, index, value }">
+                <popup-edit v-if="column.name == 'name'" v-model="row.name" title="Name" :rules="[required]" />
+                <popup-edit v-if="column.name == 'stock'" type="number" width="180" title="In stock" :rules="[required, integer, min(0)]"
+                            :model="value" @update:model="page.count(index, $event)" />
+            </template>
+        </data-table>
+    </col>
+</template>

@@ -6,6 +6,22 @@ use super::*;
 use crate::render::Extra;
 use crate::{BoxInstance, How, Layer, Rect, TextLabel};
 
+impl How {
+    /// Which way what it goes by scrolls, if that matters.
+    fn sideways(self) -> Option<bool> {
+        match self {
+            How::Sticky { left, .. } => Some(left.is_some()),
+            _ => None,
+        }
+    }
+
+    /// Whether it keeps its place while the rest scrolls up and down, or
+    /// `sideways`.
+    pub(super) fn holds(self, sideways: bool) -> bool {
+        self != How::Moved && self.sideways().is_none_or(|w| w == sideways)
+    }
+}
+
 /// A box that clips the boxes after it, up to `end`.
 pub(super) struct Region {
     index: usize,
@@ -64,7 +80,8 @@ impl Region {
             let layer = meta.layers.iter().rev().find(|l| l.has_box(s.index));
             let around = meta.scrolls.iter().enumerate().filter(|(_, a)| {
                 let within = a.index < s.index && s.index < a.boxes.1;
-                within && layer.is_none_or(|l| l.has_box(a.index))
+                let along = s.how.sideways().is_none_or(|w| w == a.sideways);
+                within && along && layer.is_none_or(|l| l.has_box(a.index))
             });
             let area = around.max_by_key(|(_, a)| a.index).map(|(k, _)| k);
             all.push(new(s.index, s.boxes.1, Kind::Stay(k, area)));
@@ -336,16 +353,62 @@ impl<V: View> Engine<V> {
     }
 
     /// The outermost element around box `i`, or itself, that stays when what
-    /// it is in scrolls: its first box.
-    pub(super) fn held(&self, i: usize) -> Option<usize> {
+    /// it is in scrolls up and down, or `sideways`: its first box.
+    pub(super) fn held(&self, i: usize, sideways: bool) -> Option<usize> {
         let meta = self.view.meta();
-        let stays = meta.stays.iter().filter(|s| s.how != How::Moved);
+        let stays = meta.stays.iter().filter(|s| s.how.holds(sideways));
         let around = stays.filter_map(|s| {
             let copies = meta.copies(s.index, s.list).into_iter();
             let long = s.boxes.1 - s.boxes.0;
             copies.into_iter().find(|&c| c <= i && i < c + long)
         });
         around.min()
+    }
+
+    /// How much of the start of `area`, or of the window, is under something
+    /// `sticky`, for what is at `x` and `y` in the layout.
+    pub(super) fn covered(&self, area: Option<usize>, x: [f32; 2], y: [f32; 2]) -> f32 {
+        let meta = self.view.meta();
+        let boxes = self.view.boxes();
+        let sideways = area.is_some_and(|k| meta.scrolls[k].sideways);
+        let mut most = 0.0_f32;
+        for r in &self.regions {
+            let Kind::Stay(k, in_area) = r.kind else {
+                continue;
+            };
+            let How::Sticky {
+                left, top, within, ..
+            } = meta.stays[k].how
+            else {
+                continue;
+            };
+            let Some(from) = (if sideways { left } else { top }) else {
+                continue;
+            };
+            if in_area != area {
+                continue;
+            }
+            for c in meta.copies(r.index, meta.stays[k].list) {
+                let Some(b) = boxes.get(c).filter(|b| b.rect[2] > 0.0) else {
+                    continue;
+                };
+                // Only what is beside it, in the same part.
+                let part = within.and_then(|(i, list)| {
+                    let copies = meta.copies(i, list).into_iter();
+                    boxes.get(copies.filter(|&w| w < c).max()?)
+                });
+                let beside = part.is_none_or(|p| {
+                    let [px, py, pw, ph] = p.rect;
+                    x[0] >= px && x[0] < px + pw && y[0] >= py && y[0] < py + ph
+                });
+                let own = b.rect[0] <= x[0] && x[1] <= b.rect[0] + b.rect[2];
+                if beside && !(own && y[0] >= b.rect[1] && y[1] <= b.rect[1] + b.rect[3]) {
+                    let ask = b.clip[usize::from(!sideways)];
+                    most = most.max(from + ask + b.rect[if sideways { 2 } else { 3 }]);
+                }
+            }
+        }
+        most
     }
 
     /// Tells the layout how far the anchor of each menu and tooltip has
@@ -423,10 +486,17 @@ impl Move {
                 view.at[1] + view.by[1] + b.clip[1] - y,
             ],
             How::Sticky {
+                left,
                 top,
                 bottom,
                 within,
+                asks,
             } => {
+                let more = if asks {
+                    [b.clip[0], b.clip[1]]
+                } else {
+                    [0.0; 2]
+                };
                 // Not further than the end of what it is in.
                 let around = within.and_then(|(i, list)| {
                     let copies = meta.copies(i, list).into_iter();
@@ -435,10 +505,16 @@ impl Move {
                 });
                 let up = around.map_or(f32::MAX, |r| (y - r[1]).max(0.0));
                 let down = around.map_or(f32::MAX, |r| (r[1] + r[3] - y - h).max(0.0));
+                let right = around.map_or(f32::MAX, |r| (r[0] + r[2] - x - w).max(0.0));
+                let side = view.at[0] + view.by[0] + more[0];
+                let side = left.map_or(0.0, |l| side + l - x);
                 let seen = view.at[1] + view.by[1];
-                let from = top.map_or(0.0, |t| seen + t - y);
+                let from = top.map_or(0.0, |t| seen + more[1] + t - y);
                 let to = bottom.map_or(0.0, |b| y + h - (seen + view.height - b));
-                [0.0, from.clamp(0.0, down) - to.clamp(0.0, up)]
+                [
+                    side.clamp(0.0, right),
+                    from.clamp(0.0, down) - to.clamp(0.0, up),
+                ]
             }
         };
         let mut scale = 1.0;

@@ -157,9 +157,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let n = self.instances.entry("rules".into()).or_insert(0);
         *n += 1;
         let name = format!("{}_rules_{n}", tag.replace('-', "_"));
-        // There already if a slot shows this for the second time.
-        let there = self.stores.iter().position(|s| s.name == name);
-        let store = match there.filter(|_| self.again > 0) {
+        let (name, there) = self.state_again(name, rows);
+        let store = match there {
             Some(s) => s,
             None => self.instantiate(&st, name.clone(), rows)?,
         };
@@ -422,7 +421,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 None => Ok(around),
             };
         }
-        if around.is_some() {
+        // One in a dialog or a popup is a form of its own.
+        if around.is_some_and(|f| !f.popup) {
             return Err(self.err(node, "a <form> can't be in another one"));
         }
         if self.in_virtual || self.for_virtual() {

@@ -89,7 +89,7 @@ A margin of `auto` takes the room that is left: `ml-auto` pushes to the right, `
 
 `absolute` takes an element out: it takes no room, and `left-2`, `top-2`, `right-2`, `bottom-2` or `inset-0` say where it goes in its parent.
 
-In a `<scroll>`, `sticky top-0` scrolls along until it is at the top, and stays there until its parent ends. `fixed` keeps its place in what shows. The kit has [`<page-sticky>`](components/page-sticky.md) for the nine usual places.
+In a `<scroll>`, `sticky top-0` scrolls along until it is at the top, and stays there until its parent ends. In a `<scroll sideways>`, `sticky left-0` does so at the left. For a head and a first column that both stay, make the row sticky at the top and its first cell at the left. `fixed` keeps its place in what shows. The kit has [`<page-sticky>`](components/page-sticky.md) for the nine usual places.
 
 [Example: Titles that stay](../site/live/demos/grid/style-sticky.rui)
 
@@ -174,7 +174,7 @@ Text wraps where it doesn't fit, and a word longer than the line breaks, so ther
 | Class | |
 | --- | --- |
 | `absolute` | out of the flow |
-| `sticky`, `fixed` | in a `<scroll>`: stays at its edge, or in its place |
+| `sticky`, `fixed` | in a `<scroll>`: stays at its edge (`sticky top-0`, `bottom-0`, `left-0`), or in its place |
 | `left-4`, `top-4`, `right-4`, `bottom-4`, `-top-1`, `left-1/2` | where |
 | `inset-0`, `inset-x-4`, `inset-y-4` | from all sides, or two |
 | `z-10` | over what has less, 0 to 999 |

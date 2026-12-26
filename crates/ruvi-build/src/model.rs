@@ -272,12 +272,15 @@ pub enum Stay {
     /// `fixed`: its place in what the `<scroll>` around it, or the window,
     /// shows.
     Fixed,
-    /// `sticky`: it stops so far from the top or the bottom of that, as long
-    /// as the box `within` around it is in view.
+    /// `sticky`: it stops so far from the top or the bottom of that, or from
+    /// the left of one that goes sideways, as long as the box `within` around
+    /// it is in view. With `asks`, `moves` has how much further.
     Sticky {
+        left: Option<f32>,
         top: Option<f32>,
         bottom: Option<f32>,
         within: Option<usize>,
+        asks: bool,
     },
 }
 
@@ -654,6 +657,8 @@ pub struct Overlay {
     pub anchor: Option<usize>,
     /// Which of its sides is in line with that box's.
     pub align: Align,
+    /// The number of the `Align`, if it follows state.
+    pub align_by: Option<Expr>,
     /// Pixels between the two.
     pub gap: f32,
     /// At least as wide as that box.

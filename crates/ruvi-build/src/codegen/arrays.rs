@@ -129,6 +129,7 @@ impl Gen {
         for (i, b) in ui.boxes.iter().enumerate() {
             for (k, sp) in self.spans.clone().iter().enumerate() {
                 let interactive_slot = sp.boxes.0 == i
+                    && sp.max > 1
                     && ui.boxes[sp.boxes.0..sp.boxes.1]
                         .iter()
                         .any(|b| b.interact.is_some());
@@ -340,8 +341,8 @@ impl Gen {
                 let how = match &b.stay {
                     Stay::No => "Moved".to_string(),
                     Stay::Fixed => "Fixed".to_string(),
-                    Stay::Sticky { top, bottom, within } => format!(
-                        "Sticky {{ top: {top:?}, bottom: {bottom:?}, within: {:?} }}",
+                    Stay::Sticky { left, top, bottom, within, asks } => format!(
+                        "Sticky {{ left: {left:?}, top: {top:?}, bottom: {bottom:?}, asks: {asks}, within: {:?} }}",
                         within.map(|w| (w, list(w)))
                     ),
                 };
@@ -349,7 +350,7 @@ impl Gen {
                 format!(
                     "::ruvi::Stay {{ index: {i}, boxes: {boxes:?}, texts: {texts:?}, list: {:?}, moves: {}, how: ::ruvi::How::{how} }}",
                     list(i),
-                    b.moves.is_some()
+                    b.moves.is_some() && !matches!(b.stay, Stay::Sticky { asks: true, .. })
                 )
             })
             .collect();

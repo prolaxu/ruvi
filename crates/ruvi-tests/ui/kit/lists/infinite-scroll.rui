@@ -1,0 +1,118 @@
+<import src="ruvi:kit/lists/infinite-scroll" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Line {
+    pub name: String,
+}
+
+fn lines(from: i32, to: i32) -> impl Iterator<Item = Line> {
+    (from..to).map(|n| Line { name: format!("Line {n}") })
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    /// Comes at once.
+    pub now: Vec<Line>,
+    pub now_asked: i32,
+    pub now_all: bool,
+    /// Comes when the test says so.
+    pub slow: Vec<Line>,
+    pub slow_asked: i32,
+    pub slow_loads: bool,
+    pub offset: f32,
+    /// Older ones come at the top.
+    pub chat: Vec<Line>,
+    pub chat_asked: i32,
+    pub chat_loads: bool,
+    pub chat_all: bool,
+    pub outer: Vec<Line>,
+    pub outer_asked: i32,
+    pub outer_on: bool,
+    pub older: Vec<Line>,
+    pub older_asked: i32,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.offset = 50.0;
+    }
+
+    pub fn more(&mut self) {
+        self.now_asked += 1;
+        let n = self.now.len() as i32;
+        self.now.extend(lines(n, n + 5));
+    }
+
+    pub fn ask(&mut self) {
+        self.slow_asked += 1;
+        self.slow_loads = true;
+    }
+
+    pub fn answer(&mut self, count: i32) {
+        let n = self.slow.len() as i32;
+        self.slow.extend(lines(n, n + count));
+        self.slow_loads = false;
+    }
+
+    pub fn ask_chat(&mut self) {
+        self.chat_asked += 1;
+        self.chat_loads = true;
+    }
+
+    /// The first one is always "Line -n".
+    pub fn answer_chat(&mut self, count: i32) {
+        let above = self.chat.iter().filter(|l| l.name.contains('-')).count() as i32;
+        let new = (above + 1..=above + count).rev();
+        self.chat.splice(0..0, new.map(|n| Line { name: format!("Line -{n}") }));
+        self.chat_loads = false;
+    }
+
+    pub fn say(&mut self, what: String) {
+        self.chat.push(Line { name: what });
+    }
+
+    pub fn ask_outer(&mut self) {
+        self.outer_asked += 1;
+        let n = self.outer.len() as i32;
+        self.outer.extend(lines(n, n + 20));
+    }
+
+    /// Without `loading`.
+    pub fn ask_older(&mut self) {
+        self.older_asked += 1;
+        let n = self.older.len() as i32;
+        self.older.splice(0..0, (n + 1..=n + 20).rev().map(|n| Line { name: format!("Older {n}") }));
+    }
+}
+</rscript>
+
+<template title="infinite-scroll">
+    <col class="gap-4">
+        <scroll id="now" class="h-[200]">
+            <infinite-scroll @load="page.more" :disable="page.now_all">
+                <box v-for="l in page.now" virtual class="h-5"><text>{{ l.name }}</text></box>
+            </infinite-scroll>
+        </scroll>
+        <scroll id="slow" class="h-[200]">
+            <infinite-scroll id="asks" @load="page.ask" :loading="page.slow_loads" :offset="page.offset">
+                <box v-for="l in page.slow" virtual class="h-5"><text>{{ l.name }}</text></box>
+            </infinite-scroll>
+        </scroll>
+        <scroll id="chat" class="h-[200]">
+            <infinite-scroll reverse offset="50" @load="page.ask_chat" :loading="page.chat_loads" :disable="page.chat_all">
+                <box v-for="l in page.chat" virtual class="h-5"><text>{{ l.name }}</text></box>
+                <template #loading><box class="h-10"><text>Older ones come</text></box></template>
+            </infinite-scroll>
+        </scroll>
+        <scroll id="older" class="h-[200]">
+            <infinite-scroll reverse offset="20" @load="page.ask_older">
+                <box v-for="l in page.older" virtual class="h-5"><text>{{ l.name }}</text></box>
+            </infinite-scroll>
+        </scroll>
+        <box v-if="page.outer_on" class="h-[600]" />
+        <infinite-scroll v-if="page.outer_on" offset="100" @load="page.ask_outer">
+            <box v-for="l in page.outer" virtual class="h-5"><text>{{ l.name }}</text></box>
+        </infinite-scroll>
+    </col>
+</template>

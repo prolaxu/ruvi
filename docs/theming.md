@@ -138,8 +138,8 @@ All windows change at once. `set` replaces what an earlier `set` said, so give i
 - **Buttons**: `ok`, `cancel`, `close`, `clear`, `set`, `more`, `remove`, `search`, `loading`.
 - **Fields**: `required`, `min_length`, `max_length`, `min`, `max`, `between`, `number`, `integer`, `email`, `url`, `date`, `time`, `hex_color`, `pattern`, `same`; these are the messages of the [rules](components/form.md#rules).
 - **Date and time**: `months`, `weekdays`, `date_format`, `previous_year`, `previous_month`, `next_month`, `next_year`, `hour`, `minute`, `second`.
-- **Tables**: `rows_per_page`, `all_rows`, `rows_of`, `rows`, `no_data`, `no_results`, `rows_picked`.
-- **Only for screen readers**: `sorted_up`, `sorted_down`, `select_row`, `select_all`, `resize`, `expand`, `collapse`, `navigation`, `breadcrumbs`, `to_top`, `to_end`, `pages`, `page`, `page_number`, `first_page`, `previous_page`, `next_page`, `last_page`, `rating`, `star`, `stars`, `increase`, `decrease`, `partly_checked`, and the names of the colors in a color picker.
+- **Tables**: `rows_per_page`, `all_rows`, `rows_of`, `rows`, `no_data`, `no_results`, `rows_picked`, `sort_by`, `columns`.
+- **Only for screen readers**: `sorted_up`, `sorted_down`, `select_row`, `select_all`, `expand_row`, `resize`, `expand`, `collapse`, `navigation`, `breadcrumbs`, `to_top`, `to_end`, `pages`, `page`, `page_number`, `first_page`, `previous_page`, `next_page`, `last_page`, `rating`, `star`, `stars`, `increase`, `decrease`, `partly_checked`, and the names of the colors in a color picker.
 
 In a component of your own, `word('cancel')` is such a word in an expression, `word('min_length', 3)` one with a value, and `part(word('weekdays'), 0)` a part of a list. In Rust they are `ruvi::words::word`, `with` and `part`. The props of a component that say something, like `ok` of `<confirm>`, come before them.
 

@@ -1,0 +1,42 @@
+<!-- A table with a head and a first column that stay, in a <scroll> in the page. -->
+<import src="ruvi:theme" />
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 20)]
+    pub lines: Vec<Line>,
+    pub far: f32,
+    pub clicked: String,
+    pub narrow: bool,
+}
+#[derive(ruvi::Item)]
+pub struct Line {
+    pub name: String,
+}
+impl Page {
+    pub fn init(&mut self) {
+        self.far = 80.0;
+        self.lines = (0..20).map(|n| Line { name: format!("line {n}") }).collect();
+    }
+}
+</rscript>
+<template title="pinned" width="400" height="300" bg="$bg">
+    <scroll id="up" class="h-screen">
+        <box class="h-[100]"><text class="text-text">above</text></box>
+        <scroll id="wide" sideways>
+            <col id="table" class="bg-surface" :width="page.narrow ? 200 : 900">
+                <row id="head" class="sticky top-0 h-10 bg-surface">
+                    <box id="corner" class="sticky left-0 w-20 h-full bg-surface"><text class="text-text">corner</text></box>
+                    <box id="second" class="sticky w-20 h-full bg-surface" :left="page.far"><text class="text-text">second</text></box>
+                </row>
+                <row v-for="l in page.lines" class="h-10">
+                    <box id="name" class="sticky left-0 w-20 h-full bg-surface"><text class="text-text">{{ l.name }}</text></box>
+                    <box id="near" class="w-20 h-full" @click="page.clicked = l.name"><text class="text-text">go {{ l.name }}</text></box>
+                    <box class="flex-1" />
+                    <box id="last" class="w-20 h-full" @click="page.clicked = 'far ' + l.name"><text class="text-text">far {{ l.name }}</text></box>
+                </row>
+            </col>
+        </scroll>
+        <box id="below" class="h-[400]"><text class="text-text">below</text></box>
+    </scroll>
+</template>

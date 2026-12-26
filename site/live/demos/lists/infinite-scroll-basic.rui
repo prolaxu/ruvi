@@ -1,0 +1,53 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 1000)]
+    pub news: Vec<News>,
+    pub loading: bool,
+    /// The last page was there.
+    pub all: bool,
+    #[ruvi(skip)]
+    load: ruvi::Background<Vec<News>>,
+}
+
+#[derive(ruvi::Item)]
+pub struct News {
+    pub n: u32,
+}
+
+impl Page {
+    pub fn more(&mut self) {
+        self.loading = true;
+        let from = self.news.len() as u32;
+        self.load.run(move || ask_server(from));
+    }
+
+    pub fn on_background(&mut self) {
+        while let Some(more) = self.load.take() {
+            self.all = more.is_empty();
+            self.news.extend(more);
+            self.loading = false;
+        }
+    }
+}
+
+/// Stands in for a request over the network.
+fn ask_server(from: u32) -> Vec<News> {
+    (from + 1..=(from + 20).min(100)).map(|n| News { n }).collect()
+}
+</rscript>
+
+<template title="More at the end" height="330">
+    <col class="p-6">
+        <scroll class="h-72 p-px rounded-xl border border-line bg-surface">
+            <infinite-scroll offset="100" :loading="page.loading" :disable="page.all" @load="page.more">
+                <list separator>
+                    <item v-for="n in page.news" virtual><text class="text-sm text-text">News {{ n.n }}</text></item>
+                </list>
+                <box v-if="page.all" class="p-4"><text class="text-sm text-muted">That was all.</text></box>
+            </infinite-scroll>
+        </scroll>
+    </col>
+</template>

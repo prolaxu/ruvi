@@ -70,6 +70,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 "persistent",
                 "no-esc-dismiss",
                 "no-backdrop-dismiss",
+                "backdrop-submits",
                 "no-ripple",
                 "no-animation",
                 "key",
@@ -77,7 +78,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             .contains(&base)
                 || ARIA_ATTRS.contains(&base);
             if !ok {
-                return Err(self.err(node, format!("unknown attribute '{}' on <overlay>; it takes v-if, position, align, offset, fit, backdrop, @close, persistent, no-esc-dismiss, no-backdrop-dismiss, auto-close, timeout, passive, hover, role and aria-label", a.name)));
+                return Err(self.err(node, format!("unknown attribute '{}' on <overlay>; it takes v-if, position, align, offset, fit, backdrop, @close, persistent, no-esc-dismiss, backdrop-submits, no-backdrop-dismiss, auto-close, timeout, passive, hover, role and aria-label", a.name)));
             }
         }
         let place = match self.raw(node, "position").as_deref().unwrap_or("center") {
@@ -112,9 +113,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             None | Some("start") => Align::Start,
             Some("center") => Align::Center,
             Some("end") => Align::End,
-            Some(a) if binding(a).is_some() => {
-                return Err(self.err(node, self.must_be_fixed("align", a)))
-            }
+            Some(a) if binding(a).is_some() => Align::Start,
             Some(a) => {
                 return Err(self.err(
                     node,
@@ -122,6 +121,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ))
             }
         };
+        let (_, align_by) = self.place(node, "align", &["start", "center", "end"])?;
         let gap = match self.attr_number(node, "offset")? {
             Some(gap) => gap,
             None if place == Place::Pointer => 0.0,
@@ -229,6 +229,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let joined = self.child_radius.take();
         // One text box in it can have `autofocus` too: its own.
         let page_focus = self.autofocus.take();
+        let forms = self.forms.len();
         let r = self.node(content, None, flow);
         let field = std::mem::replace(&mut self.autofocus, page_focus);
         self.child_radius = joined;
@@ -236,6 +237,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             self.auto_close.pop();
         }
         let content = r?;
+        if self.has(node, "backdrop-submits") {
+            self.submit_outside(node, b0, forms)?;
+        }
         self.boxes[b0].subtree = ((b0, self.boxes.len()), (t0, self.texts.len()));
         let mut inside = self.boxes[b0..].iter();
         let focus =
@@ -254,6 +258,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             place,
             anchor,
             align,
+            align_by,
             gap,
             fit,
             focus: focus.map(|i| b0 + i),
@@ -265,6 +270,41 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if let Some(around) = around {
             self.go_back(around);
         }
+        Ok(())
+    }
+
+    /// `backdrop-submits`: while it holds, a click on the backdrop, box `b`,
+    /// submits the form in the overlay, the first from `form` on, and doesn't
+    /// close it.
+    fn submit_outside(&mut self, node: XNode, b: usize, form: usize) -> Result<(), Error> {
+        let key = "backdrop-submits";
+        let on = match self.raw(node, key).as_deref() {
+            None | Some("false") => return Ok(()),
+            Some("" | "true") => Expr::Bool(true),
+            Some(v) => {
+                let src = binding(v).unwrap_or(v);
+                self.expr_src(node, key, src, VarType::Bool)?.simplify()
+            }
+        };
+        if on == Expr::Bool(false) {
+            return Ok(());
+        }
+        if form == self.forms.len() {
+            return Err(self.err(
+                node,
+                "backdrop-submits is for an <overlay> with a <form> in it",
+            ));
+        }
+        let Some(own) = self.boxes[b].action.take() else {
+            return Err(self.err(node, "backdrop-submits needs @close, for when it isn't one"));
+        };
+        let mut a = self.asks_form(None, form, "Submit");
+        a.steps.insert(0, Step::When(on.clone(), 1));
+        a.steps.push(Step::StopIf(on));
+        a.steps.extend(own.steps);
+        a.list = a.list.or(own.list);
+        a.row |= own.row || self.per_row(&a.steps);
+        self.boxes[b].action = Some(a);
         Ok(())
     }
 

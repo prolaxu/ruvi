@@ -1,0 +1,58 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 30)]
+    pub cities: Vec<City>,
+    pub columns: Vec<ruvi::Column>,
+}
+
+#[derive(ruvi::Item)]
+pub struct City {
+    pub name: String,
+    pub spring: f32,
+    pub summer: f32,
+    pub autumn: f32,
+    pub winter: f32,
+    pub rain: u32,
+    pub sun: u32,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let column = |name, label| ruvi::Column::new(name, label).right().width(90.0).sortable();
+        self.columns = vec![
+            ruvi::Column::new("name", "City").width(100.0).sortable(),
+            column("spring", "Spring"),
+            column("summer", "Summer"),
+            column("autumn", "Autumn"),
+            column("winter", "Winter"),
+            column("rain", "Rain, mm"),
+            column("sun", "Sun, h"),
+        ];
+        let names = "Oslo Bergen Kyiv Lisbon Porto Madrid Rome Turin Vienna Graz Prague Brno Warsaw Gdansk Berlin Munich Paris Lyon Bern Basel Athens Patras Dublin Cork";
+        let city = |(i, name): (usize, &str)| {
+            let at = |low: i32, n: usize| (low + (i * n % 90) as i32) as f32 / 10.0;
+            City {
+                name: name.into(),
+                spring: at(60, 37),
+                summer: at(170, 53),
+                autumn: at(80, 41),
+                winter: at(-40, 29),
+                rain: 400 + (i * 137 % 1200) as u32,
+                sun: 1300 + (i * 211 % 1500) as u32,
+            }
+        };
+        self.cities = names.split(' ').enumerate().map(city).collect();
+    }
+}
+</rscript>
+
+<template title="A head and a column that stay" height="380">
+    <scroll class="h-screen p-6">
+        <data-table sticky-header sticky-column separator="horizontal" selection="multiple" row-key="name" rows-per-page="0" hide-bottom :rows="page.cities" :columns="page.columns" />
+        <box class="pt-6"><text class="text-muted">The head leaves with its table.</text></box>
+        <box class="h-40" />
+    </scroll>
+</template>

@@ -92,12 +92,16 @@ pub enum How {
     /// `fixed`: it keeps its place in what the `<scroll>` around it, or the
     /// window, shows. The layout leaves that place in its clip rect.
     Fixed,
-    /// `sticky`: it stops so far from the top or the bottom of that, as long
-    /// as the box `within` (and the list that one is in) is there.
+    /// `sticky`: it stops so far from the top or the bottom of that, or from
+    /// the left of one that goes `sideways`, as long as the box `within` (and
+    /// the list that one is in) is there. With `asks`, the layout leaves in
+    /// its clip rect how much further from the left and the top.
     Sticky {
+        left: Option<f32>,
         top: Option<f32>,
         bottom: Option<f32>,
         within: Option<(usize, Option<usize>)>,
+        asks: bool,
     },
 }
 

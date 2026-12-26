@@ -1,0 +1,74 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 10)]
+    pub cities: Vec<City>,
+    pub columns: Vec<ruvi::Column>,
+    /// How many the server has.
+    pub count: f32,
+    pub loading: bool,
+    pub search: String,
+    #[ruvi(skip)]
+    load: ruvi::Background<(Vec<City>, usize)>,
+}
+
+#[derive(ruvi::Item)]
+pub struct City {
+    pub name: String,
+    pub people: u32,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.columns = vec![
+            ruvi::Column::new("name", "City").sortable(),
+            ruvi::Column::new("people", "People, thousands").right().sortable(),
+        ];
+    }
+
+    pub fn fetch(&mut self, page: i32, many: i32, sort_by: String, descending: bool, filter: String) {
+        self.loading = true;
+        // A new one: answers that are still on their way to the old one get lost.
+        self.load = ruvi::Background::default();
+        self.load.run(move || ask_server(page, many, &sort_by, descending, &filter));
+    }
+
+    pub fn on_background(&mut self) {
+        while let Some((cities, count)) = self.load.take() {
+            self.cities = cities;
+            self.count = count as f32;
+            self.loading = false;
+        }
+    }
+}
+
+/// Stands in for a request over the network.
+fn ask_server(page: i32, many: i32, sort_by: &str, descending: bool, filter: &str) -> (Vec<City>, usize) {
+    let names = "Oslo Bergen Kyiv Lisbon Porto Madrid Rome Turin Vienna Graz Prague Brno Warsaw Gdansk Berlin Munich Paris Lyon Bern Basel Athens Patras Dublin Cork";
+    let city = |(i, n): (usize, &str)| City { name: n.into(), people: 100 + (i * 739 % 3500) as u32 };
+    let mut found: Vec<City> = names.split(' ').enumerate().map(city).collect();
+    found.retain(|c| c.name.to_lowercase().contains(&filter.to_lowercase()));
+    match sort_by {
+        "name" => found.sort_by(|a, b| a.name.cmp(&b.name)),
+        "people" => found.sort_by_key(|c| c.people),
+        _ => {}
+    }
+    if descending {
+        found.reverse();
+    }
+    let count = found.len();
+    let from = ((page - 1) * many) as usize;
+    (found.into_iter().skip(from).take(many as usize).collect(), count)
+}
+</rscript>
+
+<template title="Rows from a server" height="400">
+    <col class="p-6">
+        <data-table title="Cities" :rows-number="page.count" :loading="page.loading" :filter="page.search" rows-per-page="5" rows-per-page-options="5,10"
+                    :rows="page.cities" :columns="page.columns" @request="page.fetch">
+            <template #top-right><search v-model="page.search" debounce="300" class="w-48" /></template>
+        </data-table>
+    </col>
+</template>

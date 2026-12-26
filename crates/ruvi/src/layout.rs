@@ -930,6 +930,9 @@ pub struct Stack {
     pub padding: [f32; 4],
 }
 
+/// The room for the bar of a `<scroll sideways>`, below what is in it.
+pub const BAR: f32 = 10.0;
+
 /// Lays out one element at the origin: `(state, cx, available width, available height)`
 /// to its outer `[width, height]`.
 pub type LayoutFn<V> = fn(&V, &mut Cx, f32, Option<f32>) -> [f32; 2];

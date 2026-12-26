@@ -64,6 +64,28 @@ impl Scroll {
         };
     }
 
+    /// Its content got `by` longer. At the end, it goes to the new one. Else,
+    /// with `above`, that was above what shows, which stays where it is;
+    /// without `from_start` not if it is at the start. True if it moved.
+    pub fn grew(&mut self, by: f32, [above, from_start]: [bool; 2]) -> bool {
+        let was = (self.offset, self.target);
+        let max = (self.content_h - by - self.view_h).max(0.0);
+        if self.target >= max - 0.5 {
+            self.target = self.max;
+            // On its way only if there was something to see before.
+            if above || max <= 0.0 {
+                self.offset = (self.offset + by).clamp(0.0, self.max);
+            }
+            if max <= 0.0 {
+                self.offset = self.max;
+            }
+        } else if above && (from_start || self.target > 0.0) {
+            self.offset = (self.offset + by).clamp(0.0, self.max);
+            self.target = (self.target + by).clamp(0.0, self.max);
+        }
+        (self.offset, self.target) != was
+    }
+
     /// Where it is on its way to.
     pub fn drawn_to(&self) -> f32 {
         self.target
@@ -303,6 +325,38 @@ mod tests {
             s.step(1.0 / 60.0);
         }
         assert_eq!(s.offset, 1000.0, "clamped to content - window");
+    }
+
+    #[test]
+    fn what_shows_stays_when_more_comes_above() {
+        let mut s = Scroll::new(false);
+        s.set_extent(500.0, 700.0);
+        assert!(s.grew(700.0, [false, true]));
+        assert_eq!((s.offset, s.target), (200.0, 200.0), "starts at the end");
+        s.set_extent(500.0, 1000.0);
+        assert!(s.grew(300.0, [true, true]));
+        assert_eq!((s.offset, s.target), (500.0, 500.0));
+        s.scroll_to(100.0);
+        s.arrive();
+        s.set_extent(500.0, 1200.0);
+        assert!(s.grew(200.0, [true, true]));
+        assert_eq!((s.offset, s.target), (300.0, 300.0));
+        s.set_extent(500.0, 1300.0);
+        assert!(!s.grew(100.0, [false, true]), "below, out of view");
+        // At the end it follows, at its pace.
+        s.jump_to(800.0);
+        s.set_extent(500.0, 1400.0);
+        assert!(s.grew(100.0, [false, true]));
+        assert_eq!((s.offset, s.target), (800.0, 900.0));
+        // A spinner is seen at the start.
+        let mut top = scroll();
+        assert!(!top.grew(40.0, [true, false]));
+        assert!(top.grew(40.0, [true, true]));
+        // Shorter by a spinner that went.
+        s.jump_to(400.0);
+        s.set_extent(500.0, 1360.0);
+        assert!(s.grew(-40.0, [true, true]));
+        assert_eq!(s.offset, 360.0);
     }
 
     #[test]

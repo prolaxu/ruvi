@@ -1,4 +1,4 @@
-<!-- Virtual list: ten thousand rows, laid out only on screen. -->
+<!-- Virtual list: ten thousand rows, laid out only on screen, and one that grows. -->
 <import src="ruvi:kit" />
 
 <rscript>
@@ -8,6 +8,16 @@ pub struct VirtualListPage {
     #[ruvi(default = (0..10_000).map(Row::new).collect::<Vec<_>>())]
     pub rows: Vec<Row>,
     pub chosen: String,
+    /// Gets longer as one scrolls.
+    #[ruvi(max = 10000)]
+    pub more: Vec<Row>,
+}
+
+impl VirtualListPage {
+    pub fn load(&mut self) {
+        let n = self.more.len();
+        self.more.extend((n..n + 20).map(Row::new));
+    }
 }
 
 #[derive(ruvi::Item)]
@@ -38,6 +48,14 @@ impl Row {
                     <space />
                     <text class="text-xs text-muted">{{ r.size }}</text>
                 </row>
+            </scroll>
+        </card>
+        <text class="text-sm text-muted">{{ more.len }} rows so far, and more as you scroll.</text>
+        <card>
+            <scroll class="h-[200]">
+                <infinite-scroll offset="200" @load="load">
+                    <row v-for="r in more" virtual class="h-10 px-4 items-center"><text class="text-sm text-text">File {{ r.size }}</text></row>
+                </infinite-scroll>
             </scroll>
         </card>
     </section>

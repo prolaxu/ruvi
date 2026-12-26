@@ -1,14 +1,22 @@
 //! Compiles every example in `demos/` and lists them for `src/lib.rs`.
+//! `RUVI_DEMOS=data,lists` takes only those folders: all of them in one crate
+//! need over 4 GB of memory to build.
 
 use std::fmt::Write;
 use std::path::Path;
 
 fn main() {
     println!("cargo:rerun-if-changed=demos");
+    println!("cargo:rerun-if-env-changed=RUVI_DEMOS");
+    let only = std::env::var("RUVI_DEMOS").unwrap_or_default();
     ruvi_build::share_icons();
     let mut names = Vec::new();
     for section in std::fs::read_dir("demos").expect("demos").flatten() {
         let section = section.path();
+        let name = section.file_name().expect("a name").to_string_lossy();
+        if !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
         ruvi_build::compile_dir(&section);
         for file in std::fs::read_dir(&section).expect("a folder").flatten() {
             let file = file.path();

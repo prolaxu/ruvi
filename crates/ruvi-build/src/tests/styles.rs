@@ -106,6 +106,22 @@ fn utility_errors() {
         ),
         (r#"<template><box class="md:p-x" /></template>"#, "'p-x'"),
         (
+            r#"<template><box class="sticky" /></template>"#,
+            "sticky needs top, bottom or left",
+        ),
+        (
+            r#"<template><box class="sticky right-0" /></template>"#,
+            "so right does nothing",
+        ),
+        (
+            r#"<template><box class="sticky left-0 top-0" /></template>"#,
+            "for both, put one inside the other",
+        ),
+        (
+            r#"<template><box class="sticky" bottom="50%" /></template>"#,
+            "is a number of pixels, and a fixed one for bottom",
+        ),
+        (
             r#"<template><box class="tablet:p-2" /></template>"#,
             "unknown variant 'tablet:'",
         ),
@@ -205,6 +221,10 @@ fn padding_gap_and_shadow_follow_state() {
             "picks between fixed ones",
         ),
         (r#"<box :margin="sys.load" />"#, "margin"),
+        (
+            r#"<box class="sticky" :top="sys.busy && 4" />"#,
+            "whether top is given can't follow state",
+        ),
         (
             r#"<col :gap="sys.load"><text v-for="p in sys.procs">{{ p.name }}</text></col>"#,
             "gap between the rows of a v-for can't follow state",

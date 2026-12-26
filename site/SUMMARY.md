@@ -55,10 +55,12 @@
 # Lists and data
 
 - [List](components/list.md)
+- [Infinite scroll](components/infinite-scroll.md)
 - [Expansion item](components/expansion-item.md)
 - [Tree](components/tree.md)
 - [Table](components/table.md)
 - [Data table](components/data-table.md)
+- [Popup edit](components/popup-edit.md)
 - [Timeline](components/timeline.md)
 
 # Feedback

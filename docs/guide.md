@@ -386,12 +386,12 @@ import confirm-button from "components/confirm-button.rui";
 - `<template v-slot:header>` is the long way to write `<template #header>`. A `v-if` on it can't follow state, unlike in Vue: put that one on what is in it.
 - Names in it mean what they mean where it is written: the page's stores, the item of the `v-for` it is in.
 - A component can pass a slot on: `<panel><template #header><slot name="title" /></template></panel>`.
-- A slot can hand values to the use, each a plain name: `<slot name="row" :item="it" :index="i" />` is taken with `<template #row="{ item, index }">`.
+- A slot can hand values to the use, each a plain name: `<slot name="row" :item="it" :index="i" />` is taken with `<template #row="{ item, index }">`. One that is a field of a store or a prop can be changed there, with `v-model="value"`.
 - A name the component doesn't have, the same one twice, and children for a component without a `<slot/>` are errors, at your line. (In Vue they are dropped, with a warning at most.)
 
 ### The built-in kit
 
-`import { btn, input } from "ruvi:kit";` brings in those two and the kit's theme, and `import "ruvi:kit";` all 84 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component pages](components.md) have them all with their props and examples, and `cargo run -p gallery` shows them.
+`import { btn, input } from "ruvi:kit";` brings in those two and the kit's theme, and `import "ruvi:kit";` all 86 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component pages](components.md) have them all with their props and examples, and `cargo run -p gallery` shows them.
 
 `ruvi:theme` is just the theme, and `ruvi:kit/buttons` one section. Each component is a file like yours, with its props in `<rscript>`, so [its source](../crates/ruvi-build/kit) is also an example to copy.
 

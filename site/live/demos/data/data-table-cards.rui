@@ -1,0 +1,43 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 12)]
+    pub parts: Vec<Part>,
+    pub columns: Vec<ruvi::Column>,
+    pub picked: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Part {
+    pub name: String,
+    pub stock: u32,
+    pub shelf: String,
+    pub made: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.columns = vec![
+            ruvi::Column::new("name", "Part").sortable(),
+            ruvi::Column::new("shelf", "Shelf").sortable(),
+            ruvi::Column::new("stock", "In stock").right().sortable(),
+            ruvi::Column::new("made", "Made").sortable(),
+        ];
+        let part = |i: usize| Part {
+            name: format!("Part {}", i * 7 % 40 + 1),
+            stock: (i * 131 % 900) as u32,
+            shelf: format!("{}{}", ["A", "B", "C"][i % 3], i % 8 + 1),
+            made: format!("2026-{:02}-{:02}", i * 5 % 12 + 1, i * 11 % 28 + 1),
+        };
+        self.parts = (0..40).map(part).collect();
+    }
+}
+</rscript>
+
+<template title="Cards where it is narrow" height="640">
+    <scroll class="h-screen p-6">
+        <data-table title="Parts" grid-below="600" selection="multiple" row-key="name" v-model:selected="page.picked" rows-per-page="4" rows-per-page-options="" :rows="page.parts" :columns="page.columns" />
+    </scroll>
+</template>

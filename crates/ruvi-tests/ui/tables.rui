@@ -1,0 +1,51 @@
+<!-- Two data tables over one list, and one in a dialog. -->
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Part {
+    pub id: u32,
+    pub name: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub parts: Vec<Part>,
+    pub columns: Vec<ruvi::Column>,
+    pub left: String,
+    pub right: String,
+    pub open: bool,
+    pub chosen: String,
+    pub word: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.parts = (1..=12).map(|id| Part { id, name: format!("Part {}", (b'A' + (id * 5 % 12) as u8) as char) }).collect();
+        self.columns = vec![
+            ruvi::Column::new("id", "No.").width(80.0).sortable(),
+            ruvi::Column::new("name", "Name").sortable(),
+        ];
+    }
+}
+</rscript>
+
+<template title="tables" width="1000" height="700">
+    <col class="p-6 gap-6">
+        <row class="gap-6 items-start">
+            <data-table id="left" class="flex-1" title="Left" selection="multiple" row-key="id" v-model:selected="page.left" rows-per-page="4" :rows="page.parts" :columns="page.columns" />
+            <data-table id="right" class="flex-1" title="Right" selection="multiple" row-key="id" v-model:selected="page.right" rows-per-page="4" :rows="page.parts" :columns="page.columns" />
+        </row>
+        <btn label="Choose a part" class="w-fit" @click="page.open = true" />
+        <dialog v-model="page.open" aria-label="Parts" width="560">
+            <data-table id="inside" selection="single" row-key="id" v-model:selected="page.chosen" column-chooser grid-below="420" rows-per-page="5" rows-per-page-options="5,10" sticky-header
+                        :filter="page.word" :rows="page.parts" :columns="page.columns">
+                <template #top-left><search v-model="page.word" class="w-40" aria-label="Find" /></template>
+                <template #body-cell="{ row, column, value }">
+                    <popup-edit v-if="column.name == 'name'" v-model="row.name" title="New name" />
+                    <text v-if="column.name != 'name'">{{ value }}</text>
+                </template>
+            </data-table>
+        </dialog>
+    </col>
+</template>

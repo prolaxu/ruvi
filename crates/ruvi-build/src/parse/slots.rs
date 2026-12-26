@@ -216,6 +216,29 @@ impl<'a, 'input> Ctx<'a, 'input> {
         r
     }
 
+    /// The state that a component has already, if a slot shows it for the
+    /// second time, or a name for a new one. In the rows of another list it is
+    /// another: a table's cell and the same one in a card count differently.
+    pub(super) fn state_again(
+        &self,
+        name: String,
+        rows: Option<(usize, usize)>,
+    ) -> (String, Option<usize>) {
+        if self.again == 0 {
+            return (name, None);
+        }
+        let mut now = name.clone();
+        for n in 2.. {
+            let there = self.stores.iter().position(|s| s.name == now);
+            let Some(s) = there else { break };
+            if self.stores[s].rows.map(|r| r.0) == rows.map(|r| r.0) {
+                return (now, Some(s));
+            }
+            now = format!("{name}_{n}");
+        }
+        (now, None)
+    }
+
     /// `#row="{ item, index }"`: of what the slot `gives`, those by name; or
     /// `#row="r"`: all, as `r.item`.
     fn taken(

@@ -1,0 +1,85 @@
+<!-- A list that gets more as you scroll to its end:
+     <infinite-scroll @load="feed.more" :loading="feed.loading" :disable="feed.all">
+     <item v-for="p in feed.posts" virtual>...</item></infinite-scroll>.
+     It goes by what it is in: a <scroll>, or the page. With `reverse` more
+     comes at the top, as in a chat, and it starts at the end. -->
+
+<import src="ruvi:theme" />
+<import src="ruvi:kit/feedback/spinner" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// More is on its way: `@load` waits, and the slot `loading` shows.
+    pub loading: bool,
+    /// There is no more, or not now.
+    pub disable: bool,
+    /// It asks so many pixels before the end comes into view.
+    #[ruvi(default = 500)]
+    pub offset: f32,
+    /// More comes at the top. It starts at the end and stays there while something is added below; what you read stays in place while more comes above.
+    pub reverse: bool,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It is time to get more.
+    Load,
+}
+
+#[derive(ruvi::Store)]
+pub struct RuviInfinite {
+    /// The end is in view, or nearly.
+    pub near: bool,
+    /// How tall what is in it is.
+    pub tall: f32,
+    /// To ask now.
+    pub wants: bool,
+    /// Asked, and nothing came yet: at which height.
+    asked: Option<f32>,
+    /// How tall all of it was, and whether what comes next is what it asked for.
+    was: f32,
+    above: bool,
+    /// What shows while more comes is in there already.
+    waits: bool,
+}
+
+impl RuviInfinite {
+    /// Once for each time the end comes near or the content grows: an answer
+    /// with nothing new, or an error, doesn't make it ask on and on.
+    pub fn look(&mut self, near: bool, tall: f32, loading: bool, disable: bool) {
+        let came = self.asked.is_some_and(|at| !loading && (tall - at).abs() > 0.5);
+        if came || !near || disable {
+            self.asked = None;
+        }
+        self.wants = near && !loading && !disable && self.asked.is_none();
+        if self.wants {
+            self.asked = Some(tall);
+            self.above = true;
+        }
+    }
+
+    pub fn grew(&mut self, tall: f32, loading: bool) {
+        // At the very top, that is to be seen.
+        let line = loading && !self.waits;
+        ruvi::__grew(tall - self.was, self.above || loading, !line);
+        (self.was, self.waits) = (tall, loading);
+        self.above &= loading;
+    }
+}
+</rscript>
+
+<template>
+    <col class="w-full" @resize="reverse && grew($event.h, loading)"
+         v-watch="look(near, tall, loading, disable); wants && $emit('load')">
+        <slot v-if="reverse && loading" name="loading"><row class="w-full p-4 justify-center"><spinner /></row></slot>
+        <col class="relative w-full min-h-[1]" @resize="tall = $event.h">
+            <!-- As long as this can be seen, the end is near: the end of what is
+                 in it, whether a spinner is beside that or not. -->
+            <box v-if="reverse" class="absolute left-0 right-0 top-0" :height="offset" @visible="near = $event" />
+            <box v-if="!reverse" class="absolute left-0 right-0 bottom-0" :height="offset" @visible="near = $event" />
+            <slot />
+        </col>
+        <slot v-if="!reverse && loading" name="loading"><row class="w-full p-4 justify-center"><spinner /></row></slot>
+    </col>
+</template>

@@ -85,7 +85,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             None => read,
         };
         if self.inputs.iter().any(|i| i.path == path) {
-            if w.target.is_some() {
+            // A slot shown in two places, like a table's cell in its card,
+            // shows one of the two.
+            if w.target.is_some() && self.again == 0 {
                 return Err(self.err(node, format!("'{path}' already has a v-model box")));
             }
             path = format!("{path}#{}", self.inputs.len());
@@ -176,7 +178,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         match self.raw(node, "autofocus").as_deref() {
             None | Some("false") => {}
             Some("" | "true") => {
-                if self.alias.is_some() {
+                // In an overlay there is one for all rows.
+                if self.is_copied() {
                     return Err(self.err(node, "autofocus can't be on a box in v-for: each row has one; focus a row with ruvi::focus(\"store.list[0].field\")"));
                 }
                 if self.autofocus.is_some() {

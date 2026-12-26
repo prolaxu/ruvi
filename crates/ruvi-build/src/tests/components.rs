@@ -660,14 +660,18 @@ fn a_prop_that_only_says_where_it_starts() {
         format!("{SYS}<import src=\"part.rui\" /><template><part /><part page=\"5\" /></template>");
     let c = with_files(&main, &[("app/part.rui", &part("start, default = 1"))]);
     let c = c.unwrap_or_else(|e| panic!("{e}"));
-    let begins = |file: &str, n: &str| {
-        c.scripts.iter().any(
-            |s| matches!(s, crate::model::Script::Inline { name, code } if name == file && code.contains(n)),
-        )
+    // The files are named by what is in them: other windows have theirs in the
+    // same folder, and may begin with something else.
+    let begins = |n: &str| {
+        let mut all = c.scripts.iter().filter_map(|s| match s {
+            crate::model::Script::Inline { name, code } if code.contains(n) => Some(name),
+            _ => None,
+        });
+        let name = all.next().unwrap_or_else(|| panic!("{:?}", c.scripts));
+        assert!(name.starts_with("own.part-"), "{name}");
+        name
     };
-    let scripts = &c.scripts;
-    assert!(begins("own.part.rs", "= 1"), "{scripts:?}");
-    assert!(begins("own.part-2.rs", "= 5"), "{scripts:?}");
+    assert_ne!(begins("= 1"), begins("= 5"));
     let e = with_files(&main, &[("app/part.rui", &part("default = 1"))]);
     let e = e.map(|_| ()).expect_err("nothing takes the change");
     assert!(e.to_string().contains("changes its prop 'page'"), "{e}");

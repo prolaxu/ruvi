@@ -1,0 +1,117 @@
+<!-- Shows a value; a click on it opens a small form to change it, as in a
+     table's cell: <popup-edit v-model="r.name" title="Name"/>. Enter saves,
+     Esc and a click outside don't. Its `rules` are those of the field in it.
+     The default slot is what shows while it is closed, and the slot `edit` a
+     field of your own: <template #edit="{ value }"><rating v-model="value"/>. -->
+
+<import src="ruvi:theme" />
+<import src="ruvi:kit/buttons/btn" />
+<import src="ruvi:kit/inputs/form" />
+<import src="ruvi:kit/inputs/input" />
+<import src="ruvi:kit/inputs/textarea" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// The value. It changes when it is saved, not while one types.
+    pub model: String,
+    /// What it is, above the field. Screen readers say it too.
+    #[ruvi(default = "")]
+    pub title: String,
+    /// `text`, `number`, `password`, or `textarea` for several lines, where Ctrl+Enter saves.
+    #[ruvi(default = "text")]
+    pub r#type: String,
+    /// The label in the field.
+    #[ruvi(default = "")]
+    pub label: String,
+    /// Shows in the field while it is empty, and in place of an empty value.
+    #[ruvi(default = "")]
+    pub placeholder: String,
+    /// Help, under the field.
+    #[ruvi(default = "")]
+    pub hint: String,
+    /// The most characters it takes; 0 for any number.
+    #[ruvi(default = 0)]
+    pub maxlength: f32,
+    /// Has a button to save and one to cancel.
+    pub buttons: bool,
+    /// What is on the button that saves, if not "Set".
+    #[ruvi(default = "")]
+    pub label_set: String,
+    /// What is on the other one, if not "Cancel".
+    #[ruvi(default = "")]
+    pub label_cancel: String,
+    /// A click outside saves too, if what is typed is right. Esc never does.
+    pub auto_save: bool,
+    /// A click outside or Esc doesn't close it. Give it `buttons`.
+    pub persistent: bool,
+    /// It can't be changed.
+    pub disable: bool,
+    /// Where the value is if there is room beside it, and which side of the form is in line with it: `left`, `center` or `right`. In a table, as the cell has it.
+    #[ruvi(from = "td", default = "left")]
+    pub align: String,
+    /// How wide the form is, in pixels.
+    #[ruvi(default = "260")]
+    pub width: String,
+    /// The color of the field and the buttons.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+}
+
+#[derive(ruvi::Emits)]
+pub enum Emits {
+    /// It was changed: what it is now, and what it was.
+    Save(String, String),
+    /// Closed without a change.
+    Cancel,
+}
+
+#[derive(ruvi::Store)]
+pub struct RuviPopupEdit {
+    pub editing: bool,
+    /// What is typed.
+    pub draft: String,
+    /// What it was before, and whether the draft is something else.
+    pub before: String,
+    pub changed: bool,
+}
+
+impl RuviPopupEdit {
+    pub fn edit(&mut self, value: String) {
+        self.draft = value;
+        self.editing = true;
+    }
+
+    /// `saves`: with what was typed.
+    pub fn done(&mut self, saves: bool, value: String) {
+        self.changed = saves && self.draft != value;
+        self.before = value;
+        self.editing = false;
+    }
+}
+</rscript>
+
+<template>
+    <box class="relative">
+        <row role="button" :justify="align == 'right' ? 'end' : align == 'center' ? 'center' : 'start'" class="rounded-md cursor-pointer transition-160 hover:bg-wash/6" :disabled="disable"
+             :aria-expanded="editing" :aria-description="title" @click="edit(model)">
+            <slot><text class="text-sm" :color="model == '' ? $faint : $text">{{ model != '' ? model : placeholder != '' ? placeholder : '–' }}</text></slot>
+        </row>
+        <overlay v-if="editing" role="dialog" :aria-label="title != '' ? title : label" position="anchor" :align="align == 'right' ? 'end' : align == 'center' ? 'center' : 'start'" :offset="4"
+                 :persistent="persistent" :backdrop-submits="auto_save && !persistent" @close="done(false, model); $emit('cancel')">
+            <col class="p-3 rounded-xl bg-surface-2 border border-line shadow-lift" :width="width">
+                <form @submit="done(true, model); changed && model = draft; changed && $emit('save', draft, before); !changed && $emit('cancel')">
+                    <text v-if="title != ''" class="text-sm font-semibold text-text">{{ title }}</text>
+                    <slot name="edit" :value="draft">
+                        <textarea v-if="type == 'textarea'" v-model="draft" autofocus :label="label" :placeholder="placeholder" :hint="hint" hide-bottom-space :maxlength="maxlength" :color="color" :aria-label="title != '' ? title : label" rules="$rules" />
+                        <input v-else v-model="draft" autofocus dense :type="type" :label="label" :placeholder="placeholder" :hint="hint" hide-bottom-space :maxlength="maxlength" :color="color" :aria-label="title != '' ? title : label" rules="$rules" />
+                    </slot>
+                    <row v-if="buttons" class="gap-2 justify-end">
+                        <btn flat dense :color="color" :label="label_cancel != '' ? label_cancel : word('cancel')" @click="done(false, model); $emit('cancel')" />
+                        <btn flat dense :color="color" :label="label_set != '' ? label_set : word('set')" type="submit" />
+                    </row>
+                </form>
+            </col>
+        </overlay>
+    </box>
+</template>

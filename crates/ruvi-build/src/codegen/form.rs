@@ -212,7 +212,7 @@ impl Gen {
     fn form_fn(&mut self, ui: &Ui) {
         const SOME: &str = "::std::option::Option::Some";
         self.line("");
-        self.line("    #[allow(unused_variables, unused_mut, unused_assignments)]");
+        self.line("    #[allow(unused_variables, unused_mut, unused_assignments, unused_braces)]");
         self.line("    fn ruvi_form(&mut self, form: usize, row: usize, ask: ::ruvi::FormAsk) {");
         self.line("        use ::ruvi::FormAsk::*;");
         if ui.inputs.iter().any(|i| i.trim) {
@@ -263,46 +263,48 @@ impl Gen {
                 })
                 .collect();
             line("if matches!(ask, Submit | Validate) {".into());
-            line("    let mut fields: ::std::vec::Vec<(usize, usize, usize)> = ::std::vec::Vec::new();".into());
-            for (k, c) in &checks {
+            if !checks.is_empty() {
+                line("    let mut fields: ::std::vec::Vec<(usize, usize, usize)> = ::std::vec::Vec::new();".into());
+                for (k, c) in &checks {
+                    line(format!(
+                        "    fields.extend(({}).filter_map(|r| {SOME}((self.ruvi_field({k}, r)?, {k}, r))));",
+                        rows(c)
+                    ));
+                }
+                // As they are on the page.
+                line("    fields.sort_unstable();".into());
+                line("    let mut first = ::std::option::Option::None;".into());
+                line("    for (at, k, r) in fields {".into());
                 line(format!(
-                    "    fields.extend(({}).filter_map(|r| {SOME}((self.ruvi_field({k}, r)?, {k}, r))));",
-                    rows(c)
+                    "        let {SOME}(m) = self.ruvi_rule(k, r) else {{ continue }};"
                 ));
+                line("        match k {".into());
+                for (k, c) in &checks {
+                    line(format!("            {k} => {}.shown = true,", state(c)));
+                }
+                line("            _ => {}".into());
+                line("        }".into());
+                line(
+                    "        if first.is_none() { first = ::std::option::Option::Some((at, m)); }"
+                        .into(),
+                );
+                if !form.greedy {
+                    line("        break;".into());
+                }
+                line("    }".into());
+                line(format!("    if let {SOME}((at, message)) = first {{"));
+                if form.focus_error {
+                    line("        ::ruvi::__focus_box(at);".into());
+                }
+                if let Some((n, a)) = &form.error {
+                    line(format!(
+                        "        let ev{n} = message; {}",
+                        self.with_item(a)
+                    ));
+                }
+                line("        return;".into());
+                line("    }".into());
             }
-            // As they are on the page.
-            line("    fields.sort_unstable();".into());
-            line("    let mut first = ::std::option::Option::None;".into());
-            line("    for (at, k, r) in fields {".into());
-            line(format!(
-                "        let {SOME}(m) = self.ruvi_rule(k, r) else {{ continue }};"
-            ));
-            line("        match k {".into());
-            for (k, c) in &checks {
-                line(format!("            {k} => {}.shown = true,", state(c)));
-            }
-            line("            _ => {}".into());
-            line("        }".into());
-            line(
-                "        if first.is_none() { first = ::std::option::Option::Some((at, m)); }"
-                    .into(),
-            );
-            if !form.greedy {
-                line("        break;".into());
-            }
-            line("    }".into());
-            line(format!("    if let {SOME}((at, message)) = first {{"));
-            if form.focus_error {
-                line("        ::ruvi::__focus_box(at);".into());
-            }
-            if let Some((n, a)) = &form.error {
-                line(format!(
-                    "        let ev{n} = message; {}",
-                    self.with_item(a)
-                ));
-            }
-            line("        return;".into());
-            line("    }".into());
             line(format!("    {}", run(&form.success)));
             line(format!(
                 "    if ask == Submit {{ {} {clear}}}",

@@ -286,6 +286,7 @@ const elements = {
       persistent: { doc: 'Esc and a click outside don\'t run `@close`. Can follow state: `:persistent="page.busy"`.', bare: true },
       'no-esc-dismiss': { doc: 'Esc doesn\'t run `@close`.', bare: true },
       'no-backdrop-dismiss': { doc: 'A click outside doesn\'t run `@close`.', bare: true },
+      'backdrop-submits': { doc: 'A click outside submits the `<form>` in it and doesn\'t run `@close`. Can follow state.', bare: true },
       timeout: { doc: 'Runs `@close` after this many seconds, not counting while the pointer is on it.', kind: 'number' },
       backdrop: { doc: 'Backdrop color, or `none`.', kind: 'color' },
       '@close': { doc: 'Runs on Esc or a click outside it.', kind: 'action' },

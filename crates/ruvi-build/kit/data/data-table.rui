@@ -67,7 +67,7 @@ pub struct Props {
     pub clickable: bool,
     /// The rows are on their way: grayed out, without clicks.
     pub loading: bool,
-    /// Where there is less room than this, in pixels, it scrolls sideways. By itself that is when the columns without a width get narrower than 90.
+    /// Where there is less room than this, in pixels, it scrolls sideways. By itself that is when the columns without a width get narrower than 90, or 80 with `dense`.
     #[ruvi(default = 0)]
     pub min_width: f32,
     /// A line around it.
@@ -101,6 +101,37 @@ pub struct Props {
     /// What it says in front of the choice of rows per page.
     #[ruvi(default = "")]
     pub rows_per_page_label: String,
+    /// The names of the columns that show, with a comma between them. Empty: all that aren't `hidden`.
+    #[ruvi(default = "", start)]
+    pub visible_columns: String,
+    /// A button at the top with a menu in which the user chooses the columns, but not whether those with `required()` show.
+    pub column_chooser: bool,
+    /// The keys of the rows that are open, one on each line, for the slot `expand`.
+    #[ruvi(default = "", start)]
+    pub expanded: String,
+    /// Opening a row closes the one that was open.
+    pub expand_single: bool,
+    /// How many rows a server has. Then `rows` are only those of this page, and `@request` says which to fetch. -1: all rows are in `rows`.
+    #[ruvi(default = -1)]
+    pub rows_number: f32,
+    /// The head stays in view while the rows go by under it, in the page or in a `<scroll>`. With `virtual-scroll` it does anyway.
+    pub sticky_header: bool,
+    /// So far from the top, in pixels, like under a header that stays there too.
+    #[ruvi(default = 0)]
+    pub sticky_top: f32,
+    /// A `<layout>` around sets it: what is over the page at the top.
+    #[ruvi(from = "ruvi-layout-page", default = 0)]
+    pub area_top: f32,
+    /// The first column stays at the left while the others scroll sideways.
+    pub sticky_column: bool,
+    /// Each row is a card, not a line of a table.
+    pub grid: bool,
+    /// Where the table has less room than this, in pixels, its rows are cards, like on a phone. 0: never.
+    #[ruvi(default = 0)]
+    pub grid_below: f32,
+    /// The least a card is wide, in pixels: so many go beside each other as there is room for.
+    #[ruvi(default = 240)]
+    pub card_width: f32,
     /// The color of what is chosen: a token's name, or any color.
     #[ruvi(default = "$primary")]
     pub color: ruvi::Color,
@@ -112,6 +143,8 @@ pub enum Emits {
     RowClick(i32),
     /// The user picked rows or let them go: how many, and whether they were picked. `selected` has it already.
     Selection(i32, bool),
+    /// With `rows-number`: fetch these rows. The page, from 1, how many rows, 0 for all, the column they are sorted by, whether from the highest down, and the filter. Runs at the start, and whenever one of these is another.
+    Request(i32, i32, String, bool, String),
 }
 
 /// Its own state: which rows it shows.
@@ -135,6 +168,41 @@ pub struct RuviDataTable {
     /// The numbers of the first and the last row on it, from 1.
     pub first: i32,
     pub last: i32,
+    /// The columns that show: the first one, if that is `sticky`, and the others.
+    #[ruvi(max = 1)]
+    pub front: Vec<RuviTableColumn>,
+    #[ruvi(max = 16)]
+    pub others: Vec<RuviTableColumn>,
+    /// Both.
+    #[ruvi(max = 16)]
+    pub seen: Vec<RuviTableColumn>,
+    /// Those the user can show or put away, and what that makes of `visible_columns`.
+    #[ruvi(max = 16)]
+    pub choices: Vec<RuviTableChoice>,
+    pub choosing_columns: bool,
+    /// The names of all columns, and whether each shows.
+    names: Vec<(String, bool)>,
+    pub visible: String,
+    /// How wide the cell with the checkbox and the arrow is, and where it and the first column stay.
+    pub lead: f32,
+    pub edge: f32,
+    pub front_left: f32,
+    /// What a click on an arrow makes of `expanded`.
+    pub opened: String,
+    /// What was last asked for, and whether that is something else now.
+    request: Option<(i32, i32, String, bool, String)>,
+    pub wants: bool,
+    /// The rows per page, but no more than there is room for.
+    pub per: i32,
+    /// Whether one of them can be sorted by, for the cards, and by which they are now.
+    pub sorts: bool,
+    pub sort_label: String,
+    pub sorting: bool,
+    /// How wide the table is, and each card.
+    pub wide: f32,
+    pub card: f32,
+    /// Whether the columns are scrolled sideways.
+    pub aside: bool,
     /// As wide as the columns need to be.
     pub least: f32,
     /// Counts up when `shown` is filled anew.
@@ -166,11 +234,39 @@ pub struct RuviDataTable {
 pub struct RuviTableRow {
     pub at: usize,
     pub picked: bool,
+    pub open: bool,
     /// What it is called in `selected`; empty in a table without a choice.
     key: String,
 }
 
 impl ruvi::__At for RuviTableRow {
+    fn at(&self) -> usize {
+        self.at
+    }
+}
+
+/// A column that shows: its place in the columns of the store.
+#[derive(ruvi::Item)]
+pub struct RuviTableColumn {
+    pub at: usize,
+}
+
+impl ruvi::__At for RuviTableColumn {
+    fn at(&self) -> usize {
+        self.at
+    }
+}
+
+/// A column in the menu where the user chooses them.
+#[derive(ruvi::Item)]
+pub struct RuviTableChoice {
+    pub at: usize,
+    pub on: bool,
+    /// The only one left, which stays.
+    pub last: bool,
+}
+
+impl ruvi::__At for RuviTableChoice {
     fn at(&self) -> usize {
         self.at
     }
@@ -190,20 +286,25 @@ impl RuviDataTable {
         rows: &[T],
         read: impl for<'a> Fn(&'a T, &str) -> Option<ruvi::__Cell<'a>>,
         columns: &[ruvi::Column],
+        visible: &str,
         own: &[usize],
         has_own: bool,
         filter: String,
         sort_by: String,
         descending: bool,
+        server: bool,
     ) {
+        // A server has done that already.
+        let (find, by) = if server { ("", "") } else { (&*filter, &*sort_by) };
         self.ranked = ruvi::__arrange(
             rows,
             read,
             ruvi::__Wanted {
                 columns,
+                visible,
                 own: has_own.then_some(own),
-                filter: &filter,
-                sort_by: &sort_by,
+                filter: find,
+                sort_by: by,
                 descending,
             },
         );
@@ -211,15 +312,111 @@ impl RuviDataTable {
         let asked = (filter, sort_by, descending);
         self.anew = self.turn > 1 && asked != self.asked;
         self.asked = asked;
-        let shown = || columns.iter().filter(|c| !c.hidden);
+    }
+
+    /// Works out which columns show, and how much room they need. Runs when
+    /// one of these changed. `picks`, `opens`: whether each row has a
+    /// checkbox, and an arrow.
+    #[allow(clippy::too_many_arguments)]
+    pub fn lay(
+        &mut self,
+        columns: &[ruvi::Column],
+        visible: &str,
+        sort_by: &str,
+        sticky: bool,
+        separator: &str,
+        dense: bool,
+        picks: bool,
+        opens: bool,
+    ) {
+        let shown = || columns.iter().filter(|c| c.__shown(visible));
         self.first_column = shown().next().map_or(String::new(), |c| c.shows().into());
-        let wide = |c: &ruvi::Column| if c.width > 0.0 { c.width } else { 90.0 };
-        self.least = shown().map(wide).sum::<f32>() + 16.0 * shown().count() as f32 + 8.0;
+        // Between lines the room around a text is a part of its cell.
+        let lines = matches!(separator, "vertical" | "cell");
+        let gap = match (lines, dense) {
+            (true, _) => 1.0,
+            (_, true) => 16.0,
+            _ => 24.0,
+        };
+        self.lead = match (picks, opens) {
+            (false, false) => 0.0,
+            (true, true) => 52.0,
+            _ => 24.0,
+        };
+        if lines && self.lead > 0.0 {
+            self.lead += if dense { 12.0 } else { 20.0 };
+        }
+        let lead = if self.lead > 0.0 { self.lead + gap } else { 0.0 };
+        self.edge = if lines { 0.0 } else { 12.0 };
+        self.front_left = self.edge + lead;
+        let free = if dense { 80.0 } else { 90.0 };
+        let wide = |c: &ruvi::Column| if c.width > 0.0 { c.width } else { free };
+        self.least = lead + shown().map(|c| wide(c) + gap).sum::<f32>();
+
+        let places = columns.iter().enumerate().filter(|(_, c)| c.__shown(visible));
+        self.seen = places.map(|(at, _)| RuviTableColumn { at }).collect();
+        let front = usize::from(sticky && !self.seen.is_empty());
+        let column = |c: &RuviTableColumn| RuviTableColumn { at: c.at };
+        self.front = self.seen[..front].iter().map(column).collect();
+        self.others = self.seen[front..].iter().map(column).collect();
+        let only = self.seen.len() == 1;
+        let name = |c: &ruvi::Column| (c.name.clone(), c.__shown(visible));
+        self.names = columns.iter().map(name).collect();
+        let free = columns.iter().enumerate().filter(|(_, c)| !c.required);
+        let choice = |(at, c): (usize, &ruvi::Column)| {
+            let on = c.__shown(visible);
+            RuviTableChoice { at, on, last: on && only }
+        };
+        self.choices = free.map(choice).collect();
+
+        self.sorts = shown().any(|c| c.sortable);
+        let by = columns.iter().find(|c| c.name == sort_by && c.sortable);
+        self.sort_label = by.map_or(String::new(), |c| c.label.clone());
+    }
+
+    /// A click on column `name` in the menu: shows it or puts it away.
+    pub fn choose(&mut self, name: &str) {
+        let on = self.names.iter().filter(|(n, on)| *on != (n == name));
+        let names: Vec<&str> = on.map(|(n, _)| n.as_str()).collect();
+        self.visible = names.join(",");
+    }
+
+    /// Whether the server has to be asked for something else than before.
+    /// Runs when one of these changed.
+    pub fn ask(&mut self, page: i32, per: i32, sort_by: String, descending: bool, filter: String) {
+        let now = Some((page, per, sort_by, descending, filter));
+        self.wants = self.request != now;
+        self.request = now;
+    }
+
+    /// A click on the arrow of the row at `at`.
+    pub fn unfold(&mut self, at: i32, expanded: &str, single: bool) {
+        let Some(row) = self.shown.iter().find(|v| v.at == at as usize) else {
+            return;
+        };
+        let mut keys: Vec<&str> = match single && !row.open {
+            true => Vec::new(),
+            false => expanded.lines().filter(|k| *k != row.key).collect(),
+        };
+        if !row.open {
+            keys.push(&row.key);
+        }
+        self.opened = keys.join("\n");
+    }
+
+    /// The table got `wide`: as many cards beside each other as fit in it.
+    pub fn sized(&mut self, wide: f32, least: f32, bordered: bool) {
+        self.wide = if bordered { wide + 2.0 } else { wide };
+        let room = (wide - 24.0).max(1.0);
+        let many = ((room + 12.0) / (least.max(1.0) + 12.0)).floor().max(1.0);
+        self.card = ((room + 12.0) / many - 12.0).floor().max(1.0);
     }
 
     /// Turns to a page. Runs when the rows or one of these changed.
-    pub fn turned(&mut self, _turn: i32, page: f32, per_page: f32, room: usize, all: bool) {
-        let total = self.ranked.len();
+    /// `on_server`: how many rows a server has, if there is one.
+    pub fn turned(&mut self, _turn: i32, page: f32, per_page: f32, room: usize, all: bool, on_server: f32) {
+        let server = on_server >= 0.0;
+        let total = if server { on_server as usize } else { self.ranked.len() };
         // No more on a page than it has room for, or the rest never shows.
         let per = match (all, per_page >= 1.0) {
             (true, _) => total.max(1),
@@ -231,33 +428,41 @@ impl RuviDataTable {
             true => 1,
             false => page.max(1.0) as usize,
         };
-        let at = wanted.min(pages);
-        let from = ((at - 1) * per).min(total);
-        let to = (from + per).min(total);
+        // Before a server has said how many there are, any page can be.
+        let at = if server && total == 0 { wanted } else { wanted.min(pages) };
+        let first = ((at - 1) * per).min(total);
+        // Only this page is here.
+        let from = if server { 0 } else { first };
+        let to = (from + per).min(self.ranked.len());
+        self.per = if per_page >= 1.0 { per as i32 } else { 0 };
         self.shown.clear();
         self.shown
-            .extend(self.ranked[from..to].iter().map(|&at| RuviTableRow { at, picked: false, key: String::new() }));
+            .extend(self.ranked[from..to].iter().map(|&at| RuviTableRow { at, picked: false, open: false, key: String::new() }));
         self.turned_to = self.turned_to.wrapping_add(1);
         (self.total, self.pages, self.at) = (total as i32, pages as i32, at as i32);
         self.moved = page != at as f32;
-        (self.first, self.last) = ((from + 1).min(to) as i32, to as i32);
+        let last = (first + to - from).min(total);
+        (self.first, self.last) = ((first + 1).min(last) as i32, last as i32);
     }
 
-    /// Which of the shown rows are picked. Runs when one of these changed.
+    /// Which of the shown rows are picked, and which are open. Runs when one of these changed.
     pub fn mark<T>(
         &mut self,
         rows: &[T],
         read: impl for<'a> Fn(&'a T, &str) -> Option<ruvi::__Cell<'a>>,
         key: &str,
         selected: &str,
+        expanded: &str,
         _turned: i32,
     ) {
         let keys: std::collections::HashSet<&str> = selected.lines().collect();
+        let open: std::collections::HashSet<&str> = expanded.lines().collect();
         for v in &mut self.shown {
             let own = rows.get(v.at).filter(|_| !key.is_empty());
             let own = own.and_then(|r| read(r, key));
             v.key = own.map_or_else(|| v.at.to_string(), |k| k.to_string());
             v.picked = keys.contains(v.key.as_str());
+            v.open = open.contains(v.key.as_str());
         }
         self.picked = keys.len() as i32;
         let here = self.shown.iter().filter(|v| v.picked).count();
@@ -331,59 +536,152 @@ impl RuviDataTable {
     </box>
 </component>
 
+<!-- What opens a row. -->
+<component name="ruvi-table-fold" props="label open">
+    <box role="button" class="pressable w-6 h-6 rounded-md justify-center items-center hover:bg-wash/6" :aria-label="label" :aria-expanded="open">
+        <icon :name="open ? 'expand_more' : 'chevron_right'" class="text-xs text-muted" />
+    </box>
+</component>
+
+<!-- A cell that stays at the left. It hides what goes by under it: the padding of its row too. -->
+<component name="ruvi-table-pin" props="left width aside flat picked dense high separator last">
+    <col class="sticky h-full justify-center" :left="left" :width="width">
+        <box v-if="aside" class="absolute" :bg="flat ? $bg : $surface" :left="separator == 'vertical' || separator == 'cell' ? 0 : -12" :right="separator == 'vertical' || separator == 'cell' ? 0 : dense ? -8 : -12"
+             :top="separator == 'vertical' || separator == 'cell' ? 0 : 0 - high" :bottom="separator == 'vertical' || separator == 'cell' ? 0 : 1 - high">
+            <box class="absolute inset-0" :bg="picked ? alpha($primary, 0.12) : #00000000" />
+            <box v-if="last" class="absolute inset-y-0 right-0 w-px bg-line" />
+        </box>
+        <slot />
+    </col>
+</component>
+
 <template>
     <!-- One after the other: the rows, then the page they are on. -->
     <col class="rounded-xl bg-surface overflow-hidden" :class="{ 'border border-line': bordered, 'bg-transparent': flat, 'rounded-none': square }"
-         v-watch="arrange(rows, fields(rows), columns, order, order.is_some(), filter, sort_by, descending)">
-        <col :class="{ 'h-full': virtual_scroll, 'p-px': bordered }" v-watch="turned(turn, page, rows_per_page, slots(rows), virtual_scroll); moved && page = at">
+         v-watch="arrange(rows, fields(rows), columns, visible_columns, order, order.is_some(), filter, sort_by, descending, rows_number >= 0); lay(columns, visible_columns, sort_by, sticky_column, separator, dense, selection != 'none', $slots['expand'] && !virtual_scroll)">
+        <col :class="{ 'h-full': virtual_scroll, 'p-px': bordered }" v-watch="turned(turn, page, rows_per_page, slots(rows), virtual_scroll && !(grid || grid_below > 0 && wide < grid_below), rows_number); moved && page = at">
+            <box v-if="rows_number != -1" v-watch="ask(at, per, sort_by, descending, filter); wants && $emit('request', at, per, sort_by, descending, filter)" />
+            <box v-if="grid || grid_below > 0 || $slots['expand']" class="h-0" @resize="sized($event.w, card_width, bordered)" />
             <slot name="top" :total="total">
-                <row v-if="title != '' || $slots['top-left'] || $slots['top-right'] || ($slots['top-selection'] && picked > 0)" class="px-3 py-3 gap-3 items-center flex-wrap">
+                <row v-if="title != '' || $slots['top-left'] || $slots['top-right'] || column_chooser || ($slots['top-selection'] && picked > 0)" class="px-3 py-3 gap-3 items-center flex-wrap">
                     <slot v-if="picked > 0" name="top-selection" :count="picked" />
                     <slot v-if="picked == 0 || !$slots['top-selection']" name="top-left" />
                     <text v-if="title != '' && (picked == 0 || !$slots['top-selection'])" class="text-lg font-semibold text-text">{{ title }}</text>
                     <space />
                     <slot name="top-right" />
+                    <box v-if="column_chooser" class="w-fit">
+                        <box role="button" :aria-label="word('columns')" :aria-expanded="choosing_columns" class="pressable w-9 h-9 rounded-lg justify-center items-center hover:bg-wash/6 press:scale-95" @click="choosing_columns = !choosing_columns">
+                            <icon name="columns" class="text-sm text-muted" />
+                        </box>
+                        <menu v-model="choosing_columns" align="right" :auto-close="false">
+                            <box v-for="c in columns" v-by="k in choices" class="px-2 py-1.5"><checkbox dense size="sm" :color="color" :label="c.label" :model="k.on" :disable="k.last" @update:model="choose(c.name); visible_columns = visible" /></box>
+                        </menu>
+                    </box>
                 </row>
             </slot>
             <!-- Nothing to see: a table without a choice needs none of this. -->
-            <box v-if="selection != 'none'" v-watch="mark(rows, fields(rows), row_key, selected, turned_to)" />
+            <box v-if="selection != 'none' || $slots['expand']" v-watch="mark(rows, fields(rows), row_key, selected, expanded, turned_to)" />
             <!-- What lies over the rows while they load goes by this one. -->
             <col :class="{ 'flex-1': virtual_scroll }">
-                <scroll sideways :class="{ 'h-full': virtual_scroll }">
-                    <col role="table" :aria-label="title != '' ? title : aria_label" :width="max(max(min_width, least + (selection != 'none' ? 44 : 0)), fill)" :class="{ 'h-full': virtual_scroll }">
-                        <tr v-if="!hide_header && !$slots['header-cell']" header :class="{ 'border-b border-line': virtual_scroll && separator == 'horizontal' }">
-                            <td v-if="selection != 'none'" header :width="separator != 'vertical' && separator != 'cell' ? 24 : dense ? 36 : 44" class="items-center"><checkbox v-if="selection == 'multiple'" dense size="sm" :color="color" :model="all_picked" :indeterminate="some_picked" :aria-label="word('select_all')" :disable="loading || last == 0" @update:model="pick_page(selected); selected = chosen; $emit('selection', moved_rows, added)" /></td>
+                <scroll v-if="!(grid || grid_below > 0 && wide < grid_below)" sideways :class="{ 'h-full': virtual_scroll }" @scroll="aside = sticky_column && $event.x > 0.5">
+                    <col role="table" :aria-label="title != '' ? title : aria_label" :width="max(max(min_width, least), fill)" :class="{ 'h-full': virtual_scroll }">
+                        <tr v-if="!hide_header && !$slots['header-cell']" header :top="sticky_header && sticky_top + area_top" :bg="sticky_header ? (flat ? $bg : $surface) : #00000000" :class="{ 'gap-6': !dense && separator != 'vertical' && separator != 'cell', 'gap-4': dense && separator != 'vertical' && separator != 'cell', 'border-b border-line': sticky_header || virtual_scroll && separator == 'horizontal', 'sticky z-10': sticky_header }">
+                            <td v-if="(selection != 'none' || $slots['expand'] && !virtual_scroll) && !sticky_column" header :width="lead" class="items-center"><row class="w-fit gap-2 items-center"><box v-if="$slots['expand'] && !virtual_scroll" class="w-6 h-6" /><checkbox v-if="selection == 'multiple'" dense size="sm" :color="color" :model="all_picked" :indeterminate="some_picked" :aria-label="word('select_all')" :disable="loading || last == 0" @update:model="pick_page(selected); selected = chosen; $emit('selection', moved_rows, added)" /></row></td>
+                            <ruvi-table-pin v-if="(selection != 'none' || $slots['expand'] && !virtual_scroll) && sticky_column" :left="edge" :width="lead" :aside="aside" :flat="flat" :picked="false" :dense="dense" :high="dense ? 4 : 8" :separator="separator" :last="false"><td header class="items-center"><row class="w-fit gap-2 items-center"><box v-if="$slots['expand'] && !virtual_scroll" class="w-6 h-6" /><checkbox v-if="selection == 'multiple'" dense size="sm" :color="color" :model="all_picked" :indeterminate="some_picked" :aria-label="word('select_all')" :disable="loading || last == 0" @update:model="pick_page(selected); selected = chosen; $emit('selection', moved_rows, added)" /></row></td></ruvi-table-pin>
                             <slot name="header">
-                                <th v-for="c in columns" v-if="!c.hidden" :label="c.label" :align="c.align" :width="c.width || fill"
+                                <ruvi-table-pin v-for="c in columns" v-by="k in front" v-if="sticky_column" :left="front_left" :width="c.width || fill" :aside="aside" :flat="flat" :picked="false" :dense="dense" :high="dense ? 4 : 8" :separator="separator" :last="true">
+                                    <th :label="c.label" :align="c.align"
+                                    :sortable="c.sortable" :sorted="c.sortable && sort_by == c.name" :descending="descending" :disable="!c.sortable || loading"
+                                    @click="sort(c.name, sort_by, descending, column_sort_order, binary_state_sort); sort_by = by; descending = down" />
+                                </ruvi-table-pin>
+                                <th v-for="c in columns" v-by="k in others" :label="c.label" :align="c.align" :width="c.width || fill"
                                     :sortable="c.sortable" :sorted="c.sortable && sort_by == c.name" :descending="descending" :disable="!c.sortable || loading"
                                     @click="sort(c.name, sort_by, descending, column_sort_order, binary_state_sort); sort_by = by; descending = down" />
                             </slot>
                         </tr>
-                        <tr v-if="!hide_header && $slots['header-cell']" header :class="{ 'border-b border-line': virtual_scroll && separator == 'horizontal' }">
-                            <td v-if="selection != 'none'" header :width="separator != 'vertical' && separator != 'cell' ? 24 : dense ? 36 : 44" class="items-center"><checkbox v-if="selection == 'multiple'" dense size="sm" :color="color" :model="all_picked" :indeterminate="some_picked" :aria-label="word('select_all')" :disable="loading || last == 0" @update:model="pick_page(selected); selected = chosen; $emit('selection', moved_rows, added)" /></td>
-                            <td v-for="c in columns" v-if="!c.hidden" header :align="c.align" :width="c.width || fill"><slot name="header-cell" :column="c" /></td>
+                        <tr v-if="!hide_header && $slots['header-cell']" header :top="sticky_header && sticky_top + area_top" :bg="sticky_header ? (flat ? $bg : $surface) : #00000000" :class="{ 'gap-6': !dense && separator != 'vertical' && separator != 'cell', 'gap-4': dense && separator != 'vertical' && separator != 'cell', 'border-b border-line': sticky_header || virtual_scroll && separator == 'horizontal', 'sticky z-10': sticky_header }">
+                            <td v-if="(selection != 'none' || $slots['expand'] && !virtual_scroll) && !sticky_column" header :width="lead" class="items-center"><row class="w-fit gap-2 items-center"><box v-if="$slots['expand'] && !virtual_scroll" class="w-6 h-6" /><checkbox v-if="selection == 'multiple'" dense size="sm" :color="color" :model="all_picked" :indeterminate="some_picked" :aria-label="word('select_all')" :disable="loading || last == 0" @update:model="pick_page(selected); selected = chosen; $emit('selection', moved_rows, added)" /></row></td>
+                            <ruvi-table-pin v-if="(selection != 'none' || $slots['expand'] && !virtual_scroll) && sticky_column" :left="edge" :width="lead" :aside="aside" :flat="flat" :picked="false" :dense="dense" :high="dense ? 4 : 8" :separator="separator" :last="false"><td header class="items-center"><row class="w-fit gap-2 items-center"><box v-if="$slots['expand'] && !virtual_scroll" class="w-6 h-6" /><checkbox v-if="selection == 'multiple'" dense size="sm" :color="color" :model="all_picked" :indeterminate="some_picked" :aria-label="word('select_all')" :disable="loading || last == 0" @update:model="pick_page(selected); selected = chosen; $emit('selection', moved_rows, added)" /></row></td></ruvi-table-pin>
+                            <ruvi-table-pin v-for="c in columns" v-by="k in front" v-if="sticky_column" :left="front_left" :width="c.width || fill" :aside="aside" :flat="flat" :picked="false" :dense="dense" :high="dense ? 4 : 8" :separator="separator" :last="true">
+                                <td header :align="c.align"><slot name="header-cell" :column="c" /></td>
+                            </ruvi-table-pin>
+                            <td v-for="c in columns" v-by="k in others" header :align="c.align" :width="c.width || fill"><slot name="header-cell" :column="c" /></td>
                         </tr>
                         <!-- The rows keep off the pointer until they are `clickable`. -->
                         <scroll v-if="virtual_scroll" class="flex-1">
-                            <tr v-for="(r, i) in rows" v-by="v in shown" virtual :active="v.picked" :height="dense ? 32 : 44" :clickable="clickable" :disable="!clickable || loading" @click="$emit('row-click', i)">
-                                <td v-if="selection != 'none'" :width="separator != 'vertical' && separator != 'cell' ? 24 : dense ? 36 : 44" class="items-center"><checkbox dense size="sm" :color="color" :model="v.picked" :aria-label="word('select_row', cell(r, first_column))" :disable="loading" @update:model="pick(i, selected, selection == 'multiple'); selected = chosen; $emit('selection', moved_rows, added)" /></td>
+                            <tr v-for="(r, i) in rows" v-by="v in shown" virtual :active="v.picked" :height="dense ? 32 : 44" :class="{ 'gap-6': !dense && separator != 'vertical' && separator != 'cell', 'gap-4': dense && separator != 'vertical' && separator != 'cell' }" :clickable="clickable" :disable="!clickable || loading" @click="$emit('row-click', i)">
+                                <td v-if="(selection != 'none' || $slots['expand'] && !virtual_scroll) && !sticky_column" :width="lead" class="items-center"><row class="w-fit gap-2 items-center"><checkbox v-if="selection != 'none'" dense size="sm" :color="color" :model="v.picked" :aria-label="word('select_row', cell(r, first_column))" :disable="loading" @update:model="pick(i, selected, selection == 'multiple'); selected = chosen; $emit('selection', moved_rows, added)" /></row></td>
+                                <ruvi-table-pin v-if="(selection != 'none' || $slots['expand'] && !virtual_scroll) && sticky_column" :left="edge" :width="lead" :aside="aside" :flat="flat" :picked="v.picked" :dense="dense" :high="dense ? 4 : 10" :separator="separator" :last="false"><td class="items-center"><row class="w-fit gap-2 items-center"><checkbox v-if="selection != 'none'" dense size="sm" :color="color" :model="v.picked" :aria-label="word('select_row', cell(r, first_column))" :disable="loading" @update:model="pick(i, selected, selection == 'multiple'); selected = chosen; $emit('selection', moved_rows, added)" /></row></td></ruvi-table-pin>
                                 <slot name="body" :row="r" :index="i" :selected="v.picked">
-                                    <td v-for="c in columns" v-if="!c.hidden" :align="c.align" :width="c.width || fill" :label="$slots['body-cell'] ? '' : cell(r, c.shows)">
+                                    <ruvi-table-pin v-for="c in columns" v-by="k in front" v-if="sticky_column" :left="front_left" :width="c.width || fill" :aside="aside" :flat="flat" :picked="v.picked" :dense="dense" :high="dense ? 4 : 10" :separator="separator" :last="true">
+                                    <td :align="c.align" :label="$slots['body-cell'] ? '' : cell(r, c.shows)">
+                                        <slot name="body-cell" :row="r" :column="c" :index="i" :value="cell(r, c.shows)" />
+                                    </td>
+                                    </ruvi-table-pin>
+                                    <td v-for="c in columns" v-by="k in others" :align="c.align" :width="c.width || fill" :label="$slots['body-cell'] ? '' : cell(r, c.shows)">
                                         <slot name="body-cell" :row="r" :column="c" :index="i" :value="cell(r, c.shows)" />
                                     </td>
                                 </slot>
                             </tr>
                         </scroll>
-                        <tr v-for="(r, i) in rows" v-if="!virtual_scroll" v-by="v in shown" :active="v.picked" :clickable="clickable" :disable="!clickable || loading" @click="$emit('row-click', i)">
-                                <td v-if="selection != 'none'" :width="separator != 'vertical' && separator != 'cell' ? 24 : dense ? 36 : 44" class="items-center"><checkbox dense size="sm" :color="color" :model="v.picked" :aria-label="word('select_row', cell(r, first_column))" :disable="loading" @update:model="pick(i, selected, selection == 'multiple'); selected = chosen; $emit('selection', moved_rows, added)" /></td>
+                        <col v-for="(r, i) in rows" v-if="!virtual_scroll" v-by="v in shown">
+                            <tr :active="v.picked" :class="{ 'gap-6': !dense && separator != 'vertical' && separator != 'cell', 'gap-4': dense && separator != 'vertical' && separator != 'cell' }" :clickable="clickable" :disable="!clickable || loading" @click="$emit('row-click', i)">
+                                <td v-if="(selection != 'none' || $slots['expand'] && !virtual_scroll) && !sticky_column" :width="lead" class="items-center"><row class="w-fit gap-2 items-center"><ruvi-table-fold v-if="$slots['expand'] && !virtual_scroll" :label="word('expand_row', cell(r, first_column))" :open="v.open" @click="unfold(i, expanded, expand_single); expanded = opened" /><checkbox v-if="selection != 'none'" dense size="sm" :color="color" :model="v.picked" :aria-label="word('select_row', cell(r, first_column))" :disable="loading" @update:model="pick(i, selected, selection == 'multiple'); selected = chosen; $emit('selection', moved_rows, added)" /></row></td>
+                                <ruvi-table-pin v-if="(selection != 'none' || $slots['expand'] && !virtual_scroll) && sticky_column" :left="edge" :width="lead" :aside="aside" :flat="flat" :picked="v.picked" :dense="dense" :high="dense ? 4 : 10" :separator="separator" :last="false"><td class="items-center"><row class="w-fit gap-2 items-center"><ruvi-table-fold v-if="$slots['expand'] && !virtual_scroll" :label="word('expand_row', cell(r, first_column))" :open="v.open" @click="unfold(i, expanded, expand_single); expanded = opened" /><checkbox v-if="selection != 'none'" dense size="sm" :color="color" :model="v.picked" :aria-label="word('select_row', cell(r, first_column))" :disable="loading" @update:model="pick(i, selected, selection == 'multiple'); selected = chosen; $emit('selection', moved_rows, added)" /></row></td></ruvi-table-pin>
                                 <slot name="body" :row="r" :index="i" :selected="v.picked">
-                                    <td v-for="c in columns" v-if="!c.hidden" :align="c.align" :width="c.width || fill" :label="$slots['body-cell'] ? '' : cell(r, c.shows)">
+                                    <ruvi-table-pin v-for="c in columns" v-by="k in front" v-if="sticky_column" :left="front_left" :width="c.width || fill" :aside="aside" :flat="flat" :picked="v.picked" :dense="dense" :high="dense ? 4 : 10" :separator="separator" :last="true">
+                                    <td :align="c.align" :label="$slots['body-cell'] ? '' : cell(r, c.shows)">
+                                        <slot name="body-cell" :row="r" :column="c" :index="i" :value="cell(r, c.shows)" />
+                                    </td>
+                                    </ruvi-table-pin>
+                                    <td v-for="c in columns" v-by="k in others" :align="c.align" :width="c.width || fill" :label="$slots['body-cell'] ? '' : cell(r, c.shows)">
                                         <slot name="body-cell" :row="r" :column="c" :index="i" :value="cell(r, c.shows)" />
                                     </td>
                                 </slot>
-                        </tr>
+                            </tr>
+                            <!-- As wide as what shows of the table, wherever that is scrolled to. -->
+                            <box v-if="$slots['expand'] && v.open" class="sticky left-0 px-3 pb-3" :width="wide - (bordered ? 2 : 0)"><slot name="expand" :row="r" :index="i" /></box>
+                        </col>
                     </col>
                 </scroll>
+                <col v-else class="p-3 gap-3">
+                    <!-- What the heads do for the lines. -->
+                    <row v-if="!hide_header && (sorts || selection == 'multiple')" class="gap-3 items-center">
+                        <checkbox v-if="selection == 'multiple'" dense size="sm" :color="color" :model="all_picked" :indeterminate="some_picked" :label="word('select_all')" :disable="loading || last == 0" @update:model="pick_page(selected); selected = chosen; $emit('selection', moved_rows, added)" />
+                        <space />
+                        <box v-if="sorts" class="w-fit">
+                            <row role="combobox" :aria-label="sort_label != '' ? word('sort_by') + ', ' + sort_label + ', ' + (descending ? word('sorted_down') : word('sorted_up')) : word('sort_by')" :aria-expanded="sorting"
+                                 class="pressable w-fit h-8 px-2 gap-1.5 items-center rounded-lg hover:bg-wash/6" :disabled="loading" @click="sorting = !sorting">
+                                <text class="text-sm text-muted">{{ sort_label != '' ? sort_label : word('sort_by') }}</text>
+                                <icon :name="sort_label == '' ? 'sort' : descending ? 'arrow_downward' : 'arrow_upward'" class="text-[10] text-muted" />
+                            </row>
+                            <menu v-model="sorting" align="right">
+                                <select-option v-for="c in columns" v-by="k in seen" v-if="c.sortable" :label="c.label" :selected="sort_by == c.name"
+                                               @click="sort(c.name, sort_by, descending, column_sort_order, binary_state_sort); sort_by = by; descending = down" />
+                            </menu>
+                        </box>
+                    </row>
+                    <row role="list" :aria-label="title != '' ? title : aria_label" class="flex-wrap gap-3">
+                        <col v-for="(r, i) in rows" v-by="v in shown" role="listitem" :width="card" :aria-selected="v.picked" class="p-3 gap-1.5 rounded-lg border border-line" :class="{ 'p-2 gap-1': dense, 'rounded-none': square, 'hover:bg-wash/4 press:scale-97 ripple transition-160': clickable }"
+                             :bg="v.picked ? alpha($primary, 0.12) : #00000000" :disabled="!clickable || loading" @click="$emit('row-click', i)">
+                            <row v-if="selection != 'none' || $slots['expand']" class="gap-2 items-center">
+                                <text v-if="selection == 'none'" class="text-sm font-semibold text-text">{{ cell(r, first_column) }}</text>
+                                <checkbox v-if="selection != 'none'" dense size="sm" :color="color" :model="v.picked" :label="cell(r, first_column)" :disable="loading" @update:model="pick(i, selected, selection == 'multiple'); selected = chosen; $emit('selection', moved_rows, added)" />
+                                <space v-if="$slots['expand']" />
+                                <ruvi-table-fold v-if="$slots['expand']" :label="word('expand_row', cell(r, first_column))" :open="v.open" @click="unfold(i, expanded, expand_single); expanded = opened" />
+                            </row>
+                            <slot name="item" :row="r" :index="i" :selected="v.picked">
+                                <row v-for="c in columns" v-by="k in seen" v-if="selection == 'none' && !$slots['expand'] || c.shows != first_column" class="gap-3 items-center">
+                                    <box class="w-2/5"><text class="text-xs font-semibold text-muted">{{ c.label }}</text></box>
+                                    <td align="right" class="flex-1" separator="none" wrap_cells :label="$slots['body-cell'] ? '' : cell(r, c.shows)">
+                                        <slot name="body-cell" :row="r" :column="c" :index="i" :value="cell(r, c.shows)" />
+                                    </td>
+                                </row>
+                            </slot>
+                            <box v-if="$slots['expand'] && v.open"><slot name="expand" :row="r" :index="i" /></box>
+                        </col>
+                    </row>
+                </col>
                 <slot v-if="total == 0 && !loading && !hide_no_data" name="no-data" :filter="filter">
                     <empty-state :title="filter != '' ? (no_results_label != '' ? no_results_label : word('no_results')) : no_data_label != '' ? no_data_label : word('no_data')"
                                  :icon="filter != '' ? 'search' : 'inbox'" />

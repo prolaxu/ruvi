@@ -83,6 +83,18 @@ fn a_wrong_form_is_an_error() {
             "can't be in another one",
         ),
         (
+            r#"<box><overlay v-if="sys.busy" backdrop-submits @close="sys.reset"><text>a</text></overlay></box>"#,
+            "is for an <overlay> with a <form> in it",
+        ),
+        (
+            r#"<box><overlay v-if="sys.busy" backdrop-submits><form><text>a</text></form></overlay></box>"#,
+            "backdrop-submits needs @close",
+        ),
+        (
+            r#"<col><input v-model="sys.status" rules="$rules"/></col>"#,
+            "$rules are those that a component is given",
+        ),
+        (
             r#"<col><form id="a"><text>a</text></form><form id="a"><text>b</text></form></col>"#,
             "id 'a' is used twice",
         ),
@@ -262,4 +274,41 @@ fn rules_of_an_uploader_are_about_how_many() {
     assert!(m.contains("email isn't for picked options"), "{m}");
     let (m, _) = fail(&lists(r#"<uploader :files="page.at" />"#));
     assert!(m.contains("this prop takes a list"), "{m}");
+}
+
+#[test]
+fn a_component_hands_its_rules_to_a_field_in_it() {
+    let own = |field: &str, uses: &str| {
+        let own = format!(
+            "<component name=\"named\" props=\"model label=''\"><col><text>{{{{ label }}}}</text>{field}</col></component>"
+        );
+        kit(&format!("<col>{uses}</col>")).replacen("<template", &format!("{own}<template"), 1)
+    };
+    let field = r#"<input v-model="model" rules="$rules" lazy-rules/>"#;
+    let without = code(&own(field, r#"<named v-model="sys.status"/>"#));
+    assert!(!without.contains("ruvi_rule"), "none given, none there");
+    let with = code(&own(
+        field,
+        r#"<named v-model="sys.status" rules="required"/>"#,
+    ));
+    assert!(with.contains("ruvi_rule"));
+    // Not one that has no such field.
+    let (m, _) = fail(&own(
+        r#"<input v-model="model"/>"#,
+        r#"<named v-model="sys.status" rules="required"/>"#,
+    ));
+    assert!(m.contains("can't have rules"), "{m}");
+    let (m, _) = fail(&own(
+        field,
+        r#"<named v-model="sys.status" rules="requird"/>"#,
+    ));
+    assert!(m.contains("did you mean 'required'"), "{m}");
+}
+
+#[test]
+fn what_a_slot_gives_can_be_bound() {
+    let own = r#"<component name="own" props="model"><col><slot :value="model"/></col></component><template"#;
+    let uses = r#"<own v-model="sys.status"><template #default="{ value }"><input v-model="value"/></template></own>"#;
+    let got = code(&kit(uses).replacen("<template", own, 1));
+    assert!(got.contains("fn ruvi_editing"));
 }

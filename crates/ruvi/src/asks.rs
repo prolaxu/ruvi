@@ -19,6 +19,7 @@ struct Asks {
     scroll: Option<Where>,
     forms: Vec<(String, FormAsk)>,
     control: Option<usize>,
+    grew: Option<(f32, [bool; 2])>,
     /// And whether more than one can be chosen.
     files: Option<(Files, bool)>,
 }
@@ -161,6 +162,14 @@ pub fn reset_validation(id: impl Into<String>) {
 #[doc(hidden)]
 pub fn __focus_box(index: usize) {
     ASKS.with_borrow_mut(|a| a.control = Some(index));
+}
+
+/// In a `@resize` only: the element got `by` pixels taller. What it scrolls in
+/// stays at the end, or, if that came `above`, at what it shows; without
+/// `from_start` only if it isn't at the start.
+#[doc(hidden)]
+pub fn __grew(by: f32, above: bool, from_start: bool) {
+    ASKS.with_borrow_mut(|a| a.grew = Some((by, [above, from_start])));
 }
 
 /// Ends the app and closes all its windows, like [`crate::Control::exit`]: for
@@ -353,6 +362,10 @@ pub(crate) fn take_forms() -> Vec<(String, FormAsk)> {
 
 pub(crate) fn take_control() -> Option<usize> {
     ASKS.with_borrow_mut(|a| a.control.take())
+}
+
+pub(crate) fn take_grew() -> Option<(f32, [bool; 2])> {
+    ASKS.with_borrow_mut(|a| a.grew.take())
 }
 
 pub(crate) fn take_scroll() -> Option<Where> {

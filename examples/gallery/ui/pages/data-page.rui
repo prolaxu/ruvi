@@ -38,8 +38,13 @@ impl DataPage {
                 <td :label="p.score" align="right" width="80" />
             </tr>
         </markup-table>
-        <data-table title="By itself" :rows="people.all" :columns="columns" :filter="search" selection="multiple" row-key="name" rows-per-page="5">
+        <data-table title="By itself" :rows="people.all" :columns="columns" :filter="search" selection="multiple" row-key="name" rows-per-page="5" column-chooser grid-below="480">
             <template #top-right><search class="w-48" v-model="search" /></template>
+            <template #body-cell="{ row, column, value }">
+                <popup-edit v-if="column.name == 'role'" v-model="row.role" title="Role" :rules="[required]" />
+                <text v-if="column.name != 'role'" class="text-sm text-text">{{ value }}</text>
+            </template>
+            <template #expand="{ row }"><text class="text-sm text-muted">{{ row.name }} has {{ row.score }} of 100.</text></template>
         </data-table>
         <card>
             <splitter v-model="split" min="25" max="75">

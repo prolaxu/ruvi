@@ -1245,9 +1245,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Some("sticky") => (
                 false,
                 Stay::Sticky {
+                    left: None,
                     top: None,
                     bottom: None,
                     within: None,
+                    asks: false,
                 },
             ),
             Some(v) => {
@@ -1257,30 +1259,56 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 ))
             }
         };
+        let mut moves = self.moves(node)?;
         if let Stay::Sticky {
-            top: t, bottom: b, ..
+            left: l,
+            top: t,
+            bottom: b,
+            asks,
+            ..
         } = &mut stay
         {
-            if left.is_some() || right.is_some() {
-                return Err(self.err(node, "sticky stops at the top or the bottom, so left and right do nothing; write sticky top-0"));
+            if right.is_some() {
+                return Err(self.err(node, "sticky stops at the top, the bottom or the left, so right does nothing; write sticky top-0 or sticky left-0"));
             }
-            let far = |p: &Option<(Expr, bool)>| match p {
-                None => Ok(None),
-                Some((Expr::Num(n), false)) => Ok(Some(*n)),
-                Some(_) => Err(self.err(
+            if left.is_some() && (top.is_some() || bottom.is_some()) {
+                return Err(self.err(node, "an element is sticky at the left, or at the top and the bottom; for both, put one inside the other"));
+            }
+            // What follows state the layout works out.
+            let mut more = [Expr::Num(0.0), Expr::Num(0.0), Expr::Num(1.0)];
+            let mut far = |p: &Option<(Expr, bool)>, bound: Option<usize>| {
+                match (p, bound) {
+                (None, _) => Ok(None),
+                (Some((Expr::Num(n), false)), _) => Ok(Some(*n)),
+                (Some((e, false)), Some(k)) => {
+                    more[k] = e.clone();
+                    Ok(Some(0.0))
+                }
+                _ => Err(self.err(
                     node,
-                    "how far from the edge something sticky stops is a fixed number, like top-0",
+                    "how far from the edge something sticky stops is a number of pixels, and a fixed one for bottom, like top-0",
                 )),
+            }
             };
-            (*t, *b) = (far(&top)?, far(&bottom)?);
-            if t.is_none() && b.is_none() {
+            (*l, *t, *b) = (
+                far(&left, Some(0))?,
+                far(&top, Some(1))?,
+                far(&bottom, None)?,
+            );
+            if l.is_none() && t.is_none() && b.is_none() {
                 return Err(self.err(
                     node,
-                    "sticky needs top or bottom: where it stops, like sticky top-0",
+                    "sticky needs top, bottom or left: where it stops, like sticky top-0",
                 ));
             }
+            *asks = more[..2] != [Expr::Num(0.0), Expr::Num(0.0)];
+            if *asks {
+                if moves.is_some() {
+                    return Err(self.err(node, "translate and scale can't go on an element whose sticky place follows state; put them on one inside it"));
+                }
+                moves = Some(Box::new(more));
+            }
         }
-        let moves = self.moves(node)?;
         if moves.is_some() && stay == Stay::Fixed {
             return Err(self.err(node, "translate and scale can't go on the element that is fixed; put them on one inside it"));
         }
@@ -1577,7 +1605,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
     /// The place of a `justify` or `align` in `all`, or what says which one if
     /// it follows state.
-    fn place(&self, node: XNode, key: &str, all: &[&str]) -> Result<(usize, Option<Expr>), Error> {
+    pub(super) fn place(
+        &self,
+        node: XNode,
+        key: &str,
+        all: &[&str],
+    ) -> Result<(usize, Option<Expr>), Error> {
         let v = self.attr(node, key);
         let Some(src) = v.as_deref().and_then(binding) else {
             let at = v.and_then(|v| all.iter().position(|a| *a == v));

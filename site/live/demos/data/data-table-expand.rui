@@ -1,0 +1,62 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 10)]
+    pub orders: Vec<Order>,
+    pub columns: Vec<ruvi::Column>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Order {
+    pub number: String,
+    pub name: String,
+    pub total: f32,
+    pub address: String,
+    pub things: String,
+}
+
+impl Order {
+    pub fn price(&self) -> String {
+        format!("{:.2} €", self.total)
+    }
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.columns = vec![
+            ruvi::Column::new("number", "Order").width(80.0).sortable().required(),
+            ruvi::Column::new("name", "Name").sortable(),
+            ruvi::Column::new("total", "Total").format("price").right().width(90.0).sortable(),
+            ruvi::Column::new("address", "Address").hidden(),
+        ];
+        let order = |number: &str, name: &str, total, address: &str, things: &str| Order {
+            number: number.into(),
+            name: name.into(),
+            total,
+            address: address.into(),
+            things: things.into(),
+        };
+        self.orders = vec![
+            order("A-1204", "Mira Lang", 48.5, "Graz", "2 lamps, 1 cable"),
+            order("A-1207", "Jonas Berg", 129.0, "Oslo", "1 desk"),
+            order("A-1211", "Ana Costa", 17.25, "Porto", "3 notebooks, 12 pencils"),
+            order("A-1212", "Li Wei", 64.0, "Vienna", "1 chair cushion, 2 hooks, 1 rack"),
+        ];
+    }
+}
+</rscript>
+
+<template title="Rows that open, columns to choose" height="430">
+    <col class="p-6">
+        <data-table title="Orders" column-chooser row-key="number" expanded="A-1207" separator="horizontal" hide-bottom :rows="page.orders" :columns="page.columns">
+            <template #expand="{ row }">
+                <col class="p-3 gap-1 rounded-lg bg-surface-2">
+                    <text class="text-sm font-semibold">{{ row.things }}</text>
+                    <text class="text-sm text-muted">To {{ row.name }}, {{ row.address }}</text>
+                </col>
+            </template>
+        </data-table>
+    </col>
+</template>

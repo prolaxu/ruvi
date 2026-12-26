@@ -1,0 +1,66 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Chat {
+    #[ruvi(max = 1000)]
+    pub said: Vec<Message>,
+    pub draft: String,
+    pub loading: bool,
+    /// The number of the oldest one that is here.
+    pub oldest: i32,
+    #[ruvi(skip)]
+    load: ruvi::Background<Vec<Message>>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Message {
+    pub text: String,
+    pub mine: bool,
+}
+
+impl Chat {
+    pub fn init(&mut self) {
+        self.oldest = 60;
+    }
+
+    pub fn older(&mut self) {
+        self.loading = true;
+        let to = self.oldest;
+        self.load.run(move || {
+            let one = |n: i32| Message { text: format!("Message {n}"), mine: n % 3 == 0 };
+            ((to - 14).max(1)..=to).map(one).collect()
+        });
+    }
+
+    pub fn on_background(&mut self) {
+        while let Some(older) = self.load.take() {
+            self.oldest -= older.len() as i32;
+            self.said.splice(0..0, older);
+            self.loading = false;
+        }
+    }
+
+    pub fn send(&mut self) {
+        let text = std::mem::take(&mut self.draft);
+        if !text.trim().is_empty() {
+            self.said.push(Message { text, mine: true });
+        }
+    }
+}
+</rscript>
+
+<template title="A chat: more at the top" height="372">
+    <col class="p-6 gap-3">
+        <scroll class="h-64 rounded-xl border border-line bg-surface">
+            <infinite-scroll reverse offset="50" :loading="chat.loading" :disable="chat.oldest == 0" @load="chat.older">
+                <row v-for="m in chat.said" virtual class="h-11 px-3 items-center" :justify="m.mine ? 'end' : 'start'">
+                    <box class="w-fit px-3 py-1.5 rounded-xl" :class="{ 'bg-primary': m.mine, 'bg-surface-2': !m.mine }">
+                        <text class="text-sm" :class="{ 'text-on-primary': m.mine, 'text-text': !m.mine }">{{ m.text }}</text>
+                    </box>
+                </row>
+            </infinite-scroll>
+        </scroll>
+        <input v-model="chat.draft" placeholder="Say something" aria-label="Message" @submit="chat.send" />
+    </col>
+</template>

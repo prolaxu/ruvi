@@ -304,7 +304,7 @@ impl<V: View, A: App<V>> Screen<V, A> {
             last: Default::default(),
         };
         let size = self.engine.size();
-        for _ in 0..steps {
+        for step in 0..steps {
             let (w, h) = self.engine.size();
             // Mostly on something that can be clicked.
             let spots: Vec<crate::Rect> = {
@@ -378,8 +378,12 @@ impl<V: View, A: App<V>> Screen<V, A> {
                     self.wait(6.0);
                 }
             }
-            for i in self.engine.issues(&mut Estimate) {
-                assert!(!["nan", "size"].contains(&i.kind), "{i}");
+            if let Some(i) = self.engine.broken().first() {
+                panic!("{i}");
+            }
+            // It is slow, but must not panic either, whatever is on screen.
+            if step % 10 == 9 {
+                self.engine.issues(&mut Estimate);
             }
         }
         m.last.clear();

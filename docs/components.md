@@ -72,10 +72,12 @@ Each has a page with examples. On [the website](https://prolaxu.github.io/ruvi/d
 <div class="catalog">
 
 - [List](components/list.md) Rows, ten thousand if need be.
+- [Infinite scroll](components/infinite-scroll.md) Gets more as you scroll to the end.
 - [Expansion item](components/expansion-item.md) Opens to show more.
 - [Tree](components/tree.md) Folders and files.
 - [Table](components/table.md) Lines, picking rows, thousands of them.
-- [Data table](components/data-table.md) Rows from the store, sorted, filtered and in pages.
+- [Data table](components/data-table.md) Rows from the store or a server, sorted, filtered and in pages.
+- [Popup edit](components/popup-edit.md) Click a value to change it, as in a table's cell.
 - [Timeline](components/timeline.md) What happened, in order.
 
 </div>

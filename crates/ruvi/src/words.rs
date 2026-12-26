@@ -137,6 +137,9 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("select_row", "Select {}"),
     ("select_all", "Select all"),
     ("rows_picked", "{} selected"),
+    ("sort_by", "Sort by"),
+    ("columns", "Columns"),
+    ("expand_row", "Details of {}"),
 ];
 
 type Words = Vec<(String, String)>;

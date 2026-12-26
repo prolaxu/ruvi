@@ -180,15 +180,25 @@ impl<V: View> Engine<V> {
         }
     }
 
+    /// Box `i` got `by` taller: [`Scroll::grew`] for what it scrolls in.
+    pub(super) fn keep_place(&mut self, i: usize, by: f32, how: [bool; 2]) -> bool {
+        match self.scrolls_up(i) {
+            Some(a) => self.areas[a].grew(by, how),
+            None => !self.is_fixed(i) && self.scroll.grew(by, how),
+        }
+    }
+
     /// Scrolls just enough to show box `i`, laid out at `rect`: the areas it
     /// is in, and the page.
     pub fn reveal_box(&mut self, i: usize, [x, y, w, h]: [f32; 4]) {
         // What stays when the rest scrolls is in view, whatever it is in.
-        let held = self.held(i);
-        let areas = self.areas_of(i);
-        let own = |k: &usize| held.is_none_or(|h| self.view.meta().scrolls[*k].index >= h);
-        let areas = areas.filter(own).collect();
-        let fixed = held.is_some() || self.is_fixed(i);
+        let held = [false, true].map(|sideways| self.held(i, sideways));
+        let own = |k: &usize| {
+            let a = &self.view.meta().scrolls[*k];
+            held[usize::from(a.sideways)].is_none_or(|h| a.index >= h)
+        };
+        let areas = self.areas_of(i).filter(own).collect();
+        let fixed = held[0].is_some() || self.is_fixed(i);
         self.reveal([x, x + w], [y, y + h], areas, fixed);
     }
 
@@ -234,14 +244,17 @@ impl<V: View> Engine<V> {
         let holds = |s: &crate::Stay| {
             let long = s.texts.1 - s.texts.0;
             let mut shifts = meta.shifts(s.list).into_iter();
-            s.how != crate::How::Moved
-                && shifts.any(|(_, t)| (s.texts.0 + t..s.texts.0 + t + long).contains(&i))
+            shifts.any(|(_, t)| (s.texts.0 + t..s.texts.0 + t + long).contains(&i))
         };
-        let held = meta.stays.iter().find(|s| holds(s));
-        if let Some(s) = held {
-            areas.retain(|&k| meta.scrolls[k].index >= s.index);
-        }
-        let fixed = held.is_some() || layer.is_some_and(|l| l.fixed);
+        let held = [false, true].map(|sideways| {
+            let mut stays = meta.stays.iter();
+            stays.find(|s| s.how.holds(sideways) && holds(s))
+        });
+        areas.retain(|&k| {
+            let a = &meta.scrolls[k];
+            held[usize::from(a.sideways)].is_none_or(|s| a.index >= s.index)
+        });
+        let fixed = held[0].is_some() || layer.is_some_and(|l| l.fixed);
         self.reveal(x, y, areas, fixed);
     }
 
@@ -251,16 +264,23 @@ impl<V: View> Engine<V> {
         for a in areas {
             let area = &self.view.meta().scrolls[a];
             let r = self.view.boxes()[area.index].rect;
+            // Not under what is `sticky` there, if the rest has room for it.
+            let under = self.covered(Some(a), [left, right], [top, bottom]);
+            let room = self.areas[a].view() / 2.0;
+            let under = if under < room { under } else { 0.0 };
             if area.sideways {
-                self.areas[a].reveal(left - r[0], right - r[0]);
+                self.areas[a].reveal(left - r[0] - under, right - r[0]);
                 (left, right) = (r[0], r[0] + r[2]);
                 continue;
             }
-            self.areas[a].reveal(top - r[1], bottom - r[1]);
+            self.areas[a].reveal(top - r[1] - under, bottom - r[1]);
             (top, bottom) = (r[1], r[1] + r[3]);
         }
         if !fixed {
-            self.scroll.reveal(top, bottom);
+            let under = self.covered(None, [left, right], [top, bottom]);
+            let room = self.scroll.view() / 2.0;
+            let under = if under < room { under } else { 0.0 };
+            self.scroll.reveal(top - under, bottom);
         }
         self.redraw = true;
     }

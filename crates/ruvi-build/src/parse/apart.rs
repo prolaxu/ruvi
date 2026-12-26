@@ -113,6 +113,7 @@ impl Ctx<'_, '_> {
                     o.anchor = o.anchor.map(|a| a + by.0);
                 }
                 o.backdrop += by.0;
+                o.focus = o.focus.map(|f| f + by.0);
                 (o.boxes, o.texts) = moved((o.boxes, o.texts), by);
                 move_node(&mut o.node, by);
             }

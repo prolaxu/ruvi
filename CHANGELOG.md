@@ -39,7 +39,9 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - **Overlays**: `persistent`, sides and alignment, `maximized` and `seamless` dialogs; menus with Home, End and typed letters; messages with an `action` that wait while you point at them.
 - **Tabs, steps, breadcrumbs, pagination**: vertical, dense and scrolling tabs; page numbers; steps with content, captions and errors.
 - **Tables**: `dense`, `separator`, `wrap-cells`, `loading`, and `min-width`, from which they scroll sideways.
-- New: **data-table**, rows and columns from the store: sorted by a click or a key, filtered, and in pages, or all of 10,000 rows with `virtual-scroll`. The columns are `ruvi::Column`s. Your list is neither copied nor reordered. Rows can be picked, one or many, all of a page, and with Shift a range. With slots for cells, heads, rows, the top, the bottom, no rows and loading.
+- New: **data-table**, rows and columns from the store: sorted by a click or a key, filtered, and in pages, or all of 10,000 rows with `virtual-scroll`. The columns are `ruvi::Column`s. Its rows are cards on a phone (`grid-below`), and its head and first column can stay (`sticky-header`, `sticky-column`). Rows open (`#expand`), the user chooses the columns (`column-chooser`), and a server can have the rows (`rows-number`, `@request`). Your list is neither copied nor reordered. Rows can be picked, one or many, all of a page, and with Shift a range. With slots for cells, heads, rows, the top, the bottom, no rows and loading.
+- New: **infinite-scroll**, which asks for more as the end of its content comes near: `<infinite-scroll @load="feed.more" :loading="feed.loading" :disable="feed.all">`, in a `<scroll>` or in the page. With `reverse` more comes at the top and what you read stays in place, as in a chat.
+- New: **popup-edit**, a value that a click opens a small form for, as in a table's cell: `<popup-edit v-model="row.name" title="Name" :rules="[required]" />`. Enter saves, Esc doesn't; `auto-save`, `buttons`, and a slot for a field of your own.
 - **Lists, trees, timelines, splitters, cards**: icons, `dense`, `disable`, more slots; panes above each other; cards whose parts go below each other on a phone.
 - All of them are tested down to 320 pixels, and with the keyboard and a screen reader's actions.
 
@@ -61,7 +63,10 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - **`v-watch`** runs an action whenever something it reads has changed, for components that work something out from their props.
 - **`#[ruvi(start)]`** on a prop that the component changes: a fixed value is where it begins.
 - **`ruvi::modifiers()`**: the keys held down while an action runs, like Shift for a click. In tests, `Screen::hold_keys`.
+- **`sticky left-0`** in a `<scroll sideways>`, and `sticky top-0` stays through a `<scroll sideways>` in between. How far from the edge may follow state. The keyboard's focus is scrolled out from under what is sticky.
 - **`justify` and `align` can follow state**, also in `:class`, and so can a width that is `fill` for some: `:width="column.width || fill"`.
+- **`rules="$rules"`** hands the `rules` that a component is given to a field inside it. A `<form>` may be in a dialog or popup of another one.
+- **`backdrop-submits`** on an `<overlay>`: a click outside submits the form in it. Its `align` can follow state, and `autofocus` works in one that is in the rows of a `v-for`.
 - **`replace(text, '/', ' to ')`** and **`clock12('14:30')`** in expressions.
 - **Lists in expressions**: `count(page.todos, 'done')`, `find(page.people, 'id', page.picked, 'name')`, `join(page.people, 'invited', 'name')`.
 - **Props that take any list**: `pub options: Vec<_>`. The component reads a field that a prop names with `o[option_label]`, and `o.caption ?? ''` is for items without one. `Option<Vec<_>>` works too.
@@ -104,7 +109,11 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 ### Fixed
 
 - `<scroll class="flex-1">` in a column works, as the docs said, and a `<scroll sideways>` needs no height.
+- The bar of a `<scroll sideways>` as tall as its content lay over the last line. It has 10 pixels of its own below now, while there is something to scroll.
 - The items of a `v-for` side by side share the row by their widths when only some of them have one.
+- A `<form>` on a page without any `rules` didn't compile.
+- A field, or a component with its own state, in a slot that shows in two places: in the rows of two lists it didn't compile, and a field was an error.
+- Two windows of an app that used the same component, each with a fixed value for a prop that it changes, both began with the value of one of them.
 - An `id` with the name of a method of the component's own store is a clear error.
 - What fills an element with a `min-height` goes by that height.
 - A `v-for` with a `v-if` that is never true costs nothing.

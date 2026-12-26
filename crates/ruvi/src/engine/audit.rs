@@ -70,6 +70,17 @@ impl<V: View> Engine<V> {
         out.all
     }
 
+    /// Only what is broken: sizes and numbers that are none. Much faster than
+    /// [`Engine::issues`], which looks at every text and what is behind it.
+    pub fn broken(&mut self) -> Vec<Issue> {
+        let mut out = Found {
+            info: self.view.dev(),
+            all: Vec::new(),
+        };
+        self.broken_state(&mut out);
+        out.all
+    }
+
     fn origin_of(&self, i: usize, text: bool) -> usize {
         let of = self
             .view
@@ -128,6 +139,37 @@ impl<V: View> Engine<V> {
                 out.add(Level::Error, "image", origin, rect, what);
             }
         });
+    }
+
+    /// Whether one of two boxes is `sticky` over the other, which can be
+    /// scrolled out from under it.
+    fn stuck_over(&self, a: usize, b: usize) -> bool {
+        let meta = self.view.meta();
+        let mut stays = meta.stays.iter();
+        stays.any(|s| {
+            let long = s.boxes.1 - s.boxes.0;
+            let copies = meta.copies(s.index, s.list).into_iter();
+            let inside = |c: usize, i: usize| c <= i && i < c + long;
+            matches!(s.how, crate::How::Sticky { .. })
+                && copies.into_iter().any(|c| inside(c, a) != inside(c, b))
+        })
+    }
+
+    /// Whether something solid that is drawn over the rest, like what is
+    /// `sticky`, has one of two labels and hides the other at `rect`.
+    fn over_solid(&self, a: usize, b: usize, rect: Rect) -> bool {
+        let meta = self.view.meta();
+        meta.lifts.iter().any(|l| {
+            meta.shifts(l.list).into_iter().any(|(d, dt)| {
+                let inside = |i: usize| (l.texts.0 + dt..l.texts.1 + dt).contains(&i);
+                let boxes = self.frame.boxes.get(l.boxes.0 + d..l.boxes.1 + d);
+                let hides = |b: &crate::BoxInstance| {
+                    let shown = b.bounds().intersect(rect);
+                    b.bg_color_start[3] > 0.9 && shown.w >= rect.w - 1.0 && shown.h >= rect.h - 1.0
+                };
+                inside(a) != inside(b) && boxes.is_some_and(|all| all.iter().any(hides))
+            })
+        })
     }
 
     /// The labels that show, at least in part.
@@ -193,7 +235,7 @@ impl<V: View> Engine<V> {
                     let solid = self.frame.boxes[r.boxes.0].bg_color_start[3] > 0.9;
                     solid && inside(b.index) && !inside(a.index)
                 });
-                if la == lb && !hidden {
+                if la == lb && !hidden && !self.over_solid(a.index, b.index, over) {
                     let (ta, tb) = (&self.frame.texts[a.index], &self.frame.texts[b.index]);
                     let what = format!("{} is drawn over {}", quoted(&tb.text), quoted(&ta.text));
                     let origin = self.origin_of(b.index, true);
@@ -424,6 +466,7 @@ impl<V: View> Engine<V> {
                     && !nested(it, other)
                     && !nested(other, it)
                     && !self.placed_over(other.index, it.index)
+                    && !self.stuck_over(other.index, it.index)
                 {
                     let on = self.name_of(other, texts);
                     let on = on.unwrap_or_else(|| "another control".into());

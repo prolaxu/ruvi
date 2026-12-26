@@ -1,0 +1,45 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub name: String,
+    pub about: String,
+    pub stars: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.name = "Mira Lang".into();
+        self.stars = "3".into();
+    }
+}
+</rscript>
+
+<template title="Click to change" height="380">
+    <col class="p-6 gap-5">
+        <col class="gap-1">
+            <text class="label">Name: Enter saves</text>
+            <popup-edit class="w-fit" v-model="page.name" title="Name" hint="At least 2 letters" :rules="[required, min_length(2)]" />
+        </col>
+        <col class="gap-1">
+            <text class="label">About: several lines, with buttons</text>
+            <popup-edit class="w-fit" v-model="page.about" type="textarea" title="About" placeholder="Nothing yet" buttons />
+        </col>
+        <col class="gap-1">
+            <text class="label">Stars: a field of your own, and a click outside saves</text>
+            <popup-edit class="w-fit" v-model="page.stars" title="Stars" auto-save width="190">
+                <chip icon="star" :label="page.stars + ' of 5'" />
+                <template #edit="{ value }">
+                    <select v-model="value" aria-label="Stars">
+                        <select-option v-model="value" value="1" label="1" />
+                        <select-option v-model="value" value="2" label="2" />
+                        <select-option v-model="value" value="3" label="3" />
+                        <select-option v-model="value" value="4" label="4" />
+                        <select-option v-model="value" value="5" label="5" />
+                    </select>
+                </template>
+            </popup-edit>
+        </col>
+    </col>
+</template>

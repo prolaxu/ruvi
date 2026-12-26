@@ -131,10 +131,19 @@ impl Gen {
                 "        let osz = n{k}(v, &mut cx, ow, {});",
                 if side { "Some(height)" } else { "None" }
             ));
+            let align = match &o.align_by {
+                None => format!("::ruvi::layout::Align::{:?}", o.align),
+                Some(e) => {
+                    let all = ["Start", "Center", "End"];
+                    let all = all
+                        .map(|a| format!("::ruvi::layout::Align::{a}"))
+                        .join(", ");
+                    format!("[{all}][({}) as usize]", self.code(e, At::Layout))
+                }
+            };
             self.line(format!(
-                "        let (ox, oy) = ::ruvi::layout::place(::ruvi::layout::Place::{:?}, (::ruvi::layout::Align::{:?}, {:?}), osz, [width, height], anchor, {});",
+                "        let (ox, oy) = ::ruvi::layout::place(::ruvi::layout::Place::{:?}, ({align}, {:?}), osz, [width, height], anchor, {});",
                 o.place,
-                o.align,
                 o.gap,
                 if anchored {
                     format!("v.ruvi_scrolled[{at}]")
@@ -634,7 +643,7 @@ impl Gen {
         let m = n.margin;
         let (stack, [top, right, bottom, left]) = self.spaces(vc, stack_name);
         let stack_name = &stack;
-        let (pw, ph) = (add(&left, &right), add(&top, &bottom));
+        let (pw, mut ph) = (add(&left, &right), add(&top, &bottom));
         let width = self.width_expr(n, c, k, stack_name, &pw);
         let kid_boxes = match c.box_index {
             Some(b) => (b + 1, n.boxes.1),
@@ -653,6 +662,15 @@ impl Gen {
             self.line(format!("    let cw = ::ruvi::layout::fit(v, cx, &{stack_name}, KIDS{k}, (w - {pw}).max(0.0)).max(w - {pw}).max(0.0);"));
             self.line(format!("    cx.extent({b}, cw + {pw});"));
             stack = format!("::ruvi::layout::stack(v, cx, &{stack_name}, KIDS{k}, cw");
+            // Its bar goes below what it holds. A strip with a height of its
+            // own has that bar over its edge.
+            let own = n.max_height.is_none();
+            if own && matches!(n.height, Height::Auto | Height::Fill) {
+                self.line(format!(
+                    "    let bar = if cw > w - {pw} + 0.5 {{ ::ruvi::layout::BAR }} else {{ 0.0 }};"
+                ));
+                ph = format!("({ph} + bar)");
+            }
         }
         if let Some((b, false)) = area {
             // A scroll area: its own height, and content as tall as it is.

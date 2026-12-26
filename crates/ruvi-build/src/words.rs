@@ -116,6 +116,9 @@ pub const WORDS: &[(&str, usize)] = &[
     ("select_row", 1),
     ("select_all", 0),
     ("rows_picked", 1),
+    ("sort_by", 0),
+    ("columns", 0),
+    ("expand_row", 1),
 ];
 
 #[cfg(test)]

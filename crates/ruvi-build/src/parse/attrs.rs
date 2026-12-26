@@ -789,6 +789,22 @@ impl<'a, 'input> Ctx<'a, 'input> {
             };
             return Ok(Some((Expr::Num(self.number(node, key, n)?), percent)));
         };
+        // `:top="pinned && far"`: only with `pinned`, a fixed prop.
+        let and = src.split_once("&&");
+        let and = and.or_else(|| src.split_once(&[expr::AMP; 2].iter().collect::<String>()));
+        // Not one in a condition within it.
+        let whole = |on: &str| {
+            let depth = |c| on.matches(c).count();
+            !on.contains('?') && depth('(') == depth(')')
+        };
+        let src = match and.filter(|(on, _)| whole(on)) {
+            None => src,
+            Some((on, rest)) => match self.expr_src(node, key, on, VarType::Bool)? {
+                Expr::Bool(true) => rest,
+                Expr::Bool(false) => return Ok(None),
+                _ => return Err(self.err(node, format!("whether {key} is given can't follow state, so what is before the && has to be a prop with a fixed value"))),
+            },
+        };
         let percent = src.trim_end().strip_suffix("'%'");
         let percent = percent.and_then(|s| s.trim_end().strip_suffix('+'));
         let e = self.expr_src(node, key, percent.unwrap_or(src), VarType::F32)?;
@@ -849,6 +865,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
             )?));
         }
         if let Some(src) = binding(t).map(str::trim) {
+            // As a component hands it on.
+            let inner = src.strip_prefix('(').and_then(|s| s.strip_suffix("fill)"));
+            let own = inner.and_then(|s| s.trim_end().strip_suffix("||"));
+            if let Some(own) = own {
+                return Ok(Width::OrFill(self.expr_src(
+                    node,
+                    "width",
+                    own,
+                    VarType::F32,
+                )?));
+            }
             let of = |src| self.expr_src(node, "width", src, VarType::F32);
             if let Some(own) = src.strip_suffix("fill").map(str::trim_end) {
                 if let Some(own) = own.strip_suffix("||") {

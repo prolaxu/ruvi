@@ -38,8 +38,10 @@ pub struct Column {
     pub width: f32,
     /// A click on its head sorts by it.
     pub sortable: bool,
-    /// It isn't shown.
+    /// It isn't shown, unless `visible-columns` names it.
     pub hidden: bool,
+    /// It is always shown: the user can't put it away.
+    pub required: bool,
 }
 
 impl Column {
@@ -93,6 +95,23 @@ impl Column {
     pub fn hidden(mut self) -> Self {
         self.hidden = true;
         self
+    }
+
+    /// Always shown: the user can't put it away.
+    pub fn required(mut self) -> Self {
+        self.required = true;
+        self
+    }
+
+    /// Whether it is shown where `visible` names columns, with a comma or a
+    /// line end between them; without any, all are that aren't hidden.
+    #[doc(hidden)]
+    pub fn __shown(&self, visible: &str) -> bool {
+        let mut named = visible.split([',', '\n']);
+        match visible.is_empty() {
+            true => !self.hidden,
+            false => self.required || named.any(|n| n.trim() == self.name),
+        }
     }
 
     /// The field that it is sorted by.
@@ -255,6 +274,8 @@ pub fn at<O: At>(order: &[O], i: usize) -> usize {
 /// How the rows of a `<data-table>` are wanted.
 #[doc(hidden)]
 pub struct Wanted<'a> {
+    /// The names of those shown, or nothing.
+    pub visible: &'a str,
     pub columns: &'a [Column],
     /// The rows to begin with and their order, if the app gives one.
     pub own: Option<&'a [usize]>,
@@ -301,7 +322,7 @@ pub fn arrange<T>(
         let shown: Vec<&str> = want
             .columns
             .iter()
-            .filter(|c| !c.hidden)
+            .filter(|c| c.__shown(want.visible))
             .map(Column::shows)
             .collect();
         let mut text = String::new();
@@ -446,6 +467,7 @@ mod tests {
         let columns = columns();
         let want = Wanted {
             columns: &columns,
+            visible: "",
             own: None,
             filter,
             sort_by,
@@ -480,6 +502,22 @@ mod tests {
         assert_eq!(order(ROWS, "2.5 €", "name", false), [2, 0]);
         assert_eq!(order(ROWS, "true", "", false), [0; 0], "a hidden column");
         assert_eq!(order(&[], "a", "name", false), [0; 0]);
+        let columns = columns();
+        let find = |visible| {
+            let want = Wanted {
+                columns: &columns,
+                visible,
+                own: None,
+                filter: "true",
+                sort_by: "",
+                descending: false,
+            };
+            arrange(ROWS, read, want).len()
+        };
+        assert_eq!(
+            [find("name"), find("name, new"), find("new\nprice")],
+            [0, 2, 2]
+        );
     }
 
     #[test]
@@ -487,6 +525,7 @@ mod tests {
         let columns = columns();
         let mut want = Wanted {
             columns: &columns,
+            visible: "",
             own: Some(&[3, 99, 0, 2]),
             filter: "",
             sort_by: "",

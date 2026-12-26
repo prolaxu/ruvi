@@ -1,0 +1,51 @@
+<!-- Rows from a server whose answers can come in another order than it was asked. -->
+<import src="ruvi:kit" />
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Line {
+    pub name: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 5)]
+    pub lines: Vec<Line>,
+    pub columns: Vec<ruvi::Column>,
+    pub search: String,
+    pub count: f32,
+    pub loading: bool,
+    #[ruvi(skip)]
+    pub load: ruvi::Background<Vec<Line>>,
+    pub answers: i32,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.columns = vec![ruvi::Column::new("name", "Name").sortable()];
+    }
+
+    pub fn fetch(&mut self, page: i32, many: i32, _by: String, _down: bool, filter: String) {
+        self.loading = true;
+        // Forgets what is still on its way.
+        self.load = ruvi::Background::default();
+        self.load.run(move || {
+            if filter == "slow" {
+                std::thread::sleep(std::time::Duration::from_millis(80));
+            }
+            (0..many).map(|n| Line { name: format!("{filter} {}", (page - 1) * many + n) }).collect()
+        });
+    }
+
+    pub fn on_background(&mut self) {
+        while let Some(lines) = self.load.take() {
+            self.lines = lines;
+            self.count = 20.0;
+            self.loading = false;
+            self.answers += 1;
+        }
+    }
+}
+</rscript>
+<template title="server" width="500" height="400" bg="$bg">
+    <data-table :rows="page.lines" :columns="page.columns" :rows-number="page.count" :loading="page.loading" :filter="page.search" rows-per-page="3" @request="page.fetch" />
+</template>

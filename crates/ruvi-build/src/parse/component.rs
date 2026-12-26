@@ -309,6 +309,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let mut fallthrough = Vec::new();
         // `rules` and `lazy-rules`.
         let (mut rules, mut lazy) = (None, String::from("false"));
+        // `rules="$rules"`: there may be none.
+        let mut handed = false;
         // A `:class` as it is: it adds up with the root's own.
         for a in self.plain_attrs(node) {
             let base = a.name.strip_prefix(':').unwrap_or(&a.name);
@@ -367,6 +369,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 base.replace('-', "_")
             };
             let is_prop = declared.iter().any(|(p, _)| *p == prop);
+            if base == "rules" && !is_prop && !a.outer && a.value.trim() == "$rules" {
+                let Some(f) = self.frames.last() else {
+                    return Err(self.err(
+                        node,
+                        "$rules are those that a component is given; here is none around",
+                    ));
+                };
+                handed = true;
+                if let Some((r, l)) = f.rules.clone() {
+                    (rules, lazy) = (Some(r), l);
+                }
+                continue;
+            }
             if base == "rules" && !is_prop {
                 rules = Some(match a.outer {
                     true => a.value.clone(),
@@ -554,11 +569,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
             p.writer.get_or_insert_default().updates.push(h);
         }
         let mut check = None;
-        if rules.is_none() && lazy != "false" {
+        if rules.is_none() && lazy != "false" && !handed {
             return Err(self.err(
                 node,
                 "lazy-rules says when the rules are looked at; there are none: rules=\"required\"",
             ));
+        }
+        let handed_on = |d: XNode| {
+            let mut all = d.attributes().map(|a| (decode(a.name()), a.value().trim()));
+            all.any(|(n, v)| n.trim_start_matches(':') == "rules" && v == "$rules")
+        };
+        let mut passed = None;
+        if rules.is_some() && root.descendants().any(handed_on) {
+            passed = rules.take().map(|r| (r, lazy.clone()));
         }
         if let Some(rules) = rules {
             let has = |p: &str| declared.iter().any(|(d, _)| *d == p);
@@ -605,8 +628,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                         format!("{base}_{n}")
                     }
                 };
-                let there = self.stores.iter().position(|s| s.name == name);
-                if there.is_some() && self.again == 0 {
+                let taken = self.stores.iter().any(|s| s.name == name);
+                if taken && self.again == 0 {
                     return Err(self.err(
                         node,
                         format!("'{name}' is already a store; give this <{tag}> another id"),
@@ -625,6 +648,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                         return Err(self.err(node, format!("component '{tag}': prop '{p}' has the name of a member of {}; rename one", st.name)));
                     }
                 }
+                let (name, there) = self.state_again(name, rows);
                 match there {
                     Some(s) => Some(s),
                     None => Some(self.instantiate(&st, name, rows).map_err(|e| match e {
@@ -638,6 +662,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         self.around.push((tag.to_string(), props.clone()));
         self.frames.push(Frame {
             slots,
+            rules: passed,
             id: self.used,
             props,
             site: node,
@@ -838,32 +863,33 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let n = self.instances.entry(format!("{tag} own")).or_insert(0);
         *n += 1;
         let n = *n;
-        // One struct for all, but for those that begin with something else.
-        let kind = match begins.is_empty() {
-            true => tag.to_string(),
-            false => format!("{tag}-{n}"),
-        };
+        let mut fields = String::new();
+        for (p, d) in declared.iter().filter(|(p, d)| own(p, d)) {
+            let begins = begins.iter().find(|(b, _)| b == p);
+            let text = begins.map_or(d.as_deref().unwrap_or_default(), |(_, t)| t);
+            let value = self.given_text(p, types.get(p), text);
+            let ty = types.get(p).and_then(var_type).map(|t| t.0);
+            let (ty, start) = match ty.or_else(|| self.type_of(&value.expr)) {
+                Some(VarType::F32) => ("f32", value.expr),
+                Some(VarType::Bool) => ("bool", value.expr),
+                Some(VarType::Color) => {
+                    let c = self.color(node, value.text.as_deref().unwrap_or_default())?;
+                    ("[f32; 4]", format!("{c:?}"))
+                }
+                _ => ("String", format!("{:?}", value.text.unwrap_or_default())),
+            };
+            fields += &format!("    #[ruvi(default = {start})]\n    pub {p}: {ty},\n");
+        }
+        // One struct for all that begin with the same, also in the other
+        // windows of the app: their files are in one folder.
+        let hash = fields.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+        });
+        let kind = format!("{tag}-{:08x}", hash as u32);
         let st = match self.owned.get(&kind) {
             Some(st) => st.clone(),
             None => {
                 let name = format!("RuviOwn{}", camel(&kind));
-                let mut fields = String::new();
-                for (p, d) in declared.iter().filter(|(p, d)| own(p, d)) {
-                    let begins = begins.iter().find(|(b, _)| b == p);
-                    let text = begins.map_or(d.as_deref().unwrap_or_default(), |(_, t)| t);
-                    let value = self.given_text(p, types.get(p), text);
-                    let ty = types.get(p).and_then(var_type).map(|t| t.0);
-                    let (ty, start) = match ty.or_else(|| self.type_of(&value.expr)) {
-                        Some(VarType::F32) => ("f32", value.expr),
-                        Some(VarType::Bool) => ("bool", value.expr),
-                        Some(VarType::Color) => {
-                            let c = self.color(node, value.text.as_deref().unwrap_or_default())?;
-                            ("[f32; 4]", format!("{c:?}"))
-                        }
-                        _ => ("String", format!("{:?}", value.text.unwrap_or_default())),
-                    };
-                    fields += &format!("    #[ruvi(default = {start})]\n    pub {p}: {ty},\n");
-                }
                 let code = format!("#[derive(::ruvi::Store)]\npub struct {name} {{\n{fields}}}\n");
                 let file = format!("<{tag}>'s own props");
                 let source = rust::Source {
@@ -885,8 +911,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let list = self.alias.as_ref().map(|a| a.list);
         let rows = list.map(|l| (l, self.rows_of(l)));
         let store = format!("{}_own_{n}", tag.replace('-', "_"));
-        // There already if a slot shows this for the second time.
-        if self.again == 0 || self.stores.iter().all(|s| s.name != store) {
+        let (store, there) = self.state_again(store, rows);
+        if there.is_none() {
             self.instantiate(&st, store.clone(), rows)?;
         }
         for (p, _) in declared.iter().filter(|(p, d)| own(p, d)) {

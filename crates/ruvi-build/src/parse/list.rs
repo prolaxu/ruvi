@@ -384,7 +384,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
         self.check_rust_name(node, &name, "v-by name")?;
         let order = self.list_at(node, path.trim())?;
         let same = |l: &ListDef, k: usize| Some(l.same.unwrap_or(k));
+        // No more rows than the order has. 100 is what a list has that
+        // doesn't say.
+        let max = match self.lists[order].max {
+            n @ 0..100 => n.min(self.lists[list].max),
+            _ => self.lists[list].max,
+        };
         let ordered = ListDef {
+            max,
             same: same(&self.lists[list], list),
             by: Some(self.lists.len() + 1),
             ..self.lists[list].clone()

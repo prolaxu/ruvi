@@ -58,7 +58,9 @@ Anything else is itself.
 
 A field that is hidden or has `disable` isn't looked at. An `:error` of your own comes before the rules, for what only a server knows.
 
-Rules also work on a field without a `<form>`, and for `<input>`, `<textarea>`, `<number-input>`, `<select>`, `<autocomplete>`, `<checkbox>`, `<radio>`, `<toggle>`, `<option-group>`, `<date>`, `<time>`, `<color-picker>`, `<file>` and `<uploader>`. With radios, give them to the last one. A component of your own takes `rules` if it has the props `model`, `error` and `error_message`, or if its outermost element is a field.
+Rules also work on a field without a `<form>`, and for `<input>`, `<textarea>`, `<number-input>`, `<select>`, `<autocomplete>`, `<checkbox>`, `<radio>`, `<toggle>`, `<option-group>`, `<date>`, `<time>`, `<color-picker>`, `<file>` and `<uploader>`. With radios, give them to the last one. A component of your own takes `rules` if it has the props `model`, `error` and `error_message`, or if its outermost element is a field. One with a field further inside hands them on: `<input v-model="draft" rules="$rules" />`.
+
+A `<form>` can't be in another one, except in an overlay, like a dialog that a field opens. That is a form of its own.
 
 They can't be in the rows of a `virtual` list.
 

@@ -18,6 +18,8 @@ pub(super) struct Watching {
     all: Vec<Told>,
     /// Frames so far that ended with something still to tell.
     busy: u32,
+    /// A handler had something scrolled, so what is seen is another part.
+    moved: bool,
 }
 
 /// What a handler knows.
@@ -48,6 +50,7 @@ impl Watching {
         Watching {
             all: all.collect(),
             busy: 0,
+            moved: false,
         }
     }
 
@@ -74,6 +77,11 @@ impl<V: View> Engine<V> {
             if !self.tell_once() {
                 self.watch.busy = 0;
                 return moving;
+            }
+            if std::mem::take(&mut self.watch.moved) {
+                // What is seen now, before anything is done about it.
+                moving |= self.fill_frame(0.0, fonts).0;
+                self.tell_once();
             }
             self.redraw = false;
             self.sync();
@@ -144,6 +152,9 @@ impl<V: View> Engine<V> {
             let of = if gone { t.item } else { item };
             (t.last, t.item, t.new) = (ev, item, false);
             self.view.notice(w.id, &ev, of);
+            if let Some((by, how)) = crate::asks::take_grew() {
+                self.watch.moved |= self.keep_place(index, by, how);
+            }
             any = true;
         }
         any

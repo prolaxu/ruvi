@@ -34,6 +34,15 @@ pub struct Page {
     pub by: String,
     pub down: bool,
     pub picked: String,
+    pub room: f32,
+    pub open: String,
+    pub visible: String,
+    /// What a server sent, how many it has, and what it was asked for.
+    #[ruvi(max = 5)]
+    pub sent: Vec<Part>,
+    pub count: f32,
+    pub asked: String,
+    pub requests: i32,
 }
 
 impl Page {
@@ -48,6 +57,7 @@ impl Page {
         self.parts = (1..=43).map(part).collect();
         self.order = (0..43).rev().step_by(5).collect();
         (self.at, self.many) = (2.0, 5.0);
+        self.room = 100.0;
         self.columns = vec![
             ruvi::Column::new("id", "No.").width(60.0).sortable(),
             ruvi::Column::new("name", "Name").sortable(),
@@ -61,13 +71,25 @@ impl Page {
         self.said = format!("{n} {added}");
     }
 
+    pub fn load(&mut self, page: i32, many: i32, by: String, down: bool, filter: String) {
+        self.asked = format!("{page} {many} {by} {down} {filter}");
+        self.requests += 1;
+        let mut found: Vec<u32> = (1..=43).filter(|i| filter.is_empty() || i.to_string().contains(&filter)).collect();
+        if down {
+            found.reverse();
+        }
+        self.count = found.len() as f32;
+        let these = found.into_iter().skip(((page - 1) * many) as usize).take(many as usize);
+        self.sent = these.map(|id| Part { id, name: format!("sent {id}"), price: 0.0, made: String::new(), new: false }).collect();
+    }
+
     pub fn open(&mut self, row: i32) {
         self.said = format!("opened {row}");
     }
 }
 </rscript>
 
-<template title="data-table" width="1000" height="3000">
+<template title="data-table" width="1000" height="5200">
     <col class="p-4 gap-4">
         <data-table id="usual" title="Parts" :rows="page.parts" :columns="page.columns" :filter="page.search" clickable @row-click="page.open" />
         <text>{{ page.said }}</text>
@@ -97,6 +119,23 @@ impl Page {
             <template #top-selection="{ count }"><text>{{ count }} to go</text></template>
         </data-table>
         <data-table id="one" selection="single" selected="2" :rows="page.parts" :columns="page.columns" rows-per-page="4" separator="cell" />
+        <data-table id="cards" @selection="page.moved" grid card-width="300" selection="multiple" row-key="id" v-model:selected="page.picked" :rows="page.parts" :columns="page.columns" rows-per-page="4" clickable @row-click="page.open">
+            <template #body-cell="{ value, column }"><text class="text-sm">{{ column.name }} = {{ value }}</text></template>
+        </data-table>
+        <box :width="page.room + '%'"><data-table id="either" grid-below="500" :rows="page.parts" :columns="page.columns" rows-per-page="3">
+            <template #item="{ row, index, selected }"><text>card of {{ row.name }} {{ index }} {{ selected }}</text></template>
+        </data-table></box>
+        <data-table id="folds" v-model:expanded="page.open" expand-single selection="multiple" row-key="id" v-model:selected="page.picked" :rows="page.parts" :columns="page.columns" rows-per-page="4" clickable @row-click="page.open">
+            <template #expand="{ row, index }"><text>more of {{ row.name }} {{ index }}</text></template>
+        </data-table>
+        <data-table id="about" expanded="1" selection="single" grid :rows="page.parts" :columns="page.columns" rows-per-page="2">
+            <template #expand="{ row }"><text>about {{ row.name }}</text></template>
+        </data-table>
+        <data-table id="chooser" title="Chooser" column-chooser v-model:visible-columns="page.visible" :filter="page.search" :rows="page.parts" :columns="page.columns" rows-per-page="2" />
+        <data-table id="server" :rows-number="page.count" @request="page.load" :filter="page.search" :rows="page.sent" :columns="page.columns" rows-per-page="5" />
         <data-table id="many" selection="multiple" class="h-80" virtual-scroll dense :rows="page.parts" :columns="page.columns" sort-by="price" descending />
+        <scroll id="hole" class="h-60 w-[400]">
+            <data-table id="stuck" aria-label="Stuck" sticky-header sticky-top="6" area-top="2" sticky-column selection="multiple" :rows="page.parts" :columns="page.columns" rows-per-page="20" />
+        </scroll>
     </col>
 </template>

@@ -6,6 +6,7 @@ page!(th, "th");
 page!(markup_table, "markup-table");
 page!(tr, "tr");
 page!(td, "td");
+page!(popup_edit, "popup-edit");
 page!(timeline, "timeline");
 page!(timeline_entry, "timeline-entry");
 
@@ -357,7 +358,7 @@ fn data_table_sorts() {
     // The store keeps its own order.
     assert!(s.ui().page.parts.windows(2).all(|w| w[0].id < w[1].id));
     // Where it starts.
-    assert_eq!(first(&s, "many", 1, 1), ["27"]);
+    assert_eq!(first(&s, "many", 1, 1), ["27"], "{:?}", lines(&s, "many"));
 }
 
 #[test]
@@ -637,4 +638,420 @@ fn data_table_picks_all_of_many() {
     assert!(s.shows("43 selected"));
     check(&mut s, "many", "Axle 27");
     assert!(s.shows("42 selected"));
+}
+
+#[test]
+fn data_table_as_cards() {
+    let mut s = data_table::screen();
+    // 968 wide less its padding, and each at least 300.
+    let list = by_id(&s, "cards")[0].rect;
+    let shown = lines(&s, "cards");
+    assert_eq!(shown[0], ["Select all", "Sort by"]);
+    assert_eq!(shown[1], ["1", "2", "3"], "three beside each other");
+    assert_eq!(
+        shown[2][..2],
+        ["Name", "name = nut 1"],
+        "the No. is the title"
+    );
+    assert!(list[2] > 900.0);
+    // A click opens it, its checkbox picks it.
+    click_in(&mut s, "cards", "name = Axle 2");
+    assert!(s.shows("opened 1"));
+    click_in(&mut s, "cards", "3");
+    assert_eq!(s.ui().page.picked, "3");
+    assert!(s.shows("1 true"));
+    click_in(&mut s, "cards", "Select all");
+    assert_eq!(s.ui().page.picked, "3\n1\n2\n4");
+    s.check();
+}
+
+#[test]
+fn data_table_cards_are_sorted_by_a_menu() {
+    let mut s = data_table::screen();
+    let top = |s: &Screen<_>| lines(s, "cards")[1].clone();
+    s.reader_press("Sort by");
+    s.press(NamedKey::End);
+    s.press(NamedKey::ArrowUp);
+    s.press(NamedKey::Enter);
+    assert_eq!(top(&s)[0], "19", "0.75 €: {:?}", lines(&s, "cards"));
+    let heard = s.read_out();
+    assert!(heard.contains("Sort by, Price, sorted up"), "{heard}");
+    s.reader_press("Sort by, Price, sorted up");
+    let menu = s.texts();
+    assert!(!menu.contains(&"New"), "hidden: {menu:?}");
+    s.press(NamedKey::Escape);
+    assert_eq!(top(&s)[0], "19");
+}
+
+#[test]
+fn data_table_turns_into_cards_where_it_is_narrow() {
+    let mut s = data_table::screen();
+    assert_eq!(first(&s, "either", 0, 2), ["No.", "1"]);
+    s.ui_mut().page.room = 40.0;
+    s.update();
+    assert_eq!(first(&s, "either", 0, 1), ["Sort by"]);
+    assert_eq!(
+        first(&s, "either", 1, 2),
+        ["card of nut 1 0 false", "card of Axle 2 1 false"]
+    );
+    s.ui_mut().page.room = 52.0;
+    s.update();
+    assert_eq!(
+        first(&s, "either", 0, 2),
+        ["No.", "1"],
+        "from there on a table"
+    );
+    s.check();
+}
+
+#[test]
+fn data_table_rows_open() {
+    let mut s = data_table::screen();
+    let rows = |s: &Screen<_>| first(s, "folds", 1, 5);
+    assert_eq!(rows(&s), ["1", "2", "3", "4", "Rows per page"]);
+    let fold = |s: &mut Screen<data_table::UiState>, text: &str| {
+        let r = by_id(s, "folds")[0].bounds();
+        let mut all = s.ui().texts().iter();
+        let t = all.find(|t| t.text == text && r.contains(t.x + 1.0, t.y + 1.0));
+        let y = t.expect("no such row").y + 7.0;
+        s.click_at(r.x + 24.0, y);
+    };
+    fold(&mut s, "2");
+    assert_eq!(s.ui().page.open, "2");
+    assert_eq!(rows(&s), ["1", "2", "more of Axle 2 1", "3", "4"]);
+    let heard = s.read_out();
+    assert!(heard.contains("button \"Details of 2\", open"), "{heard}");
+    assert!(!s.shows("opened 1"), "that is no click on the row");
+    // One at a time, and the same again closes it.
+    fold(&mut s, "4");
+    assert_eq!(rows(&s), ["1", "2", "3", "4", "more of Cog 4 3"]);
+    fold(&mut s, "4");
+    assert_eq!(rows(&s), ["1", "2", "3", "4", "Rows per page"]);
+    assert_eq!(s.ui().page.open, "");
+    // Two that the store opens; the checkbox beside it works.
+    s.ui_mut().page.open = "1\n3".into();
+    s.update();
+    assert_eq!(
+        rows(&s),
+        ["1", "more of nut 1 0", "2", "3", "more of gear 3 2"]
+    );
+    let r = by_id(&s, "folds")[0].bounds();
+    let three = label(&s, "more of gear 3 2").y - 26.0;
+    s.click_at(r.x + 54.0, three);
+    assert_eq!(s.ui().page.picked, "3");
+    // A card opens too: its key is its place without a `row-key`.
+    assert!(lines(&s, "about")
+        .iter()
+        .any(|l| l.contains(&"about Axle 2".to_string())));
+}
+
+#[test]
+fn data_table_columns_are_chosen() {
+    let mut s = data_table::screen();
+    // The menu lies over the table at its right side.
+    let head = |s: &Screen<data_table::UiState>| {
+        let title = label(s, "Chooser").y;
+        let all = s.ui().texts().iter();
+        let all = all.filter(|t| (30.0..70.0).contains(&(t.y - title)) && t.x < 800.0);
+        let all = all.map(|t| (t.x, t.text.to_string()));
+        let mut all: Vec<_> = all.filter(|t| t.1.is_ascii() && !t.1.is_empty()).collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all.into_iter().map(|t| t.1).collect::<Vec<_>>()
+    };
+    assert_eq!(head(&s), ["No.", "Name", "Price", "Made"]);
+    s.resize(1000.0, 1000.0);
+    s.point_at(5.0, 500.0);
+    let title = |s: &Screen<_>| s.labels().iter().find(|t| t.text == "Chooser").map(|t| t.y);
+    s.wheel(title(&s).expect("its title") - 100.0);
+    s.reader_press("Columns");
+    s.wait(1.0);
+    // Its menu is at the right side.
+    let pick = |s: &mut Screen<data_table::UiState>, name: &str| {
+        let mut all = s.labels().iter();
+        let t = all.find(|t| t.text == name && t.x > 700.0 && t.y > 0.0 && t.y < 1000.0);
+        let (x, y) = t.map(|t| (t.x + 3.0, t.y + 6.0)).expect("no such choice");
+        s.click_at(x, y);
+    };
+    pick(&mut s, "Name");
+    assert_eq!(s.ui().page.visible, "id,price,made");
+    assert_eq!(
+        head(&s)[..3],
+        ["No.", "Price", "Made"],
+        "and the menu stays"
+    );
+    pick(&mut s, "No.");
+    pick(&mut s, "Made");
+    assert_eq!(s.ui().page.visible, "price");
+    pick(&mut s, "Price");
+    assert_eq!(s.ui().page.visible, "price", "the last one stays");
+    pick(&mut s, "New");
+    assert_eq!(
+        s.ui().page.visible,
+        "price,new",
+        "one that is hidden at first"
+    );
+    s.press(NamedKey::Escape);
+    assert_eq!(head(&s), ["Price", "New"]);
+    // Only what shows is searched.
+    s.ui_mut().page.search = "2026-02-02".into();
+    s.update();
+    assert!(lines(&s, "chooser").iter().any(|l| l[0] == "Nothing found"));
+    s.ui_mut().page.search = String::new();
+    s.ui_mut().page.visible = "made, new".into();
+    s.update();
+    assert_eq!(head(&s), ["Made", "New"]);
+}
+
+#[test]
+fn data_table_from_a_server() {
+    let mut s = data_table::screen();
+    let page = |s: &Screen<data_table::UiState>| (s.ui().page.asked.clone(), s.ui().page.requests);
+    assert_eq!(page(&s), ("1 5  false ".into(), 1), "asks by itself, once");
+    assert_eq!(first(&s, "server", 1, 5), ["1", "2", "3", "4", "5"]);
+    assert_eq!(lines(&s, "server")[6].last().unwrap(), "1-5 of 43");
+    // The heads sort, on the server.
+    click_in(&mut s, "server", "No.");
+    click_in(&mut s, "server", "No.");
+    assert_eq!(page(&s), ("1 5 id true ".into(), 3));
+    assert_eq!(first(&s, "server", 1, 2), ["43", "42"], "as they come");
+    // The last page has fewer.
+    let last = |s: &mut Screen<data_table::UiState>, n: f32| {
+        let r = by_id(s, "server")[0].bounds();
+        s.click_at(r.x + r.w - n, r.y + r.h - 24.0);
+    };
+    last(&mut s, 28.0);
+    assert_eq!(page(&s), ("9 5 id true ".into(), 4));
+    assert_eq!(first(&s, "server", 1, 4)[..3], ["3", "2", "1"]);
+    assert_eq!(lines(&s, "server")[4].last().unwrap(), "41-43 of 43");
+    // A filter goes back to page 1, with one request.
+    s.ui_mut().page.search = "4".into();
+    s.update();
+    assert_eq!(page(&s), ("1 5 id true 4".into(), 5));
+    assert_eq!(first(&s, "server", 1, 2), ["43", "42"]);
+}
+
+/// The labels that show in box `id`, where they are drawn from its corner.
+fn drawn_in(s: &Screen<data_table::UiState>, id: &str) -> Vec<(String, f32, f32)> {
+    let all = s.ui().meta().box_ids.iter().zip(s.drawn());
+    let mut own = all.filter(|(b, _)| **b == Some(id));
+    let r = own.next().expect("no such box").1.bounds();
+    let all = s.labels().iter().filter(|t| r.contains(t.x, t.y));
+    let all = all.filter(|t| {
+        let clip = t.clip.is_none_or(|c| c.contains(t.x + 1.0, t.y + 5.0));
+        clip && !t
+            .text
+            .starts_with(|c: char| ('\u{e000}'..'\u{f8ff}').contains(&c))
+    });
+    all.map(|t| (t.text.to_string(), t.x - r.x, t.y - r.y))
+        .collect()
+}
+
+#[test]
+fn data_table_head_and_column_stay() {
+    let mut s = data_table::screen();
+    let of = |s: &Screen<_>, text: &str| {
+        let all = drawn_in(s, "hole");
+        let t = all.iter().find(|t| t.0 == text);
+        t.map(|t| (t.1, t.2))
+    };
+    let hole = by_id(&s, "hole")[0].rect;
+    s.point_at(hole[0] + 200.0, hole[1] + 150.0);
+    let head = of(&s, "No.").unwrap();
+    let cell = of(&s, "1").unwrap();
+    assert!(near(head.0, cell.0));
+    s.wheel(200.0);
+    let now = of(&s, "No.").unwrap();
+    assert!(now.1 < head.1 + 9.0, "{now:?} was {head:?}");
+    assert!(now.1 >= 8.0, "below `sticky-top`");
+    assert_eq!(of(&s, "1"), None, "gone by");
+    let six = of(&s, "6").unwrap();
+    let price = of(&s, "Price").unwrap();
+    s.wheel_sideways(60.0);
+    assert_eq!(of(&s, "6"), Some(six), "the first column stays");
+    assert_eq!(of(&s, "No."), Some(now), "and its head");
+    let moved = of(&s, "Price").unwrap();
+    assert!(near(moved.0, price.0 - 60.0), "{moved:?} was {price:?}");
+    s.check();
+    // The checkboxes stay too, and take their clicks.
+    s.click_at(hole[0] + 24.0, hole[1] + six.1 + 7.0);
+    let heard = s.read_out();
+    let six: Vec<_> = heard
+        .lines()
+        .filter(|l| l.contains("\"Select 6\""))
+        .collect();
+    assert!(six.iter().any(|l| l.contains(", checked")), "{six:?}");
+}
+
+type Edits = Screen<popup_edit::UiState>;
+
+/// The button that shows `text`: the first one.
+fn open(s: &mut Edits, text: &str) {
+    s.click(text);
+    s.wait(0.5);
+}
+
+/// Replaces what is in the field that has the keyboard.
+fn retype(s: &mut Edits, text: &str) {
+    s.press_with(ModifiersState::CONTROL, Key::Character("a".into()));
+    s.press(NamedKey::Backspace);
+    s.type_text(text);
+}
+
+#[test]
+fn popup_edit_saves_with_enter() {
+    let mut s = popup_edit::screen();
+    assert!(!s.shows("Its name"));
+    open(&mut s, "Bolt");
+    assert!(s.shows("Its name") && s.shows("Name") && s.shows("Short"));
+    assert!(s.ui().focused_input().is_some(), "can be typed in at once");
+    s.type_text("s");
+    assert_eq!(s.ui().page.name, "Bolt", "not yet");
+    s.press(NamedKey::Enter);
+    assert_eq!(
+        (&*s.ui().page.name, &*s.ui().page.said),
+        ("Bolts", "Bolt > Bolts;")
+    );
+    assert!(!s.shows("Its name"));
+    // Not `save` if it is the same.
+    open(&mut s, "Bolts");
+    s.press(NamedKey::Enter);
+    assert_eq!(s.ui().page.said, "Bolt > Bolts;no;");
+    s.check();
+}
+
+#[test]
+fn popup_edit_cancels_and_gives_the_focus_back() {
+    let mut s = popup_edit::screen();
+    // By keyboard: Enter opens it, Esc closes it, and Enter opens it again.
+    s.press(NamedKey::Tab);
+    s.press(NamedKey::Enter);
+    assert!(s.shows("Its name"));
+    s.type_text("xx");
+    s.press(NamedKey::Escape);
+    assert!(!s.shows("Its name"));
+    assert_eq!((&*s.ui().page.name, &*s.ui().page.said), ("Bolt", "no;"));
+    s.press(NamedKey::Enter);
+    assert!(s.shows("Its name"), "the focus is where it was");
+    // What was typed the last time is forgotten.
+    s.type_text("y");
+    s.press(NamedKey::Enter);
+    assert_eq!(s.ui().page.name, "Bolty");
+    s.press(NamedKey::Enter);
+    assert!(s.shows("Its name"), "after saving too");
+    // A click outside.
+    s.type_text("zz");
+    s.click_at(5.0, 5.0);
+    assert!(!s.shows("Its name"));
+    assert_eq!(s.ui().page.name, "Bolty");
+}
+
+#[test]
+fn popup_edit_looks_at_the_rules() {
+    let mut s = popup_edit::screen();
+    open(&mut s, "Bolt");
+    retype(&mut s, "ab");
+    s.press(NamedKey::Enter);
+    assert!(s.shows("Its name"), "stays open");
+    assert!(s.shows("At least 3 characters"), "{:?}", s.texts());
+    assert_eq!(s.ui().page.name, "Bolt");
+    s.type_text("cdefghijklmnop");
+    s.press(NamedKey::Enter);
+    assert_eq!(s.ui().page.name, "abcdefghijkl", "12 at most");
+    // The next time nothing is wrong at first.
+    open(&mut s, "abcdefghijkl");
+    assert!(!s.shows("At least 3 characters"));
+}
+
+#[test]
+fn popup_edit_saves_by_itself() {
+    let mut s = popup_edit::screen();
+    open(&mut s, "In Oslo");
+    retype(&mut s, "Bergen");
+    s.click_at(5.0, 5.0);
+    assert!(!s.shows("City"));
+    assert_eq!(s.ui().page.city, "Bergen");
+    open(&mut s, "In Bergen");
+    retype(&mut s, "");
+    s.click_at(5.0, 5.0);
+    assert!(s.shows("City"), "not with something wrong");
+    assert_eq!(s.ui().page.city, "Bergen");
+    s.press(NamedKey::Escape);
+    assert!(!s.shows("City"));
+    assert_eq!(s.ui().page.city, "Bergen", "Esc doesn't save");
+}
+
+#[test]
+fn popup_edit_has_buttons_and_lines() {
+    let mut s = popup_edit::screen();
+    open(&mut s, "Nothing yet");
+    s.type_text("one\ntwo");
+    s.click("Leave");
+    assert_eq!(s.ui().page.note, "");
+    assert!(!s.shows("Leave"));
+    open(&mut s, "Nothing yet");
+    s.type_text("one\ntwo");
+    s.click("Keep");
+    assert_eq!(s.ui().page.note, "one\ntwo");
+    assert!(!s.shows("Keep"));
+    // `persistent`: only its buttons close it, or Enter.
+    open(&mut s, "1");
+    // It moves with its value to the other side.
+    let at = |s: &Edits| (label(s, "Code").x, label(s, "Cancel").x);
+    let left = at(&s);
+    s.ui_mut().page.side = "right".into();
+    s.update();
+    assert_eq!(at(&s), (left.0 + 40.0, left.1 + 40.0));
+    s.ui_mut().page.side = "center".into();
+    s.update();
+    assert_eq!(at(&s), (left.0 + 20.0, left.1 + 20.0));
+    s.type_text("2");
+    s.click_at(5.0, 5.0);
+    s.press(NamedKey::Escape);
+    assert!(s.shows("Cancel"));
+    s.click("Set");
+    assert_eq!(s.ui().page.code, "12");
+    // `disable`.
+    open(&mut s, "Fixed");
+    assert_eq!(s.count("Fixed"), 1);
+    // A field of the app's own.
+    open(&mut s, "2");
+    s.click("More");
+    s.click("More");
+    assert_eq!(s.ui().page.stars, "2");
+    s.click_at(5.0, 5.0);
+    assert!(!s.shows("Stars"));
+    assert_eq!(s.ui().page.stars, "2", "canceled");
+}
+
+#[test]
+fn popup_edit_in_a_table_and_in_a_form() {
+    let mut s = popup_edit::screen();
+    open(&mut s, "Part 2");
+    s.type_text("b");
+    s.press(NamedKey::Enter);
+    let names = |s: &Edits| {
+        let all = s.ui().page.parts.iter();
+        all.map(|p| p.name.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(names(&s), ["Part 1", "Part 2b", "Part 3"]);
+    open(&mut s, "Part 3");
+    retype(&mut s, "");
+    s.press(NamedKey::Enter);
+    assert!(s.shows("Part's name"), "its rule");
+    s.press(NamedKey::Escape);
+    assert_eq!(names(&s)[2], "Part 3");
+    // At the right, as its column.
+    assert!(label(&s, "4.5").x > label(&s, "Price").x - 30.0);
+    open(&mut s, "4.5");
+    retype(&mut s, "7.25");
+    s.press(NamedKey::Enter);
+    assert_eq!(s.ui().page.parts[2].price, 7.25);
+    // The form around one is not sent by Enter, and doesn't need it to be
+    // right.
+    open(&mut s, "Inner 1");
+    s.type_text("3");
+    s.press(NamedKey::Enter);
+    assert_eq!((&*s.ui().page.code, s.ui().page.sent), ("13", 0));
+    s.click("Send");
+    assert_eq!(s.ui().page.sent, 0, "its own field is empty");
 }

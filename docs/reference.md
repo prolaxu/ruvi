@@ -14,7 +14,7 @@ Every element, attribute, event and key. The [guide](guide.md) explains how they
 | `<icon name="search">` | An icon from the built-in set (Font Awesome 4.7, plus Material names). |
 | `<img src="...">` | A PNG, JPEG or WebP picture, or the first frame of a GIF. `alt` says what it shows; `alt=""` that it is only there for its looks. `preload` reads it before it is shown. |
 | `<line x1 y1 x2 y2 stroke="2 $accent">` | A line between two points of what it is in, taking no room. `curve` makes it leave and arrive level, for joining boxes. The ends are pixels or percentages, and can follow state: `:x1="p.x + '%'"`; so can the stroke: `:stroke="'2 ' + p.color"`. |
-| `<scroll>` | A column with a `height`, or a `max-height`, whose content scrolls. It can hold other `<scroll>`s. `sideways`: it scrolls left and right instead. |
+| `<scroll>` | A column with a `height`, or a `max-height`, whose content scrolls. It can hold other `<scroll>`s. `sideways`: it scrolls left and right instead, with room for its bar below while it does. |
 | `<overlay>` | Content on top of the page: dialogs, drawers, menus, tooltips. Never wider than the window; `position="anchor"` opens above its parent when there is no room below, and `position="caret"` does the same at the caret of the field being typed in. [More](#overlays). |
 | `<slot/>`, `<slot name="footer"/>` | In a component: the children it was given, or those given in `<template #footer>`. What is inside the `<slot>` shows when nothing was given. |
 | `<template #footer>` | Directly in a component: what goes in its slot `footer`. The same as `<template v-slot:footer>`. |
@@ -61,7 +61,7 @@ These go on `row`, `col` and `box`, or in a `<class>`. Attributes on the element
 | `height` | Default: the content height. Also a number, `:height="x"`, `fill`: a share of the parent's leftover height, and at least the content (a `<scroll>` takes just its share), or `screen`: as tall as the window. |
 | `left`, `top` | Takes the element out of the flow and puts it there, from where the content of its parent starts: a number, `50%`, or bound. It takes no room, is as wide as its content unless it has a `width`, and covers what comes before it. A percentage of the height needs a parent with a `height`. As classes, `left-4` and `top-[30]`. |
 | `right`, `bottom` | The same from the other sides. With `left` and `right` it is as wide as what is between them. |
-| `position` | `absolute`: out of the flow, where it would have been. `sticky`, in a `<scroll>`: with `top` or `bottom`, it stays at that edge while what it is in scrolls by. `fixed`: its `left`, `top`, `right` and `bottom` are places in what the `<scroll>` around it shows, or the window. As classes, `absolute`, `sticky` and `fixed`. |
+| `position` | `absolute`: out of the flow, where it would have been. `sticky`, in a `<scroll>`: with `top` or `bottom`, it stays at that edge while what it is in scrolls by; with `left`, at the left of the `<scroll sideways>` around it. `top` and `left` may follow state. In a component, `:top="pinned && far"` gives it one only with the fixed prop `pinned`. `fixed`: its `left`, `top`, `right` and `bottom` are places in what the `<scroll>` around it shows, or the window. As classes, `absolute`, `sticky` and `fixed`. |
 | `z` | 0 to 999, `z-10` as a class: over its siblings that have less, wherever they are written. |
 | `translate-x`, `translate-y`, `scale` | Drawn that many pixels further, or bigger by that factor, with all in it. The layout stays as it is. Bound: `:translate-y="page.open ? 0 : 40"`. |
 | `min-height` | Number. Content shorter than it is lined up in it by `justify` / `align`. |
@@ -133,6 +133,7 @@ These are for [forms](components/form.md):
 | Attribute | Values |
 | --- | --- |
 | `rules` | On a kit field: what has to be true of it, `:rules="[required, min_length(3), page.free]"`. What isn't shows as its error. |
+| `rules="$rules"` | In a component of your own: the `rules` that it was given, for the field in it. |
 | `lazy-rules` | They are looked at once the field was left; `ondemand`, only when the form is submitted or validated. |
 | `type` | On a `<btn>` in a `<form>`, `submit` or `reset`: what a click does there, after its `@click`. On a box of your own, too. |
 | `form` | Makes an element a form; the kit's `<form>` is one. It takes `greedy`, `autofocus`, `no-error-focus`, `no-reset-focus`, `@submit`, `@reset`, `@validation-success` and `@validation-error`. |
@@ -176,18 +177,19 @@ They go on an element, a component or the window's `<template>`, and count for e
 | --- | --- |
 | `v-if` | While it is open. It is also closed while an element around it is hidden. |
 | `position` | `center`, `top`, `bottom`, `left`, `right`, `top-left`, `top-right`, `bottom-left`, `bottom-right`; `anchor` or `anchor-top` for under or above its parent, `anchor-left` or `anchor-right` for beside it, each on the other side when there is no room; `pointer` for where the right click was. |
-| `align` | At an `anchor`: `start` (default), `center` or `end`, the side that is in line with its parent's. |
+| `align` | At an `anchor`: `start` (default), `center` or `end`, the side that is in line with its parent's. Can follow state. |
 | `offset` | At an `anchor`: pixels between it and its parent. Default 6. |
 | `fit` | At an `anchor`: at least as wide as its parent. |
 | `@close` | Runs on Esc or a click outside it. |
 | `persistent`, `no-esc-dismiss`, `no-backdrop-dismiss` | Esc and a click outside, only Esc, or only a click outside don't run `@close`. They can follow state: `:persistent="page.busy"`. |
+| `backdrop-submits` | A click outside submits the `<form>` in it, instead of running `@close`. If something in it is wrong it stays open. Can follow state. |
 | `auto-close` | A menu: a click inside closes it too, and the up and down keys move in it. |
 | `passive` | A toast: the page under it stays usable. |
 | `timeout` | Runs `@close` after this many seconds, not counting while the pointer is on it. |
 | `hover` | A tooltip: shown while the pointer is over its parent. |
 | `backdrop` | A color. |
 
-One that closes gives the focus back to what had it before; a dialog opened from a menu item, to where the menu was opened. `autofocus` on a field in one takes the keyboard each time it opens. `passive` ones with `@close` at the same place go beside each other, and a drawer at the left or right leaves at least 48 pixels of the window free.
+One that closes gives the focus back to what had it before; a dialog opened from a menu item, to where the menu was opened. `autofocus` on a field in one takes the keyboard each time it opens, also in the rows of a `v-for`. `passive` ones with `@close` at the same place go beside each other, and a drawer at the left or right leaves at least 48 pixels of the window free.
 
 In the rows of a `v-for`, one row's is open at a time: the first whose `v-if` holds. A tooltip there doesn't name its control for screen readers, so give that an `aria-label`. An anchored one can't be in a `<scroll>` that is itself in the row, and a list in one can't be `virtual`.
 
