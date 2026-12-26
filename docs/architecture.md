@@ -42,7 +42,7 @@ So a new feature usually means:
 | `stores` | Stores from `<rscript>` structs (read with `syn` in `rust.rs`): fields, lists, getters, actions. A component's own store gets one copy per use, or per list row. |
 | `component` | Components are expanded at each use site, with their props, slots, events and fallthrough attributes. |
 | `element` | The layout tree: `row`, `col`, `box`, `text`, `icon`, `img`, `scroll`, `v-if` chains, sizes and interaction. |
-| `list` | `v-for`: the row template, its slots, virtual lists and lists in another list's rows. |
+| `list` | `v-for`: the row template, its slots, virtual lists, lists in another list's rows, and `v-by`, rows in the order of another list. |
 | `overlay`, `input`, `action` | `<overlay>`, `v-model` text fields, and event handlers. |
 | `resolve` | Names in expressions: store fields, getters, list items, indexes. |
 | `attrs` | Attributes and classes: reading, checking, utilities (via `utility.rs`) and values. |
@@ -86,6 +86,7 @@ The engine has no window, GPU, fonts or clipboard of its own: it gets text measu
 | `render/` | `wgpu`. `frame` is what to draw and in which order, `types` the boxes and labels, `fonts` fonts and shaped text, `image` pictures, `capture` screenshots, `drivers` which Vulkan drivers to load. |
 | `meta.rs` | `Meta`: the tables codegen writes. |
 | `layout.rs` | Helpers the generated layout calls: stacks, rows that wrap, lists, virtual windows, overlay placement. |
+| `table.rs` | `ruvi::Column`, a list in the order of another (`v-by`), and the sorting and filtering of `<data-table>`. |
 | `edit.rs`, `cluster.rs` | The caret, selection and editing keys of text fields, and what counts as one character for them. |
 | `kit.rs`, `util.rs` | Helpers for app code (`assign`, `TextInput`, `Items`, formatting). |
 | `testing.rs` | `Screen`: drives the engine by what is shown. `testing/stress.rs` drives it at random. |

@@ -135,7 +135,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     ));
                 }
                 chain = None;
-                None // a v-if here is per item: see `list_node`
+                // A v-if here is per item (see `list_node`), unless it is
+                // known without one: then there is no list.
+                let cond = self.raw(c, "v-if");
+                match cond.and_then(|c| self.const_cond(&c)) {
+                    Some(false) => continue,
+                    _ => None,
+                }
             } else if has("v-if") {
                 let cond = self.cond(c, "v-if")?;
                 chain = Some(not(cond.clone()));
@@ -196,6 +202,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 let mut n = self.node(c, clip, flow)?;
                 let aligned = self.aligned(&n);
                 flow.fit(&mut n, aligned);
+                if let NodeKind::Container(Container {
+                    box_index: Some(b), ..
+                }) = &n.kind
+                {
+                    if n.grow && self.scrolls.iter().any(|s| s.index == *b) {
+                        self.has_height(c, &n)?;
+                    }
+                }
                 vec![n]
             };
             if let Some(s) = show {
@@ -438,11 +452,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if self.has(node, "virtual") && !self.has(node, "v-for") {
             return Err(self.err(node, "virtual goes on an element with v-for"));
         }
+        if self.has(node, "v-by") && !self.has(node, "v-for") {
+            return Err(self.err(node, "v-by goes on an element with v-for"));
+        }
         if self.has(node, "key") && !self.has(node, "v-for") {
             return Err(self.err(node, "key goes on an element with v-for"));
         }
         if self.nesting >= MAX_NESTING {
             return Err(self.err(node, nested_too_deep()));
+        }
+        if self.has(node, "v-watch") && !self.components.contains_key(node.tag_name().name()) {
+            self.watch(node)?;
         }
         if self.origins.len() >= MAX_ELEMENTS {
             return Err(self.err(
@@ -1012,11 +1032,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if n.free.is_some() && n.width == Width::Auto {
             n.width = Width::Fit; // as in CSS
         }
-        if scroll.is_some() && n.height == Height::Auto && n.max_height.is_none() {
-            return Err(self.err(
-                node,
-                "a <scroll> needs a height, like class=\"h-80\", h-full or max-h-80; its content scrolls inside it",
-            ));
+        // `flex-1` in a column is a height; that is seen where it is put in.
+        if scroll.is_some() && !n.grow {
+            self.has_height(node, &n)?;
         }
         if tag == "img" {
             size_image(&mut n, natural);
@@ -1179,7 +1197,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Some("true") => return Err(self.err(node, "wrap only applies to <row>")),
             Some(v) => return Err(self.err(node, format!("wrap must be true or false, not '{v}'"))),
         };
+        let (justify, justify_by) = self.place(node, "justify", JUSTIFY)?;
+        let (align, align_by) = self.place(node, "align", ALIGN)?;
+        let bind_places = match justify_by.is_some() || align_by.is_some() {
+            true => Some(Box::new([
+                justify_by.unwrap_or(Expr::Num(justify as f32)),
+                align_by.unwrap_or(Expr::Num(align as f32)),
+            ])),
+            false => None,
+        };
         let justify = match self.attr(node, "justify").as_deref() {
+            _ if bind_places.is_some() => Justify::Start,
             None | Some("start") => Justify::Start,
             Some("center") => Justify::Center,
             Some("end") => Justify::End,
@@ -1320,9 +1348,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
             line_gap,
             bind_gap,
             justify,
-            align: self.align(node)?,
+            align: match bind_places {
+                Some(_) => Align::Start,
+                None => self.align(node)?,
+            },
             padding,
             bind_padding,
+            bind_places,
             margin: self.edges(node, "margin")?,
             width,
             height,
@@ -1528,6 +1560,48 @@ impl<'a, 'input> Ctx<'a, 'input> {
         n.height = Height::Expr(long(&at[1], &at[3]));
         (n.fixed, n.moves) = (false, None);
         Ok(n)
+    }
+
+    /// Says so if a `<scroll>` would never scroll.
+    fn has_height(&self, node: XNode, n: &Node) -> Result<(), Error> {
+        // One that scrolls sideways is as high as what is in it.
+        let sideways = || self.attr(node, "sideways").is_some_and(|v| v != "false");
+        if n.height != Height::Auto || n.max_height.is_some() || sideways() {
+            return Ok(());
+        }
+        Err(self.err(
+            node,
+            "a <scroll> needs a height, like class=\"h-80\", h-full or max-h-80; its content scrolls inside it",
+        ))
+    }
+
+    /// The place of a `justify` or `align` in `all`, or what says which one if
+    /// it follows state.
+    fn place(&self, node: XNode, key: &str, all: &[&str]) -> Result<(usize, Option<Expr>), Error> {
+        let v = self.attr(node, key);
+        let Some(src) = v.as_deref().and_then(binding) else {
+            let at = v.and_then(|v| all.iter().position(|a| *a == v));
+            return Ok((at.unwrap_or(0), None));
+        };
+        let (e, _) = self.parse_expr(node, key, src)?;
+        fn number(e: Expr, all: &[&str]) -> Option<Expr> {
+            Some(match e {
+                Expr::Str(s) => Expr::Num(all.iter().position(|a| *a == s)? as f32),
+                Expr::If(c, a, b) => {
+                    let (a, b) = (number(*a, all)?, number(*b, all)?);
+                    Expr::If(c, Box::new(a), Box::new(b))
+                }
+                _ => return None,
+            })
+        }
+        let e = number(e, all).ok_or_else(|| {
+            let all = all.join(", ");
+            self.err(
+                node,
+                format!("{key} picks between {all}, like \"on ? 'end' : 'start'\", not '{src}'"),
+            )
+        })?;
+        Ok((0, Some(e)))
     }
 
     pub(super) fn align(&self, node: XNode) -> Result<Align, Error> {

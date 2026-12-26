@@ -1,0 +1,49 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 25)]
+    pub parts: Vec<Part>,
+    pub columns: Vec<ruvi::Column>,
+    pub said: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Part {
+    pub name: String,
+    pub by: String,
+    pub stock: u32,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.columns = vec![
+            ruvi::Column::new("name", "Part").sortable(),
+            ruvi::Column::new("by", "Made by").sortable(),
+            ruvi::Column::new("stock", "In stock").width(110.0).sortable(),
+            ruvi::Column::new("more", "").right().width(90.0),
+        ];
+        let all = [("Bolt", "Ada Holm", 0), ("Gear", "Ben Ortiz", 12), ("Axle", "Cleo Park", 240)];
+        self.parts = all.map(|(name, by, stock)| Part { name: name.into(), by: by.into(), stock }).into();
+    }
+
+    pub fn order(&mut self, name: &str) {
+        self.said = format!("{name} is on its way");
+    }
+}
+</rscript>
+
+<template title="Cells of your own" height="290">
+    <col class="p-6 gap-3">
+        <data-table hide-bottom :rows="page.parts" :columns="page.columns">
+            <template #body-cell="{ row, column, value }">
+                <row v-if="column.name == 'by'" class="gap-2 items-center"><avatar size="xs" :label="letter(row.by, 0)" /><text class="text-sm">{{ value }}</text></row>
+                <badge v-if="column.name == 'stock'" :label="row.stock == 0 ? 'None' : value" :color="row.stock == 0 ? $danger : $positive" />
+                <btn v-if="column.name == 'more'" size="sm" flat label="Order" @click="page.order(row.name)" />
+                <text v-if="column.name == 'name'" class="text-sm font-semibold">{{ value }}</text>
+            </template>
+        </data-table>
+        <text class="text-sm text-muted">{{ page.said }}</text>
+    </col>
+</template>

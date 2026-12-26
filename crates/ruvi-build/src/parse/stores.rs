@@ -151,7 +151,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     Some(it) => self.item_members(it),
                     None => Vec::new(),
                 };
-                let max = f.max.unwrap_or(100);
+                // Every row has a cell for each column.
+                let some = match item.ends_with("Column") && self.is_column(item) {
+                    true => MAX_COLUMNS,
+                    false => 100,
+                };
+                let max = f.max.unwrap_or(some);
                 if !(1..=MAX_LIST).contains(&max) {
                     return fail(format!("max for '{}' must be 1 to {MAX_LIST}", f.name));
                 }
@@ -170,6 +175,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     parent: None,
                     within: rows.map(|(l, _)| l),
                     same: None,
+                    by: None,
+                    twin: None,
                 });
             } else if let Some((ty, access)) = var_type(&f.ty) {
                 self.vars.push(Var {
@@ -260,6 +267,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
         Ok(s)
     }
 
+    /// Whether a list's items of this name are `ruvi::Column`s.
+    pub(super) fn is_column(&self, item: &str) -> bool {
+        let mut all = self.structs.iter();
+        all.any(|s| s.name == item && s.file == rust::COLUMN)
+    }
+
     /// The store that is the current component's own state.
     fn own_store(&self) -> Option<usize> {
         match self.frames.last() {
@@ -280,7 +293,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         // And the names of its rows.
         let here = self.frame_id();
         for a in self.rows_around().filter(|a| a.frame == here) {
-            for n in std::iter::once(&a.item).chain(&a.index) {
+            let by = a.by.iter().map(|b| &b.item);
+            for n in std::iter::once(&a.item).chain(&a.index).chain(by) {
                 members.insert(n.clone(), Prop::bound(row_mark(a.id, n)));
             }
         }

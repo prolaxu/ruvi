@@ -13,13 +13,13 @@ pub struct Props {
     #[ruvi(default = "left")]
     pub align: String,
     /// Less space around it. The table's, if it isn't given.
-    #[ruvi(from = "markup-table")]
+    #[ruvi(from = "data-table markup-table")]
     pub dense: bool,
     /// The lines around it: `horizontal`, `vertical`, `cell` or `none`. The table's, if it isn't given.
-    #[ruvi(from = "markup-table", default = "none")]
+    #[ruvi(from = "data-table markup-table", default = "none")]
     pub separator: String,
     /// Long text goes on in a second line; if not, it ends in `…`. The table's, if it isn't given.
-    #[ruvi(from = "markup-table", default = true)]
+    #[ruvi(from = "data-table markup-table", default = true)]
     pub wrap_cells: bool,
 }
 </rscript>
@@ -28,7 +28,10 @@ pub struct Props {
     <col :role="header ? 'columnheader' : 'cell'" :class="{ 'items-end': align == 'right', 'items-center': align == 'center', 'h-full justify-center px-3 py-2.5': separator == 'vertical' || separator == 'cell', 'px-2 py-1': dense && (separator == 'vertical' || separator == 'cell') }">
         <!-- Between it and the cell before; the first one's is under the table's border. -->
         <box v-if="separator == 'vertical' || separator == 'cell'" class="absolute inset-y-0 -left-px w-px bg-line" />
-        <text v-if="label != ''" class="text-sm text-text" :class="{ 'text-xs font-semibold text-muted': header, 'text-right': align == 'right', 'text-center': align == 'center', 'truncate': !wrap_cells }">{{ label }}</text>
+        <!-- Lines of one text start at the same side, so each side has its own. -->
+        <text v-if="label != '' && (align != 'right' && align != 'center' || !wrap_cells)" class="text-sm text-text" :class="{ 'text-xs font-semibold text-muted': header, 'truncate': !wrap_cells }">{{ label }}</text>
+        <text v-if="label != '' && align == 'right' && wrap_cells" class="text-sm text-text text-right" :class="{ 'text-xs font-semibold text-muted': header, 'truncate': !wrap_cells }">{{ label }}</text>
+        <text v-if="label != '' && align == 'center' && wrap_cells" class="text-sm text-text text-center" :class="{ 'text-xs font-semibold text-muted': header, 'truncate': !wrap_cells }">{{ label }}</text>
         <slot />
     </col>
 </template>

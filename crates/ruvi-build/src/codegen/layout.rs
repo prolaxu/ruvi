@@ -471,7 +471,13 @@ impl Gen {
                             v.margin.left + v.margin.right
                         ));
                     }
-                    if v.width == Width::Auto {
+                    if let Width::OrFill(e) = &v.width {
+                        let e = g.code(e, At::Layout);
+                        g.line(format!(
+                            "    if {e} > 0.0 {{ Some({e} + {0:?}) }} else if cx.natural {{ Some(::ruvi::layout::fit(v, cx, &{stack}, KIDS{k}, aw) + {pad} + {0:?}) }} else {{ None }}",
+                            v.margin.left + v.margin.right
+                        ));
+                    } else if v.width == Width::Auto {
                         g.line("    None");
                     } else {
                         let width = g.width_expr(v, c, k, &stack, &pad);
@@ -534,7 +540,7 @@ impl Gen {
     fn spaces(&mut self, c: &Container, stack: &str) -> (String, [String; 4]) {
         let p = c.padding;
         let mut padding = [p.top, p.right, p.bottom, p.left].map(|v| format!("{v:?}"));
-        if c.bind_gap.is_none() && c.bind_padding.is_none() {
+        if c.bind_gap.is_none() && c.bind_padding.is_none() && c.bind_places.is_none() {
             return (stack.to_string(), padding);
         }
         if let Some(all) = &c.bind_padding {
@@ -548,10 +554,21 @@ impl Gen {
             let [gap, lines] = all.each_ref().map(|e| self.code(e, At::Layout));
             format!("gap: ({gap}).max(0.0), line_gap: ({lines}).max(0.0), ")
         });
+        let places = c.bind_places.as_ref().map(|all| {
+            let [justify, align] = all.each_ref().map(|e| self.code(e, At::Layout));
+            let of = |n: String, of: &str, all: &str| {
+                let all = all.split(' ').map(|a| format!("::ruvi::layout::{of}::{a}"));
+                let all = all.collect::<Vec<_>>().join(", ");
+                format!("{}: [{all}][({n}) as usize], ", of.to_lowercase())
+            };
+            of(justify, "Justify", "Start Center End Between Around Evenly")
+                + &of(align, "Align", "Start Center End Baseline")
+        });
         let all = padding.join(", ");
         self.line(format!(
-            "    let stack = ::ruvi::layout::Stack {{ {}padding: [{all}], ..{stack} }};",
-            gap.unwrap_or_default()
+            "    let stack = ::ruvi::layout::Stack {{ {}{}padding: [{all}], ..{stack} }};",
+            gap.unwrap_or_default(),
+            places.unwrap_or_default()
         ));
         ("stack".into(), padding)
     }
@@ -688,12 +705,20 @@ impl Gen {
                 Height::Fill => {
                     // Known only when the parent has a height to share out.
                     self.line(format!(
-                        "    let fixed_h = ah.map(|ah| (ah - {:?}).max(0.0));",
-                        m.top + m.bottom
+                        "    let fixed_h = ah.map(|ah| (ah - {:?}).max({:?}));",
+                        m.top + m.bottom,
+                        n.min_height
                     ));
                     self.line(format!(
                         "    let inner = {stack}, fixed_h.map(|h| (h - {ph}).max(0.0)));"
                     ));
+                    if ph.parse().map_or(true, |ph: f32| n.min_height > ph) && c.uses_least() {
+                        // Taller than its content: lined up in that height.
+                        self.line(format!(
+                            "    let inner = if fixed_h.is_none() && inner[1] + {ph} < {0:?} {{ {stack}, Some(({0:?}_f32 - {ph}).max(0.0))) }} else {{ inner }};",
+                            n.min_height
+                        ));
+                    }
                     self.line(format!(
                     "    let h = fixed_h.map_or(inner[1] + {ph}, |h| h.max(inner[1] + {ph})).max({:?});",
                     n.min_height
@@ -709,7 +734,7 @@ impl Gen {
                 }
                 (_, None) => {
                     self.line(format!("    let inner = {stack}, None);"));
-                    if ph.parse().map_or(true, |ph: f32| n.min_height > ph) && c.uses_height() {
+                    if ph.parse().map_or(true, |ph: f32| n.min_height > ph) && c.uses_least() {
                         // Taller than its content: lined up in that height.
                         self.line(format!(
                             "    let inner = if inner[1] + {ph} < {:?} {{ {stack}, Some(({:?}_f32 - {ph}).max(0.0))) }} else {{ inner }};",
@@ -832,6 +857,10 @@ impl Gen {
             }
             Width::Px(w) => format!("{w:?}_f32"),
             Width::Percent(p) => format!("(aw * {:?})", p / 100.0),
+            Width::OrFill(e) => {
+                let e = self.code(e, At::Layout);
+                format!("(if {e} > 0.0 {{ {e} }} else {{ aw - {m:?} }})")
+            }
             Width::Expr(e) => self.code(e, At::Layout),
             Width::ExprPercent(e) => format!("(aw * {} / 100.0)", self.code(e, At::Layout)),
         };
@@ -846,7 +875,7 @@ impl Gen {
             .map_or(String::new(), |x| format!(".min({x:?})"));
         // For a flexible element min-width is the point where its row wraps, so the
         // parent already respects it; clamping again here would overflow narrow windows.
-        let min = if n.width == Width::Auto {
+        let min = if matches!(n.width, Width::Auto | Width::OrFill(_)) {
             0.0
         } else {
             n.min_width

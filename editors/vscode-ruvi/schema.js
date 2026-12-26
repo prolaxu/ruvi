@@ -80,6 +80,8 @@ const directives = {
   'v-else': { doc: 'Right after a `v-if` / `v-else-if`: shows when all of them are false. Takes no value.', bare: true },
   'v-show': { doc: 'Like `v-if`.', kind: 'bool', expr: true },
   'v-for': { doc: 'Repeats the element for each item of a store\'s list: `v-for="note in notes.all"` or `v-for="(note, i) in notes.all"`. Inside, `note.field` reads the item and `i` is its index. `v-for="n in 5"` counts from 1.', kind: 'for' },
+  'v-by': { doc: 'With `v-for`: shows the rows in the order of another list, a `Vec<usize>` with their places: `v-for="p in page.people" v-by="v in page.order"`. Rows that aren\'t in it aren\'t shown.', kind: 'for' },
+  'v-watch': { doc: 'An action that runs at the start and whenever something it reads has changed, before that is shown: `v-watch="own.arrange(rows, fields(rows), filter)"`. Its methods can take whole lists.', kind: 'action' },
   key: { doc: 'With `v-for`: what no other item has, `:key="note.id"`. A component\'s own state then follows its item when the list changes.', expr: true },
   virtual: { doc: 'With `v-for`: lays out only the rows on screen, so a list of any length costs the same. Rows with a fixed height (`h-10`) cost the least; without one, each is as tall as what is in it. Put the list in a `<scroll>`. Takes no value.', bare: true },
 };
@@ -337,6 +339,7 @@ const functions = {
   mix: { sig: 'mix(a, b, t) -> color', doc: 'Between colors `a` (t = 0) and `b` (t = 1).' },
   'light-dark': { sig: 'light-dark(light, dark) -> color', doc: 'The first color in light mode, the second in dark mode.' },
   is_dark: { sig: 'is_dark() -> bool', doc: 'Whether the app is dark now.' },
+  cell: { sig: 'cell(row, name) -> string', doc: 'The field of a `v-for` row with that name, as text, empty if it has none: `cell(p, column.name)`.' },
   count: { sig: 'count(list, field) -> f32', doc: 'For how many items of a list a bool field is true: `count(page.todos, \'done\')`.' },
   find: { sig: 'find(list, field, value, shown) -> string', doc: 'A field of the first item where another one is that value: `find(page.people, \'id\', page.picked, \'name\')`.' },
   join: { sig: 'join(list, field, shown) -> string', doc: 'A field of each item for which a bool field is true, with commas: `join(page.people, \'invited\', \'name\')`.' },

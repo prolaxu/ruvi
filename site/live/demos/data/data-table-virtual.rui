@@ -1,0 +1,43 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 25)]
+    pub parts: Vec<Part>,
+    pub columns: Vec<ruvi::Column>,
+    pub search: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Part {
+    pub number: u32,
+    pub name: String,
+    pub shelf: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.columns = vec![
+            ruvi::Column::new("number", "No.").width(80.0).sortable(),
+            ruvi::Column::new("name", "Part").sortable(),
+            ruvi::Column::new("shelf", "Shelf").sortable(),
+        ];
+        let names = ["Bolt", "Nut", "Washer", "Gear", "Axle", "Spring", "Bearing"];
+        let part = |i: u32| Part {
+            number: i + 1,
+            name: format!("{} {}", names[i as usize * 3 % 7], i * 7919 % 10_007),
+            shelf: format!("{}{:02}", ["A", "B", "C", "D"][i as usize % 4], i % 60),
+        };
+        self.parts = (0..10_000).map(part).collect();
+    }
+}
+</rscript>
+
+<template title="Ten thousand rows" height="430">
+    <col class="p-6">
+        <data-table class="h-96" title="All parts" virtual-scroll dense :rows="page.parts" :columns="page.columns" :filter="page.search">
+            <template #top-right><search class="w-48" v-model="page.search" /></template>
+        </data-table>
+    </col>
+</template>

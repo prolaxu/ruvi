@@ -400,19 +400,28 @@ pub fn list<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, inner_w: f32) -> [f3
         cx.slot = i;
     };
     // Hidden items (`v-if`) take no share of a row, and no gap.
-    let mut shown = 0usize;
+    let (mut shown, mut flex, mut fixed) = (0usize, 0usize, 0.0f32);
     for i in 0..if l.row { len } else { 0 } {
         at(cx, i);
-        shown += ((l.width)(v, cx, inner_w) != Some(0.0)) as usize;
+        let w = (l.width)(v, cx, inner_w);
+        shown += (w != Some(0.0)) as usize;
+        flex += w.is_none() as usize;
+        fixed += w.unwrap_or(0.0);
     }
-    let gaps = l.gap * shown.saturating_sub(1) as f32;
-    let share = (inner_w - gaps).max(0.0) / shown.max(1) as f32;
+    let room = (inner_w - l.gap * shown.saturating_sub(1) as f32).max(0.0);
+    // Those without a width share what the others leave.
+    let mixed = flex > 0 && flex < shown;
+    let share = match mixed {
+        true => (room - fixed).max(0.0) / flex as f32,
+        false => room / shown.max(1) as f32,
+    };
+    let of = if mixed { inner_w } else { share };
     let base = cx.take_kids(if l.row || l.reverse { len } else { 0 });
     let (mut x, mut y, mut line_h) = (0.0f32, 0.0f32, 0.0f32);
     for i in 0..len {
         at(cx, i);
         if l.row {
-            let w = (l.width)(v, cx, share).unwrap_or(share);
+            let w = (l.width)(v, cx, of).unwrap_or(share);
             let size = (l.item)(v, cx, w, None);
             cx.shift(l.boxes, l.texts, x, 0.0);
             if w != 0.0 {
@@ -449,7 +458,7 @@ pub fn list<V>(v: &V, cx: &mut Cx, l: &List<V>, len: usize, inner_w: f32) -> [f3
             let to = if l.reverse { all - x - w } else { x };
             if cell.fill && h < line_h && w > 0.0 {
                 // As tall as the line: laid out again in that height.
-                let w = (l.width)(v, cx, share).unwrap_or(share);
+                let w = (l.width)(v, cx, of).unwrap_or(share);
                 (l.item)(v, cx, w, Some(line_h));
                 cx.shift(l.boxes, l.texts, to, 0.0);
             } else {

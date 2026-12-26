@@ -522,7 +522,11 @@ impl<V: View> Engine<V> {
             return node;
         };
         if self.is_off(index) {
-            node.set_disabled();
+            // A row or a head without a click is no control that is off.
+            let part = matches!(aria.role, Some(Role::Row | Role::Cell | Role::ColumnHeader));
+            if !part {
+                node.set_disabled();
+            }
             return node;
         }
         node.add_action(Action::Focus);

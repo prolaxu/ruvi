@@ -373,3 +373,189 @@ fn a_v_for_can_count() {
     let (m, _) = fail(&app(r#"<col><box v-for="n in 3" virtual /></col>"#));
     assert!(m.contains("virtual is for a v-for over a list"), "{m}");
 }
+
+#[test]
+fn rows_in_the_order_of_another_list() {
+    let page = |attrs: &str| {
+        format!(
+            r#"<rscript>
+#[derive(ruvi::Item)] pub struct A {{ pub name: String, pub tint: ruvi::Color }}
+#[derive(ruvi::Store)] pub struct S {{ pub all: Vec<A>, pub order: Vec<usize>, pub field: String }}
+</rscript>
+<template title="t" width="100" height="100"><col><row {attrs}><text>{{{{ a.name }}}}</text></row></col></template>"#
+        )
+    };
+    let c = code(&page(
+        r#"v-for="(a, i) in s.all" v-by="o in s.order" @click="s.field = a.name""#,
+    ));
+    assert!(
+        c.contains("::ruvi::__by(&self.s.all, &self.s.order)"),
+        "{c}"
+    );
+    for (attrs, says) in [
+        (
+            r#"v-by="o in s.order""#,
+            "v-by goes on an element with v-for",
+        ),
+        (r#"v-for="a in s.all" v-by="s.order""#, "v-by is written"),
+        (
+            r#"v-for="a in s.all" v-by="a in s.order""#,
+            "calls its entry 'a'",
+        ),
+        (
+            r#"v-for="a in s.all" v-by="o in s.al""#,
+            "no pub Vec field 'al'",
+        ),
+    ] {
+        let (m, line) = fail(&page(attrs));
+        assert!(m.contains(says), "{attrs}: {m}");
+        assert_eq!(line, 5);
+    }
+}
+
+#[test]
+fn a_field_by_its_name() {
+    let page = |text: &str| {
+        format!(
+            r#"<rscript>
+#[derive(ruvi::Item)] pub struct A {{ pub name: String, pub n: i32, pub tint: ruvi::Color }}
+impl A {{ pub fn twice(&self) -> i32 {{ self.n * 2 }} }}
+#[derive(ruvi::Store)] pub struct S {{ pub all: Vec<A>, pub field: String }}
+</rscript>
+<template title="t" width="100" height="100"><col><text v-for="a in s.all">{{{{ {text} }}}}</text></col></template>"#
+        )
+    };
+    let c = code(&page("cell(a, s.field)"));
+    assert!(c.contains(r#""twice" => ::ruvi::__cell(o.twice())"#), "{c}");
+    assert!(!c.contains(r#""tint" =>"#), "a color is no text");
+    for (text, says) in [
+        ("cell(a.name, 'n')", "write cell(row, 'name')"),
+        ("cell(b, 'n')", "'b' is not the item of a v-for"),
+        ("cell(a, 3)", "write cell(row, 'name')"),
+        ("cell(a)", "write cell(row, 'name')"),
+    ] {
+        let (m, _) = fail(&page(text));
+        assert!(m.contains(says), "{text}: {m}");
+    }
+}
+
+#[test]
+fn work_that_follows_state() {
+    let page = |watch: &str| {
+        format!(
+            r#"<rscript>
+use ruvi::Column;
+#[derive(ruvi::Item)] pub struct A {{ pub n: i32 }}
+#[derive(ruvi::Store)] pub struct S {{ pub all: Vec<A>, pub columns: Vec<Column>, pub more: Vec<ruvi::Column>, pub order: Vec<usize>, pub on: bool }}
+#[derive(ruvi::Store)] pub struct T {{ pub mine: Vec<usize>, pub n: i32 }}
+impl T {{
+    pub fn take<T>(&mut self, rows: &[T], read: impl Fn(&T), c: &[ruvi::Column], own: &[usize], on: bool) {{}}
+    pub fn odd(&mut self, x: Option<usize>) {{}}
+}}
+</rscript>
+<template title="t" width="100" height="100"><col v-watch="{watch}"><text v-for="c in s.columns">{{{{ c.label }}}} {{{{ c.shows }}}}</text></col></template>"#
+        )
+    };
+    let c = code(&page(
+        "t.take(s.all, fields(s.all), s.columns, s.order, !s.on); t.n += 1",
+    ));
+    assert!(c.contains("fn ruvi_watch("), "{c}");
+    code(&page("t.take(s.all, fields(s.all), s.more, s.order, s.on)"));
+    assert!(!code(&page("t.n = 1").replace("v-watch", "@click")).contains("ruvi_watch"));
+    for (watch, says) in [
+        ("t.take(s.all)", "T::take takes 5 values, not 1"),
+        (
+            "t.take(s.on, fields(s.all), s.more, s.order, s.on)",
+            "'s.on' is no list",
+        ),
+        (
+            "t.take(s.all, fields(s.all), s.all, s.order, s.on)",
+            "'s.all' is a list of A, but this needs a Vec<ruvi::Column>",
+        ),
+        (
+            "t.take(s.all, fields(s.all), s.more, t.mine, s.on)",
+            "T::take has 't.mine' already",
+        ),
+        ("t.odd(s.on)", "can take numbers, bools"),
+        ("t.none(s.on)", "no method 'none'"),
+    ] {
+        let (m, _) = fail(&page(watch));
+        assert!(m.contains(says), "{watch}: {m}");
+    }
+    let rows = page("t.n = 1").replace(
+        "<text v-for",
+        "<box v-for=\"a in s.all\" v-watch=\"t.n = 2\" /><text v-for",
+    );
+    let (m, _) = fail(&rows);
+    assert!(m.contains("can't be in the rows of a v-for"), "{m}");
+}
+
+#[test]
+fn sizes_and_places_that_follow_rows() {
+    let page = |of: &str| {
+        format!(
+            r#"<rscript>
+#[derive(ruvi::Item)] pub struct A {{ pub w: f32, pub to: String }}
+#[derive(ruvi::Store)] pub struct S {{ pub all: Vec<A>, pub on: bool }}
+</rscript>
+<template title="t" width="300" height="100"><row><col v-for="a in s.all" {of}><text>x</text></col></row></template>"#
+        )
+    };
+    let c = code(&page(r#":width="a.w || fill""#));
+    assert!(c.contains("else { None }"), "{c}");
+    let c = code(&page(
+        r#":class="{ 'items-end': a.to == 'right', 'justify-center': s.on }""#,
+    ));
+    assert!(
+        c.contains("align: [::ruvi::layout::Align::Start, ::ruvi::layout::Align::Center, ::ruvi::layout::Align::End"),
+        "{c}"
+    );
+    code(&page(r#":justify="s.on ? 'end' : 'between'""#));
+    let (m, _) = fail(&page(r#":align="a.to""#));
+    assert!(m.contains("align picks between start, center"), "{m}");
+    // As wide as there is room for, and no less than that.
+    let c = page("").replace("<row>", r#"<row :width="max(s.on ? 200 : 0, fill)">"#);
+    assert!(code(&c).contains(".max(aw)"));
+}
+
+#[test]
+fn a_list_that_never_shows() {
+    let page = |cond: &str| {
+        format!(
+            r#"<rscript>
+#[derive(ruvi::Item)] pub struct A {{ pub on: bool }}
+#[derive(ruvi::Store)] pub struct S {{ pub all: Vec<A> }}
+</rscript>
+<template title="t" width="300" height="100"><col><text v-for="a in s.all" v-if="{cond}">x</text></col></template>"#
+        )
+    };
+    assert!(code(&page("a.on")).contains("LIST"));
+    assert!(!code(&page("1 == 2")).contains("LIST"));
+}
+
+#[test]
+fn scrolls_with_and_without_a_height() {
+    let page =
+        |of: &str| format!(r#"<template title="t" width="300" height="100">{of}</template>"#);
+    code(&page(
+        r#"<col class="h-screen"><text>a</text><scroll class="flex-1"><text>b</text></scroll></col>"#,
+    ));
+    code(&page(
+        r#"<col><scroll sideways><text>b</text></scroll></col>"#,
+    ));
+    for (no, line) in [
+        (
+            r#"<row class="h-screen"><scroll class="flex-1"><text>b</text></scroll></row>"#,
+            1,
+        ),
+        (r#"<col><scroll><text>b</text></scroll></col>"#, 1),
+    ] {
+        let (m, at) = fail(&page(no));
+        assert!(m.contains("a <scroll> needs a height") && at == line, "{m}");
+    }
+    // What fills goes by the least height of what it is in.
+    let c = page(
+        r#"<row><col class="h-full min-h-10"><box class="absolute inset-y-0 w-1 bg-line" /></col></row>"#,
+    );
+    assert!(code(&c.replace("bg-line", "bg-[#fff]")).contains("fixed_h.is_none()"));
+}

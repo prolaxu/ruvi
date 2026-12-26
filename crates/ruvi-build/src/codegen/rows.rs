@@ -27,6 +27,8 @@ impl Gen {
     /// How deep list `l` is around the current one; `None` for the current
     /// one itself.
     fn depth(&self, l: usize) -> Option<usize> {
+        // An entry of `v-by` is in the row of its item.
+        let l = self.lists[l].twin.unwrap_or(l);
         let cur = self.cur_list.get().unwrap_or(l);
         if cur == l {
             return None;
@@ -102,7 +104,13 @@ impl Gen {
     }
 
     /// List `l` itself, a `Vec` of the state `base`.
+    /// With `v-by`, the items in that order.
     pub(super) fn list_in(&self, l: usize, base: &str, at: At) -> String {
+        self.ordered(l, base, at, self.vec_in(l, base, at))
+    }
+
+    /// The `Vec` that list `l` is, however it is ordered.
+    fn vec_in(&self, l: usize, base: &str, at: At) -> String {
         let def = &self.lists[l];
         match def.parent {
             None => format!("{base}.{}.{}", self.store_at(def.store, at), def.name),
@@ -115,12 +123,33 @@ impl Gen {
         }
     }
 
+    /// The items in `list`, which is list `l`, in the order it has.
+    fn ordered(&self, l: usize, base: &str, at: At, list: String) -> String {
+        match self.lists[l].by {
+            None => list,
+            Some(by) => format!("::ruvi::__by(&{list}, &{})", self.vec_in(by, base, at)),
+        }
+    }
+
+    /// Where the current item of list `l` is in its `Vec`.
+    pub(super) fn place(&self, l: usize, at: At) -> String {
+        let i = self.index(l, at);
+        let base = if at == At::Layout { "v" } else { "self" };
+        match self.lists[l].by {
+            None => i,
+            Some(by) => format!("::ruvi::__at(&{}, {i})", self.vec_in(by, base, at)),
+        }
+    }
+
     /// List `l`, reached through the items already copied out around it.
     pub(super) fn list_by_item(&self, l: usize) -> String {
         let def = &self.lists[l];
         match def.parent {
             None => self.list_in(l, "self", At::Method),
-            Some(p) => format!("{}.{}", self.item(p), def.name),
+            Some(p) => {
+                let list = format!("{}.{}", self.item(p), def.name);
+                self.ordered(l, "self", At::Method, list)
+            }
         }
     }
 
@@ -129,12 +158,19 @@ impl Gen {
     pub(super) fn item_in(&self, l: usize, base: &str, get: &str) -> String {
         let def = &self.lists[l];
         let i = self.index(l, At::Method);
+        let one = |list: String| match (def.by, get) {
+            (Some(by), "get_mut") => {
+                let by = self.vec_in(by, base, At::Method);
+                format!("::ruvi::__by_mut(&mut {list}, &{by}, {i})")
+            }
+            _ => format!("{}.{get}({i})", self.ordered(l, base, At::Method, list)),
+        };
         match def.parent {
-            None => format!("{}.{get}({i})", self.list_in(l, base, At::Method)),
+            None => one(self.vec_in(l, base, At::Method)),
             Some(p) => format!(
-                "{}.and_then(|o| o.{}.{get}({i}))",
+                "{}.and_then(|o| {})",
                 self.item_in(p, base, get),
-                def.name
+                one(format!("o.{}", def.name))
             ),
         }
     }
@@ -162,7 +198,8 @@ impl Gen {
             let _ = write!(out, "let {it} = {}[{i}].clone(); ", self.list_by_item(c));
             names.push(format!("&{it}"));
         }
-        if names.len() > 1 {
+        // With `v-by`, it can be the entry that is used.
+        if names.len() > 1 || self.lists[l].by.is_some() {
             let _ = write!(out, "let _ = ({}); ", names.join(", "));
         }
         out
@@ -196,7 +233,7 @@ impl Gen {
             None => c.store.clone(),
             Some(l) => in_row(&c.store, &self.row_of(l, At::Method)),
         };
-        let mut args: Vec<String> = c.index.iter().map(|&l| self.index(l, At::Method)).collect();
+        let mut args: Vec<String> = c.index.iter().map(|&l| self.place(l, At::Method)).collect();
         for (n, ty) in &c.values {
             args.push(match ty {
                 ValTy::Is(VarType::F32) => format!("ev{n} as _"),
@@ -206,6 +243,8 @@ impl Gen {
                 }
                 ValTy::Item(_) => format!("ev{n}.clone()"),
                 ValTy::ItemRef(_) => format!("&ev{n}"),
+                ValTy::List(e) => format!("&{}", self.code(e, At::Method)),
+                ValTy::Code(code) => code.clone(),
                 _ => format!("ev{n}"),
             });
         }

@@ -1,0 +1,55 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 25)]
+    pub parts: Vec<Part>,
+    pub columns: Vec<ruvi::Column>,
+    /// The numbers of the picked parts, one on each line.
+    pub picked: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Part {
+    pub number: u32,
+    pub name: String,
+    pub stock: u32,
+    pub added: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.columns = vec![
+            ruvi::Column::new("name", "Name").sortable(),
+            ruvi::Column::new("stock", "In stock").right().width(100.0).sortable(),
+            ruvi::Column::new("added", "Added").sortable(),
+        ];
+        let names = ["Bolt", "Nut", "Washer", "Gear", "Axle", "Spring", "Bearing"];
+        let part = |i: usize| Part {
+            number: i as u32 + 100,
+            name: format!("{} M{}", names[i % 7], i % 9 + 2),
+            stock: (i * 131 % 900) as u32,
+            added: format!("2026-{:02}-{:02}", i % 12 + 1, i * 5 % 28 + 1),
+        };
+        self.parts = (0..18).map(part).collect();
+        self.picked = "101\n103".into();
+    }
+
+    pub fn throw_away(&mut self) {
+        let picked = std::mem::take(&mut self.picked);
+        self.parts.retain(|p| !picked.lines().any(|n| n == p.number.to_string()));
+    }
+}
+</rscript>
+
+<template title="Pick rows" height="420">
+    <col class="p-6">
+        <data-table title="Parts" selection="multiple" row-key="number" v-model:selected="page.picked" :rows="page.parts" :columns="page.columns" rows-per-page="5">
+            <template #top-selection="{ count }">
+                <text class="text-lg font-semibold">{{ count }} picked</text>
+                <btn size="sm" color="negative" icon="delete" label="Throw away" @click="page.throw_away" />
+            </template>
+        </data-table>
+    </col>
+</template>

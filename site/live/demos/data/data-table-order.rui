@@ -1,0 +1,45 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 25)]
+    pub parts: Vec<Part>,
+    pub columns: Vec<ruvi::Column>,
+    /// The rows to show, by their places in `parts`: all that are left, the fewest first.
+    pub scarce: Vec<usize>,
+    pub few: bool,
+}
+
+#[derive(ruvi::Item)]
+pub struct Part {
+    pub name: String,
+    pub stock: u32,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.columns = vec![
+            ruvi::Column::new("name", "Part").sortable(),
+            ruvi::Column::new("stock", "In stock").right().sortable(),
+        ];
+        let all = [("Bolt", 40), ("Nut", 0), ("Gear", 12), ("Axle", 3), ("Spring", 260), ("Bearing", 7)];
+        self.parts = all.map(|(name, stock)| Part { name: name.into(), stock }).into();
+        self.pick();
+    }
+
+    pub fn pick(&mut self) {
+        let (parts, few) = (&self.parts, self.few);
+        self.scarce = (0..parts.len()).filter(|&i| !few || parts[i].stock < 20).collect();
+        self.scarce.sort_by_key(|&i| parts[i].stock);
+    }
+}
+</rscript>
+
+<template title="In the store's order" height="390">
+    <col class="p-6">
+        <data-table hide-bottom :rows="page.parts" :columns="page.columns" :order="page.scarce">
+            <template #top-left><toggle v-model="page.few" label="Less than 20" @update:model="page.pick" /></template>
+        </data-table>
+    </col>
+</template>

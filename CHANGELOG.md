@@ -39,6 +39,7 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - **Overlays**: `persistent`, sides and alignment, `maximized` and `seamless` dialogs; menus with Home, End and typed letters; messages with an `action` that wait while you point at them.
 - **Tabs, steps, breadcrumbs, pagination**: vertical, dense and scrolling tabs; page numbers; steps with content, captions and errors.
 - **Tables**: `dense`, `separator`, `wrap-cells`, `loading`, and `min-width`, from which they scroll sideways.
+- New: **data-table**, rows and columns from the store: sorted by a click or a key, filtered, and in pages, or all of 10,000 rows with `virtual-scroll`. The columns are `ruvi::Column`s. Your list is neither copied nor reordered. Rows can be picked, one or many, all of a page, and with Shift a range. With slots for cells, heads, rows, the top, the bottom, no rows and loading.
 - **Lists, trees, timelines, splitters, cards**: icons, `dense`, `disable`, more slots; panes above each other; cards whose parts go below each other on a phone.
 - All of them are tested down to 320 pixels, and with the keyboard and a screen reader's actions.
 
@@ -56,6 +57,11 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - **Named slots, as in Vue**: `<slot name="header">`, `<template #header>`, `v-if="$slots.header"`, and slots that hand values over, `<template #row="{ item }">`.
 - **Props that come from the component around**: `#[ruvi(default = "md", from = "btn-group")]`.
 - **`v-for="n in 5"`** counts from 1.
+- **`v-by`** shows the rows of a list in the order of another, `v-for="p in page.people" v-by="v in page.order"`, and **`cell(row, column.name)`** a field by its name.
+- **`v-watch`** runs an action whenever something it reads has changed, for components that work something out from their props.
+- **`#[ruvi(start)]`** on a prop that the component changes: a fixed value is where it begins.
+- **`ruvi::modifiers()`**: the keys held down while an action runs, like Shift for a click. In tests, `Screen::hold_keys`.
+- **`justify` and `align` can follow state**, also in `:class`, and so can a width that is `fill` for some: `:width="column.width || fill"`.
 - **`replace(text, '/', ' to ')`** and **`clock12('14:30')`** in expressions.
 - **Lists in expressions**: `count(page.todos, 'done')`, `find(page.people, 'id', page.picked, 'name')`, `join(page.people, 'invited', 'name')`.
 - **Props that take any list**: `pub options: Vec<_>`. The component reads a field that a prop names with `o[option_label]`, and `o.caption ?? ''` is for items without one. `Option<Vec<_>>` works too.
@@ -97,6 +103,12 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 
 ### Fixed
 
+- `<scroll class="flex-1">` in a column works, as the docs said, and a `<scroll sideways>` needs no height.
+- The items of a `v-for` side by side share the row by their widths when only some of them have one.
+- An `id` with the name of a method of the component's own store is a clear error.
+- What fills an element with a `min-height` goes by that height.
+- A `v-for` with a `v-if` that is never true costs nothing.
+- Rows, cells and heads that take no clicks aren't "disabled" for screen readers.
 - `<date>` opens at the month it is where the computer is, not at that of UTC.
 - Text in a `<scroll>` inside an `overflow-hidden` box vanished after scrolling.
 - A long `<toolbar>` title shared its room with a `<space/>` next to it.

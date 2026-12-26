@@ -1,4 +1,4 @@
-<!-- Data: a table that sorts, a tree, panes and timelines. -->
+<!-- Data: a table that sorts, one that does it by itself, a tree, panes and timelines. -->
 <import src="ruvi:kit" />
 <rscript src="../stores/people.rs" />
 <rscript src="../stores/files.rs" />
@@ -8,6 +8,19 @@
 pub struct DataPage {
     #[ruvi(default = 40)]
     pub split: f32,
+    #[ruvi(max = 4)]
+    pub columns: Vec<ruvi::Column>,
+    pub search: String,
+}
+
+impl DataPage {
+    pub fn init(&mut self) {
+        self.columns = vec![
+            ruvi::Column::new("name", "Name").sortable(),
+            ruvi::Column::new("role", "Role").sortable(),
+            ruvi::Column::new("score", "Score").right().width(80.0).sortable(),
+        ];
+    }
 }
 </rscript>
 
@@ -25,6 +38,9 @@ pub struct DataPage {
                 <td :label="p.score" align="right" width="80" />
             </tr>
         </markup-table>
+        <data-table title="By itself" :rows="people.all" :columns="columns" :filter="search" selection="multiple" row-key="name" rows-per-page="5">
+            <template #top-right><search class="w-48" v-model="search" /></template>
+        </data-table>
         <card>
             <splitter v-model="split" min="25" max="75">
                 <template #before>

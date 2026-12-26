@@ -1,5 +1,7 @@
 use super::*;
+use ruvi::{Key, ModifiersState, NamedKey};
 
+page!(data_table, "data-table");
 page!(th, "th");
 page!(markup_table, "markup-table");
 page!(tr, "tr");
@@ -242,4 +244,397 @@ fn th() {
     s.press(ruvi::NamedKey::Tab);
     s.press(ruvi::NamedKey::Enter);
     assert_eq!(color(&s, "Name"), th::colors::TEXT, "with the keyboard");
+}
+
+/// The texts in the table with this `id`, line after line, without icons.
+fn lines(s: &Screen<data_table::UiState>, id: &str) -> Vec<Vec<String>> {
+    let r = by_id(s, id)[0].bounds();
+    let all = s.ui().texts().iter();
+    let mut all: Vec<_> = all
+        .filter(|t| r.contains(t.x + 1.0, t.y + 1.0) && !t.text.is_empty())
+        .filter(|t| {
+            !t.text
+                .starts_with(|c: char| ('\u{e000}'..'\u{f8ff}').contains(&c))
+        })
+        .collect();
+    all.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)));
+    let mut out: Vec<(f32, Vec<(f32, String)>)> = Vec::new();
+    for t in all {
+        match out.last_mut().filter(|l| (l.0 - t.y).abs() < 6.0) {
+            Some(l) => l.1.push((t.x, t.text.to_string())),
+            None => out.push((t.y, vec![(t.x, t.text.to_string())])),
+        }
+    }
+    let across = |(_, mut l): (f32, Vec<(f32, String)>)| {
+        l.sort_by(|a, b| a.0.total_cmp(&b.0));
+        l.into_iter().map(|t| t.1).collect()
+    };
+    out.into_iter().map(across).collect()
+}
+
+/// The first texts of the rows of a table, after `skip` lines.
+fn first(s: &Screen<data_table::UiState>, id: &str, skip: usize, n: usize) -> Vec<String> {
+    let lines = lines(s, id).into_iter().skip(skip).take(n);
+    lines.map(|l| l[0].clone()).collect()
+}
+
+/// Clicks the `n`th place that shows `text` in the table with this `id`.
+fn click_in(s: &mut Screen<data_table::UiState>, id: &str, text: &str) {
+    let r = by_id(s, id)[0].bounds();
+    let mut all = s.ui().texts().iter();
+    let t = all.find(|t| t.text == text && r.contains(t.x + 1.0, t.y + 1.0));
+    let t = t.unwrap_or_else(|| panic!("{id} has no {text:?}: {:?}", lines(s, id)));
+    let (x, y) = (t.x + 3.0, t.y + 5.0);
+    s.click_at(x, y);
+}
+
+#[test]
+fn data_table_of_the_store() {
+    let mut s = data_table::screen();
+    let shown = lines(&s, "usual");
+    assert_eq!(shown[0], ["Parts"]);
+    assert_eq!(shown[1], ["No.", "Name", "Price", "Made"], "not New");
+    assert_eq!(shown[2], ["1", "nut 1", "9.25 €", "2026-02-02"]);
+    assert_eq!(shown.len(), 2 + 10 + 1);
+    assert_eq!(shown[12], ["Rows per page", "10", "1-10 of 43"]);
+    // Heads and cells of a column are in line, numbers on their right side.
+    let cell = |text: &str| around(&s, text).rect;
+    for (head, text) in [
+        ("Name", "nut 1"),
+        ("Price", "9.25 €"),
+        ("Made", "2026-02-02"),
+    ] {
+        let (a, b) = (cell(head), cell(text));
+        assert!(near(a[0], b[0]) && near(a[2], b[2]), "{head}: {a:?} {b:?}");
+    }
+    let price = cell("9.25 €");
+    assert!(
+        label(&s, "9.25 €").x > price[0] + price[2] / 3.0,
+        "at the end"
+    );
+    // Another set of columns.
+    s.ui_mut().page.columns[2].hidden = true;
+    s.ui_mut().page.columns[4].hidden = false;
+    s.update();
+    assert_eq!(lines(&s, "usual")[1], ["No.", "Name", "Made", "New"]);
+    // The row that was clicked is told by its place in the store.
+    s.click("Name");
+    let name = lines(&s, "usual")[2][1].clone();
+    s.click(&name);
+    let at = s.ui().page.parts.iter().position(|p| p.name == name);
+    assert_eq!(s.ui().page.said, format!("opened {}", at.unwrap()));
+}
+
+#[test]
+fn data_table_sorts() {
+    let mut s = data_table::screen();
+    let ten = |s: &Screen<_>| first(s, "usual", 2, 3);
+    assert_eq!(ten(&s), ["1", "2", "3"]);
+    click_in(&mut s, "usual", "Price");
+    let prices = |s: &Screen<data_table::UiState>| lines(s, "usual")[2][2].clone();
+    assert_eq!(prices(&s), "0.75 €", "by the number, not by its text");
+    click_in(&mut s, "usual", "Price");
+    assert_eq!(prices(&s), "24.75 €");
+    click_in(&mut s, "usual", "Price");
+    assert_eq!(ten(&s), ["1", "2", "3"], "as in the store again");
+    // Without regard to capitals, and 2 before 10.
+    click_in(&mut s, "usual", "Name");
+    let names: Vec<_> = lines(&s, "usual")[2..12]
+        .iter()
+        .map(|l| l[1].clone())
+        .collect();
+    assert_eq!(names[0], "Axle 2");
+    assert_eq!(names[1], "Axle 7");
+    assert_eq!(names[9], "Bolt 5");
+    // By keyboard, from the head that was clicked to the next.
+    s.press(NamedKey::Tab);
+    s.press(NamedKey::Enter);
+    assert_eq!(prices(&s), "0.75 €");
+    s.press(NamedKey::Space);
+    assert_eq!(prices(&s), "24.75 €");
+    s.press(NamedKey::Space);
+    assert_eq!(ten(&s), ["1", "2", "3"]);
+    // The store keeps its own order.
+    assert!(s.ui().page.parts.windows(2).all(|w| w[0].id < w[1].id));
+    // Where it starts.
+    assert_eq!(first(&s, "many", 1, 1), ["27"]);
+}
+
+#[test]
+fn data_table_sorts_only_up_and_down() {
+    let mut s = data_table::screen();
+    s.ui_mut().page.at = 1.0;
+    s.update();
+    let by = |s: &Screen<data_table::UiState>| (s.ui().page.by.clone(), s.ui().page.down);
+    click_in(&mut s, "bound", "No.");
+    assert_eq!(by(&s), ("id".into(), true), "downwards first");
+    assert_eq!(first(&s, "bound", 1, 2), ["43", "38"]);
+    click_in(&mut s, "bound", "No.");
+    assert_eq!(by(&s), ("id".into(), false));
+    click_in(&mut s, "bound", "No.");
+    assert_eq!(by(&s), ("id".into(), true), "never unsorted");
+    // From outside too.
+    s.ui_mut().page.by = "name".into();
+    s.ui_mut().page.down = false;
+    s.update();
+    assert_eq!(lines(&s, "bound")[1][1], "gear 3");
+}
+
+#[test]
+fn data_table_filters() {
+    let mut s = data_table::screen();
+    click_in(&mut s, "usual", "10");
+    s.press(NamedKey::Escape);
+    s.reader_press("Next page");
+    assert!(s.shows("11-20 of 43"), "{:?}", s.texts());
+    s.ui_mut().page.search = "GEAR".into();
+    s.update();
+    assert!(s.shows("1-9 of 9"), "on the first page: {:?}", s.texts());
+    s.ui_mut().page.search = "24.7".into();
+    s.update();
+    assert_eq!(lines(&s, "usual")[2][2], "24.75 €", "what is shown counts");
+    s.ui_mut().page.search = "zzz".into();
+    s.update();
+    assert!(lines(&s, "usual").contains(&vec!["Nothing found".to_string()]));
+    assert_eq!(lines(&s, "none"), [["No such part"]]);
+    assert!(s.shows("Not one <zzz>"));
+    s.ui_mut().page.search.clear();
+    s.update();
+    assert_eq!(lines(&s, "none"), [["No parts"]]);
+    assert_eq!(
+        lines(&s, "silent").len(),
+        2,
+        "head and bottom: {:?}",
+        lines(&s, "silent")
+    );
+}
+
+#[test]
+fn data_table_pages() {
+    let mut s = data_table::screen();
+    let ids = |s: &Screen<_>| first(s, "usual", 2, 2);
+    s.reader_press("Next page");
+    assert_eq!(ids(&s), ["11", "12"]);
+    s.reader_press("Last page");
+    assert_eq!(ids(&s), ["41", "42"]);
+    assert!(s.shows("41-43 of 43"));
+    assert!(s.read_out().contains("\"Next page\", disabled"));
+    s.reader_press("Previous page");
+    assert_eq!(ids(&s), ["31", "32"]);
+    s.reader_press("First page");
+    assert_eq!(ids(&s), ["1", "2"]);
+    // Rows that go away take the page with them.
+    s.reader_press("Last page");
+    s.ui_mut().page.parts.truncate(15);
+    s.update();
+    assert_eq!(ids(&s), ["11", "12"]);
+    // Another number of rows, by mouse.
+    click_in(&mut s, "usual", "10");
+    s.click("25");
+    assert!(s.shows("1-15 of 15"), "{:?}", s.texts());
+    click_in(&mut s, "usual", "25");
+    s.click("All");
+    assert_eq!(lines(&s, "usual").len(), 2 + 15 + 1);
+}
+
+#[test]
+fn data_table_bound_and_in_the_order_of_the_store() {
+    let mut s = data_table::screen();
+    // Nine rows by the store's order, five on a page, this is the second.
+    assert_eq!(first(&s, "bound", 1, 4), ["18", "13", "8", "3"]);
+    let shown = lines(&s, "bound");
+    assert_eq!(shown[5], ["Parts here", "5", "6-9 of 9"]);
+    s.ui_mut().page.at = 9.0;
+    s.update();
+    assert_eq!(s.ui().page.at, 2.0, "there are two");
+    s.ui_mut().page.many = 0.0;
+    s.update();
+    assert_eq!(s.ui().page.at, 1.0);
+    assert_eq!(first(&s, "bound", 1, 9)[8], "3");
+    s.ui_mut().page.order = vec![4, 2];
+    s.update();
+    assert_eq!(first(&s, "bound", 1, 2), ["5", "3"]);
+}
+
+#[test]
+fn data_table_that_loads() {
+    let mut s = data_table::screen();
+    s.ui_mut().page.busy = true;
+    s.update();
+    assert!(s.read_out().contains("Loading"), "{}", s.read_out());
+    assert!(s.shows("Wait a bit"));
+    let before = first(&s, "bound", 1, 1);
+    click_in(&mut s, "bound", "No.");
+    assert_eq!(first(&s, "bound", 1, 1), before, "no clicks");
+}
+
+#[test]
+fn data_table_slots() {
+    let mut s = data_table::screen();
+    let shown = lines(&s, "slots");
+    assert_eq!(shown[0], ["Left of it", "Add"]);
+    assert_eq!(shown[1], ["<No.>", "<Name>", "<Price>", "<Made>"]);
+    assert_eq!(shown[2], ["1", "0: nut 1", "9.25 €", "2026-02-02"]);
+    assert_eq!(shown[4], ["1 up to 2, 43, page 1 in 22"]);
+    s.click("1: Axle 2");
+    assert_eq!(s.ui().page.said, "opened 1");
+    let shown = lines(&s, "rows");
+    assert_eq!(shown[..3], [["All 43"], ["One head"], ["0 is nut 1"]]);
+    assert_eq!(shown[5], ["Rows per page", "3", "1-3 of 43"]);
+}
+
+#[test]
+fn heads_and_rows_that_take_no_clicks() {
+    let mut s = th::screen();
+    s.click("Off");
+    assert!(!s.ui().page.by_size);
+    s.ui_mut().page.off = false;
+    s.update();
+    s.click("Off");
+    assert!(s.ui().page.by_size);
+    let mut s = tr::screen();
+    s.click("d.txt");
+    assert_eq!(s.ui().page.opened, 0);
+}
+
+#[test]
+fn data_table_for_readers() {
+    let mut s = data_table::screen();
+    let read = s.read_out();
+    for part in [
+        "table \"Parts\"",
+        "table \"Nothing to see\"",
+        "Name",
+        "nut 1",
+        "Rows per page, 10",
+        "Next page",
+    ] {
+        assert!(read.contains(part), "{part}: {read}");
+    }
+    assert!(
+        !read.contains("row, disabled"),
+        "a row without clicks is no control: {read}"
+    );
+    click_in(&mut s, "usual", "Name");
+    assert!(s.read_out().contains("Name, sorted up"), "{}", s.read_out());
+    click_in(&mut s, "usual", "Name");
+    assert!(s.read_out().contains("Name, sorted down"));
+}
+
+#[test]
+fn data_table_on_a_phone() {
+    let mut s = data_table::screen();
+    s.resize(320.0, 3000.0);
+    let table = by_id(&s, "usual")[0].bounds();
+    assert!(table.x + table.w <= 320.0);
+    // All columns keep room to be read; the rest is a swipe away.
+    let made = label(&s, "Made");
+    assert!(made.x > 280.0, "{}", made.x);
+    let r = around(&s, "nut 1");
+    s.point_at(r.rect[0] + 5.0, r.rect[1] + 5.0);
+    s.wheel_sideways(300.0);
+    let made = s.place_of("Made").expect("shown").x;
+    assert!(made < 240.0, "{made}");
+    s.check();
+}
+
+/// Clicks the checkbox left of `text` in the table with this `id`.
+fn check(s: &mut Screen<data_table::UiState>, id: &str, text: &str) {
+    let r = by_id(s, id)[0].bounds();
+    let mut all = s.ui().texts().iter();
+    let t = all.find(|t| t.text == text && r.contains(t.x + 1.0, t.y + 1.0));
+    let y = t.unwrap_or_else(|| panic!("{:?}", lines(s, id))).y + 6.0;
+    s.click_at(r.x + 22.0, y);
+}
+
+#[test]
+fn data_table_picks_rows() {
+    let mut s = data_table::screen();
+    let id = "chosen_ones";
+    let picked = |s: &Screen<data_table::UiState>| s.ui().page.picked.replace('\n', " ");
+    check(&mut s, id, "nut 1");
+    check(&mut s, id, "gear 3");
+    assert_eq!(picked(&s), "1 3");
+    assert_eq!(s.ui().page.said, "1 true", "the row itself isn't clicked");
+    assert!(s.shows("2 selected") && s.shows("2 to go"));
+    let read = s.read_out();
+    assert!(read.contains("checkbox \"Select 1\", checked"), "{read}");
+    check(&mut s, id, "nut 1");
+    assert_eq!(picked(&s), "3");
+    assert_eq!(s.ui().page.said, "1 false");
+    // Kept in another order and on another page.
+    click_in(&mut s, id, "No.");
+    click_in(&mut s, id, "No.");
+    assert_eq!(first(&s, id, 2, 1), ["43"]);
+    assert_eq!(picked(&s), "3");
+    // All on the page, then none of them.
+    check(&mut s, id, "No.");
+    assert_eq!(picked(&s), "3 43 42 41 40");
+    assert_eq!(s.ui().page.said, "4 true");
+    check(&mut s, id, "No.");
+    assert_eq!(picked(&s), "3");
+    // Half of them: a click takes the rest.
+    check(&mut s, id, "42");
+    assert!(s.read_out().contains("partly checked"), "{}", s.read_out());
+    check(&mut s, id, "No.");
+    assert_eq!(picked(&s), "3 42 43 41 40");
+    // From outside.
+    s.ui_mut().page.picked = "41".into();
+    s.update();
+    assert!(s.shows("1 selected"));
+    s.ui_mut().page.picked.clear();
+    s.update();
+    assert!(!s.shows("0 selected"));
+}
+
+#[test]
+fn data_table_picks_a_range() {
+    let mut s = data_table::screen();
+    let id = "chosen_ones";
+    let picked = |s: &Screen<data_table::UiState>| s.ui().page.picked.replace('\n', " ");
+    check(&mut s, id, "4");
+    s.hold_keys(ModifiersState::SHIFT);
+    check(&mut s, id, "2");
+    assert_eq!(picked(&s), "4 2 3");
+    check(&mut s, id, "4");
+    assert_eq!(picked(&s), "", "back to where it began");
+    s.hold_keys(ModifiersState::empty());
+    // By keyboard, upwards. The rows are `clickable`, so each is a stop too.
+    let up = |s: &mut Screen<_>, n: usize| {
+        for _ in 0..n {
+            s.press_with(ModifiersState::SHIFT, Key::Named(NamedKey::Tab));
+        }
+    };
+    up(&mut s, 2);
+    s.press(NamedKey::Space);
+    assert_eq!(picked(&s), "3");
+    up(&mut s, 4);
+    s.press_with(ModifiersState::SHIFT, Key::Named(NamedKey::Space));
+    assert_eq!(picked(&s), "3 1 2");
+}
+
+#[test]
+fn data_table_picks_one() {
+    let mut s = data_table::screen();
+    // It starts with the row whose place is 2, and has no box for all.
+    assert!(
+        s.read_out().contains("checkbox \"Select 3\", checked"),
+        "{}",
+        s.read_out()
+    );
+    check(&mut s, "one", "Axle 2");
+    let read = s.read_out();
+    assert!(read.contains("checkbox \"Select 2\", checked"), "{read}");
+    assert!(!read.contains("checkbox \"Select 3\", checked"), "only one");
+    check(&mut s, "one", "Axle 2");
+    assert!(!s.read_out().contains("checkbox \"Select 2\", checked"));
+}
+
+#[test]
+fn data_table_picks_all_of_many() {
+    let mut s = data_table::screen();
+    check(&mut s, "many", "No.");
+    assert!(s.shows("43 selected"));
+    check(&mut s, "many", "Axle 27");
+    assert!(s.shows("42 selected"));
 }

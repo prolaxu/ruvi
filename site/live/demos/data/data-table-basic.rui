@@ -1,0 +1,53 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 25)]
+    pub parts: Vec<Part>,
+    pub columns: Vec<ruvi::Column>,
+    pub search: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Part {
+    pub name: String,
+    pub stock: u32,
+    pub price: f32,
+    pub added: String,
+}
+
+impl Part {
+    /// How the price is shown; it is sorted by the number.
+    pub fn cost(&self) -> String {
+        format!("{:.2} €", self.price)
+    }
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.columns = vec![
+            ruvi::Column::new("name", "Name").sortable(),
+            ruvi::Column::new("stock", "In stock").right().width(100.0).sortable(),
+            ruvi::Column::new("price", "Price").format("cost").right().width(100.0).sortable(),
+            ruvi::Column::new("added", "Added").sortable(),
+        ];
+        let names = ["Bolt", "Nut", "Washer", "Gear", "Axle", "Spring", "Bearing"];
+        let part = |i: usize| Part {
+            name: format!("{} M{}", names[i % 7], i % 9 + 2),
+            stock: (i * 131 % 900) as u32,
+            price: (i * 47 % 1_300) as f32 / 100.0,
+            added: format!("2026-{:02}-{:02}", i % 12 + 1, i * 5 % 28 + 1),
+        };
+        self.parts = (0..95).map(part).collect();
+    }
+}
+</rscript>
+
+<template title="Sorted, filtered, in pages" height="450">
+    <col class="p-6">
+        <data-table title="Parts" :rows="page.parts" :columns="page.columns" :filter="page.search" rows-per-page="5">
+            <template #top-right><search class="w-56" v-model="page.search" placeholder="Find a part" /></template>
+        </data-table>
+    </col>
+</template>

@@ -33,7 +33,7 @@ pub struct Props {
     <!-- Its border is drawn inside its edge: rows from edge to edge leave a pixel for it. -->
     <col role="table" class="p-1.5 gap-0.5 rounded-xl bg-surface"
          :class="{ 'border border-line': bordered, 'bg-transparent': flat, 'rounded-none': square, 'p-0 gap-px overflow-hidden': separator != 'none', 'p-px': separator != 'none' && bordered }">
-        <scroll v-if="min_width > 0" sideways class="max-h-screen">
+        <scroll v-if="min_width > 0" sideways>
             <col class="gap-0.5" :class="{ 'gap-px': separator != 'none' }" :min-width="min_width"><slot /></col>
         </scroll>
         <slot v-else />

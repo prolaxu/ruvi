@@ -213,6 +213,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     (_, "translate-y") => "translate-y",
                     (_, "scale") => "scale",
                     (_, "gap") => "gap",
+                    (_, "justify") => "justify",
+                    (_, "align") => "align",
                     (_, "gap-x") => "gap-x",
                     (_, "gap-y") => "gap-y",
                     _ => return Err(self.not_dynamic(utils, &k, cond)),
@@ -257,6 +259,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 .unwrap_or_else(|| match key.as_str() {
                     "color" => self.default_text(),
                     "border" | "shadow" => "none".into(),
+                    "justify" | "align" => "start".into(),
                     "radius" => "0".into(),
                     k if k.starts_with("gap") || k.starts_with("padding") => "0".into(),
                     "opacity" | "scale" => "1".into(),
@@ -270,7 +273,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
             // A border is text: a width and a color.
             let value = |v: String| match key.as_str() {
-                "border" | "shadow" => format!("'{v}'"),
+                "border" | "shadow" | "justify" | "align" => format!("'{v}'"),
                 _ => v,
             };
             let mut e = value(base);
@@ -845,6 +848,24 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 VarType::F32,
             )?));
         }
+        if let Some(src) = binding(t).map(str::trim) {
+            let of = |src| self.expr_src(node, "width", src, VarType::F32);
+            if let Some(own) = src.strip_suffix("fill").map(str::trim_end) {
+                if let Some(own) = own.strip_suffix("||") {
+                    return Ok(Width::OrFill(of(own)?));
+                }
+            }
+            // As wide as there is room for, but not less than that.
+            let least = src.strip_prefix("max(").and_then(|s| s.strip_suffix(')'));
+            let least = least.and_then(|s| s.trim_end().strip_suffix("fill"));
+            if let Some(least) = least.and_then(|s| s.trim_end().strip_suffix(',')) {
+                let all = Expr::Ref(Sym::Space(0));
+                return Ok(Width::Expr(Expr::Call(
+                    expr::Func::Max,
+                    vec![of(least)?, all],
+                )));
+            }
+        }
         if binding(t).is_some() {
             return Ok(Width::Expr(self.expr_of(node, "width", t, VarType::F32)?));
         }
@@ -1183,14 +1204,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
     pub(super) fn must_be_fixed(&self, key: &str, src: &str) -> String {
         match self.bound_prop(src) {
             Some((tag, prop)) => fixed_prop(&tag, &prop),
-            None => format!("{key} can't follow state; only width, height, padding, gap, bg, border, shadow, radius, opacity, color, places, v-if and text can"),
+            None => format!("{key} can't follow state; only width, height, padding, gap, justify, align, bg, border, shadow, radius, opacity, color, places, v-if and text can"),
         }
     }
 
     fn not_dynamic(&self, utils: &str, key: &str, cond: &str) -> String {
         match self.bound_prop(cond) {
             Some((tag, prop)) => fixed_prop(&tag, &prop),
-            None => format!("'{utils}' sets {key}, which can't change with state; only padding, gap, bg, border, shadow, radius, opacity and text color can (use v-if for the rest)"),
+            None => format!("'{utils}' sets {key}, which can't change with state; only padding, gap, justify, items, bg, border, shadow, radius, opacity and text color can (use v-if for the rest)"),
         }
     }
 

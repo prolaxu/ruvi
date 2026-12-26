@@ -53,6 +53,11 @@ pub enum ValTy {
     Item(String),
     /// The same for a method that takes a `&Row`.
     ItemRef(String),
+    /// In a `v-watch`, a whole list of a store, for a method that takes a
+    /// `&[Row]`.
+    List(Expr),
+    /// In a `v-watch`, Rust that reads nothing: what reads an item's fields.
+    Code(String),
 }
 
 impl ValTy {
@@ -60,6 +65,8 @@ impl ValTy {
         match self {
             ValTy::Is(t) => t.name(),
             ValTy::Item(name) | ValTy::ItemRef(name) => name,
+            ValTy::List(_) => "list",
+            ValTy::Code(_) => "function",
         }
     }
 }
@@ -168,6 +175,8 @@ pub enum Width {
     Auto,
     /// As wide as the content.
     Fit,
+    /// `:width="w || fill"`: as many pixels, or for 0 like `Auto`.
+    OrFill(Expr),
     Px(f32),
     Percent(f32),
     Expr(Expr),
@@ -367,6 +376,7 @@ impl Node {
             align: Align::Start,
             padding: Edges::NONE,
             bind_gap: None,
+            bind_places: None,
             bind_padding: None,
             box_index: None,
             children: Vec::new(),
@@ -403,6 +413,7 @@ impl Node {
             NodeKind::Container(c) => NodeKind::Container(Container {
                 children: Vec::new(),
                 bind_gap: c.bind_gap.clone(),
+                bind_places: c.bind_places.clone(),
                 bind_padding: c.bind_padding.clone(),
                 tracks: c.tracks.clone(),
                 ..*c
@@ -425,12 +436,19 @@ impl Node {
 }
 
 impl Container {
+    /// The same for a `min-height`, by which `bottom-0` goes too.
+    pub fn uses_least(&self) -> bool {
+        self.uses_height() || self.children.iter().any(|c| c.free.is_some())
+    }
+
     /// Whether a height more than its content's changes where children go.
     pub fn uses_height(&self) -> bool {
         self.cols == 0 && self.children.iter().any(|c| c.height == Height::Fill)
             || self.cols == 0
                 && !self.children.is_empty()
-                && if self.row {
+                && if self.bind_places.is_some() {
+                    true
+                } else if self.row {
                     self.align != Align::Start
                 } else {
                     self.justify != Justify::Start
@@ -489,6 +507,11 @@ pub struct ListDef {
     pub within: Option<usize>,
     /// The same list of the same store, repeated elsewhere: the first one.
     pub same: Option<usize>,
+    /// `v-by="v in shown"`: the list whose entries say which item is in each
+    /// row, itself with `twin`.
+    pub by: Option<usize>,
+    /// The list of that `v-for`, whose rows are the ones of this.
+    pub twin: Option<usize>,
 }
 
 impl Store {
@@ -553,6 +576,8 @@ pub struct Container {
     /// the padding at the top, right, bottom and left.
     pub bind_gap: Option<Box<[Expr; 2]>>,
     pub bind_padding: Option<Box<[Expr; 4]>>,
+    /// `justify` and `align`, if they follow state: which one it is.
+    pub bind_places: Option<Box<[Expr; 2]>>,
     /// The box this container draws, if any.
     pub box_index: Option<usize>,
     pub children: Vec<Node>,
@@ -777,7 +802,7 @@ impl Step {
     /// Whether it reads the clicked row's item.
     pub fn reads_item(&self) -> bool {
         matches!(self, Step::LetItem(_, ItemFrom::Row(_)))
-            || self.uses(|s| matches!(s, Sym::Item { .. }))
+            || self.uses(|s| matches!(s, Sym::Item { .. } | Sym::Row(_)))
     }
 
     /// Whether it changes the clicked row's item.
@@ -1191,6 +1216,8 @@ pub struct Ui {
     pub words: Vec<(String, String)>,
     pub forms: Vec<Form>,
     pub checks: Vec<Check>,
+    /// Every `v-watch`.
+    pub watches: Vec<Action>,
     /// Color tokens in declaration order, exported as `colors::NAME`.
     pub colors: Vec<(String, [f32; 4])>,
     pub stores: Vec<Store>,
@@ -1346,7 +1373,10 @@ impl Ui {
             Sym::Var(i) => out.push(*i),
             Sym::ListLen(l) | Sym::List(l) => out.push(self.list_slot(*l)),
             Sym::Getter(g) => out.extend(self.getters[*g].deps.iter().map(|d| self.dep_slot(*d))),
-            Sym::Item { list, .. } | Sym::Index(list) => out.push(self.list_slot(*list)),
+            Sym::Item { list, .. } | Sym::Row(list) | Sym::Index(list) => {
+                out.push(self.list_slot(*list));
+                out.extend(self.lists[*list].by.map(|by| self.list_slot(by)));
+            }
             Sym::Focused(_) => out.push(self.focus_slot()),
             Sym::Event(_) | Sym::Payload(..) | Sym::PayloadField { .. } | Sym::Space(_) => {}
         });

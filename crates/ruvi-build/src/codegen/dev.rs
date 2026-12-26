@@ -49,6 +49,7 @@ fn describe(from: f32, n: &Node) -> String {
         for (what, bound) in [
             ("padding", c.bind_padding.is_some()),
             ("gap", c.bind_gap.is_some()),
+            ("justify, align", c.bind_places.is_some()),
         ] {
             if bound {
                 limits.push(format!("{what} {BOUND}"));
@@ -60,7 +61,7 @@ fn describe(from: f32, n: &Node) -> String {
         Width::Fit => "fit".into(),
         Width::Px(w) => w.to_string(),
         Width::Percent(p) => format!("{p}%"),
-        Width::Expr(_) | Width::ExprPercent(_) => BOUND.into(),
+        Width::Expr(_) | Width::ExprPercent(_) | Width::OrFill(_) => BOUND.into(),
     };
     let height = match &n.height {
         Height::Auto => "fit".into(),

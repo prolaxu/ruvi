@@ -113,6 +113,8 @@ A file is a list of sections, like a Vue single-file component:
 | `@click="fn"` | `@click="store.action"` | `@click="page.open && page.close"` runs it only while the condition holds. Also `@submit` and `@change` on inputs. Inside `v-for`, `store.action(i)` passes the index. |
 | `v-if` / `v-else-if` / `v-else` | same | A hidden element takes no space and no gap, draws nothing and can't be clicked. |
 | `v-for="(item, i) in list"` | `v-for="(p, i) in store.list"` | The element repeats; siblings' layout applies. `i` is a number in expressions. |
+| computed order, `v-for="p in sorted"` | `v-for="p in store.list" v-by="v in store.order"` | [Rows in another order](reference.md#rows-in-another-order), without copying them. |
+| `watchEffect` in a component | `v-watch="own.work(count)"` | [Runs when what it reads changed](reference.md#work-that-follows-state). |
 | `v-for="n in 5"` | `v-for="n in 5"` | Counts from 1. How far has to be known when the app is built, and is 200 at most; `v-if="n <= store.count"` leaves out the rest. |
 | `v-model="field"` | `v-model="store.field"` | A text field editing a `String` field, or a component's `model` prop. `v-model:title` binds its `title`. In a `v-for`, a field of the item: `v-model="todo.done"`. `v-model.trim` drops the spaces around the text. |
 | `$emit('picked', id)`, `$event` | same | A component's event and its value, declared as `Picked(i32)`. With several, `Moved(i32, i32)`, they are `$event.0` and `$event.1`. |
@@ -159,7 +161,7 @@ Expressions are compiled to Rust and type-checked at build time:
 | Cases | `match state { 'R' \| 'D': $ok, 'Z': $danger, _: $faint }` (the `_` arm is required, and last) |
 | Format | `bytes(n)` → `1.5 KB`, `thousands(n)` → `1,234`, `duration(secs)` → `3h 2m`, `fixed(n, 1)` → `12.3`, `clock12('14:30')` → `2:30 PM` |
 | Numbers | `percent(part, whole)`, `round`, `floor`, `ceil`, `abs`, `min(a, b)`, `max(a, b)`, `clamp(x, lo, hi)`, `snap(x, step, from)` (the nearest step, without float noise: `0.7`, not `0.70000005`) |
-| Lists | `list.len`, `count(list, 'done')`, `find(list, 'id', value, 'name')`, `join(list, 'done', 'name')`, `sum(list, 'price')`: [all about them](reference.md#lists-in-expressions) |
+| Lists | `list.len`, `count(list, 'done')`, `find(list, 'id', value, 'name')`, `join(list, 'done', 'name')`, `sum(list, 'price')`, `cell(row, 'price')`: [all about them](reference.md#lists-in-expressions) |
 | Letters | `letter(text, n)`: the character at place `n`, from 0; `replace(text, '/', ' to ')`; `mask(text)`: a dot for each; `masked(text, 'phone')`: in an [input mask](components/input.md#masks) |
 | Lines | `lines(text)`: how many; `line(text, n)`: one, from 0; `file_name(text)`: the last part of a path, of several with commas |
 | Colors | `$token/20` (a fifth of its opacity), `alpha(color, 0.5)`, `mix(a, b, t)`, `light-dark(#fff, #000)` |
@@ -389,7 +391,7 @@ import confirm-button from "components/confirm-button.rui";
 
 ### The built-in kit
 
-`import { btn, input } from "ruvi:kit";` brings in those two and the kit's theme, and `import "ruvi:kit";` all 83 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component pages](components.md) have them all with their props and examples, and `cargo run -p gallery` shows them.
+`import { btn, input } from "ruvi:kit";` brings in those two and the kit's theme, and `import "ruvi:kit";` all 84 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component pages](components.md) have them all with their props and examples, and `cargo run -p gallery` shows them.
 
 `ruvi:theme` is just the theme, and `ruvi:kit/buttons` one section. Each component is a file like yours, with its props in `<rscript>`, so [its source](../crates/ruvi-build/kit) is also an example to copy.
 
@@ -518,7 +520,7 @@ For long lists add `virtual`, and put the list in a `<scroll>`:
 </scroll>
 ```
 
-`<scroll sideways>` scrolls left and right (the wheel with Shift, or a touchpad). For a table that is wider than its place, put the header and a `<scroll height="fill">` with the rows in one: the header then moves sideways with the rows, and stays when they go up and down. `examples/db-client` has one.
+`<scroll sideways>` scrolls left and right (the wheel with Shift, or a touchpad). It needs no height: without one it is as tall as its content. For a table that is wider than its place, put the header and a `<scroll height="fill">` with the rows in one: the header then moves sideways with the rows, and stays when they go up and down. `examples/db-client` has one.
 
 Only the rows on screen (64 slots) are laid out and drawn, however long the `Vec` is; `max` doesn't apply.
 

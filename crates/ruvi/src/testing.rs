@@ -490,6 +490,12 @@ impl<V: View, A: App<V>> Screen<V, A> {
         self.release_button();
     }
 
+    /// Holds these keys down from now on, for clicks: `s.hold_keys(ModifiersState::SHIFT)`,
+    /// and `s.hold_keys(ModifiersState::empty())` lets them go.
+    pub fn hold_keys(&mut self, modifiers: ModifiersState) {
+        self.engine.modifiers = modifiers;
+    }
+
     /// Taps the first label showing `text` with a finger.
     pub fn tap(&mut self, text: &str) {
         let at = self.scroll_to(text, 0);

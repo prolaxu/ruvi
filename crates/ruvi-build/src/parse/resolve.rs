@@ -46,6 +46,15 @@ impl Resolve for Scope<'_, '_, '_> {
         !l.members.iter().any(|m| m.name == member) && !l.subs.iter().any(|s| s.0 == member)
     }
 
+    fn row(&self, name: &str) -> Result<(Sym, Vec<Member>), String> {
+        match self.cx.row_named(name) {
+            Some((a, RowName::Item)) => {
+                Ok((Sym::Row(a.list), self.cx.lists[a.list].members.clone()))
+            }
+            _ => Err(format!("'{name}' is not the item of a v-for")),
+        }
+    }
+
     fn list(&self, path: &str) -> Result<(Sym, Vec<Member>), String> {
         let cx = self.cx;
         if let Some((head, field)) = path.split_once('.') {
@@ -211,6 +220,7 @@ impl Ctx<'_, '_> {
                 ))
             }
             (ValTy::Item(item) | ValTy::ItemRef(item), _) => item,
+            (ValTy::List(_) | ValTy::Code(_), _) => unreachable!("only a v-watch has these"),
         };
         let members = self.members_of(item);
         let have = || {

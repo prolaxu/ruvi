@@ -50,6 +50,7 @@ impl Gen {
         let (w, _) = spans.next()?.window?;
         let read = |g: &Getter| g.deps.contains(&Dep::List(li));
         let alone = spans.next().is_none()
+            && ui.lists[li].by.is_none()
             && !ui.stores[ui.lists[li].store].whole
             && ui.stores[ui.lists[li].store].rows.is_none()
             && !ui.lists.iter().any(|l| l.same == Some(li))
@@ -323,6 +324,9 @@ impl Gen {
         if ui.stores.iter().any(|s| s.init.is_some()) {
             self.refresh(ui, "s", "        ");
         }
+        if !ui.watches.is_empty() {
+            self.line("        s.ruvi_watch(true);");
+        }
         if let Some(k) = ui.autofocus {
             self.line(format!(
                 "        s.ruvi_focus = ::std::option::Option::Some(({k}, 0));"
@@ -346,6 +350,7 @@ impl Gen {
         }
         self.line("        s");
         self.line("    }");
+        self.watch_fn(ui);
         self.focus_api(ui);
         self.editing_fn(ui);
         self.start(ui);
@@ -404,19 +409,15 @@ impl Gen {
         if !ui.checks.is_empty() {
             self.line("        self.ruvi_checked();");
         }
-        let cmp: Vec<String> = (0..n)
-            .map(|i| {
-                let p = self.slot_place(ui, i);
-                match self.windowed_slot(ui, i) {
-                    Some(w) => format!("::ruvi::__rows_changed(&self.{p}, self.ruvi_win[{w}], &self.ruvi_prev.{p}, self.ruvi_seen[{w}])"),
-                    None => format!("self.{p} != self.ruvi_prev.{p}"),
-                }
-            })
-            .collect();
-        self.line(format!(
-            "        let c: [bool; {n}] = [{}];",
-            cmp.join(", ")
-        ));
+        match ui.watches.is_empty() {
+            true => {
+                let now = self.compared(ui);
+                self.line(format!("        let c: [bool; {n}] = {now};"));
+            }
+            false => self.line(format!(
+                "        let c: [bool; {n}] = self.ruvi_watch(false);"
+            )),
+        }
         self.line("        if !c.contains(&true) {");
         self.line("            return false;");
         self.line("        }");
@@ -484,6 +485,83 @@ impl Gen {
         self.line("}");
     }
 
+    /// Which change slots differ from what is shown, as an array.
+    fn compared(&self, ui: &Ui) -> String {
+        let each: Vec<String> = (0..ui.slot_count())
+            .map(|i| {
+                let p = self.slot_place(ui, i);
+                match self.windowed_slot(ui, i) {
+                    Some(w) => format!("::ruvi::__rows_changed(&self.{p}, self.ruvi_win[{w}], &self.ruvi_prev.{p}, self.ruvi_seen[{w}])"),
+                    None => format!("self.{p} != self.ruvi_prev.{p}"),
+                }
+            })
+            .collect();
+        format!("[{}]", each.join(", "))
+    }
+
+    /// `ruvi_watch`: runs each `v-watch` that reads something that changed,
+    /// or all of them. One can change what another reads, or what a store
+    /// works something out from; so it looks again, but not forever.
+    fn watch_fn(&mut self, ui: &Ui) {
+        if ui.watches.is_empty() {
+            return;
+        }
+        let n = ui.slot_count();
+        let now = self.compared(ui);
+        self.line("    #[allow(unused_variables, unused_parens)]");
+        self.line(format!(
+            "    fn ruvi_watch(&mut self, all: bool) -> [bool; {n}] {{"
+        ));
+        self.line(format!("        let mut c: [bool; {n}] = {now};"));
+        for (k, _) in ui.watches.iter().enumerate() {
+            self.line(format!("        let mut seen{k} = [false; {n}];"));
+        }
+        self.line("        for turn in 0..4 {");
+        self.line("            let mut ran = false;");
+        for (k, a) in ui.watches.iter().enumerate() {
+            let mut deps: Vec<usize> = Vec::new();
+            // What a method called here has worked out is read after it, and
+            // is no reason to call it again.
+            let mut own: Vec<&str> = Vec::new();
+            let own_slot = |d: &usize, own: &[&str]| {
+                let var = ui.vars.get(*d);
+                var.is_some_and(|v| own.contains(&ui.stores[v.store].name.as_str()))
+            };
+            for step in &a.steps {
+                let reads = step.expr().into_iter().flat_map(|e| ui.deps(e));
+                deps.extend(reads.filter(|d| !own_slot(d, &own)));
+                if let Step::Call(c) = step {
+                    own.push(&c.store);
+                    for (_, v) in &c.values {
+                        if let ValTy::List(e) = v {
+                            deps.extend(ui.deps(e));
+                        }
+                    }
+                }
+            }
+            deps.sort_unstable();
+            deps.dedup();
+            let new: Vec<String> = deps
+                .iter()
+                .map(|d| format!("c[{d}] && !seen{k}[{d}]"))
+                .collect();
+            let new = new.iter().map(|n| format!(" || ({n})")).collect::<String>();
+            self.line(format!("            if (all && turn == 0){new} {{"));
+            self.line(format!("                seen{k} = c;"));
+            let run = self.run(a);
+            self.line(format!("                {run}"));
+            self.line(format!("                c = {now};"));
+            self.line("                ran = true;");
+            self.line("            }");
+        }
+        self.line("            if !ran { break; }");
+        self.refresh(ui, "self", "            ");
+        self.line(format!("            c = {now};"));
+        self.line("        }");
+        self.line("        c");
+        self.line("    }");
+    }
+
     /// Lets stores with watchers and computed lists bring those up to date.
     fn refresh(&mut self, ui: &Ui, base: &str, indent: &str) {
         self.refresh_all(ui, base, indent, false);
@@ -533,7 +611,7 @@ impl Gen {
             finds += &format!("let {it} = {from}.get({i})?; let _ = {it}; ");
             keys.push(match key.0.get(k).cloned().flatten() {
                 Some(m) => format!("::ruvi::__key(&{it}{m})"),
-                None => format!("::ruvi::__key(&{i})"),
+                None => format!("::ruvi::__key(&{})", self.place(c, At::Method)),
             });
         }
         self.cur_list.set(around);
@@ -664,6 +742,7 @@ impl Gen {
         for (li, l) in ui.lists.iter().enumerate() {
             // The list itself, plus anything else its item bindings read.
             let mut deps = vec![ui.list_slot(li)];
+            deps.extend(l.by.map(|by| ui.list_slot(by)));
             for sp in self.spans.iter().filter(|sp| sp.list == li) {
                 for b in &ui.boxes[sp.boxes.0..sp.boxes.1] {
                     for e in b.bound() {
@@ -870,7 +949,7 @@ impl Gen {
         let mut out = Vec::new();
         let mut see = |e: &Expr| {
             e.each_sym(&mut |s| {
-                if let crate::expr::Sym::Item { list, .. } = s {
+                if let crate::expr::Sym::Item { list, .. } | crate::expr::Sym::Row(list) = s {
                     out.push(*list);
                 }
             })

@@ -164,6 +164,8 @@ pub(super) const ELEMENT_ATTRS: &[&str] = &[
     "v-show",
     "v-for",
     "virtual",
+    "v-by",
+    "v-watch",
     "no-ripple",
     "no-animation",
 ];
@@ -182,6 +184,9 @@ pub(super) const ARIA_ATTRS: &[&str] = &[
     "aria-invalid",
     "aria-readonly",
 ];
+/// What `justify` and `align` can switch between.
+pub(super) const JUSTIFY: &[&str] = &["start", "center", "end", "between", "around", "evenly"];
+pub(super) const ALIGN: &[&str] = &["start", "center", "end", "baseline"];
 /// `role="..."`, and its `ruvi::Role`.
 pub(super) const ROLES: &[(&str, &str)] = &[
     ("button", "Button"),
@@ -284,6 +289,9 @@ pub(super) const MAX_LISTS: usize = 8;
 /// The most row slots a list inside a list may have in all (outer max
 /// times inner max).
 pub(super) const MAX_NESTED: usize = 4000;
+/// Columns of a `<data-table>`, if the list doesn't say: rows times columns
+/// have to stay below those.
+pub(super) const MAX_COLUMNS: usize = 16;
 /// The same for a list in a virtual list's rows: the cells of a table.
 pub(super) const MAX_CELLS: usize = 8000;
 /// Rows a virtual list keeps: enough to fill a tall window with short rows.

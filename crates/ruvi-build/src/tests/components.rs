@@ -650,3 +650,38 @@ fn an_import_is_shown_as_written() {
     let e = e.map(|_| ()).expect_err("an error").to_string();
     assert!(e.contains("a<b.rui"), "{e}");
 }
+
+#[test]
+fn a_prop_that_only_says_where_it_starts() {
+    let part = |attr: &str| {
+        format!("<rscript>\n#[derive(ruvi::Props)]\npub struct Props {{\n    #[ruvi({attr})]\n    pub page: f32,\n}}\n</rscript><template><box @click=\"page += 1\"><text>{{{{ page }}}}</text></box></template>")
+    };
+    let main =
+        format!("{SYS}<import src=\"part.rui\" /><template><part /><part page=\"5\" /></template>");
+    let c = with_files(&main, &[("app/part.rui", &part("start, default = 1"))]);
+    let c = c.unwrap_or_else(|e| panic!("{e}"));
+    let begins = |file: &str, n: &str| {
+        c.scripts.iter().any(
+            |s| matches!(s, crate::model::Script::Inline { name, code } if name == file && code.contains(n)),
+        )
+    };
+    let scripts = &c.scripts;
+    assert!(begins("own.part.rs", "= 1"), "{scripts:?}");
+    assert!(begins("own.part-2.rs", "= 5"), "{scripts:?}");
+    let e = with_files(&main, &[("app/part.rui", &part("default = 1"))]);
+    let e = e.map(|_| ()).expect_err("nothing takes the change");
+    assert!(e.to_string().contains("changes its prop 'page'"), "{e}");
+}
+
+#[test]
+fn an_id_that_a_component_uses_itself() {
+    let part = "<rscript>\n#[derive(ruvi::Store)] pub struct Own { pub n: i32 }\nimpl Own { pub fn pick(&mut self) { self.n += 1; } }\n</rscript><template><box @click=\"pick\" /></template>";
+    let main = |id: &str| {
+        let main =
+            format!("{SYS}<import src=\"part.rui\" /><template><part id=\"{id}\" /></template>");
+        with_files(&main, &[("app/part.rui", part)]).map(|_| ())
+    };
+    main("other").unwrap_or_else(|e| panic!("{e}"));
+    let e = main("pick").expect_err("two of that name").to_string();
+    assert!(e.contains("has something called 'pick' itself"), "{e}");
+}

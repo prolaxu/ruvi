@@ -1,0 +1,102 @@
+<!-- <data-table>: columns and rows from the store. -->
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Part {
+    pub id: u32,
+    pub name: String,
+    pub price: f32,
+    pub made: String,
+    pub new: bool,
+}
+
+impl Part {
+    pub fn cost(&self) -> String {
+        format!("{:.2} €", self.price)
+    }
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 60)]
+    pub parts: Vec<Part>,
+    #[ruvi(max = 6)]
+    pub columns: Vec<ruvi::Column>,
+    /// The table's own rows, for a table without any and one in an own order.
+    pub none: Vec<Part>,
+    pub order: Vec<usize>,
+    pub search: String,
+    pub said: String,
+    pub busy: bool,
+    pub at: f32,
+    pub many: f32,
+    pub by: String,
+    pub down: bool,
+    pub picked: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let part = |i: u32| Part {
+            id: i,
+            name: format!("{} {i}", ["Bolt", "nut", "Axle", "gear", "Cog"][i as usize % 5]),
+            price: (i * 37 % 100) as f32 / 4.0,
+            made: format!("2026-{:02}-{:02}", i % 12 + 1, i % 28 + 1),
+            new: i % 3 == 1,
+        };
+        self.parts = (1..=43).map(part).collect();
+        self.order = (0..43).rev().step_by(5).collect();
+        (self.at, self.many) = (2.0, 5.0);
+        self.columns = vec![
+            ruvi::Column::new("id", "No.").width(60.0).sortable(),
+            ruvi::Column::new("name", "Name").sortable(),
+            ruvi::Column::new("price", "Price").format("cost").right().width(90.0).sortable(),
+            ruvi::Column::new("made", "Made").sortable(),
+            ruvi::Column::new("new", "New").center().hidden(),
+        ];
+    }
+
+    pub fn moved(&mut self, n: i32, added: bool) {
+        self.said = format!("{n} {added}");
+    }
+
+    pub fn open(&mut self, row: i32) {
+        self.said = format!("opened {row}");
+    }
+}
+</rscript>
+
+<template title="data-table" width="1000" height="3000">
+    <col class="p-4 gap-4">
+        <data-table id="usual" title="Parts" :rows="page.parts" :columns="page.columns" :filter="page.search" clickable @row-click="page.open" />
+        <text>{{ page.said }}</text>
+        <text>page {{ page.at }} of {{ page.many }}, by {{ page.by }} {{ page.down }}</text>
+        <data-table id="bound" :rows="page.parts" :columns="page.columns" :order="page.order" :loading="page.busy" v-model:page="page.at" v-model:rows-per-page="page.many" v-model:sort-by="page.by" v-model:descending="page.down"
+                    rows-per-page-options="5,20,0" rows-per-page-label="Parts here" binary-state-sort column-sort-order="da" separator="cell" wrap-cells min-width="1200" color="#ff0000" :bordered="false" flat square />
+        <data-table id="slots" :rows="page.parts" :columns="page.columns" rows-per-page="2" clickable @row-click="page.open">
+            <template #top-left><text>Left of it</text></template>
+            <template #top-right><btn label="Add" /></template>
+            <template #header-cell="{ column }"><text>&lt;{{ column.label }}></text></template>
+            <template #body-cell="{ row, column, value, index }">
+                <badge v-if="column.name == 'name'" :label="index + ': ' + row.name" />
+                <text v-if="column.name != 'name'">{{ value }}</text>
+            </template>
+            <template #bottom="{ first, last, total, page, pages }"><text>{{ first }} up to {{ last }}, {{ total }}, page {{ page }} in {{ pages }}</text></template>
+        </data-table>
+        <data-table id="rows" hide-pagination :rows="page.parts" :columns="page.columns" rows-per-page="3" :loading="page.busy">
+            <template #top="{ total }"><text>All {{ total }}</text></template>
+            <template #header><text>One head</text></template>
+            <template #body="{ row, index }"><text>{{ index }} is {{ row.name }}</text></template>
+            <template #loading><text>Wait a bit</text></template>
+        </data-table>
+        <data-table id="none" :rows="page.none" :columns="page.columns" hide-header hide-bottom no-data-label="No parts" no-results-label="No such part" :filter="page.search" />
+        <data-table id="silent" aria-label="Nothing to see" :rows="page.none" :columns="page.columns" hide-no-data />
+        <data-table id="own" :rows="page.none" :columns="page.columns" :filter="page.search"><template #no-data="{ filter }"><text>Not one &lt;{{ filter }}></text></template></data-table>
+        <data-table id="chosen_ones" selection="multiple" row-key="id" v-model:selected="page.picked" @selection="page.moved" :filter="page.search" :rows="page.parts" :columns="page.columns" rows-per-page="4" clickable @row-click="page.open">
+            <template #top-selection="{ count }"><text>{{ count }} to go</text></template>
+        </data-table>
+        <data-table id="one" selection="single" selected="2" :rows="page.parts" :columns="page.columns" rows-per-page="4" separator="cell" />
+        <data-table id="many" selection="multiple" class="h-80" virtual-scroll dense :rows="page.parts" :columns="page.columns" sort-by="price" descending />
+    </col>
+</template>

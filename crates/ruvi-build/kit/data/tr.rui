@@ -10,17 +10,19 @@ pub struct Props {
     pub clickable: bool,
     /// Highlighted, like a row that is open or selected.
     pub active: bool,
+    /// Takes no clicks, keys or focus.
+    pub disable: bool,
     /// Less space around it. The table's, if it isn't given.
-    #[ruvi(from = "markup-table")]
+    #[ruvi(from = "data-table markup-table")]
     pub dense: bool,
     /// The lines around it: `horizontal`, `vertical`, `cell` or `none`. The table's, if it isn't given.
-    #[ruvi(from = "markup-table", default = "none")]
+    #[ruvi(from = "data-table markup-table", default = "none")]
     pub separator: String,
 }
 </rscript>
 
 <template>
-    <row role="row" :aria-selected="active" class="px-3 py-2.5 gap-4 items-center rounded-lg"
+    <row role="row" :disabled="disable" :aria-selected="active" class="px-3 py-2.5 gap-4 items-center rounded-lg"
          :class="{ 'py-2': header, 'py-1 gap-3': dense, 'rounded-none': separator != 'none', 'p-0 gap-px': separator == 'vertical' || separator == 'cell', 'hover:bg-wash/4 press:scale-97 ripple transition-160': clickable }"
          :bg="active ? alpha($primary, 0.12) : #00000000">
         <!-- Between it and the row above; the first one's is under the table's border. -->

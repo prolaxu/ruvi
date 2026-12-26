@@ -198,6 +198,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             words: std::mem::take(&mut self.words),
             forms: std::mem::take(&mut self.forms),
             checks: std::mem::take(&mut self.checks),
+            watches: std::mem::take(&mut self.watches),
             colors: self
                 .color_order
                 .iter()
@@ -361,7 +362,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 line: *line,
             })
             .collect();
-        let structs = rust::read(&sources).map_err(|(file, line, col, msg)| {
+        let mut structs = rust::read(&sources).map_err(|(file, line, col, msg)| {
             let mut all = codes.iter().filter(|c| c.1 == file);
             let late = all.find_map(|c| late_import(&c.0, line));
             Error::Schema {
@@ -371,6 +372,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 message: late.unwrap_or(format!("Rust syntax: {msg}")),
             }
         })?;
+        // The columns of a <data-table>, also after a `use ruvi::Column`.
+        let column = rust::column();
+        if !structs.iter().any(|s| s.name == "Column") {
+            structs.push(rust::Struct {
+                name: "Column".into(),
+                ..column.clone()
+            });
+        }
+        structs.push(column);
         self.declared_api(&structs, &local, &inline_files)?;
         // Most components only declare props: nothing is left to compile.
         self.scripts

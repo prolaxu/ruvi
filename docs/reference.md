@@ -29,6 +29,7 @@ Every element also takes `v-if`, `v-else-if`, `v-else` and `v-for`, and with `v-
 | `#[derive(ruvi::Props)] struct Props { ... }` | Its props, one per field. `String` is text, `f32` and other numbers a number, `bool` a flag (default `false`), `ruvi::Color` a color or token, `Todo` or `Vec<Todo>` a list's item or a list. `Option<String>` need not be given: test it with `note.is_some()` or `note.is_none()`. |
 | `#[ruvi(default = "...")]` on a prop | Its default; without one (and not a `bool`), the prop must be given. A prop that the component changes and that isn't given is its own state. |
 | `#[ruvi(from = "btn-group")]` on a prop | When it isn't given, it takes the value of the same prop of the nearest `<btn-group>` around it. Several names, `from = "list table"`: the nearest of any of them. |
+| `#[ruvi(start)]` on a prop | For one that the component changes. `page="3"` is then where it begins, and the component changes it by itself. Without it, a fixed value for such a prop is an error, since nothing would take the change. |
 | `$slots.footer`, `$slots['top-bar']` | Whether that slot was given; `$slots.default` for the children. Known when the app is built: what a `v-if="$slots.footer"` leaves out costs nothing. |
 | `<slot name="row" :item="it" :index="i">` | A slot with values, for the use to take: `<template #row="{ item, index }">`. |
 | `$emit('change')` | In a component whose root is a `v-model` box: runs the use's `@change`, for text that a button changed. |
@@ -55,7 +56,7 @@ These go on `row`, `col` and `box`, or in a `<class>`. Attributes on the element
 
 | Attribute | Values |
 | --- | --- |
-| `width` | `fill` (default: the available width; flexible in a row), `fit` (as wide as the content, but no wider than there is room for if it can wrap), a number, `50%`, or bound: `:width="x"`, `:width="x + '%'"`. |
+| `width` | `fill` (default: the available width; flexible in a row), `fit` (as wide as the content, but no wider than there is room for if it can wrap), a number, `50%`, or bound: `:width="x"`, `:width="x + '%'"`. `:width="x \|\| fill"` is `fill` while `x` is 0, and `:width="max(x, fill)"` is never less than `x`: for what is in a `<scroll sideways>`. |
 | `min-width`, `max-width` | Numbers. In a wrapping row, `min-width` is where the element wraps; it never pushes content past the window edge. |
 | `height` | Default: the content height. Also a number, `:height="x"`, `fill`: a share of the parent's leftover height, and at least the content (a `<scroll>` takes just its share), or `screen`: as tall as the window. |
 | `left`, `top` | Takes the element out of the flow and puts it there, from where the content of its parent starts: a number, `50%`, or bound. It takes no room, is as wide as its content unless it has a `width`, and covers what comes before it. A percentage of the height needs a parent with a `height`. As classes, `left-4` and `top-[30]`. |
@@ -69,8 +70,8 @@ These go on `row`, `col` and `box`, or in a `<class>`. Attributes on the element
 | `child-radius` | The corner radius of its children, over their own: `*:rounded-none`. |
 | `padding`, `margin` | 1–4 numbers, as in CSS. The padding can follow state: `:padding="n"`, or a text to pick, `:padding="small ? '4 8' : '12 16'"`; so can one side, `:padding-left="depth * 16"`. |
 | `gap` | Space between children, or `gap-x` and `gap-y`. Bound: `:gap="small ? 4 : 12"`, but not around the rows of a `v-for`. |
-| `justify` | Main axis: `start`, `center`, `end`, `between`, `around`, `evenly`. |
-| `align` | Cross axis: `start`, `center`, `end`, `stretch`, `baseline`. |
+| `justify` | Main axis: `start`, `center`, `end`, `between`, `around`, `evenly`. Can follow state by picking: `:justify="page.last ? 'end' : 'start'"`. |
+| `align` | Cross axis: `start`, `center`, `end`, `stretch`, `baseline`. Can follow state like `justify`, but for `stretch`. |
 | `wrap` | `true` on a `<row>`. |
 
 For the grid, order, automatic margins and the rest, use [classes](layout-grid.md#all-classes).
@@ -216,8 +217,29 @@ The [guide](guide.md#screen-readers) has an example.
 | `find(page.people, 'id', page.picked, 'name')` | The `name` of the first whose `id` is that; empty if there is none. |
 | `join(page.people, 'invited', 'name')` | The names of those that are invited, with commas. Without `'invited'`, of all. |
 | `sum(page.items, 'price')` | A number field of all of them, added up. |
+| `cell(row, column.name)` | In a `v-for`, the field of the row with that name, as text; empty if it has none. The name can follow state, so a table can have its columns in the store. |
 
 In a component that takes any list, `pub options: Vec<_>`, a prop can name a field: `o[option_label]` is the field of `o` that `option_label` says. `o.caption ?? ''` is `''` if the items have no `caption`. Both are settled when the app is built, so the name can't follow state.
+
+### Rows in another order
+
+`v-by` shows the rows of one list in the order of another, a `Vec<usize>` with their places in it. Rows that aren't in it aren't shown. Nothing is copied, and the list stays as it is:
+
+```html
+<row v-for="(p, i) in page.people" v-by="v in page.order"><text>{{ p.name }}</text></row>
+```
+
+`i` is the place in `page.people`, not on the screen. `virtual` goes with it.
+
+### Work that follows state
+
+`v-watch` runs an action at the start, and again whenever something it reads has changed, before that is shown. It is for components with a store of their own that work something out from their props:
+
+```html
+<col v-watch="own.arrange(rows, fields(rows), filter)">
+```
+
+It is the only place where a method can take whole lists, as `&[Todo]`, or as `&[T]` for any list. `fields(rows)` is a function that reads a field of a row by its name, `slots(rows)` how many of its rows can be on screen without `virtual`. The method can't take a list of its own store; it has that as `self`. `<data-table>` is made with both.
 
 ## Text
 

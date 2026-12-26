@@ -23,14 +23,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Some((id, name)) => (Some(id), name),
             None => (None, name),
         };
-        let is = |a: &Alias| match () {
-            _ if a.item == name => Some(RowName::Item),
-            _ if a.index.as_deref() == Some(name) => Some(RowName::Index),
-            _ => None,
-        };
         let find = |here: &dyn Fn(&Alias) -> bool| {
             let mut around = self.rows_around().filter(|a| here(a));
-            around.find_map(|a| Some((a, is(a)?)))
+            around.find_map(|a| match a.by.as_deref() {
+                _ if a.item == name => Some((a, RowName::Item)),
+                _ if a.index.as_deref() == Some(name) => Some((a, RowName::Index)),
+                Some(by) if by.item == name => Some((by, RowName::Item)),
+                _ => None,
+            })
         };
         match id {
             Some(id) => find(&|a| a.id == id),
@@ -112,7 +112,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
     pub(super) fn store_list(&self, s: usize, name: &str) -> Option<usize> {
         // The first is the store's own; the others repeat it elsewhere.
         let mut lists = self.lists.iter();
-        lists.position(|l| l.parent.is_none() && l.store == s && l.name == name)
+        lists.position(|l| l.parent.is_none() && l.same.is_none() && l.store == s && l.name == name)
     }
 
     /// How many rows list `l` has in all, in the rows of those around it.
@@ -124,12 +124,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// List `l`, as one repeated in the rows this is in.
     fn list_here(&mut self, l: usize) -> usize {
         let within = self.alias.as_ref().map(|a| a.list);
-        if self.lists[l].within == within {
+        if self.lists[l].within == within && self.lists[l].by.is_none() {
             return l;
         }
         let first = self.lists[l].same.unwrap_or(l);
         let mut lists = self.lists.iter();
-        if let Some(k) = lists.position(|x| x.same == Some(first) && x.within == within) {
+        let same = |x: &ListDef| x.same == Some(first) && x.within == within;
+        if let Some(k) = lists.position(|x| same(x) && x.by.is_none() && x.twin.is_none()) {
             return k;
         }
         self.lists.push(ListDef {
@@ -180,6 +181,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             parent: Some(outer),
             within: Some(outer),
             same: None,
+            by: None,
+            twin: None,
         });
         Ok(self.lists.len() - 1)
     }
@@ -309,6 +312,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
             return Err(bad());
         }
         let list = self.list_at(node, path.trim())?;
+        let by = self.by(node, list)?;
+        let list = by.as_ref().map_or(list, |(_, list, _)| *list);
+        if by
+            .as_ref()
+            .is_some_and(|b| b.0 == item || Some(&b.0) == index.as_ref())
+        {
+            return Err(self.err(
+                node,
+                format!("v-by calls its entry '{item}', as v-for does its item; pick another"),
+            ));
+        }
         if index.as_ref() == Some(&item) {
             return Err(self.err(
                 node,
@@ -341,7 +355,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let mut hidden = props(self);
         let kept: Vec<_> = names.iter().map(|n| hidden.remove_entry(n)).collect();
         self.set_props(hidden);
-        let r = self.rows(node, clip, flow, list, item, index);
+        let r = self.rows(node, clip, flow, list, item, index, by);
         let mut back = props(self);
         back.extend(kept.into_iter().flatten());
         self.set_props(back);
@@ -357,7 +371,36 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
     }
 
+    /// `v-by="v in shown"` on a `v-for` over `list`: the name, the list in
+    /// that order, and the one with the order.
+    fn by(&mut self, node: XNode, list: usize) -> Result<Option<(String, usize, usize)>, Error> {
+        let Some(src) = self.raw(node, "v-by") else {
+            return Ok(None);
+        };
+        let Some((name, path)) = src.split_once(" in ") else {
+            return Err(self.err(node, format!("v-by is written \"v in shown\", with a list that says which item is in each row, not '{src}'")));
+        };
+        let name = name.trim().to_string();
+        self.check_rust_name(node, &name, "v-by name")?;
+        let order = self.list_at(node, path.trim())?;
+        let same = |l: &ListDef, k: usize| Some(l.same.unwrap_or(k));
+        let ordered = ListDef {
+            same: same(&self.lists[list], list),
+            by: Some(self.lists.len() + 1),
+            ..self.lists[list].clone()
+        };
+        let twin = ListDef {
+            same: same(&self.lists[order], order),
+            twin: Some(self.lists.len()),
+            ..self.lists[order].clone()
+        };
+        self.lists.extend([ordered, twin]);
+        let n = self.lists.len();
+        Ok(Some((name, n - 2, n - 1)))
+    }
+
     /// The rows of `list` on the element `node`, each called `item`.
+    #[allow(clippy::too_many_arguments)]
     fn rows(
         &mut self,
         node: XNode<'a, 'input>,
@@ -366,6 +409,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         list: usize,
         item: String,
         index: Option<String>,
+        by: Option<(String, usize, usize)>,
     ) -> Result<Node, Error> {
         let path = self.raw(node, "v-for").unwrap_or_default();
         let path = path.rsplit([' ']).next().unwrap_or_default();
@@ -411,13 +455,26 @@ impl<'a, 'input> Ctx<'a, 'input> {
         self.outer.extend(self.alias.take());
         self.used += 1;
         let id = self.used;
+        let frame = self.frame_id();
+        let by = by.map(|(item, _, list)| {
+            Box::new(Alias {
+                item,
+                index: None,
+                list,
+                key: None,
+                frame,
+                id,
+                by: None,
+            })
+        });
         self.alias = Some(Alias {
             item,
             index,
             list,
             key,
-            frame: self.frame_id(),
+            frame,
             id,
+            by,
         });
         let outer_for = self.for_node.replace(node);
         let around = self.in_virtual;

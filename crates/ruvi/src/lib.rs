@@ -32,6 +32,9 @@
 //! ruvi::main!("app");
 //! ```
 
+// What the derives write says `::ruvi`, also here.
+extern crate self as ruvi;
+
 mod app;
 mod aria;
 mod asks;
@@ -52,6 +55,7 @@ mod meta;
 mod render;
 mod rows;
 pub mod rules;
+mod table;
 pub mod testing;
 pub mod theme;
 mod util;
@@ -67,6 +71,7 @@ pub use app::{launch, run, App, Click, Control, Drag, Effects, Event, Notice, Vi
 pub use aria::{Aria, AriaMeta, Role};
 #[doc(hidden)]
 pub use asks::__focus_box;
+pub use asks::modifiers;
 pub use asks::{
     close, copy, exit, focus, focus_all, open_window, preload, reset, reset_validation, reveal,
     scroll_around, scroll_to, submit, validate, FormAsk, Opened,
@@ -100,6 +105,12 @@ pub use rows::Rows;
 /// `#[derive(ruvi::Store)]`: a struct of state that `.rui` files show. See
 /// the crate docs; `#[derive(ruvi::Item)]` is for the items of its lists.
 pub use ruvi_macros::{Emits, Item, Props, Store};
+pub use table::Column;
+#[doc(hidden)]
+pub use table::{
+    arrange as __arrange, at as __at, by as __by, by_mut as __by_mut, cell as __cell, At as __At,
+    Cell as __Cell, Wanted as __Wanted,
+};
 pub use util::{clip, preview, Items, Query};
 #[doc(hidden)]
 pub use util::{cut as __cut, report};

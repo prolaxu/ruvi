@@ -232,6 +232,7 @@ impl<V: View> Engine<V> {
         handler: &mut dyn FnMut(&mut V, Event<'_>, &mut Control),
     ) -> Control {
         let mut control = Control::default();
+        crate::asks::hold(self.modifiers);
         if let Event::Click { target, item, x, y } = event {
             self.clicked = (x, y);
             self.view.action(target.unwrap_or(""), item);

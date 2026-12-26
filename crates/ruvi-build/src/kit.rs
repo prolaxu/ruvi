@@ -94,6 +94,7 @@ const MODULES: &[(&str, &str)] = modules![
     "kit/navigation/steps",
     "kit/navigation/step",
     "kit/data",
+    "kit/data/data-table",
     "kit/data/markup-table",
     "kit/data/tr",
     "kit/data/td",

@@ -1,8 +1,8 @@
 //! What a store can ask of the window it is in, and of the app.
 
-use crate::{App, Files, View, WindowConfig};
+use crate::{App, Files, ModifiersState, View, WindowConfig};
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
 
@@ -32,6 +32,18 @@ pub(crate) type Reveal = (String, f32, f32);
 
 thread_local! {
     static ASKS: RefCell<Asks> = RefCell::default();
+    static HELD: Cell<ModifiersState> = const { Cell::new(ModifiersState::empty()) };
+}
+
+/// The keys held down while the action that runs was started, like Shift for
+/// a click that picks all rows up to this one:
+/// `if ruvi::modifiers().shift_key() { ... }`.
+pub fn modifiers() -> ModifiersState {
+    HELD.get()
+}
+
+pub(crate) fn hold(keys: ModifiersState) {
+    HELD.set(keys);
 }
 
 /// Puts `text` on the clipboard. Call it in an action, on the UI's thread.

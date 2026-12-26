@@ -40,6 +40,8 @@ pub enum Sym {
         access: Access,
         call: bool,
     },
+    /// The item of list `l` itself, for `cell`.
+    Row(usize),
     /// The index of the row of list `l`, from `v-for="(item, i) in list"`.
     Index(usize),
     /// `focused` inside an `input` box: whether input `k` has the keyboard.
@@ -149,6 +151,8 @@ pub enum Func {
     FileName,
     /// `sum(list, 'price')`: of a number field.
     Sum,
+    /// `cell(row, 'name')`, with the arms of a `match` as the last.
+    Cell,
     /// `initials(name)`: `Ada Lovelace` -> `AL`.
     Initials,
     /// `letter(text, n)`: the letter with that place, from 0; none is ''.
@@ -216,8 +220,21 @@ const FUNCS: &[(&str, &[VarType], VarType)] = {
         ("find", &[], String),
         ("join", &[], String),
         ("sum", &[], F32),
+        ("cell", &[], String),
     ]
 };
+
+/// The arms of a `match` on the name of a field: what the item `o` has there,
+/// with `after` behind it.
+pub fn cells(members: &[Member], after: &str) -> String {
+    let shown = members.iter().filter(|m| m.ty != VarType::Color);
+    shown
+        .map(|m| match m.call {
+            true => format!("{0:?} => ::ruvi::__cell(o.{0}()){after}, ", m.name),
+            false => format!("{0:?} => ::ruvi::__cell(&o.{0}){after}, ", m.name),
+        })
+        .collect()
+}
 
 /// The function names, for messages and editors.
 pub fn func_names() -> impl Iterator<Item = &'static str> {
@@ -244,6 +261,8 @@ pub trait Resolve {
     fn path(&self, path: &str) -> Result<(Sym, VarType), String>;
     /// The list that `path` names, and what its items have.
     fn list(&self, path: &str) -> Result<(Sym, Vec<Member>), String>;
+    /// The item that `name` is in a `v-for`, and what it has.
+    fn row(&self, name: &str) -> Result<(Sym, Vec<Member>), String>;
     /// Whether `path` is of an item, which doesn't have that.
     fn lacks(&self, path: &str) -> bool;
     /// Where the colors go that are made of tokens.
@@ -865,6 +884,43 @@ impl Parser<'_> {
         })
     }
 
+    /// `cell(row, 'name')`, after the '(': the text of the field that is only
+    /// known when the app runs, or nothing if the row has no such field.
+    fn cell(&mut self) -> Result<Typed, String> {
+        self.ws();
+        // As it is put in for a slot's value.
+        let around = self.eat("(");
+        let from = self.i;
+        if self.src[self.i..].starts_with(ROW) {
+            self.i += ROW.len_utf8();
+        }
+        while let Some(b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_') = self.s.get(self.i) {
+            self.i += 1;
+        }
+        let (row, members) = self.r.row(&self.src[from..self.i])?;
+        if around && !self.eat(")") {
+            return self.err("expected ')' in cell(...)");
+        }
+        let name = match self.eat(",") {
+            true => Some(self.ternary()?),
+            false => None,
+        };
+        match name {
+            Some((name, VarType::String)) if self.eat(")") => Ok((
+                Expr::Call(
+                    Func::Cell,
+                    vec![
+                        Expr::Ref(row),
+                        name,
+                        Expr::Str(cells(&members, ".to_string()")),
+                    ],
+                ),
+                VarType::String,
+            )),
+            _ => self.err("write cell(row, 'name'): the item of a v-for and the name of its field"),
+        }
+    }
+
     /// `name(args)`, with the '(' next.
     fn call(&mut self, name: &str) -> Result<Typed, String> {
         let Some(&(_, params, ret)) = FUNCS.iter().find(|f| f.0 == name) else {
@@ -888,6 +944,9 @@ impl Parser<'_> {
                 (Ok(e), true) => self.unused(&format!("{name}()"), e.1).map(|_| e),
                 (found, false) => found,
             };
+        }
+        if name == "cell" {
+            return self.cell();
         }
         let mut args = Vec::new();
         if !self.eat(")") {
@@ -1374,6 +1433,16 @@ impl Expr {
                     ),
                 }
             }
+            Expr::Call(Func::Cell, args) => {
+                let [row, name, Expr::Str(cells)] = &args[..] else {
+                    unreachable!("made by `cell`");
+                };
+                format!(
+                    "{OWNED}({{ let o = &{}; match &*{} {{ {cells}_ => ::std::string::String::new() }} }})",
+                    row.rust(sym),
+                    name.rust(sym)
+                )
+            }
             Expr::Call(func, args) => {
                 let a: Vec<String> = args.iter().map(|a| a.rust(sym)).collect();
                 match func {
@@ -1431,7 +1500,7 @@ impl Expr {
                             values.join(", ")
                         )
                     }
-                    Func::Count | Func::Find | Func::Join | Func::Sum => unreachable!("written above"),
+                    Func::Count | Func::Find | Func::Join | Func::Sum | Func::Cell => unreachable!("written above"),
                     Func::Part => format!(
                         "{OWNED}(({}).split('|').nth(({}) as usize).map(String::from).unwrap_or_default())",
                         a[0], a[1]

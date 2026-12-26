@@ -48,6 +48,9 @@ pub struct Field {
     /// `#[ruvi(from = "list table")]` on a prop: the components around that
     /// it takes its value from when it isn't given.
     pub from: Vec<String>,
+    /// `#[ruvi(start)]` on a prop that the component changes: a fixed value
+    /// is what it starts with, and then it is the component's own.
+    pub start: bool,
     /// Its line in the file.
     pub line: usize,
     /// A `computed` list, worked out again after every change; see `setup`.
@@ -215,17 +218,20 @@ fn read_struct(st: &syn::ItemStruct, s: &Source) -> Struct {
             let mut max = None;
             let mut default = None;
             let mut from = Vec::new();
+            let mut start = false;
             let mut wrong = None;
             for a in f.attrs.iter().filter(|a| a.path().is_ident("ruvi")) {
                 let r = a.parse_nested_meta(|m| {
                     if kind == Kind::Props
-                        && !["default", "from"].iter().any(|k| m.path.is_ident(k))
+                        && !["default", "from", "start"].iter().any(|k| m.path.is_ident(k))
                     {
                         return Err(m.error(
-                            "a prop takes #[ruvi(default = ...)] and #[ruvi(from = \"...\")]",
+                            "a prop takes #[ruvi(default = ...)], #[ruvi(from = \"...\")] and #[ruvi(start)]",
                         ));
                     }
-                    if m.path.is_ident("max") {
+                    if m.path.is_ident("start") {
+                        start = true;
+                    } else if m.path.is_ident("max") {
                         let v: syn::LitInt = m.value()?.parse()?;
                         max = v.base10_parse().ok();
                     } else if m.input.peek(syn::Token![=]) {
@@ -255,6 +261,7 @@ fn read_struct(st: &syn::ItemStruct, s: &Source) -> Struct {
                 from,
                 wrong,
                 line: s.line + f.ident.as_ref().map_or(1, |i| i.span().start().line) - 1,
+                start,
                 computed: f.attrs.iter().any(is_computed),
             });
         }
@@ -339,11 +346,18 @@ fn read_emits(en: &syn::ItemEnum, s: &Source) -> Struct {
 fn read_method(f: &syn::ImplItemFn) -> Method {
     let mut mutable = None;
     let mut args = Vec::new();
+    // `T` of `fn show<T>(&mut self, rows: &[T])` is no struct of that name.
+    let any = |t: RustTy| match t {
+        RustTy::List(n) if f.sig.generics.type_params().any(|p| p.ident == n) => {
+            RustTy::List("_".into())
+        }
+        t => t,
+    };
     for a in &f.sig.inputs {
         match a {
             FnArg::Receiver(r) if r.reference.is_some() => mutable = Some(r.mutability.is_some()),
             FnArg::Receiver(_) => mutable = Some(true),
-            FnArg::Typed(t) => args.push(classify(&t.ty)),
+            FnArg::Typed(t) => args.push(any(classify(&t.ty))),
         }
     }
     let ret = match &f.sig.output {
@@ -413,6 +427,36 @@ fn last(p: &syn::TypePath) -> Option<(String, Vec<&Type>)> {
     Some((seg.ident.to_string(), args))
 }
 
+/// `ruvi::Column`, which an app's own `Column` isn't.
+pub const COLUMN: &str = "ruvi::Column";
+
+/// The name of the struct that a list's items are.
+fn item(p: &syn::TypePath) -> Option<String> {
+    let mut all = p.path.segments.iter().rev().map(|s| s.ident.to_string());
+    let name = all.next()?;
+    Some(
+        match name == "Column" && all.next().as_deref() == Some("ruvi") {
+            true => COLUMN.into(),
+            false => name,
+        },
+    )
+}
+
+/// What `.rui` files can read of a `ruvi::Column`.
+pub fn column() -> Struct {
+    const CODE: &str = "#[derive(ruvi::Item)] pub struct Column { pub name: String, pub label: String, pub field: String, pub format: String, pub align: String, pub width: f32, pub sortable: bool, pub hidden: bool } impl Column { pub fn shows(&self) -> &str { &self.name } }";
+    let source = Source {
+        code: CODE,
+        file: "ruvi::Column",
+        line: 1,
+    };
+    let st = read(&[source]).ok().and_then(|all| all.into_iter().next());
+    Struct {
+        name: COLUMN.into(),
+        ..st.expect("it is Rust")
+    }
+}
+
 /// `#[doc = "ruvi: computed"]`, which `setup` puts on such a field.
 fn is_computed(a: &syn::Attribute) -> bool {
     let syn::Meta::NameValue(m) = &a.meta else {
@@ -433,7 +477,13 @@ pub fn classify(ty: &Type) -> RustTy {
                 RustTy::Text { owned: false }
             }
             RustTy::Named(n) => RustTy::Ref(n),
-            _ => RustTy::Other,
+            _ => match &*r.elem {
+                Type::Slice(s) => match &*s.elem {
+                    Type::Path(p) => item(p).map_or(RustTy::Other, RustTy::List),
+                    _ => RustTy::Other,
+                },
+                _ => RustTy::Other,
+            },
         },
         Type::Array(a) => {
             let four = matches!(&a.len, syn::Expr::Lit(l) if matches!(&l.lit, syn::Lit::Int(n) if n.base10_digits() == "4"));
@@ -457,9 +507,7 @@ pub fn classify(ty: &Type) -> RustTy {
                 ("Color", _) => RustTy::Color,
                 // A prop that takes any list: its component names the fields.
                 ("Vec", [Type::Infer(_)]) => RustTy::List("_".into()),
-                ("Vec", [Type::Path(ip)]) => {
-                    last(ip).map_or(RustTy::Other, |(n, _)| RustTy::List(n))
-                }
+                ("Vec", [Type::Path(ip)]) => item(ip).map_or(RustTy::Other, RustTy::List),
                 ("Option", [t]) => RustTy::Option(Box::new(classify(t))),
                 (n, []) if n != "str" => RustTy::Named(n.to_string()),
                 _ => RustTy::Other,

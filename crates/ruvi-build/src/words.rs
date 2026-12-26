@@ -105,6 +105,17 @@ pub const WORDS: &[(&str, usize)] = &[
     ("file_unreadable", 1),
     ("one_file", 0),
     ("max_files", 1),
+    ("rows_per_page", 0),
+    ("all_rows", 0),
+    ("rows_of", 3),
+    ("rows", 1),
+    ("no_data", 0),
+    ("no_results", 0),
+    ("sorted_up", 0),
+    ("sorted_down", 0),
+    ("select_row", 1),
+    ("select_all", 0),
+    ("rows_picked", 1),
 ];
 
 #[cfg(test)]

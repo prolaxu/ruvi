@@ -28,6 +28,8 @@ pub(super) struct ComponentDef<'a, 'input> {
     /// `#[ruvi(from = "table")]`: the components around whose prop of the
     /// same name each of these takes when it isn't given.
     pub(super) from: HashMap<String, Vec<String>>,
+    /// The props with `#[ruvi(start)]`.
+    pub(super) starts: HashSet<String>,
 }
 
 /// A component's `#[derive(ruvi::Props)]` fields and `#[derive(ruvi::Emits)]`
@@ -136,6 +138,8 @@ pub(super) struct Alias {
     pub(super) frame: usize,
     /// Unlike every other `v-for`'s; see `row_mark`.
     pub(super) id: usize,
+    /// `v-by="v in shown"`: `v`, which is in the same row.
+    pub(super) by: Option<Box<Alias>>,
 }
 
 /// How the parent lays out its children, which a `v-for` list follows.
@@ -298,6 +302,7 @@ pub(super) struct Layout {
     pub(super) padding: Edges,
     pub(super) bind_gap: Option<Box<[Expr; 2]>>,
     pub(super) bind_padding: Option<Box<[Expr; 4]>>,
+    pub(super) bind_places: Option<Box<[Expr; 2]>>,
     pub(super) margin: Edges,
     pub(super) width: Width,
     pub(super) height: Height,
@@ -334,6 +339,7 @@ impl Layout {
                 padding: self.padding,
                 bind_gap: self.bind_gap,
                 bind_padding: self.bind_padding,
+                bind_places: self.bind_places,
                 box_index,
                 children,
             }),
@@ -449,6 +455,7 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) words: Vec<(String, String)>,
     pub(super) forms: Vec<Form>,
     pub(super) checks: Vec<Check>,
+    pub(super) watches: Vec<Action>,
     /// The form around what is parsed now.
     pub(super) form: Option<InForm>,
     pub(super) color_order: Vec<String>,
@@ -582,6 +589,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             words: Vec::new(),
             forms: Vec::new(),
             checks: Vec::new(),
+            watches: Vec::new(),
             form: None,
             color_order: Vec::new(),
             grads: HashMap::new(),

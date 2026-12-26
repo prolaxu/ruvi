@@ -1,6 +1,6 @@
 # Table
 
-Rows and columns, written out or with a `v-for`.
+Rows and columns, written out or with a `v-for`. A [data table](data-table.md) sorts, filters and turns pages by itself.
 
 ## Basic
 

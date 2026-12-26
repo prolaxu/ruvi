@@ -77,6 +77,11 @@ impl Gen {
                 ..
             } => {
                 let place = match at {
+                    // Not copied out: it is only read here.
+                    At::Method if self.lists[*list].twin.is_some() => {
+                        let i = self.index(*list, at);
+                        format!("{}[{i}]", self.list_in(*list, base, at))
+                    }
                     At::Layout => {
                         let i = self.index(*list, at);
                         format!("{}[{i}]", self.list_in(*list, "v", at))
@@ -85,7 +90,14 @@ impl Gen {
                 };
                 read(format!("{place}.{field}"), *access, *call)
             }
-            Sym::Index(list) => format!("({} as f32)", self.index(*list, at)),
+            Sym::Row(list) => match at {
+                At::Layout => {
+                    let i = self.index(*list, at);
+                    format!("{}[{i}]", self.list_in(*list, "v", at))
+                }
+                At::Method => self.item(*list),
+            },
+            Sym::Index(list) => format!("({} as f32)", self.place(*list, at)),
             Sym::Focused(k) => {
                 let row = self.inputs[*k].map_or("0".into(), |l| self.row_of(l, at));
                 format!("({base}.ruvi_focus == ::std::option::Option::Some(({k}, {row})))")

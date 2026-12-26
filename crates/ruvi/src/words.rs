@@ -126,6 +126,17 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("file_unreadable", "{} can't be read"),
     ("one_file", "Only one file"),
     ("max_files", "At most {} files"),
+    ("rows_per_page", "Rows per page"),
+    ("all_rows", "All"),
+    ("rows_of", "{}-{} of {}"),
+    ("rows", "{} rows"),
+    ("no_data", "Nothing here yet"),
+    ("no_results", "Nothing found"),
+    ("sorted_up", "sorted up"),
+    ("sorted_down", "sorted down"),
+    ("select_row", "Select {}"),
+    ("select_all", "Select all"),
+    ("rows_picked", "{} selected"),
 ];
 
 type Words = Vec<(String, String)>;

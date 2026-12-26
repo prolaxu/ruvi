@@ -1,0 +1,117 @@
+<!-- Rows in the order of another list, and work that follows state. -->
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Fruit {
+    pub name: String,
+    pub price: f32,
+    pub left: i64,
+}
+
+impl Fruit {
+    pub fn tag(&self) -> String {
+        format!("{} €", self.price)
+    }
+}
+
+/// Which fruit is in a row, and whether it is marked.
+#[derive(ruvi::Item)]
+pub struct Place {
+    pub at: usize,
+    pub marked: bool,
+}
+
+impl ruvi::__At for Place {
+    fn at(&self) -> usize {
+        self.at
+    }
+}
+
+#[derive(ruvi::Store)]
+pub struct Shop {
+    #[ruvi(max = 5, default = Shop::start())]
+    pub fruits: Vec<Fruit>,
+    pub down: bool,
+    pub most: f32,
+    #[ruvi(default = "tag")]
+    pub field: String,
+    pub said: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct Order {
+    #[ruvi(max = 5)]
+    pub shown: Vec<Place>,
+    /// How often it was arranged, and what for.
+    pub ran: i32,
+    pub total: i32,
+    /// Follows `total`, like what a `watch` sets.
+    pub copied: i32,
+    pub double: i32,
+}
+
+impl Shop {
+    fn start() -> Vec<Fruit> {
+        let fruit = |name: &str, price, left| Fruit { name: name.into(), price, left };
+        vec![fruit("pear", 3.0, 7), fruit("fig", 1.0, 16_777_217), fruit("lime", 2.0, 0)]
+    }
+
+    pub fn say(&mut self, i: usize) {
+        self.said = format!("{i} {}", self.fruits[i].name);
+    }
+
+    pub fn first(&mut self) {
+        self.fruits[0].price = 0.5;
+    }
+
+    pub fn none(&mut self) {
+        self.fruits.clear();
+    }
+}
+
+impl Order {
+    pub fn ruvi_refresh(&mut self) {
+        self.copied = self.total;
+    }
+
+    pub fn arrange<T>(&mut self, rows: &[T], read: impl for<'a> Fn(&'a T, &str) -> Option<ruvi::__Cell<'a>>, down: bool, most: f32) {
+        self.ran += 1;
+        let price = |i: usize| match read(&rows[i], "price") {
+            Some(ruvi::__Cell::Small(n)) => n,
+            other => panic!("{other:?}"),
+        };
+        let mut order: Vec<usize> = (0..rows.len()).filter(|&i| most == 0.0 || price(i) <= most).collect();
+        order.sort_by(|&a, &b| price(a).total_cmp(&price(b)));
+        if down {
+            order.reverse();
+        }
+        self.shown = order.into_iter().map(|at| Place { at, marked: false }).collect();
+        self.total = self.shown.len() as i32;
+    }
+
+    pub fn doubles(&mut self, copied: i32) {
+        self.double = copied * 2;
+    }
+}
+</rscript>
+
+<style>
+    <color name="lit" value="#ff0000" />
+</style>
+
+<template title="ordered" width="400" height="600">
+    <col v-watch="order.arrange(shop.fruits, fields(shop.fruits), shop.down, shop.most)">
+            <text>{{ order.ran }} times, {{ order.shown.len }} rows, {{ order.double }}</text>
+            <box v-watch="order.doubles(order.copied)">
+                <row v-for="(f, i) in shop.fruits" v-by="p in order.shown" id="row" height="30" :bg="p.marked ? $lit : #00000000" @click="shop.say(i)">
+                    <text>{{ i }} {{ f.name }} {{ f.left }} {{ cell(f, 'left') }} {{ cell(f, shop.field) }}|</text>
+                    <box id="mark" width="20" height="20" @click="p.marked = !p.marked" />
+                    <box id="dear" width="20" height="20" @click="f.price += 10" />
+                </row>
+            </box>
+            <box id="turn" width="20" height="20" @click="shop.down = !shop.down" />
+            <box id="cheap" width="20" height="20" @click="shop.most = 2" />
+            <box id="first" width="20" height="20" @click="shop.first" />
+            <box id="other" width="20" height="20" @click="shop.field = 'nothing'" />
+            <box id="none" width="20" height="20" @click="shop.none" />
+        </col>
+</template>

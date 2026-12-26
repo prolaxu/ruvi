@@ -58,6 +58,7 @@
 - [Expansion item](components/expansion-item.md)
 - [Tree](components/tree.md)
 - [Table](components/table.md)
+- [Data table](components/data-table.md)
 - [Timeline](components/timeline.md)
 
 # Feedback

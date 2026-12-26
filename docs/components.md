@@ -75,6 +75,7 @@ Each has a page with examples. On [the website](https://prolaxu.github.io/ruvi/d
 - [Expansion item](components/expansion-item.md) Opens to show more.
 - [Tree](components/tree.md) Folders and files.
 - [Table](components/table.md) Lines, picking rows, thousands of them.
+- [Data table](components/data-table.md) Rows from the store, sorted, filtered and in pages.
 - [Timeline](components/timeline.md) What happened, in order.
 
 </div>
@@ -160,5 +161,5 @@ Each is a file like one of yours, in [`crates/ruvi-build/kit`](../crates/ruvi-bu
 What you may miss if you come from Quasar:
 
 - **Date and time**: a calendar without a field around it, and other calendars than the Gregorian one.
-- **Larger parts**: an editor, a carousel and a table with paging built in.
+- **Larger parts**: an editor and a carousel.
 - A `<scroll>` inside a `v-for`.

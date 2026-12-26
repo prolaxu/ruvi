@@ -1,0 +1,41 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 25)]
+    pub parts: Vec<Part>,
+    pub columns: Vec<ruvi::Column>,
+    pub busy: bool,
+}
+
+#[derive(ruvi::Item)]
+pub struct Part {
+    pub name: String,
+    pub stock: u32,
+    pub shelf: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.columns = vec![
+            ruvi::Column::new("name", "Part").sortable(),
+            ruvi::Column::new("shelf", "Shelf").center().sortable(),
+            ruvi::Column::new("stock", "In stock").right().sortable(),
+        ];
+        let part = |i: usize| Part {
+            name: format!("Part {}", i * 7 % 40 + 1),
+            stock: (i * 131 % 900) as u32,
+            shelf: format!("{}{}", ["A", "B", "C"][i % 3], i % 8 + 1),
+        };
+        self.parts = (0..40).map(part).collect();
+    }
+}
+</rscript>
+
+<template title="Lines, less space, loading" height="330">
+    <col class="p-6 gap-3">
+        <toggle v-model="page.busy" label="Loading" />
+        <data-table dense square separator="cell" :loading="page.busy" sort-by="stock" descending rows-per-page="5" rows-per-page-options="" :rows="page.parts" :columns="page.columns" />
+    </col>
+</template>

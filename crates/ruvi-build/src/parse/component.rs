@@ -176,6 +176,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
             from.insert(f.name.clone(), f.from.clone());
         }
+        let starts = declared.props.iter().flatten().filter(|f| f.start);
+        let starts = starts.map(|f| f.name.clone()).collect();
         self.components.insert(
             name,
             ComponentDef {
@@ -186,6 +188,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 sets,
                 slots,
                 from,
+                starts,
             },
         );
         Ok(())
@@ -316,6 +319,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 "v-show",
                 "v-for",
                 "virtual",
+                "v-by",
                 "key",
                 "no-ripple",
                 "no-animation",
@@ -608,6 +612,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
                         format!("'{name}' is already a store; give this <{tag}> another id"),
                     ));
                 }
+                if st.methods.iter().any(|m| m.name == name) {
+                    return Err(self.err(
+                        node,
+                        format!("<{tag}> has something called '{name}' itself; give it another id"),
+                    ));
+                }
                 for (p, _) in &declared {
                     if st.fields.iter().any(|f| f.name == *p)
                         || st.methods.iter().any(|m| m.name == *p)
@@ -805,6 +815,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let own = |p: &String, d: &Option<String>| {
             d.is_some() && sets.contains(p) && !matches!(types.get(p), Some(RustTy::Option(_)))
         };
+        // `#[ruvi(start)]`, given as text: where this one begins.
+        let starts = self.components.get(tag).map(|c| c.starts.clone());
+        let starts = starts.unwrap_or_default();
+        let mut begins: Vec<(String, String)> = Vec::new();
+        for (p, d) in declared {
+            let given = props.get(p).filter(|g| g.writer.is_none());
+            if starts.contains(p) && own(p, d) {
+                if let Some(text) = given.and_then(|g| g.text.clone()) {
+                    begins.push((p.clone(), text));
+                    props.remove(p);
+                }
+            }
+        }
         let needs = declared
             .iter()
             .any(|(p, d)| own(p, d) && !props.contains_key(p));
@@ -812,13 +835,22 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if !needs || self.in_virtual || self.for_virtual() {
             return Ok(());
         }
-        let st = match self.owned.get(tag) {
+        let n = self.instances.entry(format!("{tag} own")).or_insert(0);
+        *n += 1;
+        let n = *n;
+        // One struct for all, but for those that begin with something else.
+        let kind = match begins.is_empty() {
+            true => tag.to_string(),
+            false => format!("{tag}-{n}"),
+        };
+        let st = match self.owned.get(&kind) {
             Some(st) => st.clone(),
             None => {
-                let name = format!("RuviOwn{}", camel(tag));
+                let name = format!("RuviOwn{}", camel(&kind));
                 let mut fields = String::new();
                 for (p, d) in declared.iter().filter(|(p, d)| own(p, d)) {
-                    let text = d.as_deref().unwrap_or_default();
+                    let begins = begins.iter().find(|(b, _)| b == p);
+                    let text = begins.map_or(d.as_deref().unwrap_or_default(), |(_, t)| t);
                     let value = self.given_text(p, types.get(p), text);
                     let ty = types.get(p).and_then(var_type).map(|t| t.0);
                     let (ty, start) = match ty.or_else(|| self.type_of(&value.expr)) {
@@ -843,17 +875,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     .map_err(|(_, _, _, m)| self.err(node, format!("<{tag}>: {m}")))?;
                 let st = read.into_iter().next().expect("one struct");
                 self.scripts.push(Script::Inline {
-                    name: format!("own.{tag}.rs"),
+                    name: format!("own.{kind}.rs"),
                     code,
                 });
-                self.owned.insert(tag.to_string(), st.clone());
+                self.owned.insert(kind, st.clone());
                 st
             }
         };
         let list = self.alias.as_ref().map(|a| a.list);
         let rows = list.map(|l| (l, self.rows_of(l)));
-        let n = self.instances.entry(format!("{tag} own")).or_insert(0);
-        *n += 1;
         let store = format!("{}_own_{n}", tag.replace('-', "_"));
         // There already if a slot shows this for the second time.
         if self.again == 0 || self.stores.iter().all(|s| s.name != store) {
@@ -902,9 +932,10 @@ fn sets(root: XNode, props: &[(String, Option<String>)]) -> HashSet<String> {
     let mut out = HashSet::new();
     for a in root.descendants().flat_map(|d| d.attributes()) {
         let (name, value) = (decode(a.name()), a.value());
-        if name.starts_with('@') {
+        if name.starts_with('@') || name == "v-watch" {
             let set = split_top(value, ';');
-            let set = set.iter().filter_map(|s| Some(assignment(s.trim())?.0));
+            let set = set.iter().map(|s| guarded(s.trim()).1);
+            let set = set.filter_map(|s| Some(assignment(s)?.0));
             out.extend(set.filter(|s| is(s)).map(str::to_string));
         } else if name.starts_with("v-model") && is(value.trim()) {
             out.insert(value.trim().to_string());

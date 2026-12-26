@@ -225,6 +225,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let name = match want {
             ValTy::Is(ty) => return Ok(Step::Let(n, *ty, self.expr_src(node, key, src, *ty)?)),
             ValTy::Item(name) | ValTy::ItemRef(name) => name,
+            ValTy::List(_) | ValTy::Code(_) => unreachable!("only a v-watch has these"),
         };
         match self.item_value(src) {
             Some((from, have)) if have == *name => Ok(Step::LetItem(n, from)),
@@ -567,6 +568,137 @@ impl<'a, 'input> Ctx<'a, 'input> {
         Ok(list)
     }
 
+    /// `v-watch="arrange(rows, fields(rows), sort_by)"`: an action that runs
+    /// when something it reads has changed, before that is shown.
+    pub(super) fn watch(&mut self, node: XNode) -> Result<(), Error> {
+        if self.alias.is_some() {
+            return Err(self.err(
+                node,
+                "this can't be in the rows of a v-for: its v-watch runs once, not for each",
+            ));
+        }
+        let src = self.raw(node, "v-watch").unwrap_or_default();
+        let a = self.action(node, "v-watch", &src)?;
+        // What a slot shows a second time is watched already.
+        if self.again == 0 {
+            self.watches.push(a);
+        }
+        Ok(())
+    }
+
+    /// The call of method `m` of store `s` in a `v-watch`. Only there it can
+    /// be given whole lists, and what reads the fields of their items.
+    fn watcher(
+        &self,
+        node: XNode,
+        s: usize,
+        m: &rust::Method,
+        args: &str,
+    ) -> Result<(Vec<Step>, Call), Error> {
+        let given: Vec<&str> = match args.trim() {
+            "" => Vec::new(),
+            args => split_top(args, ',').into_iter().map(str::trim).collect(),
+        };
+        let st = &self.stores[s];
+        if given.len() != m.args.len() {
+            return Err(self.err(
+                node,
+                format!(
+                    "v-watch: {}::{} takes {} values, not {}",
+                    st.ty,
+                    m.name,
+                    m.args.len(),
+                    given.len()
+                ),
+            ));
+        }
+        let list = |src: &str| {
+            let path = src.trim_start_matches(expr::ROW);
+            let found = Scope { cx: self }.list(path);
+            found.map_err(|m| self.err(node, format!("v-watch: {m}")))
+        };
+        let (mut steps, mut values) = (Vec::new(), Vec::new());
+        for (src, want) in given.into_iter().zip(&m.args) {
+            let fields = src
+                .strip_prefix("fields(")
+                .and_then(|r| r.strip_suffix(')'));
+            if let Some(of) = fields {
+                let (_, members) = list(of.trim())?;
+                values.push((
+                    0,
+                    ValTy::Code(format!(
+                        "|o, f| ::std::option::Option::Some(match f {{ {}_ => return ::std::option::Option::None }})",
+                        expr::cells(&members, "")
+                    )),
+                ));
+                continue;
+            }
+            // How many of its rows can be on screen without `virtual`.
+            let slots = src.strip_prefix("slots(").and_then(|r| r.strip_suffix(')'));
+            if let Some(of) = slots {
+                let max = match list(of.trim())?.0 {
+                    Sym::List(l) => self.lists[l].max,
+                    _ => usize::MAX,
+                };
+                values.push((0, ValTy::Code(format!("{max}usize as _"))));
+                continue;
+            }
+            if let RustTy::List(want) = want {
+                // An optional prop that isn't given is put in as an empty text.
+                if src.trim_matches(['(', ')', '\'']).is_empty() {
+                    values.push((0, ValTy::Code("&[]".into())));
+                    continue;
+                }
+                let (sym, _) = list(src)?;
+                if let Sym::List(l) = sym {
+                    if self.lists[l].store == s {
+                        return Err(self.err(
+                            node,
+                            format!(
+                                "v-watch: {}::{} has '{src}' already, as self.{}",
+                                st.ty, m.name, self.lists[l].name
+                            ),
+                        ));
+                    }
+                    let have = &self.lists[l].item;
+                    let columns = self.is_column(want) && self.is_column(have);
+                    let known = want == "usize" || self.structs.iter().any(|x| x.name == *want);
+                    if known && !columns && have != want {
+                        return Err(self.err(
+                            node,
+                            format!("'{src}' is a list of {have}, but this needs a Vec<{want}>"),
+                        ));
+                    }
+                }
+                values.push((0, ValTy::List(Expr::Ref(sym))));
+                continue;
+            }
+            let Some(want) = self.val_type(want) else {
+                return Err(self.err(
+                    node,
+                    format!("v-watch: {}::{} can take numbers, bools, text, colors, lists as &[Item], fields(list) and slots(list)", st.ty, m.name),
+                ));
+            };
+            let n = self.handlers.get() + 1;
+            self.handlers.set(n);
+            steps.push(self.value(node, "v-watch", src, &want, n)?);
+            values.push((n, want));
+        }
+        Ok((
+            steps,
+            Call {
+                store: st.name.clone(),
+                name: m.name.clone(),
+                index: Vec::new(),
+                values,
+                row: None,
+                answers: false,
+                fallible: false,
+                on_error: false,
+            },
+        ))
+    }
+
     /// `store.method`, `store.method(i)` or `store.method(i, value, ...)`:
     /// the call, after the steps that work out its values.
     fn call(&self, node: XNode, key: &str, a: &str) -> Result<(Vec<Step>, Call), Error> {
@@ -639,6 +771,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let answers = key.starts_with("@keydown") && m.ret == Some(RustTy::Bool);
         if m.ret.is_some() && !m.fallible && !answers {
             return Err(self.err(node, format!("{key}: {ty}::{name} is an action, so it returns nothing, or a Result whose errors go to on_error")));
+        }
+        if key == "v-watch" {
+            return self.watcher(node, s, m, args.unwrap_or_default());
         }
         // In the handler of an event with a value, the last argument can be
         // that value; as in Vue, a method written alone gets it too.
@@ -849,7 +984,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
 }
 
 /// `open && page.close` -> the condition `open` and the statement.
-fn guarded(stmt: &str) -> (Option<&str>, &str) {
+pub(super) fn guarded(stmt: &str) -> (Option<&str>, &str) {
     if assignment(stmt).is_some() {
         return (None, stmt); // `on = a && b`
     }

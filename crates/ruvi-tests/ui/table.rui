@@ -1,0 +1,65 @@
+<!-- <data-table> with 10,000 rows, in pages and with `virtual-scroll`, and all its slots. -->
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Person {
+    pub id: u32,
+    pub name: String,
+    pub city: String,
+    pub pay: f64,
+    pub since: String,
+    pub away: bool,
+}
+
+impl Person {
+    pub fn paid(&self) -> String {
+        format!("{:.0} kr", self.pay)
+    }
+}
+
+#[derive(ruvi::Store)]
+pub struct Staff {
+    #[ruvi(max = 50)]
+    pub people: Vec<Person>,
+    #[ruvi(max = 6)]
+    pub columns: Vec<ruvi::Column>,
+    pub search: String,
+    pub paged: bool,
+    pub said: String,
+}
+
+impl Staff {
+    pub fn init(&mut self) {
+        self.paged = true;
+        self.fill(10_000);
+        self.columns = vec![
+            ruvi::Column::new("id", "No.").width(70.0).sortable(),
+            ruvi::Column::new("name", "Name").sortable(),
+            ruvi::Column::new("city", "City").sortable(),
+            ruvi::Column::new("pay", "Pay").format("paid").right().sortable(),
+            ruvi::Column::new("since", "Since").sortable(),
+        ];
+    }
+
+    pub fn fill(&mut self, n: u32) {
+        let city = ["Oslo", "Lima", "Graz", "Kyoto", "Accra", "Perth", "Cork"];
+        let person = |i: u32| Person {
+            id: i,
+            name: format!("Person {}", (i as u64 * 7919 % 10_007)),
+            city: city[i as usize % 7].into(),
+            pay: (i as u64 * 104_729 % 9_000) as f64 + 1_000.0,
+            since: format!("20{:02}-{:02}-{:02}", i % 25, i % 12 + 1, i % 28 + 1),
+            away: i % 9 == 1,
+        };
+        self.people = (0..n).map(person).collect();
+    }
+}
+</rscript>
+
+<template title="table" width="1000" height="800">
+    <col class="h-screen p-4">
+        <data-table v-if="staff.paged" id="paged" selection="multiple" row-key="id" :rows="staff.people" :columns="staff.columns" :filter="staff.search" rows-per-page="25" />
+        <data-table v-else id="all" selection="multiple" row-key="id" class="h-full" virtual-scroll :rows="staff.people" :columns="staff.columns" :filter="staff.search" />
+    </col>
+</template>
