@@ -92,8 +92,10 @@ impl Link {
         std::thread::spawn(move || {
             for line in lines {
                 let sent = writeln!(write, "{line}");
-                // What libraries send isn't counted.
-                let _ = left.fetch_update(Relaxed, Relaxed, |n| Some(n.saturating_sub(line.len())));
+                // What libraries send isn't counted, so there may be less. Only
+                // this thread takes away, and `say` sets it to 0 only once this
+                // has ended: it can't get less in between.
+                left.fetch_sub(line.len().min(left.load(Relaxed)), Relaxed);
                 if sent.is_err() {
                     break;
                 }
