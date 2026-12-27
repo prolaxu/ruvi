@@ -16,7 +16,7 @@ pub struct News {
 
 impl Page {
     pub fn init(&mut self) {
-        self.news = (1..=12).map(|n| News { name: format!("Message {n}"), when: format!("{n} hours ago") }).collect();
+        self.news = (1..=12).map(|n| News { name: format!("Message {n}"), when: format!("{n} hour{} ago", if n == 1 { "" } else { "s" }) }).collect();
     }
     /// An app asks its server here, and sets `loading` back once it answered.
     pub fn fetch(&mut self) {

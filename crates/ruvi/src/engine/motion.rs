@@ -429,6 +429,10 @@ impl Motion {
         if self.focus_amount <= 0.0 || hidden {
             return;
         }
+        let host = frame_of(
+            host,
+            &boxes[it.index..it.boxes.1.clamp(it.index, boxes.len())],
+        );
         let grow = 3.0 + 2.0 * (1.0 - self.focus_amount);
         let mut c = paint.of(meta.focus_color);
         c[3] *= self.focus_amount;
@@ -447,6 +451,24 @@ impl Motion {
             },
         });
     }
+}
+
+/// What the focus ring goes around: `host`, or what looks like it. A text field
+/// with a line for hints below it draws nothing itself; its frame is in it, as
+/// wide and at the same top.
+fn frame_of<'a>(host: &'a BoxInstance, inside: &'a [BoxInstance]) -> &'a BoxInstance {
+    let seen = |b: &BoxInstance| {
+        let border = b.extra[0] > 0.0 && b.border_color[3] > 0.0;
+        border || b.bg_color_start[3] > 0.0 || b.bg_color_end[3] > 0.0
+    };
+    if seen(host) {
+        return host;
+    }
+    let near = |a: f32, b: f32| (a - b).abs() < 1.0;
+    let mut same = inside.iter().filter(|b| {
+        (0..3).all(|i| near(b.rect[i], host.rect[i])) && b.rect[3] <= host.rect[3] + 1.0
+    });
+    same.find(|b| b.rect[3] > 0.0 && seen(b)).unwrap_or(host)
 }
 
 /// How close each `BoxInstance` field (4 floats each) must get before a
@@ -689,6 +711,24 @@ mod tests {
         assert_eq!(ring.rect, [-3.0, -3.0, 106.0, 46.0]);
         assert_eq!(ring.extra[0], 2.0);
         assert_eq!(ring.border_color, [0.0, 0.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn the_focus_ring_goes_around_what_is_seen() {
+        let at = |rect, border: f32| BoxInstance {
+            rect,
+            border_color: [1.0; 4],
+            extra: [border, 0.0, 0.0, 0.0],
+            ..Default::default()
+        };
+        let plain = at([0.0, 0.0, 200.0, 70.0], 0.0);
+        let frame = at([0.0, 0.0, 200.0, 50.0], 1.0);
+        let button = at([170.0, 10.0, 24.0, 24.0], 1.0);
+        let of = |host: &BoxInstance, inside: &[BoxInstance]| frame_of(host, inside).rect[3];
+        assert_eq!(of(&plain, &[plain, frame, button]), 50.0);
+        assert_eq!(of(&plain, &[plain, button]), 70.0, "not a part of it");
+        let own = at([0.0, 0.0, 200.0, 70.0], 1.0);
+        assert_eq!(of(&own, &[own, frame]), 70.0, "it has a frame itself");
     }
 
     #[test]

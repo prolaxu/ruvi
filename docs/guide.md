@@ -417,7 +417,7 @@ import confirm-button from "components/confirm-button.rui";
 
 ### The built-in kit
 
-`import { btn, input } from "ruvi:kit";` brings in those two and the kit's theme, and `import "ruvi:kit";` all 86 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component pages](components.md) have them all with their props and examples, and `cargo run -p gallery` shows them.
+`import { btn, input } from "ruvi:kit";` brings in those two and the kit's theme, and `import "ruvi:kit";` all 109 components: buttons, inputs, lists, cards, tabs, dialogs, menus and more. The [component pages](components.md) have them all with their props and examples, and `cargo run -p gallery` shows them.
 
 `ruvi:theme` is just the theme, and `ruvi:kit/buttons` one section. Each component is a file like yours, with its props in `<rscript>`, so [its source](../crates/ruvi-build/kit) is also an example to copy.
 
