@@ -11,7 +11,7 @@ mod ui {
 type Page = Screen<ui::UiState>;
 
 fn page() -> Page {
-    Screen::with_size(ui::UiState::new(), 1180.0, 760.0)
+    Screen::with_size(ui::UiState::new(), 1400.0, 640.0)
 }
 
 fn label<'a>(s: &'a Page, text: &str) -> &'a TextLabel {

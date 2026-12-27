@@ -41,7 +41,7 @@ pub struct Page {
     </row>
 </component>
 
-<template title="Icons" width="1180" height="760" bg="$bg">
+<template title="Icons" width="1400" height="640" bg="$bg">
     <col class="p-6 gap-4">
         <sizes size="xs" px="12" />
         <sizes size="sm" px="14" />
