@@ -39,7 +39,7 @@ impl Notes { pub fn open(&mut self, index: usize) { /* ... */ } }
 
 ```sh
 python3 pack.py
-cursor --install-extension ruvi-lang-0.11.0.vsix   # or: code --install-extension ruvi-lang-0.11.0.vsix
+cursor --install-extension ruvi-lang-0.12.0.vsix   # or: code --install-extension ruvi-lang-0.12.0.vsix
 ```
 
 Live errors need the `ruvi` command:

@@ -29,7 +29,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.90"
 authors = ["Laxman Adhikari"]
@@ -46,9 +46,9 @@ unsafe_code = "deny"
 [workspace.dependencies]
 # The version is for crates.io, where the path is dropped. Keep it the same as
 # `workspace.package.version`.
-ruvi = { path = "crates/ruvi", version = "0.2.0" }
-ruvi-build = { path = "crates/ruvi-build", version = "0.2.0" }
-ruvi-macros = { path = "crates/ruvi-macros", version = "0.2.0" }
+ruvi = { path = "crates/ruvi", version = "0.3.0" }
+ruvi-build = { path = "crates/ruvi-build", version = "0.3.0" }
+ruvi-macros = { path = "crates/ruvi-macros", version = "0.3.0" }
 winit = "0.30"
 # Without WebGPU: in a browser ruvi draws with WebGL.
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "gles", "dx12", "metal"] }

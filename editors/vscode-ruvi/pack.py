@@ -2,7 +2,7 @@
 """Builds ruvi-lang-<version>.vsix from this folder, without npm or vsce.
 
     python3 pack.py
-    cursor --install-extension ruvi-lang-0.11.0.vsix   # or: code --install-extension ...
+    cursor --install-extension ruvi-lang-0.12.0.vsix   # or: code --install-extension ...
 """
 import json
 import pathlib

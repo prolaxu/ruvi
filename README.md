@@ -192,7 +192,7 @@ With an NVIDIA GPU, the process manager example uses about 100 MB of memory, mos
 
 ```sh
 python3 editors/vscode-ruvi/pack.py
-cursor --install-extension editors/vscode-ruvi/ruvi-lang-0.11.0.vsix   # or: code --install-extension ...
+cursor --install-extension editors/vscode-ruvi/ruvi-lang-0.12.0.vsix   # or: code --install-extension ...
 cargo install ruvi-cli   # for live errors
 ```
 
