@@ -1,0 +1,18 @@
+# What the playground compiles with. A workspace of its own, for its profile.
+[workspace]
+members = ["gen", "page"]
+resolver = "2"
+
+[profile.dev]
+debug = false
+panic = "abort"
+incremental = false
+
+# Compiled once, and drawn with many times.
+[profile.dev.package."*"]
+opt-level = "s"
+
+[profile.dev.package.gen]
+opt-level = 2
+[profile.dev.package.ruvi-build]
+opt-level = 2

@@ -2,3 +2,4 @@
 *.db
 *.ppm
 *.vsix
+__pycache__/

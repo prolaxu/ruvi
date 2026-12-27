@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>A page of the playground</title>
+<style>html,body{margin:0;height:100%;overflow:hidden}canvas{display:block;width:100vw;height:100vh;outline:0;touch-action:none}</style></head>
+<body><canvas tabindex="0"></canvas><script>
+const tell = (kind, what) => parent.postMessage({ kind, what: String(what).slice(0, 2000) }, "*");
+// Any page may show this one: it can do nothing but draw what it is sent.
+const log = console.error;
+console.error = (...a) => { log(...a); if (/panicked at/.test(a[0])) tell("crash", a[0]); };
+addEventListener("error", e => tell("crash", e.message));
+addEventListener("unhandledrejection", e => tell("crash", e.reason?.message ?? e.reason));
+let page;
+addEventListener("message", async e => {
+  if (e.source !== parent) return;
+  if (e.data.ping) return tell("pong", "");
+  if (e.data.program) {
+    page = await import(URL.createObjectURL(new Blob([e.data.script], { type: "text/javascript" })));
+    await page.default({ module_or_path: e.data.program });
+    e.data.fonts.forEach(f => page.add_font(new Uint8Array(f)));
+    page.set_dark(e.data.dark);
+    page.open(document.querySelector("canvas"));
+    tell("running", "");
+  } else page?.set_dark(e.data.dark);
+});
+tell("ready", "");
+</script></body></html>

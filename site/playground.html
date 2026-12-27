@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en" class="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ruvi playground</title>
+<meta name="description" content="Write a ruvi page in the browser and run it.">
+<meta name="playground" content="{{server}}">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230b1020'/><rect x='8' y='8' width='16' height='6' rx='2' fill='%237c8cff'/><rect x='8' y='18' width='10' height='6' rx='2' fill='%23ffcf4a'/></svg>">
+<script>
+let look;
+try { look = localStorage.getItem("mdbook-theme"); } catch {}
+if (look !== "light" && look !== "navy") look = matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+document.documentElement.className = look;
+</script>
+<style>
+@font-face { font-family: Bricolage; src: url(assets/bricolage.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+.light { --paper: #f7f8ff; --ink: #0b1020; --quiet: #434c70; --rule: #d3d9f2; --soft: #e9ecfc; --go: #0b1020; --on-go: #fff; --link: #3b49c9; --code: #f8f9fe; --stage: #f8fafc;
+  --tag: #3b49c9; --value: #8a4b00; --note: #626c8f; --bad: #b3261e; --bad-soft: #fbe3e1; --good: #036a4b; color-scheme: light; }
+.navy { --paper: #0b1020; --ink: #e8ecf6; --quiet: #a3aecb; --rule: #232c45; --soft: #171f35; --go: #98a5ff; --on-go: #0b1020; --link: #a5b1ff; --code: #0d1424; --stage: #0f172a;
+  --tag: #98a5ff; --value: #ffcf4a; --note: #8f9abb; --bad: #ff9d94; --bad-soft: #4a1f27; --good: #7ee0b8; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr); background: var(--paper); color: var(--ink); font: 400 1rem/1.5 Bricolage, system-ui, sans-serif; }
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; border-radius: 6px; }
+button, select { font: inherit; color: inherit; }
+header, .tools { display: flex; align-items: center; gap: .5rem; padding: 0 1rem; border-bottom: 1px solid var(--rule); }
+header { height: 3.5rem; }
+.home { display: flex; align-items: center; gap: .5rem; margin-right: auto; font-size: 1.3rem; font-weight: 700; letter-spacing: -.02em; }
+.navy .home rect:first-child { fill: #2c3766; }
+.home span { font-weight: 400; color: var(--quiet); }
+header nav a, .icon { display: grid; place-items: center; min-height: 2.5rem; padding: 0 .75rem; border-radius: 9px; }
+header nav { display: flex; }
+.icon { width: 2.5rem; padding: 0; background: none; border: 0; cursor: pointer; }
+header nav a:hover, .icon:hover { background: var(--soft); }
+.tools { padding-block: .6rem; flex-wrap: wrap; }
+.tools button, select { height: 2.5rem; padding: 0 .9rem; border: 1px solid var(--rule); border-radius: 9px; background: var(--paper); cursor: pointer; }
+.tools button:hover, select:hover { background: var(--soft); }
+select { max-width: 16rem; min-width: 0; padding-right: .4rem; }
+#run { background: var(--go); color: var(--on-go); border-color: transparent; font-weight: 600; padding-inline: 1.3rem; }
+#run:disabled { opacity: .6; cursor: default; }
+#say { margin-left: .25rem; color: var(--quiet); }
+#say[data-kind=bad] { color: var(--bad); }
+#say[data-kind=good] { color: var(--good); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; }
+.write { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; border-right: 1px solid var(--rule); }
+#editor { position: relative; overflow: auto; background: var(--code); scroll-padding: 3rem; }
+#editor:has(:focus-visible) { box-shadow: inset 0 0 0 2px var(--link); }
+.both { position: relative; width: max-content; min-width: 100%; min-height: 100%; }
+#paint, #text { margin: 0; padding: 14px 24px 40px 60px; border: 0; white-space: pre; tab-size: 4; font: 14px/22px ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace; letter-spacing: 0; }
+#paint { counter-reset: n; min-width: 100%; }
+#text { position: absolute; inset: 0; min-height: 100%; resize: none; overflow: hidden; outline: 0; background: none; color: transparent; caret-color: var(--ink); }
+#text::selection { background: #7c8cff59; color: transparent; }
+.line { display: block; position: relative; min-height: 22px; }
+.line::before { counter-increment: n; content: counter(n); position: absolute; left: -52px; width: 36px; text-align: right; color: var(--note); }
+.wrong { background: var(--bad-soft); box-shadow: -52px 0 0 var(--bad-soft); }
+.wrong::before { color: var(--bad); font-weight: 700; }
+.tag, .word { color: var(--tag); } .value { color: var(--value); } .quiet { color: var(--note); }
+#errors { margin: 0; padding: .6rem 1rem; list-style: none; max-height: 11rem; overflow: auto; border-top: 1px solid var(--rule); }
+#errors:empty { display: none; }
+#errors li { padding: .3rem 0; overflow-wrap: anywhere; }
+#errors button { padding: 0; border: 0; background: none; text-align: left; color: var(--bad); cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+#errors p { margin: .1rem 0 0; color: var(--quiet); white-space: pre-wrap; font-size: .92rem; }
+#side { position: relative; background: var(--stage); min-height: 0; }
+#side iframe { display: block; width: 100%; height: 100%; border: 0; }
+@media (max-width: 800px) {
+  body { height: auto; grid-template-rows: auto auto auto; }
+  main { grid-template-columns: minmax(0, 1fr); }
+  .write { border: 0; grid-template-rows: 46vh auto; }
+  #side { height: 80vh; border-top: 1px solid var(--rule); }
+  header nav { display: none; }
+  #paint, #text { font-size: 16px; }
+  select { flex: 1 1 100%; max-width: none; }
+}
+</style>
+<script type="module" src="playground.js"></script>
+</head>
+<body>
+<header>
+  <a class="home" href="."><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0b1020"/><rect x="8" y="8" width="16" height="6" rx="2" fill="#7c8cff"/><rect x="8" y="18" width="10" height="6" rx="2" fill="#ffcf4a"/></svg>ruvi <span>playground</span></a>
+  <nav aria-label="Main">
+    <a href="docs/start.html">Docs</a>
+    <a href="docs/components.html">Components</a>
+    <a href="docs/showcase.html">Showcase</a>
+  </nav>
+  <button class="icon" id="look" type="button" aria-label="Dark or light"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18zm0-1a10 10 0 1 1 0 20 10 10 0 0 1 0-20z"/></svg></button>
+</header>
+<div class="tools">
+  <select id="which" aria-label="Start from">
+{{examples}}  </select>
+  <button id="run" type="button" title="Ctrl + Enter">Run</button>
+  <button id="share" type="button">Copy link</button>
+  <button id="reset" type="button">Start over</button>
+  <span id="say" role="status"></span>
+</div>
+<main>
+  <div class="write">
+    <div id="editor"><div class="both"><pre id="paint" aria-hidden="true"></pre><textarea id="text" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="The page's code. Tab indents; press Escape, then Tab, to leave."></textarea></div></div>
+    <ul id="errors" aria-label="Mistakes"></ul>
+  </div>
+  <div id="side"></div>
+</main>
+<script>
+document.getElementById("look").onclick = () => {
+  const now = document.documentElement.classList.contains("navy") ? "light" : "navy";
+  document.documentElement.className = now;
+  try { localStorage.setItem("mdbook-theme", now); } catch {}
+};
+</script>
+</body>
+</html>

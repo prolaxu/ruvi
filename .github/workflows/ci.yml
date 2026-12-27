@@ -66,6 +66,8 @@ jobs:
           cargo run -q -p ruvi-cli -- new "$RUNNER_TEMP/new-app"
           cd "$RUNNER_TEMP/new-app" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo test
       - run: node editors/vscode-ruvi/test/run.js
+      - name: the playground reads what the compiler says
+        run: python3 playground/test.py
       - name: the editor extension has all its files
         run: python3 editors/vscode-ruvi/pack.py
 

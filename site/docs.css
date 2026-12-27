@@ -75,6 +75,9 @@ html { font-family: Bricolage, system-ui, sans-serif; }
 #mdbook-search-toggle .word { min-width: 11rem; text-align: left; }
 #mdbook-search-toggle kbd { font: 1.2rem/1 ui-monospace, Menlo, Consolas, monospace; padding: .4rem .7rem; border: 1px solid var(--sidebar-spacer); border-radius: 5px; background: none; box-shadow: none; color: inherit; }
 @media (max-width: 1000px) { .places { display: none; } }
+/* With the playground there are five. */
+@media (max-width: 1360px) { .places:has(:nth-child(5)) ~ .right-buttons .word { display: none; } }
+@media (max-width: 1180px) { .places:has(:nth-child(5)) { display: none; } }
 @media (max-width: 620px) { #mdbook-search-toggle { border: 0; margin: 0; width: 4rem; height: 4rem; padding: 0; justify-content: center; } #mdbook-search-toggle .word, #mdbook-search-toggle kbd { display: none; } }
 
 /* The search */

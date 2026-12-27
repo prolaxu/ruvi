@@ -12,14 +12,15 @@ import re
 import sys
 from pathlib import Path
 
-OWN = re.compile(r'((?:href|src)="(?:[^":]*/)?(?:live\.js|docs\.js|demo\.css|live/[\w.-]+))"')
+OWN = re.compile(r'((?:href|src)="(?:[^":]*/)?(?:live\.js|docs\.js|playground\.js|demo\.css|live/[\w.-]+))"')
 
 
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     out = Path(sys.argv[1])
-    files = [out / n for n in ("live.js", "docs.js", "demo.css")]
+    files = [out / n for n in ("live.js", "docs.js", "demo.css", "playground.js")]
+    files = [f for f in files if f.exists()]
     files += sorted((out / "live").iterdir())
     # One for all: `live.js` hands its own on to what it loads.
     stamp = hashlib.sha256(b"".join(f.read_bytes() for f in files)).hexdigest()[:10]

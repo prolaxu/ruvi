@@ -242,6 +242,20 @@ function expand(root, demo) {
   return [widths, b];
 }
 
+// Only there if the site has a playground, see playground.py.
+const playground = document.querySelector("meta[name=ruvi-playground]")?.content;
+
+/** Opens the example in the playground, unless it needs pictures or such. */
+function edit(root) {
+  const file = root.querySelector(".demo-file")?.textContent ?? "";
+  if (!playground || /src="(?!ruvi:)/.test(file)) return [];
+  const a = document.createElement("a");
+  a.href = `${playground}?example=${root.dataset.demo}`;
+  a.textContent = "Edit";
+  a.title = "Change it and run it, here in the browser";
+  return [a];
+}
+
 /** The bar over the source: its tabs, and what one can do with it. */
 function bar(root, demo) {
   const codes = [...root.querySelectorAll(".demo-code")];
@@ -249,7 +263,7 @@ function bar(root, demo) {
   if (!codes.length) {
     const top = document.createElement("div");
     top.className = "demo-bar alone";
-    top.append(...large);
+    top.append(...edit(root), ...large);
     root.append(top);
     return;
   }
@@ -276,7 +290,7 @@ function bar(root, demo) {
   const source = document.createElement("a");
   source.href = root.dataset.source;
   source.textContent = "GitHub";
-  top.append(tabs, button("Restart", "Start the example again", () => demo.restart()), copy, source, ...large);
+  top.append(tabs, button("Restart", "Start the example again", () => demo.restart()), ...edit(root), copy, source, ...large);
   codes[0].before(top);
   // Of a whole file one wants to see all. Else long code would push the next example far away, and in a box of its own
   // it would catch the wheel.

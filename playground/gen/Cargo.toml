@@ -1,0 +1,9 @@
+# Makes the Rust of a page: what a build script does in an app.
+[package]
+name = "gen"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+ruvi-build = { path = "../../crates/ruvi-build" }

@@ -41,6 +41,10 @@ mdbook build "$book" -d "$PWD/$out/docs"
 python3 site/finish.py "$out/docs"
 cp -r site/live.js site/docs.js site/demo.css site/assets "$out/"
 cp -r "$live" "$out/live"
+# The address of a server that runs pages, see playground/server.py.
+if [ -n "${RUVI_PLAYGROUND:-}" ]; then
+    python3 site/playground.py "$out" "$RUVI_PLAYGROUND"
+fi
 python3 site/stamp.py "$out"
 # Only now: when something above fails, the last good one stays.
 rm -rf target/site
