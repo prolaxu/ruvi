@@ -277,7 +277,8 @@ impl Reader {
             return Some(fault);
         }
         let (file, line, col, rest) = place(said.strip_prefix("error: ")?)?;
-        if !file.ends_with(".rui") {
+        // An icon of the app's own can be what is wrong.
+        if !file.ends_with(".rui") && !file.ends_with(".svg") {
             return None;
         }
         (fault.line, fault.col, fault.message) = (line, col, rest.into());
@@ -309,6 +310,18 @@ mod tests {
         let page = "<template>\n    <col>\n\t<bnt />\n    </col>\n</template>\n";
         std::fs::write(dir.join("ui/parts/my-page.rui"), page).expect("saved");
         dir
+    }
+
+    #[test]
+    fn a_mistake_in_an_icon() {
+        let mut reader = Reader::default();
+        let said = "error: ui/icons/logo.svg:4:2: an icon can't have <text> (for the icon 'logo')";
+        assert!(reader.line(said).is_none());
+        let f = reader.end().expect("a fault");
+        assert_eq!(f.place(), "ui/icons/logo.svg:4:2");
+        assert!(f.message.starts_with("an icon can't have <text>"));
+        assert!(reader.line("error: ui/logo.png:4:2: no").is_none());
+        assert!(reader.end().is_none());
     }
 
     #[test]

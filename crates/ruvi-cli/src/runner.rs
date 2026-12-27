@@ -25,7 +25,9 @@ const STILL: Duration = Duration::from_millis(60);
 /// How often that is waited for.
 const LOOKS: usize = 15;
 /// Files that make up an app.
-const WATCHED: &[&str] = &["rui", "rs", "toml", "png", "jpg", "jpeg", "webp"];
+const WATCHED: &[&str] = &[
+    "rui", "rs", "toml", "png", "jpg", "jpeg", "webp", "svg", "ttf", "otf",
+];
 /// Folders without any, or with what only tests use.
 const SKIPPED: &[&str] = &["target", "node_modules", "tests", "benches"];
 /// An app that ends this soon after it got its old state may have crashed on

@@ -8,5 +8,7 @@
     <theme mode="auto" />
     <!-- Your brand: `value` in dark mode, `light` in light mode. -->
     <color name="primary" value="#8b9bff" light="#4c43df" />
+    <!-- Icons of your own: each .svg in ui/icons/ is an <icon> with its name.
+    <icons src="icons" /> -->
     <class name="done-box" apply="w-5 h-5 rounded-md border border-line" />
 </style>
