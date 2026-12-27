@@ -8,6 +8,13 @@
 /// A point in font units, y up.
 pub(crate) type Point = (i64, i64);
 
+/// More lines than an icon needs, also after they are cut where they meet. Each
+/// is compared with the others, so a whole map would take minutes.
+const MOST: usize = 10_000;
+/// How often lines may meet: more often than there are places where they do, as
+/// all lines of a dot can go through its middle.
+const MEET: usize = 1_000_000;
+
 /// Shapes that are filled together.
 #[derive(Default)]
 pub(crate) struct Layer {
@@ -37,16 +44,17 @@ pub(crate) fn area(shape: &[Point]) -> i64 {
 
 /// The outlines around all points that are in a layer and, if there is one,
 /// in the rectangle `within`: clockwise, and holes the other way.
-pub(crate) fn outline(layers: &[Layer], within: Option<(Point, Point)>) -> Vec<Vec<Point>> {
-    let rings = cover(layers, within).into_iter().map(|r| straight(&r));
+///
+/// `None` if they are of more than [`MOST`] lines.
+pub(crate) fn outline(layers: &[Layer], within: Option<(Point, Point)>) -> Option<Vec<Vec<Point>>> {
+    let rings = cover(layers, within)?.into_iter().map(|r| straight(&r));
     // Without specks from the corners that were moved onto the grid.
-    rings
-        .filter(|r| r.len() > 2 && area(r).abs() > 16)
-        .collect()
+    let rings = rings.filter(|r| r.len() > 2 && area(r).abs() > 16);
+    Some(rings.collect())
 }
 
 /// [`outline`] with all points that are on it.
-fn cover(layers: &[Layer], within: Option<(Point, Point)>) -> Vec<Vec<Point>> {
+fn cover(layers: &[Layer], within: Option<(Point, Point)>) -> Option<Vec<Vec<Point>>> {
     let mut lines = Vec::new();
     let mut add = |shape: &[Point], layer: usize| {
         let next = shape.iter().cycle().skip(1);
@@ -64,7 +72,7 @@ fn cover(layers: &[Layer], within: Option<(Point, Point)>) -> Vec<Vec<Point>> {
     if let Some((a, b)) = within {
         add(&[a, (b.0, a.1), b, (a.0, b.1)], layers.len());
     }
-    let edges = split(&merge(lines));
+    let edges = split(&merge(lines))?;
 
     let inside = |winding: &[i32]| {
         let filled = |(l, w): (&Layer, &i32)| match l.evenodd {
@@ -92,7 +100,7 @@ fn cover(layers: &[Layer], within: Option<(Point, Point)>) -> Vec<Vec<Point>> {
             kept.push(if along { (e.a, e.b) } else { (e.b, e.a) });
         }
     }
-    rings(kept)
+    Some(rings(kept))
 }
 
 type Line = (Point, Point, usize, i32);
@@ -122,7 +130,11 @@ fn merge(mut lines: Vec<Line>) -> Vec<Edge> {
 /// Splits edges where they meet, so that none crosses another. A place that is
 /// between the points of the grid moves to the nearest one, and so does every
 /// edge that comes as near to it.
-fn split(edges: &[Edge]) -> Vec<Edge> {
+fn split(edges: &[Edge]) -> Option<Vec<Edge>> {
+    if edges.len() > MOST {
+        return None;
+    }
+    let mut met = 0;
     let mut on: Vec<Vec<Point>> = edges.iter().map(|e| vec![e.a, e.b]).collect();
     let mut points: Vec<Point> = on.iter().flatten().copied().collect();
     for (i, e) in edges.iter().enumerate() {
@@ -132,6 +144,10 @@ fn split(edges: &[Edge]) -> Vec<Edge> {
                 break;
             }
             if let Some(p) = meeting(e, f) {
+                met += 1;
+                if met > MEET {
+                    return None;
+                }
                 on[i].push(p);
                 on[j].push(p);
                 points.push(p);
@@ -140,6 +156,9 @@ fn split(edges: &[Edge]) -> Vec<Edge> {
     }
     points.sort_unstable();
     points.dedup();
+    if points.len() > MOST {
+        return None;
+    }
     let mut lines = Vec::new();
     for (e, mut on) in edges.iter().zip(on) {
         let (low, high) = (e.a.1.min(e.b.1), e.a.1.max(e.b.1));
@@ -162,7 +181,7 @@ fn split(edges: &[Edge]) -> Vec<Edge> {
             }
         }
     }
-    merge(lines)
+    Some(merge(lines)).filter(|all| all.len() <= MOST)
 }
 
 /// The point of the grid nearest to where two edges cross.
@@ -290,6 +309,10 @@ fn straight(ring: &[Point]) -> Vec<Point> {
 mod tests {
     use super::*;
 
+    fn outline(layers: &[Layer], within: Option<(Point, Point)>) -> Vec<Vec<Point>> {
+        super::outline(layers, within).expect("few lines")
+    }
+
     fn rect(x: i64, y: i64, w: i64, h: i64) -> Vec<Point> {
         vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
     }
@@ -378,7 +401,7 @@ mod tests {
                 layer(false, vec![shape(), shape()]),
                 layer(true, vec![shape(), shape()]),
             ];
-            let out = cover(&layers, None);
+            let out = cover(&layers, None).expect("few lines");
             let (mut wrong, mut all) = (0, 0);
             for i in 0..40 {
                 for j in 0..40 {

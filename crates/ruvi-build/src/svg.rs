@@ -187,12 +187,14 @@ pub(crate) fn read(text: &str) -> Result<Glyph, Wrong> {
     let fits = |p: &Point| (low.0..=high.0).contains(&p.0) && (low.1..=high.1).contains(&p.1);
     let shapes = || reader.layers.iter().flat_map(|l| &l.shapes);
     let within = (!shapes().flatten().all(fits)).then_some(corners);
-    let outline = region::outline(&reader.layers, within);
+    let detailed = "it is too detailed for an icon: use an <img>";
+    let outline =
+        region::outline(&reader.layers, within).ok_or_else(|| wrong(&doc, root, detailed))?;
     if outline.is_empty() {
         return Err(wrong(&doc, root, "nothing is drawn in it"));
     }
     if outline.iter().map(Vec::len).sum::<usize>() > usize::from(u16::MAX) {
-        return Err(wrong(&doc, root, "it is too detailed for an icon"));
+        return Err(wrong(&doc, root, detailed));
     }
     Ok(Glyph {
         width: width as u16,

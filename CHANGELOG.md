@@ -18,6 +18,7 @@
 - In light mode, the default `thumb-color` of a slider is the brand color.
 - `ruvi::WindowConfig` has a new field, `frameless`, for those who write one by hand.
 - The `weight` of a `ruvi::TextLabel` is a `u32`, and so are `ruvi::MONO`, `ruvi::ITALIC` and the weight that `View::layout`'s `measure` takes.
+- `ruvi::theme::Font` has a `name` and says what weight it `adds`, instead of `mono`.
 
 ### Runs in a browser
 

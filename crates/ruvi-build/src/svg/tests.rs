@@ -382,3 +382,21 @@ fn an_icon_is_a_few_hundred_bytes() {
     let points: usize = g.outline.iter().map(Vec::len).sum();
     assert!(points < 200, "{points} points");
 }
+
+#[test]
+fn a_drawing_with_too_much_in_it_is_an_error_at_once() {
+    // Lines that all cross each other, and shapes without end.
+    let mut lines = String::new();
+    for i in 0..400 {
+        let x = f64::from(i) * 0.05;
+        lines += &format!("M{x} 0L{} 24", 24.0 - x);
+    }
+    let crossing = icon(LINES, &format!("<path d=\"{lines}\"/>"));
+    let dot = "<circle cx=\"12\" cy=\"12\" r=\"9\"/><rect x=\"1\" width=\"3\" height=\"9\"/>";
+    let many = (0..3000).map(|i| dot.replace("12", &format!("{}", f64::from(i) * 0.008)));
+    let many = icon("", &many.collect::<String>());
+    for drawing in [crossing, many] {
+        let wrong = drawing.expect_err("too much");
+        assert!(wrong.message.contains("too detailed"), "{}", wrong.message);
+    }
+}
