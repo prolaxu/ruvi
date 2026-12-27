@@ -57,9 +57,13 @@ impl Renderer {
         })
     }
 
-    /// Waits until the GPU has done all it was given.
+    /// Waits until the GPU has done all it was given. A driver with a fault may
+    /// never finish, and then this is an error instead of a program that hangs.
     fn wait(&self) -> Result<(), Error> {
-        let done = self.device.poll(wgpu::PollType::wait_indefinitely());
+        let done = self.device.poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: Some(std::time::Duration::from_secs(60)),
+        });
         done.map(|_| ()).map_err(|e| Error::Lost(e.to_string()))
     }
 

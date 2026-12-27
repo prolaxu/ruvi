@@ -150,6 +150,7 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 
 ### Fixed
 
+- `RUVI_BENCH` and screenshots waited forever if the graphics driver had a fault. After a minute, that is an error.
 - The focus ring of a field with a hint, a counter or rules went around the line below it too. It follows the field's frame now.
 - The chosen button of a `<btn-toggle>` and the current page of a `<pagination>` could hardly be read with the pointer on them.
 - What is in an `overflow-hidden` box inside a rounded one is cut off at the round corners too, where the inner box has none.
@@ -180,11 +181,11 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 
 ### Smaller and lighter
 
-- Release builds are 13 to 15% smaller, and a typical frame takes as long as before: the libraries that hardly matter for speed are built for size. New apps have this; for yours, copy the `[profile.release]` parts from the `Cargo.toml` of a new one.
+- Release builds of the examples are about 11% smaller, although ruvi does more, and a typical frame takes as long as before: the libraries that hardly matter for speed are built for size. New apps have this; for yours, copy the `[profile.release]` parts from the `Cargo.toml` of a new one.
 - The dev tools' code is no longer in release builds.
 - An app has only the icons it uses, not the whole icon font of 160 KB.
 - File dialogs and screen readers are the features `dialogs` and `screen-readers`, on by default, for apps that want to be without them.
-- The biggest example, `mission-control`, uses 9 MB less memory of its own.
+- With NVIDIA's driver, the biggest example, `mission-control`, uses 9 MB less memory of its own. With drivers that need less, it is the same as before.
 - Memory used to send a big frame to the GPU is given back.
 - A hidden window isn't drawn.
 

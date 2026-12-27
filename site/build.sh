@@ -7,6 +7,7 @@
 #     site/build.sh && python3 -m http.server -d target/site
 #
 # `site/build.sh pages` leaves the examples as they were last built.
+# Building them takes some minutes and up to 8 GB of memory.
 set -eu
 cd "$(dirname "$0")/.."
 book=target/site-book
