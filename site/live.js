@@ -54,6 +54,9 @@ class Demo {
         "aria-label",
         `${this.root.dataset.title ?? this.name}: a running example. Esc, then Tab, leaves it.`,
       );
+      // Browsers take typing after a click for coming with the keyboard.
+      canvas.addEventListener("pointerdown", () => (canvas.dataset.clicked = ""));
+      canvas.addEventListener("blur", () => delete canvas.dataset.clicked);
       this.stage.replaceChildren(canvas);
       this.app = ruvi.open(this.name, canvas);
       this.stage.dataset.state = "running";

@@ -2,8 +2,8 @@
 .demo { --line: #232c45; color-scheme: dark; scrollbar-color: #38456b transparent; scrollbar-width: thin; margin: 1.25rem 0 2rem; border-radius: 14px; overflow: hidden; background: #0b1020; color: #c9d0ea; border: 1px solid var(--line); }
 .demo-stage { position: relative; background: #0b1020; overflow: hidden; }
 .demo-stage canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: pan-y; animation: demo-in .25s ease-out; }
-.demo-stage:focus-within { box-shadow: inset 0 0 0 2px #ffcf4a; }
-.demo-stage:focus-within canvas { clip-path: inset(2px); }
+/* Only for who comes with the keyboard: a click needs no sign of where it was. */
+.demo:has(canvas:focus-visible:not([data-clicked])) { outline: 2px solid #98a5ff; outline-offset: 3px; }
 .demo-stage[data-state="waiting"]::after, .demo-stage[data-state="loading"]::after { content: "Starting…"; position: absolute; inset: 0; display: grid; place-items: center; color: #8792ad; font-size: 14px; }
 .demo-stage[data-state="failed"] { display: grid; place-items: center; padding: 1rem; text-align: center; color: #8792ad; font-size: 14px; }
 .demo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; padding: 6px 8px; border-block: 1px solid var(--line); background: #141b2d; }
