@@ -487,11 +487,16 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let around = self.in_virtual;
         self.in_virtual |= outer_for.is_some_and(|n| self.has(n, "virtual"));
         let r = (|| {
-            let show = if self.has(node, "v-if") {
-                Some(self.cond(node, "v-if")?)
-            } else {
-                None
-            };
+            let mut show = None;
+            for key in ["v-if", "v-show"] {
+                if self.has(node, key) {
+                    let s = self.cond(node, key)?;
+                    show = Some(match show {
+                        Some(x) => and(x, s),
+                        None => s,
+                    });
+                }
+            }
             let before = self.overlays_so_far();
             let mut item = self.node(node, clip, flow)?;
             let aligned = self.aligned(&item);

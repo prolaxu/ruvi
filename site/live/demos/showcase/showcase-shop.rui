@@ -21,8 +21,17 @@ pub struct Shop {
     pub told: String,
     #[ruvi(max = 7)]
     pub days: Vec<Day>,
-    #[ruvi(max = 6)]
+    #[ruvi(max = 8)]
     pub sold: Vec<Sale>,
+    #[ruvi(max = 6)]
+    pub products: Vec<Product>,
+    #[ruvi(max = 8)]
+    pub customers: Vec<Customer>,
+    /// Which orders the list shows.
+    pub search: String,
+    #[ruvi(default = "All")]
+    pub only: String,
+    pub found: f32,
 }
 
 /// A piece of the line and what is under it, in percent of the chart.
@@ -48,6 +57,23 @@ pub struct Sale {
     pub price: String,
     pub state: String,
     pub color: ruvi::Color,
+    pub shown: bool,
+}
+
+#[derive(ruvi::Item)]
+pub struct Product {
+    pub name: String,
+    pub price: String,
+    pub color: ruvi::Color,
+    pub stock: f32,
+}
+
+#[derive(ruvi::Item)]
+pub struct Customer {
+    pub name: String,
+    pub town: String,
+    pub spent: String,
+    pub color: ruvi::Color,
 }
 
 const POINTS: usize = 48;
@@ -62,6 +88,9 @@ impl Shop {
             ("Mei Lin", "Filter papers, 3 packs", "€11.50", "Paid", "#be185d"),
             ("Jonas Falk", "Espresso cups, set of 4", "€36.00", "Waiting", "#1d4ed8"),
             ("Sara Nunes", "Ethiopia, 500 g", "€15.50", "Sent", "#7e22ce"),
+            ("Ada Berg", "Filter papers, 1 pack", "€4.00", "Sent", "#b45309"),
+            ("Mei Lin", "House blend, 500 g", "€13.00", "Waiting", "#be185d"),
+            ("Tom Okoro", "Ethiopia, 1 kg", "€29.00", "Paid", "#0f766e"),
         ];
         self.sold = sold
             .map(|(who, what, price, state, color)| Sale {
@@ -70,9 +99,69 @@ impl Shop {
                 price: price.into(),
                 state: state.into(),
                 color: ruvi::color::hex(color),
+                shown: true,
+            })
+            .into();
+        let products = [
+            ("House blend", "€24.00 a kilo", "#b45309", 64.0),
+            ("Ethiopia", "€29.00 a kilo", "#0f766e", 38.0),
+            ("Hand grinder", "€89.00", "#475569", 6.0),
+            ("Espresso cups", "€36.00 for four", "#1d4ed8", 21.0),
+            ("Filter papers", "€4.00 a pack", "#7e22ce", 140.0),
+            ("Gift card", "from €10.00", "#be185d", 9.0),
+        ];
+        self.products = products
+            .map(|(name, price, color, stock)| Product {
+                name: name.into(),
+                price: price.into(),
+                color: ruvi::color::hex(color),
+                stock,
+            })
+            .into();
+        let customers = [
+            ("Ada Berg", "Oslo", "€412.00", "#b45309"),
+            ("Tom Okoro", "Lagos", "€386.50", "#0f766e"),
+            ("Mei Lin", "Taipei", "€291.00", "#be185d"),
+            ("Sara Nunes", "Porto", "€154.50", "#7e22ce"),
+            ("Jonas Falk", "Malmö", "€98.00", "#1d4ed8"),
+        ];
+        self.customers = customers
+            .map(|(name, town, spent, color)| Customer {
+                name: name.into(),
+                town: town.into(),
+                spent: spent.into(),
+                color: ruvi::color::hex(color),
             })
             .into();
         self.show("Month");
+        self.find();
+    }
+
+    /// Shows the orders with these words and this state.
+    pub fn find(&mut self) {
+        let words = self.search.to_lowercase();
+        for s in &mut self.sold {
+            let found = format!("{} {}", s.who, s.what).to_lowercase().contains(&words);
+            s.shown = found && (self.only == "All" || self.only == s.state);
+        }
+        self.found = self.sold.iter().filter(|s| s.shown).count() as f32;
+    }
+
+    pub fn filter(&mut self, only: &str) {
+        self.only = only.into();
+        self.find();
+    }
+
+    pub fn send(&mut self, i: usize) {
+        self.sold[i].state = "Sent".into();
+        self.find();
+    }
+
+    /// All orders of one customer.
+    pub fn orders_of(&mut self, i: usize) {
+        self.search = self.customers[i].name.clone();
+        self.at = "Orders".into();
+        self.filter("All");
     }
 
     pub fn show(&mut self, range: &str) {
@@ -121,46 +210,88 @@ impl Shop {
                 <btn flat round dense icon="menu" aria-label="Menu" @click="shop.menu = !shop.menu" />
                 <text class="text-2xl font-bold">{{ shop.at }}</text>
                 <space />
-                <btn-toggle aria-label="Time">
+                <btn-toggle v-if="shop.at == 'Overview'" aria-label="Time">
                     <btn-option v-model="shop.range" value="Week" label="Week" @click="shop.show('Week')" />
                     <btn-option v-model="shop.range" value="Month" label="Month" @click="shop.show('Month')" />
                     <btn-option v-model="shop.range" value="Year" label="Year" @click="shop.show('Year')" />
                 </btn-toggle>
             </row>
-            <box class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Income</text><text class="text-2xl font-bold">{{ shop.income }}</text><row class="gap-1 items-center"><icon name="caret-up" size="14" class="text-positive" /><text class="text-xs text-positive">12 %</text></row></box>
-                <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Orders</text><text class="text-2xl font-bold">{{ shop.orders }}</text><row class="gap-1 items-center"><icon name="caret-up" size="14" class="text-positive" /><text class="text-xs text-positive">8 %</text></row></box>
-                <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Average order</text><text class="text-2xl font-bold">{{ shop.basket }}</text><row class="gap-1 items-center"><icon name="caret-down" size="14" class="text-negative" /><text class="text-xs text-negative">2 %</text></row></box>
-                <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Come back</text><text class="text-2xl font-bold">{{ shop.back }}</text><row class="gap-1 items-center"><icon name="caret-up" size="14" class="text-positive" /><text class="text-xs text-positive">3 %</text></row></box>
-            </box>
-            <box class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <box class="md:col-span-2 p-5 gap-4 rounded-2xl bg-surface border border-line">
-                    <row class="items-center"><text class="font-semibold">Income</text><space /><text class="text-sm text-muted">{{ shop.over >= 0 ? shop.told : 'Point at the line' }}</text></row>
-                    <box class="h-[190] overflow-hidden" role="img" aria-label="Income over time, going up" @mouseleave="shop.over = -1">
-                        <line x1="0%" x2="100%" y1="25%" y2="25%" stroke="1 $line" />
-                        <line x1="0%" x2="100%" y1="50%" y2="50%" stroke="1 $line" />
-                        <line x1="0%" x2="100%" y1="75%" y2="75%" stroke="1 $line" />
-                        <box v-for="(p, i) in shop.points" class="absolute" top="0" :left="p.x1 + '%'" width="2.2%" height="190" :bg="shop.over == i ? alpha($primary, 0.18) : transparent" @mouseenter="shop.look(i)" />
-                        <line v-for="p in shop.points" :x1="p.x1 + '%'" :y1="p.y1 + '%'" :x2="p.x2 + '%'" :y2="p.y2 + '%'" stroke="3 $primary" />
+            <col v-if="shop.at == 'Overview'" class="gap-4">
+                <box class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Income</text><text class="text-2xl font-bold">{{ shop.income }}</text><row class="gap-1 items-center"><icon name="caret-up" size="14" class="text-positive" /><text class="text-xs text-positive">12 %</text></row></box>
+                    <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Orders</text><text class="text-2xl font-bold">{{ shop.orders }}</text><row class="gap-1 items-center"><icon name="caret-up" size="14" class="text-positive" /><text class="text-xs text-positive">8 %</text></row></box>
+                    <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Average order</text><text class="text-2xl font-bold">{{ shop.basket }}</text><row class="gap-1 items-center"><icon name="caret-down" size="14" class="text-negative" /><text class="text-xs text-negative">2 %</text></row></box>
+                    <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Come back</text><text class="text-2xl font-bold">{{ shop.back }}</text><row class="gap-1 items-center"><icon name="caret-up" size="14" class="text-positive" /><text class="text-xs text-positive">3 %</text></row></box>
+                </box>
+                <box class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <box class="md:col-span-2 p-5 gap-4 rounded-2xl bg-surface border border-line">
+                        <row class="items-center"><text class="font-semibold">Income</text><space /><text class="text-sm text-muted">{{ shop.over >= 0 ? shop.told : 'Point at the line' }}</text></row>
+                        <box class="h-[190] overflow-hidden" role="img" aria-label="Income over time, going up" @mouseleave="shop.over = -1">
+                            <line x1="0%" x2="100%" y1="25%" y2="25%" stroke="1 $line" />
+                            <line x1="0%" x2="100%" y1="50%" y2="50%" stroke="1 $line" />
+                            <line x1="0%" x2="100%" y1="75%" y2="75%" stroke="1 $line" />
+                            <box v-for="(p, i) in shop.points" class="absolute" top="0" :left="p.x1 + '%'" width="2.2%" height="190" :bg="shop.over == i ? alpha($primary, 0.18) : transparent" @mouseenter="shop.look(i)" />
+                            <line v-for="p in shop.points" :x1="p.x1 + '%'" :y1="p.y1 + '%'" :x2="p.x2 + '%'" :y2="p.y2 + '%'" stroke="3 $primary" />
+                        </box>
+                    </box>
+                    <box class="p-5 gap-4 rounded-2xl bg-surface border border-line">
+                        <text class="font-semibold">Busiest days</text>
+                        <row class="h-[190] gap-2 items-end">
+                            <col v-for="d in shop.days" class="flex-1 gap-2 items-center">
+                                <box class="w-full rounded-lg transition" :height="d.share * 1.6" :bg="d.share == 100 ? $primary : alpha($primary, 0.3)" />
+                                <text class="text-xs text-muted whitespace-nowrap">{{ d.name }}</text>
+                            </col>
+                        </row>
                     </box>
                 </box>
-                <box class="p-5 gap-4 rounded-2xl bg-surface border border-line">
-                    <text class="font-semibold">Busiest days</text>
-                    <row class="h-[190] gap-2 items-end">
-                        <col v-for="d in shop.days" class="flex-1 gap-2 items-center">
-                            <box class="w-full rounded-lg transition" :height="d.share * 1.6" :bg="d.share == 100 ? $primary : alpha($primary, 0.3)" />
-                            <text class="text-xs text-muted whitespace-nowrap">{{ d.name }}</text>
-                        </col>
+                <box class="p-5 gap-2 rounded-2xl bg-surface border border-line">
+                    <text class="font-semibold">Latest orders</text>
+                    <row v-for="(s, i) in shop.sold" v-show="i < 5" class="py-2 gap-3 items-center">
+                        <avatar :label="s.who" size="36px" :color="s.color" text-color="#ffffff" />
+                        <col class="flex-1 min-w-0"><text class="text-sm font-medium truncate">{{ s.who }}</text><text class="text-xs text-muted truncate">{{ s.what }}</text></col>
+                        <badge :label="s.state" :color="s.state == 'Waiting' ? $warning : s.state == 'Sent' ? $info : $positive" />
+                        <box class="w-16"><text class="text-sm font-semibold text-right">{{ s.price }}</text></box>
+                    </row>
+                </box>
+            </col>
+            <col v-if="shop.at == 'Orders'" class="gap-4">
+                <row class="gap-2 items-center flex-wrap">
+                    <search class="w-64" v-model="shop.search" placeholder="Find an order" @change="shop.find" />
+                    <chip clickable :selected="shop.only == 'All'" label="All" @click="shop.filter('All')" />
+                    <chip clickable :selected="shop.only == 'Waiting'" label="Waiting" @click="shop.filter('Waiting')" />
+                    <chip clickable :selected="shop.only == 'Paid'" label="Paid" @click="shop.filter('Paid')" />
+                    <chip clickable :selected="shop.only == 'Sent'" label="Sent" @click="shop.filter('Sent')" />
+                </row>
+                <box class="p-5 gap-2 rounded-2xl bg-surface border border-line">
+                    <row v-for="(s, i) in shop.sold" v-show="s.shown" class="py-2 gap-3 items-center">
+                        <avatar :label="s.who" size="36px" :color="s.color" text-color="#ffffff" />
+                        <col class="flex-1 min-w-0"><text class="text-sm font-medium truncate">{{ s.who }}</text><text class="text-xs text-muted truncate">{{ s.what }}, {{ s.price }}</text></col>
+                        <badge :label="s.state" :color="s.state == 'Waiting' ? $warning : s.state == 'Sent' ? $info : $positive" />
+                        <btn v-if="s.state == 'Paid'" outline dense label="Send" @click="shop.send(i)" />
+                    </row>
+                    <box v-if="shop.found == 0" class="py-6 items-center"><text class="text-muted">No order fits</text></box>
+                </box>
+            </col>
+            <box v-if="shop.at == 'Products'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <box v-for="(p, i) in shop.products" class="p-5 gap-4 rounded-2xl bg-surface border border-line">
+                    <row class="gap-3 items-center">
+                        <box class="size-11 rounded-xl items-center justify-center" :bg="p.color"><icon :name="i == 0 ? 'coffee' : i == 1 ? 'leaf' : i == 2 ? 'cog' : i == 3 ? 'glass' : i == 4 ? 'file-o' : 'gift'" class="text-xl text-white" /></box>
+                        <col class="flex-1 min-w-0"><text class="font-semibold truncate">{{ p.name }}</text><text class="text-sm text-muted truncate">{{ p.price }}</text></col>
+                    </row>
+                    <row class="gap-3 items-center">
+                        <text class="text-sm">{{ fixed(p.stock, 0) }} left</text>
+                        <badge v-if="p.stock < 10" label="Low" color="warning" />
+                        <space />
+                        <btn flat dense icon="plus" label="Order 20" @click="p.stock += 20" />
                     </row>
                 </box>
             </box>
-            <box class="p-5 gap-2 rounded-2xl bg-surface border border-line">
-                <text class="font-semibold">Latest orders</text>
-                <row v-for="s in shop.sold" class="py-2 gap-3 items-center">
-                    <avatar :label="s.who" size="36px" :color="s.color" text-color="#ffffff" />
-                    <col class="flex-1 min-w-0"><text class="text-sm font-medium truncate">{{ s.who }}</text><text class="text-xs text-muted truncate">{{ s.what }}</text></col>
-                    <badge :label="s.state" :color="s.state == 'Waiting' ? $warning : s.state == 'Sent' ? $info : $positive" />
-                    <box class="w-16"><text class="text-sm font-semibold text-right">{{ s.price }}</text></box>
+            <box v-if="shop.at == 'Customers'" class="p-3 gap-1 rounded-2xl bg-surface border border-line">
+                <row v-for="(c, i) in shop.customers" class="list-row" @click="shop.orders_of(i)">
+                    <avatar :label="c.name" size="40px" :color="c.color" text-color="#ffffff" />
+                    <col class="flex-1 min-w-0"><text class="text-sm font-medium truncate">{{ c.name }}</text><text class="text-xs text-muted truncate">{{ c.town }}</text></col>
+                    <text class="text-sm font-semibold">{{ c.spent }}</text>
+                    <icon name="angle-right" class="text-muted" />
                 </row>
             </box>
         </page>

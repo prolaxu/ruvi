@@ -35,5 +35,7 @@ pub struct Mark {
         <col class="gap-10">
             <box v-for="m in page.marks" v-if="m.on"><text>{{ '-' + m.text }}</text></box>
         </col>
+        <text v-for="m in page.marks" v-show="page.on && m.on">{{ '+' + m.text }}</text>
+        <text v-for="m in page.marks" v-if="page.on" v-show="m.on">{{ '=' + m.text }}</text>
     </col>
 </template>
