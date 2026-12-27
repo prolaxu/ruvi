@@ -1,0 +1,8 @@
+<import src="ruvi:kit/feedback/spinner-puff" />
+
+<template title="spinner-puff">
+    <col class="p-4 gap-4">
+        <spinner-puff />
+        <scroll id="list" class="h-20"><box class="h-[400]" /><spinner-puff id="big" size="50" color="negative" /></scroll>
+    </col>
+</template>

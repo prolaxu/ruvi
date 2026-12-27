@@ -5,5 +5,13 @@
 <import src="ruvi:kit/feedback/linear-progress" />
 <import src="ruvi:kit/feedback/skeleton" />
 <import src="ruvi:kit/feedback/spinner" />
+<import src="ruvi:kit/feedback/spinner-dots" />
+<import src="ruvi:kit/feedback/spinner-bars" />
+<import src="ruvi:kit/feedback/spinner-grid" />
+<import src="ruvi:kit/feedback/spinner-ios" />
+<import src="ruvi:kit/feedback/spinner-puff" />
+<import src="ruvi:kit/feedback/spinner-orbit" />
+<import src="ruvi:kit/feedback/loading-bar" />
+<import src="ruvi:kit/feedback/loading" />
 <import src="ruvi:kit/feedback/circular-progress" />
 <import src="ruvi:kit/feedback/inner-loading" />

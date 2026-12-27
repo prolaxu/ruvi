@@ -305,7 +305,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
     }
 
     /// The members of store `s`, each with the store's name in front.
-    fn members(&self, s: usize, members: &mut HashMap<String, Prop>) {
+    pub(super) fn members(&self, s: usize, members: &mut HashMap<String, Prop>) {
         let st = &self.stores[s].name;
         let names = self
             .vars

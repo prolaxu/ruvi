@@ -1,0 +1,75 @@
+<!-- One slide of a <carousel>: <carousel-slide name="lake" img-src="lake.jpg">.
+     What is in it is on top of the picture. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// What the `v-model` of the `<carousel>` is while this one is shown.
+    pub name: String,
+    /// A picture that fills it.
+    #[ruvi(default = "")]
+    pub img_src: String,
+    /// What a screen reader says of that picture.
+    #[ruvi(default = "")]
+    pub img_alt: String,
+    // Where the `<carousel>` is, and what makes room for its controls.
+    #[ruvi(from = "carousel")]
+    pub shown: String,
+    #[ruvi(from = "carousel")]
+    pub leaving: String,
+    #[ruvi(from = "carousel")]
+    pub back: bool,
+    #[ruvi(from = "carousel")]
+    pub beside: bool,
+    #[ruvi(from = "carousel", default = 0)]
+    pub wide: f32,
+    #[ruvi(from = "carousel", default = 0)]
+    pub tall: f32,
+    #[ruvi(from = "carousel", default = 0)]
+    pub at: f32,
+    #[ruvi(from = "carousel", default = 0)]
+    pub count: f32,
+    /// How it comes, if not as the others: `slide`, `fade` or `none`.
+    #[ruvi(from = "carousel", default = "slide")]
+    pub transition: String,
+    /// It moves up and down, not to the side.
+    #[ruvi(from = "carousel")]
+    pub vertical: bool,
+    /// Keeps its content away from the controls.
+    #[ruvi(from = "carousel")]
+    pub padding: bool,
+    /// There are arrows to keep away from.
+    #[ruvi(from = "carousel")]
+    pub arrows: bool,
+    /// There are dots to keep away from.
+    #[ruvi(from = "carousel")]
+    pub navigation: bool,
+    /// There are small pictures to keep away from.
+    #[ruvi(from = "carousel")]
+    pub thumbnails: bool,
+    /// The side the dots are at.
+    #[ruvi(from = "carousel", default = "")]
+    pub navigation_position: String,
+}
+</rscript>
+
+<template>
+    <box v-if="name == shown || name == leaving" role="group" :aria-label="word('slide_of', at + 1, count)" :aria-hidden="name != shown" class="absolute inset-0 overflow-hidden transition-300"
+         :translate-x="transition != 'slide' || vertical || (name == shown) != beside ? 0 : (name == shown) == back ? 0 - wide : wide"
+         :translate-y="transition != 'slide' || !vertical || (name == shown) != beside ? 0 : (name == shown) == back ? 0 - tall : tall"
+         :opacity="transition == 'fade' && (name == shown) == beside ? 0 : 1">
+        <img v-if="img_src != ''" :src="img_src" :alt="img_alt" fit="cover" class="absolute left-0 top-0" :width="wide" :height="tall" />
+        <box class="w-full h-full p-4"
+             :class="{
+                 'px-16': padding && arrows && !vertical,
+                 'py-16': padding && arrows && vertical,
+                 'pb-14': padding && (navigation || thumbnails) && (navigation_position == 'bottom' || navigation_position == '' && !vertical),
+                 'pt-14': padding && (navigation || thumbnails) && navigation_position == 'top',
+                 'pb-20': padding && thumbnails && (navigation_position == 'bottom' || navigation_position == '' && !vertical),
+                 'pt-20': padding && thumbnails && navigation_position == 'top'
+             }">
+            <slot />
+        </box>
+    </box>
+</template>

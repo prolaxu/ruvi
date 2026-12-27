@@ -607,6 +607,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         ]);
         allowed.extend(FORM_ATTRS);
         allowed.extend(WATCH_ATTRS);
+        allowed.extend(TIMER_ATTRS);
         if tag == "scroll" {
             allowed.push("sideways");
         }
@@ -730,14 +731,26 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     "animate-spin turns an arc: the box needs one, like arc=\"0.25\" and a border",
                 )),
                 Some("pulse") => Some("Pulse"),
+                Some("beat") => Some("Beat"),
+                Some("stretch") => Some("Stretch"),
+                Some("ping") => Some("Ping"),
                 Some("timeout") => Some("Timeout"),
                 Some(v) => {
                     return Err(self.err(
                         node,
-                        format!("animate is spin, pulse, timeout or none, not '{v}'"),
+                        format!(
+                        "animate is spin, pulse, beat, stretch, ping, timeout or none, not '{v}'"
+                    ),
                     ))
                 }
             };
+        let late = self.attr_number(node, "animate-delay")?.unwrap_or(0.0) / 1000.0;
+        if late != 0.0 && animate.is_none() {
+            return Err(self.err(
+                node,
+                "animate-delay is about an animation: the box needs one, like animate-pulse",
+            ));
+        }
         let input = self.input(node, id.as_deref(), action.is_some())?;
         let first_input = self.inputs.len();
         let form = self.form(node, id.as_deref())?;
@@ -888,6 +901,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 opacity,
                 // How much time is left is no decoration.
                 animate: animate.filter(|a| *a == "Timeout" || self.effects.animation),
+                late,
                 subtree: Default::default(),
                 arc,
                 arc_from: arc_from.unwrap_or(0.0).rem_euclid(1.0),
@@ -1151,10 +1165,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
     /// The file `src` next to the one `node` is in, for the binary.
     pub(super) fn embedded(&self, node: XNode, src: &str) -> Result<(PathBuf, Vec<u8>), Error> {
-        let d = self.doc_of(node);
-        if self.names[d].starts_with("ruvi:") {
+        let kit = |d: &usize| self.names[*d].starts_with("ruvi:");
+        // A file given to a built-in component is next to where it is used.
+        let uses = self.frames.iter().rev().map(|f| self.doc_of(f.site));
+        let d = std::iter::once(self.doc_of(node))
+            .chain(uses)
+            .find(|d| !kit(d));
+        let Some(d) = d else {
             return Err(self.err(node, "a built-in component can't embed a file; pass :src"));
-        }
+        };
         let dir = self.paths[d]
             .parent()
             .map(Path::to_path_buf)
@@ -1487,7 +1506,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
             "Wheel",
             "Focus",
             "Blur",
+            "Timer",
+            "Loading",
         ];
+        if let Some(key) = TIMER_ATTRS.iter().find(|k| self.has(node, k)) {
+            if !self.has(node, "@timer") {
+                return Err(self.err(
+                    node,
+                    format!("{key} is for @timer=\"...\", what to do after that time"),
+                ));
+            }
+        }
         // A field has a @focus and a @blur of its own.
         let field = self.has(node, "v-model");
         for (key, name) in WATCH_ATTRS.iter().zip(names) {
@@ -1495,7 +1524,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 continue;
             }
             if let Some(src) = self.raw(node, key) {
-                let a = self.event(node, key, &src)?;
+                let mut a = self.event(node, key, &src)?;
+                if a.steps.is_empty() {
+                    continue; // under a condition that never holds
+                }
+                if name == "Timer" {
+                    let wait = Step::Wait(self.timer(node)?);
+                    a.row |= self.per_row(std::slice::from_ref(&wait));
+                    a.steps.insert(0, wait);
+                }
                 out.push((name.to_string(), self.handler_id(), a));
             }
         }
@@ -1507,12 +1544,39 @@ impl<'a, 'input> Ctx<'a, 'input> {
             let what = what.map_err(|m| self.err(node, m))?;
             let src = self.raw(node, &a.name).unwrap_or_default();
             let action = self.event(node, &a.name, &src)?;
-            if let Some(action) = self.unless_disabled(node, Some(action))? {
+            let action = self.unless_disabled(node, Some(action))?;
+            // Without one under a condition that never holds, a finger that
+            // moves this way still scrolls.
+            if let Some(action) = action.filter(|a| !a.steps.is_empty()) {
                 out.push((what, self.handler_id(), action));
             }
             seen.push(a.name);
         }
         Ok(out)
+    }
+
+    /// `timer="5"` and `:timer-key="page.name"`, as one text: the seconds,
+    /// and what makes them start over.
+    fn timer(&self, node: XNode) -> Result<Expr, Error> {
+        let seconds = match self.length(node, "timer")? {
+            Some((e, false)) => e,
+            Some(_) => return Err(self.err(node, "timer is a number of seconds, not a percentage")),
+            None => {
+                return Err(self.err(
+                    node,
+                    "@timer needs the seconds until it runs: timer=\"5\", or :timer=\"...\"",
+                ))
+            }
+        };
+        let key = match self.raw(node, "timer-key") {
+            None => Expr::Str(String::new()),
+            Some(v) if binding(&v).is_some() => {
+                self.expr_of(node, "timer-key", &v, VarType::String)?
+            }
+            Some(v) => Expr::Str(v),
+        };
+        let join = |a, b| Expr::Bin(BinOp::Concat, Box::new(a), Box::new(b));
+        Ok(join(join(seconds, Expr::Str(" ".into())), key).simplify())
     }
 
     /// `<line x1 y1 x2 y2 stroke="2 $accent" curve>`: a line between two

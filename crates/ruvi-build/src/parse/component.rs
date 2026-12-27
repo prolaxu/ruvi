@@ -176,6 +176,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
             from.insert(f.name.clone(), f.from.clone());
         }
+        let fields = declared.props.iter().flatten();
+        let each = fields.filter_map(|f| Some((f.name.clone(), f.each.clone()?)));
+        let each = each.collect();
         let starts = declared.props.iter().flatten().filter(|f| f.start);
         let starts = starts.map(|f| f.name.clone()).collect();
         self.components.insert(
@@ -188,6 +191,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 sets,
                 slots,
                 from,
+                each,
                 starts,
             },
         );
@@ -289,6 +293,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let types = def.types.clone();
         let sets = def.sets.clone();
         let from = def.from.clone();
+        let each = def.each.clone();
         let slots = self.given_slots(node, tag, &def.slots)?;
         let mut events = HashMap::new();
         // `@update:title` handlers: the attribute, the prop and the source.
@@ -522,6 +527,12 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 },
             );
         }
+        for (p, (of, attr)) in &each {
+            if !props.contains_key(p) {
+                let text = self.each_given(slots.get("default").copied(), of, attr)?;
+                props.insert(p.clone(), Prop::bound(text));
+            }
+        }
         for (p, tags) in &from {
             if !props.contains_key(p) {
                 props.extend(
@@ -660,7 +671,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
         };
         self.used += 1;
-        self.around.push((tag.to_string(), props.clone()));
+        // For `#[ruvi(from = "...")]` in what it holds: its state too.
+        let mut gives = HashMap::new();
+        if let Some(s) = local {
+            self.members(s, &mut gives);
+        }
+        gives.extend(props.clone());
+        self.around.push((tag.to_string(), gives));
         self.frames.push(Frame {
             slots,
             rules: passed,
@@ -1002,7 +1019,7 @@ pub(super) fn event_names(events: &[rust::Event]) -> String {
 }
 
 /// `text` as a string in an expression.
-fn quoted(text: &str) -> String {
+pub(super) fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
 }
 

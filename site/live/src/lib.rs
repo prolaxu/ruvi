@@ -43,11 +43,55 @@ mod pages {
                 // As narrow as on a phone.
                 s.resize(320.0, $module::WINDOW.height as f32);
                 s.check();
+                crate::pictures::take($name, &$module::WINDOW, &mut s);
             })*
         };
     }
     #[cfg(test)]
     demos!(tests);
+}
+
+/// `RUVI_SHOTS=folder`: a test also draws its example, in both modes and at
+/// the width of a phone, a page and a desktop. `RUVI_CLICK=More` clicks on
+/// that text first, where there is one, and with `RUVI_MOVING=1` it is caught
+/// while it moves.
+#[cfg(test)]
+mod pictures {
+    use ruvi::theme::{set, Mode};
+
+    /// The mode is the whole program's, and tests run side by side.
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    pub fn take(
+        name: &str,
+        window: &ruvi::WindowConfig,
+        s: &mut ruvi::testing::Screen<crate::Page>,
+    ) {
+        let Some(folder) = std::env::var_os("RUVI_SHOTS") else {
+            return;
+        };
+        let folder = std::path::PathBuf::from(folder);
+        let _one = ONE.lock();
+        s.resize(640.0, window.height as f32);
+        if std::env::var_os("RUVI_MOVING").is_some() {
+            s.with_motion();
+        }
+        if let Some(text) = std::env::var("RUVI_CLICK").ok().filter(|t| s.shows(t)) {
+            s.click(&text);
+        }
+        // What comes a moment later is there too.
+        for _ in 0..4 {
+            s.wait(0.2);
+        }
+        for mode in [Mode::Dark, Mode::Light] {
+            set(mode);
+            for width in [320.0, 640.0, 1100.0] {
+                s.resize(width, window.height as f32);
+                let file = folder.join(format!("{name}-{width}-{mode:?}.png"));
+                s.screenshot(window, file).expect("a picture");
+            }
+        }
+    }
 }
 
 #[cfg(target_family = "wasm")]

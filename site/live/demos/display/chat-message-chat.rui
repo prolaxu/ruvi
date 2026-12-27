@@ -1,0 +1,108 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Chat {
+    #[ruvi(max = 200)]
+    pub said: Vec<Message>,
+    pub draft: String,
+    pub loading: bool,
+    pub all: bool,
+    #[ruvi(skip)]
+    load: ruvi::Background<Vec<Message>>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Message {
+    pub text: String,
+    pub mine: bool,
+    pub at: String,
+    /// The day, over the first message of one.
+    pub day: String,
+    /// The last of several by the same person: that one has the picture.
+    pub last: bool,
+}
+
+/// The day, hour, whether it is mine, and the text; the newest last.
+const SAID: [(u8, u8, bool, &str); 14] = [
+    (0, 9, false, "Morning! Are we still on for the weekend?"),
+    (0, 9, true, "Yes! I'd like to go up to the lake."),
+    (0, 10, false, "The big one?"),
+    (0, 10, false, "I haven't been there since school."),
+    (0, 10, true, "That one. We could take the early train and be there by ten."),
+    (0, 11, false, "How early is early?"),
+    (0, 11, true, "Half past six."),
+    (0, 11, false, "Oh."),
+    (1, 8, false, "I bought a thermos. So I'm in."),
+    (1, 8, true, "I knew I could count on you."),
+    (1, 9, false, "It says rain on Sunday, by the way."),
+    (1, 9, true, "Only after lunch. We will be on the way back by then."),
+    (1, 9, false, "Then I'll bring the good jacket."),
+    (1, 9, false, "And cake."),
+];
+
+/// Some of what was said, up to number `to`. Stands in for a server.
+fn older(to: usize) -> Vec<Message> {
+    let from = to.saturating_sub(6);
+    (from..to)
+        .map(|k| {
+            let (day, hour, mine, text) = SAID[k];
+            let days = ["Friday", "Saturday"];
+            Message {
+                text: text.into(),
+                mine,
+                at: format!("{hour}:{:02}", 10 + k * 3),
+                day: match k == 0 || SAID[k - 1].0 != day {
+                    true => days[day as usize].into(),
+                    false => String::new(),
+                },
+                last: SAID.get(k + 1).is_none_or(|next| next.2 != mine),
+            }
+        })
+        .collect()
+}
+
+impl Chat {
+    pub fn init(&mut self) {
+        self.said = older(SAID.len());
+    }
+
+    pub fn more(&mut self) {
+        self.loading = true;
+        let to = SAID.len() - self.said.iter().filter(|m| m.at != "now").count();
+        self.load.run(move || older(to));
+    }
+
+    pub fn on_background(&mut self) {
+        while let Some(more) = self.load.take() {
+            self.all = more.len() < 6;
+            self.said.splice(0..0, more);
+            self.loading = false;
+        }
+    }
+
+    pub fn send(&mut self) {
+        let text = std::mem::take(&mut self.draft);
+        if !text.trim().is_empty() {
+            let day = String::new();
+            self.said.push(Message { text, mine: true, at: "now".into(), day, last: true });
+        }
+    }
+}
+</rscript>
+
+<template title="A whole chat" height="450">
+    <col class="p-6 gap-3">
+        <scroll class="h-80 rounded-xl border border-line bg-surface">
+            <infinite-scroll reverse offset="40" :loading="chat.loading" :disable="chat.all" @load="chat.more">
+                <col class="p-3 gap-2">
+                    <chat-message v-for="m in chat.said" :text="m.text" :sent="m.mine" :stamp="m.at" :label="m.day" :initials-of="!m.mine && m.last ? 'Bo' : ''" :indent="!m.mine" />
+                </col>
+            </infinite-scroll>
+        </scroll>
+        <row class="gap-2 items-center">
+            <input v-model="chat.draft" class="flex-1" placeholder="Say something" aria-label="Message" @submit="chat.send" />
+            <btn icon="send" round aria-label="Send" @click="chat.send" />
+        </row>
+    </col>
+</template>

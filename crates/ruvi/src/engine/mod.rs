@@ -310,6 +310,7 @@ impl<V: View> Engine<V> {
         }
         // A change of colors only is drawn without laying out again.
         self.redraw |= self.view.sync();
+        self.redraw |= self.loading_changed();
         self.retheme();
         self.redraw |= self.view.dirty();
         if let Some(b) = crate::asks::take_control() {

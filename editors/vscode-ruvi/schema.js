@@ -52,7 +52,8 @@ const style = {
   arc: { doc: 'Draws only this part of a ring as wide as the `border`: 0 to 1, clockwise from the top. Bound: `:arc="job.done"`.', kind: 'number' },
   'arc-from': { doc: 'Where the `arc` starts, in turns from the top: `0.25` is the right.', kind: 'number' },
   'arc-back': { doc: 'The `arc` goes counterclockwise.', bare: true },
-  animate: { doc: '`pulse` fades it out and in, `spin` turns its `arc`, `timeout` makes it as wide as there is time left in an `<overlay timeout>`.', values: ['spin', 'pulse', 'timeout', 'none'] },
+  animate: { doc: '`pulse` fades it out and in, `spin` turns its `arc`. `beat`, `stretch` and `ping` make the box itself smaller and bigger. `timeout` makes it as wide as there is time left in an `<overlay timeout>`.', values: ['spin', 'pulse', 'beat', 'stretch', 'ping', 'timeout', 'none'] },
+  'animate-delay': { doc: 'With `animate`: so many milliseconds behind the others.' },
   transition: { doc: 'Milliseconds. Bound colors ease instead of jumping.', kind: 'number' },
 };
 
@@ -126,7 +127,7 @@ const events = {
   '@change': { doc: 'With `v-model`: the action to call after each edit that changes the text.', kind: 'action' },
   href: { doc: 'A link that a click opens in the user\'s browser or mail program: `http`, `https`, `mailto` or `tel`.' },
   disabled: { doc: 'While true, it takes no clicks, drags, keys or focus: `:disabled="saving"`.', bare: true },
-  '@scroll': { doc: 'On a `<scroll>`, or in one: runs when it scrolls, at the start, and when its size changes. `$event.x` and `$event.y` are how far it is, `$event.max` how far it can go, `$event.size` how much of it shows, `$event.dx` and `$event.dy` what changed, `$event.down` whether it goes toward the end, `$event.turn` where it last turned round.', kind: 'action' },
+  '@scroll': { doc: 'On a `<scroll>`, or in one: runs when it scrolls, at the start, and when its size changes. `$event.x` and `$event.y` are how far it is, `$event.max` how far it can go, `$event.size` how much of it shows, `$event.dx` and `$event.dy` what changed, `$event.down` whether it goes toward the end, `$event.turn` where it last turned round, `$event.at` how far the element is below the top of what shows.', kind: 'action' },
   '@resize': { doc: 'Runs when the element gets its size and when that changes: `$event.w` and `$event.h`.', kind: 'action' },
   '@visible': { doc: 'Runs when the element comes into view (`$event` is true) and when it leaves it: `@visible="$event && feed.more"`.', kind: 'action' },
   '@wheel': { doc: 'Runs when the wheel turns over the element: `$event.x` and `$event.y` in pixels, `$event.focus` while it has the keyboard. Nothing scrolls then. With conditions, `@wheel="$event.focus && page.turn($event.y)"`, the page scrolls while none holds.', kind: 'action' },
@@ -144,6 +145,10 @@ const events = {
   '@drag-files': { doc: 'Runs when files are held over the window (`$event` is true), and when they aren\'t any more: `@drag-files="album.over = $event"`.', kind: 'action' },
   '@mouseenter': { doc: 'Runs when the pointer comes onto the element, or something in it.', kind: 'action' },
   '@mouseleave': { doc: 'Runs when the pointer leaves the element.', kind: 'action' },
+  '@timer': { doc: 'Runs after `timer` seconds, again and again, while the element can be seen: `@timer="page.next" timer="5"`. `$event.passed` is how long it was, `$event.still` is true for people who want less motion.', kind: 'action' },
+  '@loading': { doc: 'Runs when code called something of `ruvi::loading` or `ruvi::loading_bar`.', kind: 'action' },
+  timer: { doc: 'The seconds until `@timer` runs. 0 stops it. When it changes, it starts over: `:timer="page.playing ? 5 : 0"`.' },
+  'timer-key': { doc: 'With `@timer`: when this text changes, the time starts over.' },
   '@contextmenu': { doc: 'Runs on a right click. Open a `<context-menu>` with it.', kind: 'action' },
   ...Object.fromEntries(['enter', 'esc', 'space', 'left', 'right', 'up', 'down', 'home', 'end', 'page-up', 'page-down', 'delete', 'tab', 'ctrl.s', 'enter.capture'].map((k) => [
     `@keydown.${k}`,
@@ -366,6 +371,7 @@ const functions = {
   cell: { sig: 'cell(row, name) -> string', doc: 'The field of a `v-for` row with that name, as text, empty if it has none: `cell(p, column.name)`.' },
   count: { sig: 'count(list, field) -> f32', doc: 'For how many items of a list a bool field is true: `count(page.todos, \'done\')`.' },
   find: { sig: 'find(list, field, value, shown) -> string', doc: 'A field of the first item where another one is that value: `find(page.people, \'id\', page.picked, \'name\')`.' },
+  each: { sig: 'each(list, field) -> string', doc: 'A field of each item, a line for each: `each(page.people, \'name\')`. For `line(text, 0)` and `lines(text)`.' },
   join: { sig: 'join(list, field, shown) -> string', doc: 'A field of each item for which a bool field is true, with commas: `join(page.people, \'invited\', \'name\')`.' },
   word: { sig: 'word(name, ...values) -> string', doc: 'What the kit says by itself, in the app\'s language: `word(\'cancel\')`, `word(\'min_length\', 3)`.' },
   part: { sig: 'part(list, n) -> string', doc: 'The part at place `n`, from 0, of a text with `|` between its parts.' },

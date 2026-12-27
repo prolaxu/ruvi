@@ -56,6 +56,12 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - New: **popup-edit**, a value that a click opens a small form for, as in a table's cell: `<popup-edit v-model="row.name" title="Name" :rules="[required]" />`. Enter saves, Esc doesn't; `auto-save`, `buttons`, and a slot for a field of your own.
 - **Lists, trees, timelines, splitters, cards**: icons, `dense`, `disable`, more slots; panes above each other; cards whose parts go below each other on a phone.
 - All of them are tested down to 320 pixels, and with the keyboard and a screen reader's actions.
+- New: **carousel**, slides one at a time: `<carousel v-model="page.slide" arrows navigation infinite>` with a `<carousel-slide name="lake" img-src="lake.jpg">` for each. By arrows, dots, `thumbnails`, finger, keyboard, or by itself (`autoplay`), sideways, `vertical` or as a `fade`.
+- New: **chat-message**, a bubble in a chat: `sent` or theirs, with a name, a picture or initials, the time (`stamp`), a day above it (`label`), and several bubbles for the lines of one text (`split`). [Its page](docs/components/chat-message.md) has a whole chat.
+- New: **loading-bar**, a thin line at the edge of the window, and **loading**, a cover over all of it. Any store shows them: `ruvi::loading_bar::start()`, `set(0.4)` and `stop()`, `ruvi::loading::show("Saving")` and `hide()`.
+- New: six more **spinners**: `spinner-dots`, `-bars`, `-grid`, `-ios`, `-puff` and `-orbit`.
+- New: **slide-transition**, which opens and closes in its height; **intersection**, whose content is only there while it can be seen; and **parallax**, a picture that scrolls slower than the page.
+- `<linear-progress indeterminate>` and `<circular-progress indeterminate>` tell a screen reader no number. Before, it said 0.
 
 - New: **window-bar**, a title bar of the app's own with minimize, maximize and close, for `<template frameless>`.
 - **`href`** on `<btn>`, `<item>` and any box: a link for the browser or the mail program.
@@ -108,6 +114,12 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 
 - **`@wheel`**: the wheel over a box, for zooming and turning, and **`arc-from`** and **`arc-back`** for rings that start elsewhere than at the top.
 - **`@drop-files`** and **`@drag-files`** on any box, for files from outside the window: on Windows, macOS and X11. `ruvi::Files::open_here()` hands what is chosen to the same place, and `ruvi::paths(&text)` takes the text apart.
+- **`@timer`** with `timer="5"` runs an action every so many seconds while the element can be seen.
+- `$event.at` in `@scroll`: how far the element is below the top of what shows.
+- **`animate-beat`**, **`animate-stretch`** and **`animate-ping`**, and `animate-delay-200` for one after the other.
+- **`#[ruvi(each = "my-tab.name")]`** on a prop: what each `<my-tab>` in the component has there. `from` also takes a pub field of the store of the component around, and `each(page.people, 'name')` is a line for each item.
+- A picture given to a component of the kit, `img-src="lake.jpg"`, goes into the app as that of an `<img src>` does.
+- In tests, `Screen::with_motion` lets things move and run by themselves, and `keeps_drawing` tells whether the app would draw without end.
 - `sum(page.items, 'price')`, `join(page.items, 'name')`, `lines(text)`, `line(text, 0)` and `file_name(path)` in expressions.
 
 ### Dark, light, and your own look
@@ -151,6 +163,7 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - An `id` with the name of a method of the component's own store is a clear error.
 - What fills an element with a `min-height` goes by that height.
 - A `v-for` with a `v-if` that is never true costs nothing.
+- What spins or pulses in a `<scroll>`, out of sight, no longer keeps the app drawing.
 - Rows, cells and heads that take no clicks aren't "disabled" for screen readers.
 - `<date>` opens at the month it is where the computer is, not at that of UTC.
 - Text in a `<scroll>` inside an `overflow-hidden` box vanished after scrolling.

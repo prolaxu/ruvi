@@ -1,0 +1,8 @@
+<import src="ruvi:kit/feedback/spinner-orbit" />
+
+<template title="spinner-orbit">
+    <col class="p-4 gap-4">
+        <spinner-orbit />
+        <scroll id="list" class="h-20"><box class="h-[400]" /><spinner-orbit id="big" size="50" color="negative" /></scroll>
+    </col>
+</template>

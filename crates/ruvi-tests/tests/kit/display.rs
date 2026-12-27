@@ -6,6 +6,9 @@ page!(chip, "chip");
 page!(kbd, "kbd");
 page!(stat, "stat");
 page!(empty_state, "empty-state");
+page!(carousel, "carousel");
+page!(carousel_slide, "carousel-slide");
+page!(chat_message, "chat-message");
 
 #[test]
 fn avatar() {
@@ -227,4 +230,228 @@ fn a_chip_with_a_model_takes_itself_away() {
     s.click("Filter");
     let out = s.read_out();
     assert!(out.contains("button \"Filter\", selected"), "{out}");
+}
+
+fn carousel_page() -> Screen<carousel::UiState> {
+    let mut s = carousel::screen();
+    s.ui_mut().page.photos = ["one", "two", "three"]
+        .map(|n| carousel::Photo {
+            id: n.into(),
+            file: String::new(),
+        })
+        .into();
+    s.update();
+    s
+}
+
+/// Lets a change of slides end.
+fn slid(s: &mut Screen<carousel::UiState>) {
+    for _ in 0..3 {
+        s.wait(0.7);
+    }
+}
+
+#[test]
+fn a_carousel_goes_from_slide_to_slide() {
+    let mut s = carousel_page();
+    s.check();
+    assert!(s.shows("The lake") && !s.shows("The hill") && s.shows("At 1/3"));
+    let out = s.read_out();
+    assert!(out.contains("group \"Places\""), "{out}");
+    assert!(out.contains("Slide 1 of 3"), "{out}");
+    // At the first one there is nothing before.
+    let main = out.split("Onward").next().unwrap_or_default();
+    assert!(!main.contains("Previous slide"), "{out}");
+    s.click("Onward");
+    assert_eq!(s.ui().page.slide, "hill");
+    // On the way, both are there, the next one coming from the right.
+    s.wait(0.02);
+    assert!(s.shows("The lake") && s.shows("The hill"));
+    slid(&mut s);
+    assert!(!s.shows("The lake") && s.shows("The hill") && s.shows("At 2/3"));
+    assert_eq!(s.ui().page.came, 1);
+    s.click("Onward");
+    slid(&mut s);
+    s.click("Onward");
+    slid(&mut s);
+    assert_eq!(s.ui().page.slide, "town", "the last one stays");
+    assert!(!s
+        .read_out()
+        .split("Onward")
+        .next()
+        .unwrap()
+        .contains("Next slide"));
+    s.click("Second");
+    slid(&mut s);
+    assert!(s.shows("The hill"));
+    // From the page.
+    s.ui_mut().page.slide = "lake".into();
+    s.update();
+    slid(&mut s);
+    assert!(s.shows("The lake") && !s.shows("The hill"));
+}
+
+#[test]
+fn slides_of_a_carousel_come_and_go() {
+    let mut s = carousel_page();
+    s.ui_mut().page.extra = true;
+    s.update();
+    assert!(s.shows("At 1/4"));
+    s.ui_mut().page.slide = "extra".into();
+    s.update();
+    slid(&mut s);
+    assert!(s.shows("The extra") && s.shows("At 3/4"));
+    s.ui_mut().page.extra = false;
+    s.update();
+    slid(&mut s);
+    assert!(s.shows("The town") && s.shows("At 3/3"), "{:?}", s.texts());
+}
+
+#[test]
+fn a_carousel_by_finger_and_by_keyboard() {
+    let mut s = carousel_page();
+    s.swipe((500.0, 60.0), (300.0, 62.0));
+    slid(&mut s);
+    assert_eq!(s.ui().page.slide, "hill");
+    s.swipe((300.0, 60.0), (500.0, 62.0));
+    slid(&mut s);
+    assert_eq!(s.ui().page.slide, "lake");
+    s.press(ruvi::NamedKey::Tab);
+    s.press(ruvi::NamedKey::ArrowRight);
+    slid(&mut s);
+    assert_eq!(s.ui().page.slide, "hill");
+    s.press(ruvi::NamedKey::ArrowLeft);
+    slid(&mut s);
+    assert_eq!(s.ui().page.slide, "lake");
+    // The other one isn't swipeable.
+    s.swipe((300.0, 280.0), (300.0, 240.0));
+    slid(&mut s);
+    assert_eq!(s.ui().page.photo, "");
+}
+
+#[test]
+fn a_carousel_that_goes_by_itself() {
+    let mut s = carousel_page();
+    s.ui_mut().page.seconds = 3.0;
+    s.update();
+    // Not for people who want less motion.
+    s.wait(9.0);
+    slid(&mut s);
+    assert!(s.shows("Photo one"));
+    s.with_motion();
+    s.ui_mut().page.seconds = 3.1;
+    s.update();
+    s.wait(2.0);
+    assert!(s.shows("Photo one"));
+    s.wait(1.1);
+    slid(&mut s);
+    assert_eq!(s.ui().page.photo, "two");
+    // Not while the pointer is in it.
+    s.hover("Photo two");
+    s.wait(10.0);
+    slid(&mut s);
+    assert_eq!(s.ui().page.photo, "two");
+    s.leave();
+    s.wait(3.1);
+    slid(&mut s);
+    assert_eq!(s.ui().page.photo, "three");
+    s.ui_mut().page.seconds = 0.0;
+    s.update();
+    s.wait(9.0);
+    assert_eq!(s.ui().page.photo, "three");
+}
+
+#[test]
+fn carousels_without_a_model() {
+    let mut s = carousel_page();
+    assert!(s.shows("Free 1"));
+    s.click("Loose");
+    assert!(
+        s.shows("Free 3") && !s.shows("Free 1"),
+        "round, and at once"
+    );
+    assert!(s.shows("Auto a"));
+    s.with_motion();
+    s.wait(4.1);
+    slid(&mut s);
+    assert!(s.shows("Auto b") && !s.shows("Auto a"));
+}
+
+/// A slide goes by what is around it, and can be told all of that.
+#[test]
+fn a_slide_alone() {
+    let mut s = carousel_slide::screen();
+    s.check();
+    assert!(s.shows("Going") && s.shows("Coming") && !s.shows("Away"));
+    let left = |s: &Screen<carousel_slide::UiState>, id: &str| {
+        let ids = s.ui().meta().box_ids.iter();
+        let i = ids.clone().position(|b| *b == Some(id));
+        s.drawn()[i.expect("its box")].rect[0]
+    };
+    // The one that goes is at its place, the other one still beside it.
+    assert!(left(&s, "a") < 200.0 && left(&s, "b") > 300.0);
+    s.ui_mut().page.beside = false;
+    s.update();
+    assert!(left(&s, "a") < 0.0 && left(&s, "b") < 200.0);
+    s.ui_mut().page.back = true;
+    s.update();
+    assert!(left(&s, "a") > 300.0);
+    assert!(s.read_out().contains("group \"Slide 2 of 4\""));
+}
+
+#[test]
+fn the_dots_and_pictures_of_a_carousel() {
+    let mut s = carousel_page();
+    let out = s.read_out();
+    assert!(out.contains("tab \"Slide 1 of 3\", selected"), "{out}");
+    s.reader_press("Slide 3 of 3");
+    slid(&mut s);
+    let on = [s.ui().page.slide.as_str(), s.ui().page.photo.as_str()];
+    assert!(on == ["town", ""] || on == ["", "three"], "{on:?}");
+}
+
+#[test]
+fn chat_messages() {
+    let mut s = chat_message::screen();
+    let place = |s: &Screen<chat_message::UiState>, t: &str| s.place_of(t).expect(t);
+    let (theirs, mine) = (place(&s, "Hello there"), place(&s, "Hi"));
+    assert!(theirs.x < 100.0 && mine.x > 500.0, "{theirs:?} {mine:?}");
+    assert_eq!(
+        around(&s, "Hi").bg_color_start,
+        chat_message::colors::PRIMARY
+    );
+    assert_eq!(label(&s, "Hi").color, chat_message::colors::ON_PRIMARY);
+    assert_eq!(
+        around(&s, "Hello there").bg_color_start,
+        chat_message::colors::SURFACE_2
+    );
+    // In line with the one that has a picture.
+    assert_eq!(place(&s, "And another").x, theirs.x);
+    // The day is above, in the middle; the time below.
+    let day = place(&s, "Sunday");
+    assert!(
+        day.y < theirs.y && day.x > 450.0 && day.x < 550.0,
+        "{day:?}"
+    );
+    assert!(place(&s, "10:15").y > theirs.y);
+    // A line, a bubble; the time in the last.
+    let (one, two) = (place(&s, "First"), place(&s, "Second"));
+    assert!(two.y > one.y + 30.0, "{one:?} {two:?}");
+    assert!(s.count("10:20") == 1 && place(&s, "10:20").y > two.y);
+    assert_eq!(around(&s, "Colored").bg_color_start, [1.0, 1.0, 0.0, 1.0]);
+    assert!(s.shows("A slot") && s.shows("AL") && s.shows("Yesterday") && s.shows("seen"));
+    let out = s.read_out();
+    assert!(
+        out.contains("group \"Ada\"") && out.contains("group \"You\""),
+        "{out}"
+    );
+    // A long one keeps clear of the other side, also on a phone.
+    s.resize(320.0, 900.0);
+    s.check();
+    let long = around(
+        &s,
+        "A long text that goes on over several lines, as what people write often does",
+    )
+    .rect;
+    assert!(long[0] >= 40.0 && long[0] + long[2] <= 320.0, "{long:?}");
 }

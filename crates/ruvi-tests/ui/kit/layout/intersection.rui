@@ -1,0 +1,25 @@
+<import src="ruvi:kit/layout/intersection" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub log: String,
+}
+
+impl Page {
+    pub fn to(&mut self, y: f32) {
+        ruvi::scroll_to("list", y);
+    }
+}
+</rscript>
+
+<template title="intersection">
+    <scroll id="list" class="h-[400]">
+        <intersection @visibility="page.log += $event ? 'top:true ' : 'top:false '"><box class="h-20"><text>Near the top</text></box></intersection>
+        <box class="h-[1000]" />
+        <intersection :height="150" :margin="100" transition="rise"><box class="h-[200]"><text>Far down</text></box></intersection>
+        <box class="h-[1000]" />
+        <intersection once transition="fade"><box class="h-20"><text>Only once</text></box></intersection>
+        <intersection keep><text>Always</text></intersection>
+    </scroll>
+</template>

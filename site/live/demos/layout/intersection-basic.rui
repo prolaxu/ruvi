@@ -1,0 +1,35 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Part {
+    pub name: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 12)]
+    pub parts: Vec<Part>,
+    pub end: bool,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.parts = (1..=12).map(|n| Part { name: format!("Part {n}") }).collect();
+    }
+}
+</rscript>
+
+<template title="Rising into view" height="330">
+    <col class="p-6 gap-2">
+        <scroll class="h-60 rounded-xl border border-line">
+            <col class="p-3 gap-3">
+                <intersection v-for="p in page.parts" once transition="rise" :height="64">
+                    <card class="w-full h-16 px-4 justify-center"><text>{{ p.name }}</text></card>
+                </intersection>
+                <intersection keep @visibility="page.end = $event"><text class="text-sm text-muted">The end</text></intersection>
+            </col>
+        </scroll>
+        <text class="text-sm text-muted">{{ page.end ? 'You have seen it all' : 'Scroll down' }}</text>
+    </col>
+</template>

@@ -1,0 +1,9 @@
+<import src="ruvi:kit/layout/parallax" />
+
+<template title="parallax">
+    <col>
+        <box class="h-[200]" />
+        <parallax src="../../assets/lake.png" alt="A lake" :height="300" :speed="0.8"><box class="p-2 bg-black"><text class="text-white">On top of it</text></box></parallax>
+        <box class="h-[1500]" />
+    </col>
+</template>

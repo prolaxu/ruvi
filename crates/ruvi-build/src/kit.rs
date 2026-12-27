@@ -35,6 +35,9 @@ const MODULES: &[(&str, &str)] = modules![
     "kit/layout/page-scroller",
     "kit/layout/bar",
     "kit/layout/window-bar",
+    "kit/layout/slide-transition",
+    "kit/layout/intersection",
+    "kit/layout/parallax",
     "kit/card",
     "kit/card/card",
     "kit/card/card-section",
@@ -81,11 +84,22 @@ const MODULES: &[(&str, &str)] = modules![
     "kit/display/kbd",
     "kit/display/stat",
     "kit/display/empty-state",
+    "kit/display/carousel",
+    "kit/display/carousel-slide",
+    "kit/display/chat-message",
     "kit/feedback",
     "kit/feedback/banner",
     "kit/feedback/linear-progress",
     "kit/feedback/skeleton",
     "kit/feedback/spinner",
+    "kit/feedback/spinner-dots",
+    "kit/feedback/spinner-bars",
+    "kit/feedback/spinner-grid",
+    "kit/feedback/spinner-ios",
+    "kit/feedback/spinner-puff",
+    "kit/feedback/spinner-orbit",
+    "kit/feedback/loading-bar",
+    "kit/feedback/loading",
     "kit/feedback/circular-progress",
     "kit/feedback/inner-loading",
     "kit/navigation",
@@ -177,5 +191,28 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// An app that imports all of `ruvi:kit` has the types of every component
+    /// in one place.
+    #[test]
+    fn no_two_components_name_a_type_alike() {
+        let mut seen = std::collections::BTreeMap::new();
+        for (module, source) in super::MODULES {
+            let types = source.lines().filter_map(|l| {
+                let l = l.strip_prefix("pub ")?;
+                let l = l
+                    .strip_prefix("struct ")
+                    .or_else(|| l.strip_prefix("enum "))?;
+                l.split(|c: char| !c.is_alphanumeric()).next()
+            });
+            // These two are each component's own.
+            for name in types.filter(|n| !["Props", "Emits"].contains(n)) {
+                if let Some(other) = seen.insert(name, module) {
+                    panic!("{module} and {other} both have a type {name}");
+                }
+            }
+        }
+        assert!(seen.len() > 5, "it finds them: {seen:?}");
     }
 }

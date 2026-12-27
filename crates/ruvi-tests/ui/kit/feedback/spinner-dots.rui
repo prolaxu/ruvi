@@ -1,0 +1,15 @@
+<import src="ruvi:kit/feedback/spinner-dots" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub gone: bool,
+}
+</rscript>
+
+<template title="spinner-dots">
+    <col class="p-4 gap-4">
+        <spinner-dots v-if="!page.gone" />
+        <scroll id="list" class="h-20"><box class="h-[400]" /><spinner-dots id="big" size="50" color="negative" /></scroll>
+    </col>
+</template>

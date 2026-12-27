@@ -1,0 +1,20 @@
+<import src="ruvi:kit/display/carousel-slide" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = true)]
+    pub beside: bool,
+    pub back: bool,
+}
+</rscript>
+
+<template title="carousel-slide">
+    <box class="w-full h-40 overflow-hidden">
+        <carousel-slide id="a" name="a" shown="b" leaving="a" :back="page.back" :beside="page.beside" :wide="400" :tall="160" :at="1" :count="4"
+                        transition="slide" :vertical="false" padding arrows navigation :thumbnails="false" navigation-position="top"
+                        img-src="../../assets/lake.png" img-alt="A lake"><text>Going</text></carousel-slide>
+        <carousel-slide id="b" name="b" shown="b" leaving="a" :back="page.back" :beside="page.beside" :wide="400" :tall="160" :at="1" :count="4"><text>Coming</text></carousel-slide>
+        <carousel-slide name="c" shown="b" leaving="a"><text>Away</text></carousel-slide>
+    </box>
+</template>

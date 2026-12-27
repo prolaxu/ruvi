@@ -1,0 +1,21 @@
+<!-- A spinner that goes round on a track: <spinner-orbit />. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// Its width and height, in pixels.
+    #[ruvi(default = 24)]
+    pub size: f32,
+    /// Its color: a token's name, or any color.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+}
+</rscript>
+
+<template>
+    <box role="progressbar" :aria-label="word('loading')" :width="size" :height="size">
+        <box class="absolute left-0 top-0 rounded-full opacity-25" :width="size" :height="size" :border="size * 0.1 + ' ' + color" />
+        <box class="absolute left-0 top-0 animate-spin" arc="0.22" :width="size" :height="size" :border="size * 0.1 + ' ' + color" />
+    </box>
+</template>

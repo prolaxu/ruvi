@@ -154,7 +154,8 @@ function expand(u, t) {
     return sp(key, v);
   }
   if (head === 'opacity') return rest !== '' && +rest >= 0 && +rest <= 100 ? one('opacity', num(+rest / 100)) : undefined;
-  if (head === 'animate' && ['spin', 'pulse', 'timeout', 'none'].includes(rest)) return one('animate', rest);
+  if (head === 'animate' && ['spin', 'pulse', 'beat', 'stretch', 'ping', 'timeout', 'none'].includes(rest)) return one('animate', rest);
+  if (head === 'animate' && /^delay-\[?\d+\]?$/.test(rest)) return one('animate-delay', rest.replace(/\D/g, ''));
   if (body === 'flex-wrap') return one('wrap', 'true');
   if (head === 'justify' && ['start', 'center', 'end', 'between'].includes(rest)) return one('justify', rest);
   if (head === 'items' && ['start', 'center', 'end'].includes(rest)) return one('align', rest);
@@ -312,7 +313,7 @@ function names(variant, t, mode) {
   [...t.gradients].forEach((g) => out.push(`bg-${g}`));
   out.push('bg-white', 'bg-black', 'bg-transparent', 'text-white', 'border', 'border-2');
   [...t.shadows].forEach((s) => out.push(`shadow-${s}`));
-  out.push('shadow-none', 'transition', 'duration-300', 'ripple', 'ripple-none', 'opacity-50', 'animate-spin', 'animate-pulse', 'animate-none');
+  out.push('shadow-none', 'transition', 'duration-300', 'ripple', 'ripple-none', 'opacity-50', 'animate-spin', 'animate-pulse', 'animate-beat', 'animate-stretch', 'animate-ping', 'animate-delay-200', 'animate-none');
   return out;
 }
 

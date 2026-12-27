@@ -114,11 +114,12 @@ impl Gen {
         let effects: Vec<String> = effects
             .map(|(i, b)| {
                 format!(
-                    "::ruvi::Effect {{ index: {i}, boxes: {:?}, texts: {:?}, animate: {}, arc_from: {:?}, arc_back: {:?} }}",
+                    "::ruvi::Effect {{ index: {i}, boxes: {:?}, texts: {:?}, animate: {}, late: {:?}, arc_from: {:?}, arc_back: {:?} }}",
                     b.subtree.0,
                     b.subtree.1,
                     b.animate
                         .map_or("None".into(), |a| format!("Some(::ruvi::Animate::{a})")),
+                    b.late,
                     b.arc_from,
                     b.arc_back,
                 )

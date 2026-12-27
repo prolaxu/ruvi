@@ -28,6 +28,9 @@ pub(super) struct ComponentDef<'a, 'input> {
     /// `#[ruvi(from = "table")]`: the components around whose prop of the
     /// same name each of these takes when it isn't given.
     pub(super) from: HashMap<String, Vec<String>>,
+    /// `#[ruvi(each = "carousel-slide.name")]`: the element, and which of
+    /// its attributes.
+    pub(super) each: HashMap<String, (String, String)>,
     /// The props with `#[ruvi(start)]`.
     pub(super) starts: HashSet<String>,
 }
@@ -213,6 +216,7 @@ pub(super) enum Told {
     Wheel,
     Pan,
     Swipe,
+    Timer,
 }
 
 impl Told {
@@ -224,6 +228,7 @@ impl Told {
             "@visible" => Some(Told::Visible),
             "@drag-files" => Some(Told::Held),
             "@wheel" => Some(Told::Wheel),
+            "@timer" => Some(Told::Timer),
             _ => match key.split('.').next() {
                 Some("@pan") => Some(Told::Pan),
                 Some("@swipe") => Some(Told::Swipe),
@@ -254,6 +259,7 @@ impl Told {
                 ("turn", false),
                 ("size", false),
                 ("max", false),
+                ("at", false),
             ],
             Told::Resize => &[("w", false), ("h", false)],
             Told::Visible | Told::Held => &[("", true)],
@@ -268,18 +274,20 @@ impl Told {
                 ("direction", false),
             ],
             Told::Swipe => &[("x", false), ("y", false), ("direction", false)],
+            Told::Timer => &[("passed", false), ("still", true)],
         }
     }
 
     fn says(self) -> &'static str {
         match self {
             Told::Drag => "a drag has $event.x and $event.y (0 to 1 across the box), $event.dx and $event.dy (pixels since the last one), $event.start and $event.end (true when it begins and ends) and $event.set (a screen reader sets it: x and y are both how far from the smallest to the largest)",
-            Told::Scroll => "@scroll has $event.x and $event.y (how far it is scrolled), $event.dx and $event.dy (since the last one), $event.down (true on the way to the end), $event.turn (where it last turned round), $event.size (how much shows) and $event.max (how far it can go)",
+            Told::Scroll => "@scroll has $event.x and $event.y (how far it is scrolled), $event.dx and $event.dy (since the last one), $event.down (true on the way to the end), $event.turn (where it last turned round), $event.size (how much shows), $event.max (how far it can go) and $event.at (how far this element is below the top of what shows)",
             Told::Resize => "@resize has $event.w and $event.h",
             Told::Visible => "@visible has only $event, which is true when it came into view",
             Told::Held => "@drag-files has only $event, which is true while files are held over the window",
             Told::Wheel => "@wheel has $event.x and $event.y (how far it turned, in pixels) and $event.focus (true while the element has the keyboard)",
             Told::Pan => "@pan has $event.x and $event.y (how far from where it began, in pixels), $event.dx and $event.dy (since the last time), $event.direction ('left', 'right', 'up' or 'down'), $event.start and $event.end (true when it begins and ends)",
+            Told::Timer => "@timer has $event.passed (the seconds since it began or last ran) and $event.still (true when nothing should move: people can ask for that)",
             Told::Swipe => "@swipe has $event.direction ('left', 'right', 'up' or 'down'), $event.x and $event.y (how far it went, in pixels)",
         }
     }
@@ -517,6 +525,8 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) getters: Vec<Getter>,
     pub(super) scripts: Vec<Script>,
     pub(super) linked: Vec<PathBuf>,
+    /// Pictures that state can show by `embedded:0` and so on.
+    pub(super) embeds: Vec<PathBuf>,
     /// The `v-for` whose template is being parsed.
     pub(super) alias: Option<Alias>,
     /// In a nested `v-for`: the names of those around it, outermost first.
@@ -642,6 +652,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             getters: Vec::new(),
             scripts: Vec::new(),
             linked: Vec::new(),
+            embeds: Vec::new(),
             alias: None,
             outer: Vec::new(),
             room: 1,

@@ -22,6 +22,12 @@ pub struct Page {
     pub grow: f32,
     pub wild: bool,
     pub flips: i32,
+    pub every: f32,
+    pub of: String,
+    pub times: usize,
+    pub passed: f32,
+    pub still: bool,
+    pub keys: bool,
     pub narrow: bool,
     pub on: i32,
     pub left: i32,
@@ -50,6 +56,10 @@ impl Page {
             self.seen.push(n);
         }
     }
+    pub fn told(&mut self, passed: f32, still: bool) {
+        self.times += 1;
+        (self.passed, self.still) = (passed, still);
+    }
     pub fn flip(&mut self) {
         self.flips += 1;
         self.narrow = !self.narrow;
@@ -74,6 +84,8 @@ impl Page {
             <box id="grows" :height="page.grow" @resize="$event.h < 60 && page.grow = $event.h + 10" />
             <box v-if="page.wild" class="h-5" :width="page.narrow ? 50 : 60" @resize="page.flip" />
             <box id="over" class="h-10" @mouseenter="page.on += 1" @mouseleave="page.left += 1"><box id="inner" class="h-5 w-20" @click="page.on += 100" /></box>
+            <box v-if="page.every > 0" id="clock" class="h-1" @timer="page.told($event.passed, $event.still)" :timer="page.every" :timer-key="page.of" />
+            <box id="keys" class="h-5" @focus="page.keys = true" @blur="page.keys = false"><box id="inside" class="h-5" @click="page.on += 0" /></box>
             <box id="to" @click="page.to"><text class="text-white">to</text></box>
         </col>
     </row>

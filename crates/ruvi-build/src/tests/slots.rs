@@ -422,3 +422,40 @@ fn from_is_checked() {
     );
     assert!(e.contains("changes its prop 'dense'"), "{e}");
 }
+
+/// `<tray>` finds the names of its `<cup>`s.
+fn tray(body: &str) -> Result<Ui, Error> {
+    let tray = "<rscript>#[derive(ruvi::Props)]\npub struct Props {\n#[ruvi(each = \"cup.name\")]\npub names: String,\n}</rscript>\n<template><col><text>{{ names }}</text><slot /></col></template>";
+    let cup = "<rscript>#[derive(ruvi::Props)]\npub struct Props { pub name: String }</rscript>\n<template><text>{{ name }}</text></template>";
+    let page = format!(
+        "<import src=\"tray.rui\" /><import src=\"cup.rui\" /><rscript>pub struct Row {{ pub id: String, pub on: bool }}\n#[derive(ruvi::Store)]\npub struct Page {{ pub on: bool, pub rows: Vec<Row> }}</rscript>\n<template><tray>{body}</tray></template>"
+    );
+    with_files(&page, &[("app/tray.rui", tray), ("app/cup.rui", cup)])
+}
+
+#[test]
+fn a_prop_with_a_line_for_each_part() {
+    let first = |body: &str| {
+        let ui = tray(body).expect(body);
+        format!("{:?}", ui.texts[0])
+    };
+    let t = first("<cup name=\"a\" /><box><cup name=\"deep\" /></box><cup name=\"b\" />");
+    assert!(t.contains("a\\nb\\n") && !t.contains("deep"), "{t}");
+    let t = first("<cup v-for=\"n in 2\" :name=\"'n' + n\" /><cup v-if=\"page.on\" name=\"c\" />");
+    assert!(t.contains("n1\\nn2\\n") && t.contains("If("), "{t}");
+    let t = first("<cup v-for=\"r in page.rows\" :name=\"r.id\" />");
+    assert!(t.contains("Join"), "{t}");
+    let t = first("<text>none</text>");
+    assert!(!t.contains("Join") && !t.contains("\\n"), "{t}");
+}
+
+#[test]
+fn parts_that_cannot_be_counted() {
+    let err = |body: &str| tray(body).map(|_| ()).expect_err(body).to_string();
+    let e = err("<cup v-for=\"r in page.rows\" :name=\"'x' + r.id\" />");
+    assert!(e.contains(":name=\"item.id\""), "{e}");
+    let e = err("<cup v-for=\"r in page.rows\" v-if=\"r.on\" :name=\"r.id\" />");
+    assert!(e.contains("no v-if beside it"), "{e}");
+    let e = err("<cup v-if=\"page.on\" name=\"a\" /><cup v-else name=\"b\" />");
+    assert!(e.contains("can't have v-else here"), "{e}");
+}

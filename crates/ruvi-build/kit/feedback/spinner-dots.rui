@@ -1,0 +1,22 @@
+<!-- A spinner of three dots, one after the other: <spinner-dots />. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// Its width and height, in pixels.
+    #[ruvi(default = 24)]
+    pub size: f32,
+    /// Its color: a token's name, or any color.
+    #[ruvi(default = "$primary")]
+    pub color: ruvi::Color,
+}
+</rscript>
+
+<template>
+    <row role="progressbar" :aria-label="word('loading')" class="items-center justify-between" :width="size" :height="size">
+        <box class="rounded-full animate-beat" :width="size * 0.26" :height="size * 0.26" :bg="color" />
+        <box class="rounded-full animate-beat animate-delay-200" :width="size * 0.26" :height="size * 0.26" :bg="color" />
+        <box class="rounded-full animate-beat animate-delay-400" :width="size * 0.26" :height="size * 0.26" :bg="color" />
+    </row>
+</template>

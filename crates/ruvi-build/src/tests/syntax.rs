@@ -322,7 +322,7 @@ fn keys_effects_and_timeouts_are_checked() {
         (r#"<box class="animate-spin" />"#, "the box needs one"),
         (
             r#"<box animate="bounce" />"#,
-            "spin, pulse, timeout or none",
+            "spin, pulse, beat, stretch, ping, timeout or none",
         ),
         (
             r#"<overlay timeout="3"><box /></overlay>"#,

@@ -71,6 +71,7 @@ pub(super) const STYLE_ATTRS: &[&str] = &[
     "ripple",
     "opacity",
     "animate",
+    "animate-delay",
     "arc",
     "arc-from",
     "arc-back",
@@ -334,7 +335,11 @@ pub(super) const WATCH_ATTRS: &[&str] = &[
     "@wheel",
     "@focus",
     "@blur",
+    "@timer",
+    "@loading",
 ];
+/// What goes with `@timer`: the seconds, and what makes it start over.
+pub(super) const TIMER_ATTRS: &[&str] = &["timer", "timer-key"];
 /// Events for what a finger or the mouse does with an element. `@pan` and
 /// `@swipe` may say which ways, `@hold` how long.
 pub(super) const GESTURE_ATTRS: &[&str] =

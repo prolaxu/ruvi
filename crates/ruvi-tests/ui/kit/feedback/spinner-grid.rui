@@ -1,0 +1,8 @@
+<import src="ruvi:kit/feedback/spinner-grid" />
+
+<template title="spinner-grid">
+    <col class="p-4 gap-4">
+        <spinner-grid />
+        <scroll id="list" class="h-20"><box class="h-[400]" /><spinner-grid id="big" size="50" color="negative" /></scroll>
+    </col>
+</template>

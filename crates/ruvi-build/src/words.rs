@@ -126,6 +126,11 @@ pub const WORDS: &[(&str, usize)] = &[
     ("sort_by", 0),
     ("columns", 0),
     ("expand_row", 1),
+    ("carousel", 0),
+    ("slide_of", 2),
+    ("previous_slide", 0),
+    ("next_slide", 0),
+    ("you", 0),
 ];
 
 #[cfg(test)]

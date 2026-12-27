@@ -113,6 +113,11 @@ impl Motion {
     }
 
     /// No animations.
+    /// For a test: moves as for people who didn't ask for less motion.
+    pub fn move_freely(&mut self) {
+        (self.forced, self.reduced) = (false, false);
+    }
+
     pub fn reduced(&self) -> bool {
         self.reduced
     }

@@ -1,0 +1,11 @@
+<import src="ruvi:kit" />
+
+<template title="Pictures" height="370">
+    <col class="p-6">
+        <carousel thumbnails arrows infinite swipeable autoplay="5" transition="fade" :height="320" aria-label="Holidays">
+            <carousel-slide name="hills" img-src="../../pictures/hills.jpg" img-alt="Hills in the evening" />
+            <carousel-slide name="lake" img-src="../../pictures/lake.jpg" img-alt="A lake below mountains" />
+            <carousel-slide name="night" img-src="../../pictures/night.jpg" img-alt="The moon over the hills" />
+        </carousel>
+    </col>
+</template>

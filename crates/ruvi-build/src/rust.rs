@@ -48,6 +48,9 @@ pub struct Field {
     /// `#[ruvi(from = "list table")]` on a prop: the components around that
     /// it takes its value from when it isn't given.
     pub from: Vec<String>,
+    /// `#[ruvi(each = "carousel-slide.name")]`: a line for each such element
+    /// that a use holds, with what the attribute is.
+    pub each: Option<(String, String)>,
     /// `#[ruvi(start)]` on a prop that the component changes: a fixed value
     /// is what it starts with, and then it is the component's own.
     pub start: bool,
@@ -218,12 +221,13 @@ fn read_struct(st: &syn::ItemStruct, s: &Source) -> Struct {
             let mut max = None;
             let mut default = None;
             let mut from = Vec::new();
+            let mut each = None;
             let mut start = false;
             let mut wrong = None;
             for a in f.attrs.iter().filter(|a| a.path().is_ident("ruvi")) {
                 let r = a.parse_nested_meta(|m| {
                     if kind == Kind::Props
-                        && !["default", "from", "start"].iter().any(|k| m.path.is_ident(k))
+                        && !["default", "from", "start", "each"].iter().any(|k| m.path.is_ident(k))
                     {
                         return Err(m.error(
                             "a prop takes #[ruvi(default = ...)], #[ruvi(from = \"...\")] and #[ruvi(start)]",
@@ -241,6 +245,12 @@ fn read_struct(st: &syn::ItemStruct, s: &Source) -> Struct {
                         } else if m.path.is_ident("from") {
                             let tags = ruvi_text(&e);
                             from = tags.split_whitespace().map(str::to_string).collect();
+                        } else if m.path.is_ident("each") {
+                            let what = ruvi_text(&e);
+                            let Some((tag, attr)) = what.split_once('.') else {
+                                return Err(m.error("write #[ruvi(each = \"element.attribute\")]"));
+                            };
+                            each = Some((tag.to_string(), attr.to_string()));
                         }
                     }
                     Ok(())
@@ -259,6 +269,7 @@ fn read_struct(st: &syn::ItemStruct, s: &Source) -> Struct {
                 max,
                 default,
                 from,
+                each,
                 wrong,
                 line: s.line + f.ident.as_ref().map_or(1, |i| i.span().start().line) - 1,
                 start,

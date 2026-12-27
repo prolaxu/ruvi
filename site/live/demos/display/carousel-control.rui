@@ -1,0 +1,47 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Item)]
+pub struct Quote {
+    pub by: String,
+    pub text: String,
+}
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(max = 5)]
+    pub quotes: Vec<Quote>,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let all = [
+            ("Ada", "It does what I expect, the first time."),
+            ("Bo", "I moved three apps over in a week."),
+            ("Cleo", "My laptop's fan is quiet again."),
+        ];
+        self.quotes = all.map(|(by, text)| Quote { by: by.into(), text: text.into() }).into();
+    }
+}
+</rscript>
+
+<template title="Controls of your own" height="280">
+    <col class="p-6 gap-3">
+        <carousel id="said" vertical swipeable :height="180" class="bg-surface">
+            <carousel-slide v-for="q in page.quotes" :name="q.by">
+                <col class="h-full gap-2 justify-center">
+                    <text class="text-lg">{{ q.text }}</text>
+                    <text class="text-sm text-muted">{{ q.by }}</text>
+                </col>
+            </carousel-slide>
+            <template #control="{ index, count }">
+                <row class="absolute right-3 bottom-3 w-fit gap-2 items-center">
+                    <text class="text-sm text-muted">{{ (index + 1) + ' of ' + count }}</text>
+                    <btn icon="expand_less" round dense flat :disable="index == 0" aria-label="Before" @click="said.previous" />
+                    <btn icon="expand_more" round dense flat :disable="index == count - 1" aria-label="After" @click="said.next" />
+                </row>
+            </template>
+        </carousel>
+        <btn label="Start over" flat dense @click="said.go(0)" />
+    </col>
+</template>

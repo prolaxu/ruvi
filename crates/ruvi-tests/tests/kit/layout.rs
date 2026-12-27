@@ -1,5 +1,8 @@
 use super::*;
 
+page!(slide_transition, "slide-transition");
+page!(intersection, "intersection");
+page!(parallax, "parallax");
 page!(splitter, "splitter");
 page!(page, "page");
 page!(layout, "layout");
@@ -489,4 +492,94 @@ fn window_bar_asks_before_it_closes() {
     }
     s.press(ruvi::NamedKey::Enter);
     assert_eq!((s.ui().page.menu, s.exited()), (7, false));
+}
+
+#[test]
+fn a_slide_transition_opens_and_closes() {
+    let mut s = slide_transition::screen();
+    let below = |s: &Screen<slide_transition::UiState>| s.place_of("Below").expect("it").y;
+    // Without `appear` it is open from the start.
+    assert!(!s.shows("Opens at the start"));
+    let begins = below(&s);
+    s.wait(0.01);
+    assert!(s.shows("Opens at the start"));
+    assert!(below(&s) > begins, "and this one opens now");
+    assert!(s.shows("Open from the start"));
+    let closed = below(&s);
+    assert!(!s.shows("More of it"));
+    s.with_motion();
+    s.click("Toggle");
+    s.wait(0.0);
+    s.wait(0.1);
+    let on_the_way = below(&s);
+    s.wait(0.1);
+    s.wait(0.2);
+    s.wait(0.2);
+    let open = below(&s);
+    assert!(
+        closed < on_the_way && on_the_way < open,
+        "{closed} {on_the_way} {open}"
+    );
+    assert_eq!((open - closed).round(), 80.0);
+    assert_eq!(s.ui().page.log, "shown ");
+    // What grows in it is seen at once.
+    s.ui_mut().page.grown = true;
+    s.update();
+    assert_eq!((below(&s) - closed).round(), 120.0);
+    s.click("Toggle");
+    for _ in 0..4 {
+        s.wait(0.2);
+    }
+    assert_eq!(below(&s), closed);
+    assert!(!s.shows("More of it"));
+    assert_eq!(s.ui().page.log, "shown hidden ");
+}
+
+#[test]
+fn a_slide_transition_with_less_motion() {
+    let mut s = slide_transition::screen();
+    s.wait(0.01);
+    let closed = s.place_of("Below").expect("it").y;
+    s.click("Toggle");
+    s.wait(0.01);
+    s.wait(0.01);
+    assert_eq!((s.place_of("Below").expect("it").y - closed).round(), 80.0);
+}
+
+#[test]
+fn an_intersection_keeps_content_out() {
+    let mut s = intersection::screen();
+    assert!(s.shows("Near the top") && !s.shows("Far down") && !s.shows("Only once"));
+    assert!(s.shows("Always"), "keep");
+    assert_eq!(s.ui().page.log, "top:true ");
+    let at = |s: &mut Screen<intersection::UiState>, y: f32| {
+        s.ui_mut().page.to(y);
+        s.update();
+        s.wait(0.05);
+        s.wait(0.05);
+    };
+    at(&mut s, 700.0);
+    // 100 pixels before it is seen, by its margin.
+    assert!(s.shows("Far down") && !s.shows("Near the top"));
+    at(&mut s, 5000.0);
+    assert!(s.shows("Only once"));
+    at(&mut s, 0.0);
+    assert!(s.shows("Near the top") && !s.shows("Far down") && s.shows("Only once"));
+    assert_eq!(s.ui().page.log, "top:true top:false top:true ");
+}
+
+#[test]
+fn a_parallax_goes_slower() {
+    let mut s = parallax::screen();
+    s.check();
+    let y = |s: &Screen<parallax::UiState>| {
+        let i = s.ui().meta().images[0].index;
+        s.drawn()[i].rect[1]
+    };
+    let from = y(&s);
+    s.wheel(100.0);
+    s.settle();
+    let moved = from - y(&s);
+    assert!(moved > 20.0 && moved < 95.0, "{moved}");
+    assert!(s.shows("On top of it") && s.read_out().contains("image \"A lake\""));
 }

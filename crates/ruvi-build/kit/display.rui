@@ -1,4 +1,4 @@
-<!-- ruvi:kit/display: avatar, badge, chip, kbd, stat, empty state. Part of ruvi:kit; import it alone with
+<!-- ruvi:kit/display: avatar, badge, chip, kbd, stat, empty state, carousel, chat message. Part of ruvi:kit; import it alone with
      <import src="ruvi:kit/display"/>. -->
 <import src="ruvi:theme" />
 <import src="ruvi:kit/display/avatar" />
@@ -7,3 +7,6 @@
 <import src="ruvi:kit/display/kbd" />
 <import src="ruvi:kit/display/stat" />
 <import src="ruvi:kit/display/empty-state" />
+<import src="ruvi:kit/display/carousel" />
+<import src="ruvi:kit/display/carousel-slide" />
+<import src="ruvi:kit/display/chat-message" />

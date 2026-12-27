@@ -1,0 +1,32 @@
+<import src="ruvi:kit/display/chat-message" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = true)]
+    pub on: bool,
+}
+
+impl Page {
+    pub fn lines(&self) -> String {
+        "First\nSecond".into()
+    }
+}
+</rscript>
+
+<template title="chat-message">
+    <col class="p-4 gap-2">
+        <chat-message label="Sunday" name="Ada" text="Hello there" avatar="../../assets/lake.png" stamp="10:15" />
+        <chat-message indent text="And another" />
+        <chat-message sent text="Hi" />
+        <chat-message sent split :text="page.lines" stamp="10:20" initials-of="Bo Lee" />
+        <chat-message bg-color="#ffff00" text-color="#000000" text="Colored" initials-of="Ada Lovelace" />
+        <chat-message sent text="A long text that goes on over several lines, as what people write often does" />
+        <chat-message name="Cy">
+            <template #label><text>Yesterday</text></template>
+            <template #avatar><box class="w-8 h-8 rounded-full bg-positive" /></template>
+            <text>A slot</text>
+            <template #stamp><text>seen</text></template>
+        </chat-message>
+    </col>
+</template>

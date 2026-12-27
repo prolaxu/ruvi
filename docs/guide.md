@@ -377,7 +377,8 @@ import confirm-button from "components/confirm-button.rui";
 - **v-model.** A prop named `model` is what `v-model="store.field"` binds; setting it in the component (`model = !model`) changes the field. For more than one, name the prop: `v-model:title="store.title"` binds `title`. It works on a field of a `v-for` item too: `<checkbox v-for="t in page.todos" v-model="t.done" />`.
 - **Who can change a prop.** Only a use with `v-model` lets the component change the page's data. A prop given as `:open="page.open"` is read-only: if the component sets it, the build fails there. To decide yourself what a change does, take it with `@update`: `:open="page.open" @update:open="page.asked($event)"`. A prop with a default that isn't given is the component's own: `<fold-box label="More" />` opens and closes by itself.
 - **Optional props.** `pub note: Option<String>` need not be given. Inside, `v-if="note.is_some()"` tells whether it was, and `{{ note }}` is its value. Numbers, `bool` and `ruvi::Color` can be optional too.
-- **Props from a component around.** `#[ruvi(from = "btn-group")]` on a prop: when it isn't given, it takes the value of the same prop of the nearest `<btn-group>` around it. So `<btn-group flat>` makes all its buttons flat, and `<btn :flat="false">` in it is not. Name several with spaces, `from = "list table"`; the nearest counts. Both props need the same type. It is what `provide` and `inject` do in Vue, worked out when the app is built.
+- **Props from a component around.** `#[ruvi(from = "btn-group")]` on a prop: when it isn't given, it takes the value of the same prop of the nearest `<btn-group>` around it. So `<btn-group flat>` makes all its buttons flat, and `<btn :flat="false">` in it is not. Name several with spaces, `from = "list table"`; the nearest counts. Both props need the same type. It is what `provide` and `inject` do in Vue, worked out when the app is built. A pub field of that component's own store counts as well, so parts can follow its state.
+- **Props from the parts inside.** `#[ruvi(each = "my-tab.name")]` on a `String` prop collects an attribute of each `<my-tab>` right in the component, a line for each, also of those by `v-if` and `v-for`. `line(names, 0)` is the first.
 - **Colors.** A `ruvi::Color` prop written as text takes a token by its name, `color="primary"`, or `#hex`. Bound, a token has its `$`: `:color="page.hot ? $negative : $primary"`.
 - **State.** A `#[derive(ruvi::Store)]` in a component is its own state, used by bare name inside (`asking`). Every use gets its own copy, also in `v-for` rows. A store in its own file (`<rscript src="..." />`) is shared by all of them instead.
 - **Fallthrough.** Attributes that aren't props (`@click`, `id`, `v-if`, `class`, ...) go on the component's root element, as in Vue. A handler there runs after the component's own for the same event. Classes add up, and yours win over the component's: `<btn class="w-40" />`. When the root is an `<overlay>`, they go on what it shows.
@@ -586,7 +587,7 @@ A picture has an `alt`. [All attributes](reference.md#screen-readers). A test ca
 
 `@scroll` tells a store how far it is, and `ruvi::scroll_to("log", f32::MAX)` goes to the end of `<scroll id="log">`. `@visible` on something in it says when that comes into view, and `sticky top-0` keeps a title at the top: see [Layout, grid and classes](layout-grid.md#knowing-about-scrolling-and-sizes).
 
-`<img src="assets/logo.png" class="w-12 h-12 rounded-full">` shows a PNG, JPEG or WebP picture, embedded in the binary at build time. Of a GIF it shows the first frame. `:src="store.photo"` shows a `ruvi::ImageSrc` from a store (a file path or bytes), loaded once it is on screen, on another thread: until then its place is empty. `fit="cover"` (default) fills the box and crops; `fit="contain"` shows the whole picture.
+`<img src="assets/logo.png" class="w-12 h-12 rounded-full">` shows a PNG, JPEG or WebP picture, embedded in the binary at build time. Of a GIF it shows the first frame. `:src="store.photo"` shows the file whose path is in a `String` of a store, loaded once it is on screen, on another thread: until then its place is empty. `fit="cover"` (default) fills the box and crops; `fit="contain"` shows the whole picture.
 
 A picture that isn't on screen yet, in a dialog or on another page, is only read when it is shown, so it can come in a moment late. `<img preload ...>` reads and decodes it in the background from the start, even inside a `v-if` that is false. For pictures only your code knows, call `ruvi::preload(path)` ahead of time:
 
@@ -601,6 +602,8 @@ pub fn show(&mut self, i: usize) {
 ```
 
 What is on screen is read first. Pictures from files are kept on the GPU up to 128 MB together; above that, those not shown for the longest go, and nothing more is preloaded.
+
+**Video** is not there, neither a player nor a way to show frames that your code makes in memory: a picture is a file, embedded or read by its path, and it is kept by that path, so writing a new frame to the same file doesn't show it. A short animation of a few pictures works: give each a file of its own, `ruvi::preload` them, and change the path with `@timer`. For anything longer, open the file in the user's own player.
 
 ## Utilities
 

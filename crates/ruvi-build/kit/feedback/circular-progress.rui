@@ -45,7 +45,7 @@ pub struct Props {
 </rscript>
 
 <template>
-    <box role="progressbar" :aria-valuenow="round(clamp((value - min) / (max - min) * 100, 0, 100))" aria-valuemin="0" aria-valuemax="100" arc="1" :width="size" :height="size"
+    <box role="progressbar" :aria-valuenow="indeterminate ? 0 - 1 : round(clamp((value - min) / (max - min) * 100, 0, 100))" aria-valuemin="0" aria-valuemax="100" arc="1" :width="size" :height="size"
          :border="thickness + ' ' + (track_color.is_some() ? track_color : track)">
         <box v-if="center_color.is_some()" class="absolute rounded-full" :left="thickness" :top="thickness" :width="size - 2 * thickness" :height="size - 2 * thickness" :bg="center_color" />
         <box class="justify-center items-center" :class="{ 'animate-spin': indeterminate, 'transition': !instant_feedback }" :height="size"

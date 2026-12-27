@@ -1,0 +1,10 @@
+<import src="ruvi:kit" />
+
+<template title="Messages" height="400">
+    <col class="p-6 gap-2">
+        <chat-message label="Sunday, the 19th" name="Ada" initials-of="Ada" text="Hey, how are you?" stamp="7 minutes ago" />
+        <chat-message sent text="Fine, thanks! Did you see the lake?" stamp="4 minutes ago" />
+        <chat-message name="Ada" avatar="../../pictures/lake.jpg" text="I did. I even took a picture, and I am not sure I ever want to leave again." stamp="Just now" />
+        <chat-message sent bg-color="warning" text-color="on-primary" text="Then don't!" />
+    </col>
+</template>

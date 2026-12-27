@@ -184,3 +184,46 @@ fn the_wheel_goes_to_the_innermost_that_wants_it() {
     s.settle();
     assert_eq!(below(&s), top - 30.0);
 }
+
+#[test]
+fn a_timer_runs_while_it_can_be_seen() {
+    let mut s = screen();
+    s.ui_mut().page.every = 2.0;
+    s.update();
+    s.wait(1.5);
+    assert_eq!(s.ui().page.times, 0);
+    s.wait(0.75);
+    let p = &s.ui().page;
+    assert_eq!((p.times, p.passed, p.still), (1, 2.25, true));
+    // And again. One of them for all the time nobody looked.
+    s.wait(7.0);
+    assert_eq!(s.ui().page.times, 2);
+    // It starts over with another key.
+    s.wait(1.5);
+    s.ui_mut().page.of = "b".into();
+    s.update();
+    s.wait(1.5);
+    assert_eq!(s.ui().page.times, 2);
+    s.with_motion();
+    s.wait(0.6);
+    assert_eq!((s.ui().page.times, s.ui().page.still), (3, false));
+    s.ui_mut().page.every = 0.0;
+    s.update();
+    s.wait(9.0);
+    assert_eq!(s.ui().page.times, 3);
+}
+
+#[test]
+fn the_keyboard_comes_and_goes() {
+    let mut s = screen();
+    assert!(!s.ui().page.keys);
+    for _ in 0..20 {
+        s.press(ruvi::NamedKey::Tab);
+        if s.ui().page.keys {
+            break;
+        }
+    }
+    assert!(s.ui().page.keys);
+    s.press(ruvi::NamedKey::Tab);
+    assert!(!s.ui().page.keys);
+}

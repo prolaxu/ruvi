@@ -1,0 +1,20 @@
+<import src="ruvi:kit" />
+
+<template title="Scroll it" height="330">
+    <col class="p-6">
+        <scroll class="h-72 bg-surface">
+            <col class="p-6 gap-2">
+                <text class="text-lg font-semibold">Up to the lake</text>
+                <text class="text-sm text-muted">Scroll down: the picture goes slower than the page, as if it were further away.</text>
+                <box class="h-28" />
+            </col>
+            <parallax src="../../pictures/lake.jpg" alt="A lake below mountains" :height="200">
+                <box class="w-fit px-4 py-2 rounded-lg bg-black/60"><text class="text-xl font-semibold text-white">The lake</text></box>
+            </parallax>
+            <col class="p-6 gap-2">
+                <text class="text-sm text-muted">Two hours from the last stop of the bus, and worth every step.</text>
+                <box class="h-60" />
+            </col>
+        </scroll>
+    </col>
+</template>

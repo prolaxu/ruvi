@@ -1,5 +1,5 @@
 //! What changes with time or fades as a whole: `opacity`, `animate-spin`,
-//! `animate-pulse`, and overlays that close by themselves.
+//! `animate-pulse` and the like, and overlays that close by themselves.
 
 use super::*;
 use crate::Animate;
@@ -8,10 +8,30 @@ use std::time::Duration;
 /// Seconds of a full turn, and of one fade out and in.
 const SPIN_SECONDS: f64 = 0.9;
 const PULSE_SECONDS: f64 = 1.6;
+const BEAT_SECONDS: f64 = 1.2;
+const PING_SECONDS: f64 = 1.8;
 /// How long after a letter typed in a menu the next one adds to it.
 const SOUGHT: Duration = Duration::from_millis(800);
-/// Both start over together, so the clock can too.
-const CYCLE: f64 = SPIN_SECONDS * PULSE_SECONDS * 100.0;
+/// All of them start over together, so the clock can too.
+const CYCLE: f64 = 144.0;
+
+/// Whether some of the box shows: in the window, and in what cuts it off.
+pub(super) fn on_screen(b: &crate::BoxInstance, window: crate::Rect) -> bool {
+    let mut r = b.bounds().intersect(window);
+    let [x, y, w, h] = b.clip;
+    if w > 0.0 {
+        r = r.intersect(crate::Rect::new(x, y, w, h));
+    }
+    r.w > 0.0 && r.h > 0.0
+}
+
+/// Draws the box `by` times as wide and high around its middle.
+fn resize(b: &mut crate::BoxInstance, by: [f32; 2]) {
+    let [x, y, w, h] = b.rect;
+    let (nw, nh) = (w * by[0], h * by[1]);
+    b.rect = [x + (w - nw) / 2.0, y + (h - nh) / 2.0, nw, nh];
+    b.style[0] = b.style[0].min(nw.min(nh) / 2.0);
+}
 
 /// The time of an open overlay with a `timeout`.
 #[derive(Clone, Copy)]
@@ -42,19 +62,40 @@ impl<V: View> Engine<V> {
                 let back = if e.arc_back { b.extra[3] } else { 0.0 };
                 b.extra[2] = (e.arc_from - back).rem_euclid(1.0);
             }
-            let r = b.bounds().intersect(window);
-            if r.w <= 0.0 || r.h <= 0.0 {
+            if !on_screen(b, window) {
                 continue;
             }
             let still = self.motion.reduced();
+            // How far it is in an animation that takes so many seconds, 0 to 1.
+            let clock = self.clock + CYCLE - f64::from(e.late);
+            let part = |seconds: f64| (clock / seconds).fract();
+            // 1 at its start, 0 half way.
+            let wave =
+                |seconds: f64| 0.5 + 0.5 * (part(seconds) * std::f64::consts::TAU).cos() as f32;
             match e.animate {
                 Some(Animate::Spin) if !still => {
-                    b.extra[2] = (b.extra[2] + (self.clock / SPIN_SECONDS) as f32).fract();
+                    b.extra[2] = (b.extra[2] + part(SPIN_SECONDS) as f32).fract();
                     moving = true;
                 }
                 Some(Animate::Pulse) if !still => {
-                    let t = self.clock / PULSE_SECONDS * std::f64::consts::TAU;
-                    show *= 0.7 + 0.3 * t.cos() as f32;
+                    show *= 0.4 + 0.6 * wave(PULSE_SECONDS);
+                    moving = true;
+                }
+                Some(Animate::Beat) if !still => {
+                    let t = wave(BEAT_SECONDS);
+                    resize(b, [0.4 + 0.6 * t; 2]);
+                    show *= 0.4 + 0.6 * t;
+                    moving = true;
+                }
+                Some(Animate::Stretch) if !still => {
+                    resize(b, [1.0, 0.3 + 0.7 * wave(BEAT_SECONDS)]);
+                    moving = true;
+                }
+                Some(Animate::Ping) if !still => {
+                    let t = part(PING_SECONDS) as f32;
+                    // Fast at first.
+                    resize(b, [1.0 - (1.0 - t) * (1.0 - t); 2]);
+                    show *= 1.0 - t;
                     moving = true;
                 }
                 Some(Animate::Timeout) => {
@@ -83,6 +124,11 @@ impl<V: View> Engine<V> {
         moving
     }
 
+    /// Moves and animates, which the engine of a test doesn't.
+    pub(crate) fn move_freely(&mut self) {
+        self.motion.move_freely();
+    }
+
     /// Closes the overlays whose `timeout` is over, and runs a `@change` that
     /// waited long enough. Returns when to look again. The time stops while
     /// the pointer is on an overlay.
@@ -105,6 +151,9 @@ impl<V: View> Engine<V> {
             next = Some(next.map_or(again, |n| n.min(again)));
         }
         if let Some(again) = self.wait_gesture(now) {
+            next = Some(next.map_or(again, |n| n.min(again)));
+        }
+        if let Some(again) = self.wait_watches(now) {
             next = Some(next.map_or(again, |n| n.min(again)));
         }
         if let Some((wait, again)) = self.view.late(false) {
@@ -208,6 +257,7 @@ mod tests {
                 boxes: (0, 1),
                 texts: (0, 0),
                 animate: Some(Animate::Spin),
+                late: 0.0,
                 arc_from: 0.0,
                 arc_back: false,
             },
@@ -216,6 +266,7 @@ mod tests {
                 boxes: (1, 2),
                 texts: (0, 0),
                 animate: Some(Animate::Pulse),
+                late: 0.0,
                 arc_from: 0.0,
                 arc_back: false,
             },

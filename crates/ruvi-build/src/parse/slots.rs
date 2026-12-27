@@ -351,6 +351,96 @@ pub(super) fn slot_tests<V>(s: &str, given: &HashMap<String, V>) -> String {
 }
 
 impl<'a, 'input> Ctx<'a, 'input> {
+    /// `#[ruvi(each = "carousel-slide.name")]`: an expression that is a line
+    /// for each element `tag` right in `given`, with what its `attr` is. Empty
+    /// if none has it.
+    pub(super) fn each_given(
+        &mut self,
+        given: Option<XNode<'a, 'input>>,
+        tag: &str,
+        attr: &str,
+    ) -> Result<String, Error> {
+        let nodes: Vec<_> = given.iter().flat_map(|g| g.children()).collect();
+        let nodes: Vec<_> = nodes.into_iter().filter(|c| c.has_tag_name(tag)).collect();
+        if !nodes.iter().any(|c| self.has(*c, attr)) {
+            return Ok("''".into());
+        }
+        let mut all = Vec::new();
+        for c in nodes {
+            for key in ["v-else", "v-else-if"] {
+                if self.has(c, key) {
+                    return Err(self.err(c, format!("<{tag}> can't have {key} here: it would not be known how many there are; use v-if")));
+                }
+            }
+            let counts = match self.has(c, "v-for") {
+                true => self.counted(c)?,
+                false => None,
+            };
+            if let Some((names, to)) = counts {
+                for n in 1..=to {
+                    let old = self.name_counts(&names, n);
+                    let one = self.one_given(c, attr);
+                    self.set_props(old);
+                    all.push(one);
+                }
+                continue;
+            }
+            if !self.has(c, "v-for") {
+                all.push(self.one_given(c, attr));
+                continue;
+            }
+            let spec = self.raw(c, "v-for").unwrap_or_default();
+            let (names, list) = spec
+                .split_once(" in ")
+                .or_else(|| spec.split_once(" of "))
+                .unwrap_or_default();
+            let item = names.trim().trim_start_matches('(').split(',').next();
+            let value = self.raw(c, attr).unwrap_or_default();
+            let field = binding(&value)
+                .and_then(|v| v.trim().strip_prefix(item.unwrap_or_default().trim()))
+                .and_then(|v| v.trim_start().strip_prefix('.'))
+                .map(|f| f.trim_end_matches("()"))
+                .filter(|f| f.chars().all(|c| c.is_alphanumeric() || c == '_'));
+            let Some(field) = field.filter(|_| !self.has(c, "v-if")) else {
+                return Err(self.err(
+                    c,
+                    format!("in a v-for, {attr} of <{tag}> is a field of the item, like :{attr}=\"item.id\", and there is no v-if beside it: that is how it is known which there are"),
+                ));
+            };
+            all.push(format!("each({}, '{field}')", self.localize(list.trim())));
+        }
+        Ok(format!("({})", all.join(" + ")))
+    }
+
+    fn one_given(&mut self, c: XNode, attr: &str) -> String {
+        let value = match self.raw(c, attr) {
+            None => "''".to_string(),
+            // A picture that gets embedded. If it can't be read, the element
+            // says so itself.
+            Some(v) if attr.ends_with("src") && binding(&v).is_none() => {
+                match self.embedded(c, &v) {
+                    Ok((path, _)) => {
+                        let mut all = self.embeds.iter();
+                        let k = all.position(|p| *p == path).unwrap_or(self.embeds.len());
+                        if k == self.embeds.len() {
+                            self.embeds.push(path);
+                        }
+                        format!("'embedded:{k}'")
+                    }
+                    Err(_) => quoted(&v),
+                }
+            }
+            Some(v) => match binding(&v) {
+                Some(e) => format!("({})", self.localize(e)),
+                None => quoted(&v),
+            },
+        };
+        match self.raw(c, "v-if") {
+            Some(cond) => format!("(({}) ? '' + {value} + '\n' : '')", self.localize(&cond)),
+            None => format!("('' + {value} + '\n')"),
+        }
+    }
+
     /// `#[ruvi(from = "table")]`: what the nearest of the components `tags`
     /// around has for its own prop `name` of the same type.
     pub(super) fn taken_from_around(
@@ -361,7 +451,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
     ) -> Option<Prop> {
         let mut around = self.around.iter().rev();
         let (tag, props) = around.find(|(tag, _)| tags.contains(tag))?;
-        let same = self.components.get(tag)?.types.get(name) == ty;
+        let same = self.gives(tag, name) == ty;
         let p = props
             .get(name)
             .filter(|p| same && p.missing != Some(true))?;
@@ -369,6 +459,16 @@ impl<'a, 'input> Ctx<'a, 'input> {
         Some(Prop {
             writer: None,
             ..p.clone()
+        })
+    }
+
+    /// The type of what `<tag>` has as `name` for those in it: a prop, or a
+    /// pub field of its own state.
+    fn gives(&self, tag: &str, name: &str) -> Option<&RustTy> {
+        let prop = self.components.get(tag)?.types.get(name);
+        prop.or_else(|| {
+            let mut fields = self.local_stores.get(tag)?.fields.iter();
+            fields.find(|f| f.public && f.name == name).map(|f| &f.ty)
         })
     }
 
@@ -438,13 +538,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
         if kit(file) && !kit(self.doc_of(other.root)) {
             return Ok(()); // the app's own in place of the kit's
         }
-        if !other.props.iter().any(|(p, _)| *p == f.name) {
+        let gives = self.gives(tag, &f.name);
+        if gives.is_none() && !other.props.iter().any(|(p, _)| *p == f.name) {
             return fail(format!(
                 "from = \"{tag}\": <{tag}> has no prop '{}'",
                 f.name
             ));
         }
-        if other.types.get(&f.name) != Some(&f.ty) {
+        if gives != Some(&f.ty) {
             return fail(format!(
                 "from = \"{tag}\": <{tag}>'s '{}' has another type",
                 f.name

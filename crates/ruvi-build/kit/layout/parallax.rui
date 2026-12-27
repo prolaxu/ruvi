@@ -1,0 +1,43 @@
+<!-- A picture that scrolls slower than the page, with content over it:
+     <parallax src="lake.jpg" :height="300"><heading>...</heading></parallax>. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// The picture: a file.
+    pub src: String,
+    /// What a screen reader says of it.
+    #[ruvi(default = "")]
+    pub alt: String,
+    /// How high it is, in pixels.
+    #[ruvi(default = 500)]
+    pub height: f32,
+    /// How much slower it goes, from 0, as the page, to 1, half a picture behind.
+    #[ruvi(default = 1)]
+    pub speed: f32,
+}
+
+#[derive(ruvi::Store)]
+pub struct RuviParallax {
+    pub wide: f32,
+    /// How much of its way through the window is behind it, 0 to 1.
+    pub part: f32,
+}
+
+impl RuviParallax {
+    /// `at`: how far its top is below that of what shows, which is `size` high.
+    pub fn scrolled(&mut self, at: f32, size: f32, height: f32) {
+        self.part = (1.0 - (at + height) / (size + height).max(1.0)).clamp(0.0, 1.0);
+    }
+}
+</rscript>
+
+<template>
+    <box class="w-full overflow-hidden justify-center items-center" :height="height"
+         @scroll="scrolled($event.at, $event.size, height)" @resize="wide = $event.w">
+        <img :src="src" :alt="alt" fit="cover" class="absolute left-0" :width="wide" :height="height * (1 + clamp(speed, 0, 1) * 0.5)"
+             :top="0 - height * clamp(speed, 0, 1) * 0.5" :translate-y="height * clamp(speed, 0, 1) * 0.5 * part" />
+        <slot />
+    </box>
+</template>

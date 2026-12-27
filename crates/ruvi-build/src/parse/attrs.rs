@@ -1369,6 +1369,7 @@ pub(super) fn element_attrs() -> impl Iterator<Item = &'static str> {
         INPUT_ATTRS,
         INTERACTION_ATTRS,
         WATCH_ATTRS,
+        TIMER_ATTRS,
         GESTURE_ATTRS,
     ];
     all.into_iter().flatten().copied()

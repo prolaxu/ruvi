@@ -52,6 +52,8 @@
 - [Keyboard key](components/kbd.md)
 - [Stat](components/stat.md)
 - [Empty state](components/empty-state.md)
+- [Carousel](components/carousel.md)
+- [Chat message](components/chat-message.md)
 
 # Lists and data
 
@@ -73,6 +75,8 @@
 - [Spinner](components/spinner.md)
 - [Skeleton](components/skeleton.md)
 - [Inner loading](components/inner-loading.md)
+- [Loading](components/loading.md)
+- [Loading bar](components/loading-bar.md)
 - [Notification](components/notify.md)
 - [Tooltip](components/tooltip.md)
 
@@ -102,6 +106,9 @@
 - [Page scroller](components/page-scroller.md)
 - [Bar](components/bar.md)
 - [Window bar](components/window-bar.md)
+- [Slide transition](components/slide-transition.md)
+- [Intersection](components/intersection.md)
+- [Parallax](components/parallax.md)
 - [Separator](components/separator.md)
 - [Splitter](components/splitter.md)
 

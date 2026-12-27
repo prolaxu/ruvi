@@ -821,6 +821,13 @@ impl Gen {
                 Step::PassIf(e) => {
                     let _ = write!(out, "if {} {{ return false; }}", self.code(e, At::Method));
                 }
+                Step::Wait(e) => {
+                    let _ = write!(
+                        out,
+                        "if ev.asks {{ ::ruvi::__wait(&{}); return true; }}",
+                        self.code(e, At::Method)
+                    );
+                }
                 Step::Call(c) => out.push_str(&self.call(c, "self")),
                 Step::Form(f) => out.push_str(&self.ask_form(f)),
                 Step::Follow(e) => {
