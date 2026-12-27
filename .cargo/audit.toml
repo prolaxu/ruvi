@@ -1,0 +1,10 @@
+# What `cargo audit` lets pass, each with its reason. Take a line out as soon as
+# a fixed version can be used.
+[advisories]
+ignore = [
+    # zbus: on Linux, a message with an unknown header field from another
+    # program can cut an app off from the desktop's dark mode and from screen
+    # readers, until it starts again. Nothing can be read or changed that way.
+    # Fixed in 6.9, but accesskit_unix (0.24.2) still needs version 5.
+    "RUSTSEC-2026-0724",
+]
