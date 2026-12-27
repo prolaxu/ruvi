@@ -53,7 +53,7 @@ fn virtual_list_shows_the_rows_on_screen() {
     let l = &s.meta().lists[k];
     assert!(l.max < 100, "a few slots, not 10,000");
     let measure =
-        &mut |t: &str, size: f32, _: u16, _: f32| [t.len() as f32 * size * 0.5, size * 1.3];
+        &mut |t: &str, size: f32, _: u32, _: f32| [t.len() as f32 * size * 0.5, size * 1.3];
     s.layout(1000.0, 800.0, measure);
     let row = |s: &ui::UiState, name: &str| s.texts().iter().find(|t| t.text == name).map(|t| t.y);
     let y0 = row(&s, "Row 0").expect("row 0 shown");
@@ -76,7 +76,7 @@ fn nested_lists_show_and_act_on_inner_rows() {
     let mut s = ui::UiState::new();
     s.sync();
     let measure =
-        &mut |t: &str, size: f32, _: u16, _: f32| [t.len() as f32 * size * 0.5, size * 1.3];
+        &mut |t: &str, size: f32, _: u32, _: f32| [t.len() as f32 * size * 0.5, size * 1.3];
     s.layout(1000.0, 800.0, measure);
     let y = |s: &ui::UiState, name: &str| s.texts().iter().find(|t| t.text == name).map(|t| t.y);
     let (today, docs, pr) = (

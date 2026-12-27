@@ -1,4 +1,6 @@
 <!-- A component that brings its own icon. -->
+<import src="ruvi:theme" />
+
 <style>
     <icons src="parts" prefix="half-star-" />
 </style>

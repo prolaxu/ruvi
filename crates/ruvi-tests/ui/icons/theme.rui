@@ -1,5 +1,7 @@
 <!-- What an app's `theme.rui` has: its folders are beside it, not beside the
      page. The page's own folder of the same icons is no second set. -->
+<import src="ruvi:theme" />
+
 <style>
     <icons src="line" />
     <icons src="./solid" prefix="s-" />
