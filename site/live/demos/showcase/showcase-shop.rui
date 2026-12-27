@@ -128,10 +128,10 @@ impl Shop {
                 </btn-toggle>
             </row>
             <box class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Income</text><text class="text-2xl font-bold">{{ shop.income }}</text><text class="text-xs text-positive">▲ 12 %</text></box>
-                <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Orders</text><text class="text-2xl font-bold">{{ shop.orders }}</text><text class="text-xs text-positive">▲ 8 %</text></box>
-                <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Average order</text><text class="text-2xl font-bold">{{ shop.basket }}</text><text class="text-xs text-negative">▼ 2 %</text></box>
-                <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Come back</text><text class="text-2xl font-bold">{{ shop.back }}</text><text class="text-xs text-positive">▲ 3 %</text></box>
+                <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Income</text><text class="text-2xl font-bold">{{ shop.income }}</text><row class="gap-1 items-center"><icon name="caret-up" size="14" class="text-positive" /><text class="text-xs text-positive">12 %</text></row></box>
+                <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Orders</text><text class="text-2xl font-bold">{{ shop.orders }}</text><row class="gap-1 items-center"><icon name="caret-up" size="14" class="text-positive" /><text class="text-xs text-positive">8 %</text></row></box>
+                <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Average order</text><text class="text-2xl font-bold">{{ shop.basket }}</text><row class="gap-1 items-center"><icon name="caret-down" size="14" class="text-negative" /><text class="text-xs text-negative">2 %</text></row></box>
+                <box class="p-4 gap-1 rounded-2xl bg-surface border border-line"><text class="label">Come back</text><text class="text-2xl font-bold">{{ shop.back }}</text><row class="gap-1 items-center"><icon name="caret-up" size="14" class="text-positive" /><text class="text-xs text-positive">3 %</text></row></box>
             </box>
             <box class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <box class="md:col-span-2 p-5 gap-4 rounded-2xl bg-surface border border-line">

@@ -41,6 +41,7 @@ mdbook build "$book" -d "$PWD/$out/docs"
 python3 site/finish.py "$out/docs"
 cp -r site/live.js site/docs.js site/demo.css site/assets "$out/"
 cp -r "$live" "$out/live"
+python3 site/stamp.py "$out"
 # Only now: when something above fails, the last good one stays.
 rm -rf target/site
 mv "$out" target/site

@@ -8,7 +8,8 @@ const MOST = 8;
 // Lines of source to show at first; demo.css has the height.
 const SHOWN = 14;
 
-const live = path => new URL(`live/${path}`, import.meta.url);
+// With the same `?v=` as this file, see stamp.py.
+const live = path => new URL(`live/${path}${new URL(import.meta.url).search}`, import.meta.url);
 
 const isDark = () => document.documentElement.classList.contains("navy");
 
@@ -16,7 +17,10 @@ let loading, program;
 function load() {
   return (loading ??= (async () => {
     const [ruvi, ...fonts] = await Promise.all([
-      import(live("ruvi_live.js")).then(async m => (await m.default(), m)),
+      import(live("ruvi_live.js")).then(async m => {
+        await m.default({ module_or_path: live("ruvi_live_bg.wasm") });
+        return m;
+      }),
       ...FONTS.map(async name => {
         const answer = await fetch(live(`${name}.ttf`));
         if (!answer.ok) throw new Error(`${name}: ${answer.status}`);
@@ -48,8 +52,12 @@ class Demo {
     // Before ruvi sees them.
     this.stage.addEventListener("keydown", e => this.key(e), true);
     this.stage.addEventListener("wheel", e => this.wheel(e), { capture: true, passive: true });
-    // After it: one that the example had no use for scrolls the page.
-    this.stage.addEventListener("wheel", e => program?.wheel_used() && e.preventDefault(), { passive: false });
+    // After it: an example with nothing to scroll leaves it to the page. One
+    // that scrolled keeps it, also at its end, or the page would jump away.
+    this.stage.addEventListener("wheel", e => {
+      if (program?.wheel_used()) this.stage.dataset.scrolls = "";
+      if ("scrolls" in this.stage.dataset || this.root.classList.contains("big")) e.preventDefault();
+    }, { passive: false });
     // After ruvi saw it, it is not for the page: the docs turn the page on an
     // arrow and search on an S.
     this.stage.addEventListener("keydown", e => e.stopPropagation());
@@ -60,7 +68,10 @@ class Demo {
       if (e.pointerType === "mouse") use();
       this.stage.dataset.inside = "";
     });
-    this.stage.addEventListener("pointerleave", () => delete this.stage.dataset.inside);
+    this.stage.addEventListener("pointerleave", () => {
+      delete this.stage.dataset.inside;
+      delete this.stage.dataset.scrolls;
+    });
     this.stage.addEventListener("focusin", use);
     this.stage.addEventListener("click", use);
   }
