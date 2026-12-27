@@ -53,7 +53,7 @@
           "name": "entity.name.tag.structure.rui"
         },
         {
-          "match": "\\b(color|gradient|shadow|class|theme|font|defaults)\\b(?![\\w-])",
+          "match": "\\b(color|gradient|shadow|class|theme|font|icons|defaults)\\b(?![\\w-])",
           "name": "entity.name.tag.declaration.rui"
         },
         {

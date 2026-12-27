@@ -192,7 +192,7 @@ const container = {
 };
 
 const LAYOUT = ['row', 'col', 'box', 'text', 'icon', 'img', 'line', 'scroll', 'overlay'];
-const STYLES = ['color', 'gradient', 'shadow', 'class', 'theme', 'font', 'defaults'];
+const STYLES = ['color', 'gradient', 'shadow', 'class', 'theme', 'font', 'icons', 'defaults'];
 const SECTIONS = ['import', 'rscript', 'style', 'component', 'template'];
 
 const windowAttrs = {
@@ -224,7 +224,7 @@ const elements = {
     children: [],
   },
   style: {
-    doc: 'Design tokens (`<color>`, `<gradient>`, `<shadow>`, used as `$name`), reusable `<class>`es, and the app\'s `<theme>`, `<font>`s and `<defaults>`.',
+    doc: 'Design tokens (`<color>`, `<gradient>`, `<shadow>`, used as `$name`), reusable `<class>`es, and the app\'s `<theme>`, `<font>`s, `<icons>` and `<defaults>`.',
     attrs: {},
     children: STYLES,
   },
@@ -248,7 +248,8 @@ const elements = {
   },
   color: { doc: 'A color token. Also generates `ui::colors::NAME` for Rust.', attrs: { name: { doc: 'Token name.' }, value: { doc: '`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` or another `$token`. In dark mode, and without `light` in both.', kind: 'color' }, light: { doc: 'What it is in light mode.', kind: 'color' } }, children: [] },
   theme: { doc: 'Whether the app is dark or light. Without it: dark. A store changes it with `ruvi::theme::set(Mode::Light)`.', attrs: { mode: { doc: '`dark`, `light`, or `auto`: what the system has.', kind: 'enum', values: ['dark', 'light', 'auto'] } }, children: [] },
-  font: { doc: 'A font of the app\'s own, put in the binary. One for each weight.', attrs: { name: { doc: '`sans` for all text, `mono` for `font-mono`.', kind: 'enum', values: ['sans', 'mono'] }, src: { doc: 'A `.ttf` or `.otf` file, relative to this one.' } }, children: [] },
+  font: { doc: 'A font of the app\'s own, put in the binary. One for each weight.', attrs: { name: { doc: '`sans` for all text, `mono` for `font-mono`, or a word of yours: `title` gives the class `font-title`.', values: ['sans', 'mono'] }, src: { doc: 'A `.ttf` or `.otf` file, relative to this one.' } }, children: [] },
+  icons: { doc: 'Icons of the app\'s own: each `.svg` file in a folder is an `<icon>` with the file\'s name. Only those that are used go into the binary. One with the name of a built-in icon replaces it, in the kit too.', attrs: { src: { doc: 'The folder, relative to this file.' }, prefix: { doc: 'Goes before the names, for several sets side by side: `prefix="tb-"` makes `home.svg` the icon `tb-home`.' } }, children: [] },
   defaults: { doc: 'Props of every use of a component that doesn\'t give them: `<defaults for="notify" position="bottom"/>`.', attrs: { for: { doc: 'The component\'s name.' } }, children: [] },
   gradient: { doc: 'A gradient token, usable as a `bg`.', attrs: { name: { doc: 'Token name.' }, from: { doc: 'Start color.', kind: 'color' }, to: { doc: 'End color.', kind: 'color' } }, children: [] },
   shadow: {
@@ -262,7 +263,7 @@ const elements = {
   box: { doc: 'A column that draws itself: background, border, radius, shadow.', attrs: container, children: [...LAYOUT, 'slot'] },
   scroll: { doc: 'A column whose content scrolls inside it, with its own scrollbar. Needs a height: `<scroll class="h-80">`. The wheel scrolls it until its end, then the page.', attrs: { ...container, sideways: { doc: 'Scrolls left and right instead. Takes no value.', bare: true } }, children: [...LAYOUT, 'slot'] },
   icon: {
-    doc: 'An icon from the built-in set (Font Awesome 4.7, plus Material names): `<icon name="search" class="text-lg text-muted"/>`. Unknown names are a build error with a suggestion.',
+    doc: 'An icon from the built-in set (Font Awesome 4.7, plus Material names), or one of the app\'s own from `<icons>`: `<icon name="search" class="text-lg text-muted"/>`. Unknown names are a build error with a suggestion.',
     attrs: { ...common, ...textStyle, name: { doc: 'Icon name, like `search`, `trash`, `check`, `close`, `settings`. Bound: `:name="on ? \'check\' : \'close\'"`.' } },
     children: [],
   },

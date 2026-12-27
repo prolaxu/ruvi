@@ -185,7 +185,7 @@ function sortMethods(out) {
 }
 
 function emptyIndex() {
-  return { colors: [], gradients: [], shadows: [], classes: [], vars: [], getters: [], actions: [], lists: [], stores: [], structs: [], items: [], components: [], ids: [], imports: [], links: [], pending: {} };
+  return { colors: [], gradients: [], shadows: [], fonts: [], classes: [], vars: [], getters: [], actions: [], lists: [], stores: [], structs: [], items: [], components: [], ids: [], imports: [], links: [], pending: {} };
 }
 
 const attrOf = (attrs, name) => {
@@ -304,6 +304,7 @@ function index(raw, file, out = emptyIndex(), main = true) {
       if (tag === 'color') out.colors.push({ name, at, file, value: [attrOf(attrs, 'value'), attrOf(attrs, 'light')].filter(Boolean).join(', light ') });
       if (tag === 'gradient') out.gradients.push({ name, at, file, value: `${attrOf(attrs, 'from')} → ${attrOf(attrs, 'to')}` });
       if (tag === 'shadow') out.shadows.push({ name, at, file, value: ['x', 'y', 'blur', 'color'].map((k) => attrOf(attrs, k) ?? '0').join(' ') });
+      if (tag === 'font' && !out.fonts.some((f) => f.name === name)) out.fonts.push({ name, at, file, value: attrOf(attrs, 'src') });
       if (tag === 'class') out.classes.push({ name, at, file, value: attrs.replace(/\s*name\s*=\s*"[^"]*"/, '').trim().replace(/\s+/g, ' ') });
     } else if (!parent && tag === 'component' && name) {
       const end = raw.indexOf('</component', m.index);
@@ -644,7 +645,7 @@ function nearFiles(dir, ext) {
   return out;
 }
 
-const SELF_CLOSING = ['color', 'gradient', 'shadow', 'class', 'theme', 'font', 'defaults', 'import', 'slot'];
+const SELF_CLOSING = ['color', 'gradient', 'shadow', 'class', 'theme', 'font', 'icons', 'defaults', 'import', 'slot'];
 
 function elementItems(ctx, idx, range) {
   const names = schema.children(ctx.parent, ctx.grandparent);
@@ -724,6 +725,7 @@ function utilityTokens(idx) {
     colors: new Set(idx.colors.map((c) => c.name)),
     gradients: new Set(idx.gradients.map((g) => g.name)),
     shadows: new Set(idx.shadows.map((s) => s.name)),
+    fonts: new Set(idx.fonts.map((f) => f.name)),
   };
 }
 

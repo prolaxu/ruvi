@@ -182,7 +182,7 @@ function expand(u, t) {
     return one('color', color(rest, t, false));
   }
   if (body === 'truncate') return one('wrap', 'cut');
-  if (body === 'font-mono' || body === 'font-sans') return one('font', rest);
+  if (body === 'font-mono' || body === 'font-sans' || (head === 'font' && t.fonts?.has(rest))) return one('font', rest);
   if (head === 'font') return one('weight', WEIGHTS[rest]);
   if (body === 'transition') return one('transition', '150');
   if ((head === 'duration' || head === 'transition') && rest && isFinite(+rest)) return one('transition', num(+rest));
@@ -309,6 +309,7 @@ function names(variant, t, mode) {
   Object.keys(RADII).forEach((r) => out.push(r ? `rounded-${r}` : 'rounded'));
   Object.keys(TEXT_SIZES).forEach((s) => out.push(`text-${s}`));
   Object.keys(WEIGHTS).forEach((w) => out.push(`font-${w}`));
+  [...(t.fonts || [])].filter((f) => f !== 'mono').forEach((f) => out.push(`font-${f}`));
   colors.forEach((c) => out.push(`bg-${c}`, `text-${c}`, `border-${c}`));
   [...t.gradients].forEach((g) => out.push(`bg-${g}`));
   out.push('bg-white', 'bg-black', 'bg-transparent', 'text-white', 'border', 'border-2');
