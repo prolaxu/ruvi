@@ -97,3 +97,10 @@ if (marks.length) {
   }, { passive: true });
   mark();
 }
+
+// mdBook opens the search on an S too, which is just a letter to whoever types.
+// The slash stays.
+addEventListener("keydown", e => {
+  const field = e.target.closest?.("input, textarea, select, .demo-stage");
+  if (!field && e.key.toLowerCase() === "s" && !e.ctrlKey && !e.metaKey && !e.altKey) e.stopImmediatePropagation();
+}, true);
