@@ -1,0 +1,176 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Mail {
+    pub menu: bool,
+    #[ruvi(default = "Inbox")]
+    pub folder: String,
+    pub search: String,
+    #[ruvi(max = 20)]
+    pub letters: Vec<Letter>,
+    /// The one that is open, or -1.
+    pub open: i32,
+    pub from: String,
+    pub about: String,
+    pub text: String,
+    pub when: String,
+    pub color: ruvi::Color,
+    #[ruvi(default = true)]
+    pub wide: bool,
+    #[ruvi(default = 320)]
+    pub across: f32,
+    /// On a phone, the letter covers the list.
+    pub reading: bool,
+    pub writing: bool,
+    pub told: bool,
+    pub to: String,
+    pub draft: String,
+    pub unread: f32,
+    pub sent: f32,
+}
+
+#[derive(ruvi::Item)]
+pub struct Letter {
+    pub from: String,
+    pub about: String,
+    pub text: String,
+    pub when: String,
+    pub color: ruvi::Color,
+    pub new: bool,
+    pub star: bool,
+    pub shown: bool,
+}
+
+const LETTERS: [(&str, &str, &str, &str); 7] = [
+    ("Mara Lind", "The cabin is ours!", "They said yes. We have it from the 14th to the 21st, with the boat.\n\nCould you ask your brother about the car? It would be good to know by Friday, so that I can book the ferry.", "9:41"),
+    ("Studio Nord", "Drafts of your logo", "Here are three directions. The second one is my favourite: it still works when it is as small as a stamp.\n\nTell me what you think, and I will finish one of them this week.", "8:15"),
+    ("Kofi Mensah", "Notes from yesterday", "Thanks for the good talk. We agreed on two things: ship the small version first, and show it to five people before we go on.\n\nI wrote down who does what in the board.", "Yesterday"),
+    ("City Library", "Your books are due soon", "Two books are due on Thursday. You can keep them for two more weeks, if nobody else is waiting for them.", "Yesterday"),
+    ("Ines Carvalho", "Bread recipe", "As promised: 500 g flour, 350 g water, 100 g starter, 10 g salt. Fold it four times, then leave it in the fridge overnight.\n\nBake it in a pot with the lid on.", "Monday"),
+    ("Rail & Road", "Your ticket to Bergen", "Your train leaves at 8:03 from platform 4. Seats 31 and 32 are next to the window.", "Monday"),
+    ("Theo Brandt", "Chess on Sunday?", "You still owe me a game. I have been practising, so be warned.", "Sunday"),
+];
+
+const COLORS: [&str; 5] = ["#b45309", "#4338ca", "#0f766e", "#be185d", "#1d4ed8"];
+
+impl Mail {
+    pub fn init(&mut self) {
+        self.letters = LETTERS
+            .iter()
+            .enumerate()
+            .map(|(i, &(from, about, text, when))| Letter {
+                from: from.into(),
+                about: about.into(),
+                text: text.into(),
+                when: when.into(),
+                color: ruvi::color::hex(COLORS[i % 5]),
+                new: i < 3,
+                star: i == 4,
+                shown: true,
+            })
+            .collect();
+        self.read(0);
+        self.reading = false;
+    }
+
+    pub fn read(&mut self, i: usize) {
+        let l = &mut self.letters[i];
+        l.new = false;
+        (self.from, self.about) = (l.from.clone(), l.about.clone());
+        (self.text, self.when) = (l.text.clone(), l.when.clone());
+        self.color = l.color;
+        self.open = i as i32;
+        self.reading = true;
+        self.unread = self.letters.iter().filter(|l| l.new).count() as f32;
+    }
+
+    pub fn enter(&mut self, folder: &str) {
+        self.folder = folder.into();
+        self.find();
+    }
+
+    pub fn find(&mut self) {
+        let words = self.search.to_lowercase();
+        let stars = self.folder == "Starred";
+        for l in &mut self.letters {
+            let found = format!("{} {} {}", l.from, l.about, l.text).to_lowercase().contains(&words);
+            l.shown = found && (!stars || l.star);
+        }
+    }
+
+    pub fn remove(&mut self) {
+        if self.open >= 0 && self.letters.len() > 1 {
+            self.letters.remove(self.open as usize);
+            self.read(0);
+            self.reading = false;
+        }
+    }
+
+    pub fn answer(&mut self) {
+        self.to = self.from.clone();
+        self.writing = true;
+    }
+
+    pub fn send(&mut self) {
+        self.writing = false;
+        self.sent += 1.0;
+        self.to.clear();
+        self.draft.clear();
+        self.told = true;
+    }
+}
+</rscript>
+
+<template title="A mail app" width="1280" height="640" bg="$bg">
+    <layout v-model:left="mail.menu" bordered left-width="200" left-breakpoint="960">
+        <template #left="{ over }">
+            <btn class="mb-4" icon="pencil" label="Write" @click="mail.writing = true; over && mail.menu = false" />
+            <item clickable dense :active="mail.folder == 'Inbox'" @click="mail.enter('Inbox'); over && mail.menu = false"><item-section avatar><icon name="inbox" /></item-section><item-label label="Inbox" /><space /><badge v-if="mail.unread > 0" :label="fixed(mail.unread, 0)" /></item>
+            <item clickable dense :active="mail.folder == 'Starred'" @click="mail.enter('Starred'); over && mail.menu = false"><item-section avatar><icon name="star" /></item-section><item-label label="Starred" /></item>
+        </template>
+        <row class="h-full" @resize="mail.wide = $event.w >= 760; mail.across = $event.w">
+            <col class="h-full border-r border-line" :width="mail.wide ? 340 : mail.across" v-if="mail.wide || !mail.reading">
+                <row class="p-3 gap-2 items-center">
+                    <btn flat round dense icon="menu" aria-label="Folders" @click="mail.menu = !mail.menu" />
+                    <search class="flex-1" v-model="mail.search" placeholder="Find a letter" @change="mail.find" />
+                </row>
+                <scroll class="flex-1">
+                    <col class="px-2 pb-3 gap-1">
+                        <row v-for="(l, i) in mail.letters" v-show="l.shown" class="list-row" :bg="mail.open == i ? alpha($primary, 0.14) : transparent" @click="mail.read(i)">
+                            <avatar :label="l.from" size="40px" :color="l.color" text-color="#ffffff" />
+                            <col class="flex-1 min-w-0 gap-0.5">
+                                <row class="gap-2 items-center"><box class="flex-1 min-w-0"><text v-if="l.new" class="text-sm font-bold truncate">{{ l.from }}</text><text v-else class="text-sm truncate">{{ l.from }}</text></box><text class="text-xs text-muted">{{ l.when }}</text></row>
+                                <row class="gap-2 items-center"><box class="flex-1 min-w-0"><text class="text-sm text-muted truncate">{{ l.about }}</text></box><box v-if="l.new" class="size-2 rounded-full bg-primary" aria-label="new" /><icon v-if="l.star" name="star" class="text-xs text-warning" /></row>
+                            </col>
+                        </row>
+                    </col>
+                </scroll>
+            </col>
+            <col class="flex-1 min-w-0 h-full" v-if="mail.wide || mail.reading">
+                <row class="p-3 gap-1 items-center border-b border-line">
+                    <btn v-if="!mail.wide" flat round dense icon="arrow-left" aria-label="Back to the list" @click="mail.reading = false" />
+                    <space />
+                    <btn flat dense icon="reply" label="Answer" @click="mail.answer" />
+                    <btn flat round dense icon="trash-o" aria-label="Delete" @click="mail.remove" />
+                </row>
+                <scroll class="flex-1">
+                    <col class="p-6 md:p-8 gap-6 max-w-2xl">
+                        <text class="text-2xl font-bold">{{ mail.about }}</text>
+                        <row class="gap-3 items-center"><avatar :label="mail.from" size="44px" :color="mail.color" text-color="#ffffff" /><col><text class="font-semibold">{{ mail.from }}</text><text class="text-sm text-muted">to me, {{ mail.when }}</text></col></row>
+                        <text class="leading-relaxed">{{ mail.text }}</text>
+                    </col>
+                </scroll>
+            </col>
+        </row>
+        <dialog v-model="mail.writing" aria-label="New letter">
+            <card><col class="p-5 gap-4">
+                <text class="h2">New letter</text>
+                <input label="To" v-model="mail.to" />
+                <textarea label="Your letter" v-model="mail.draft" rows="5" />
+                <row class="gap-2 justify-end"><btn flat label="Cancel" @click="mail.writing = false" /><btn icon="send" label="Send" :disable="mail.to == '' || mail.draft == ''" @click="mail.send" /></row>
+            </col></card>
+        </dialog>
+        <notify v-model="mail.told" icon="check" color="positive" message="Your letter is on its way" />
+    </layout>
+</template>

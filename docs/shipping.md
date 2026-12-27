@@ -61,10 +61,10 @@ The icon itself goes to `/usr/share/icons/hicolor/256x256/apps/org.example.Notes
 
 ## Before a release
 
-- **Unsaved work.** Handle [`close`](guide.md#before-the-window-closes), or what the user typed goes with the window.
+- **Unsaved work.** Handle [`close`](app-events.md#before-the-window-closes), or what the user typed goes with the window.
 - **Errors.** `ruvi::launch` returns an `Err` if there is no display or GPU. A `main` that returns it prints it, which nobody sees when the app was started from a menu; write it to a log too.
-- **Slow work** goes to [`ruvi::Background`](guide.md), so the window doesn't freeze. If the work panics there is no result, so return a `Result` and show what went wrong.
+- **Slow work** goes to [`ruvi::Background`](state.md#background-work), so the window doesn't freeze. If the work panics there is no result, so return a `Result` and show what went wrong.
 - **Tests.** End them with `screen.check()`, and run `screen.monkey(seed, steps)` on a copy of real data.
-- **Screen readers.** Go through the app once with Orca (Super+Alt+S on GNOME), and see that every button has a [name](guide.md#screen-readers).
+- **Screen readers.** Go through the app once with Orca (Super+Alt+S on GNOME), and see that every button has a [name](accessibility.md#screen-readers).
 
 A GPU that is lost while the app runs, after a driver reset or a suspend, is opened again with the state as it was. If that fails five times in a row, `ruvi::launch` returns `Error::Lost`.

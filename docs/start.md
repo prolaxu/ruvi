@@ -1,48 +1,34 @@
 # Getting started
 
+With ruvi you write desktop apps the way you write Vue: a template, some state, and classes for the look. It becomes one native program, with no browser inside.
+
 You need [Rust](https://rustup.rs) 1.90 or newer. On Linux, Vulkan or OpenGL has to work, which it does on any desktop.
 
 ## Make an app
 
 ```sh
 cargo install ruvi-cli
-
 ruvi new my-app
 cd my-app
 ruvi dev
 ```
 
-The first build takes a few minutes, as all of the graphics library is compiled; later ones take seconds. `ruvi dev` opens the app and, after every change you save, opens it again as it was. On Windows use `cargo run` for now.
+The first build takes a few minutes, as all of the graphics library is compiled; later ones take seconds. `ruvi dev` opens the app, and shows every change you save. On Windows, use `cargo run` for now.
 
 ## What a page looks like
 
-This is a whole app in one file. Try it, then look at its two parts.
+This is a whole app in one file: the template says what is shown, the script what it remembers. Type something and press Enter.
 
 [Example: A to-do list](../site/live/demos/inputs/input-submit.rui)
 
-**The script is plain Rust.** `Page` is a store: a struct whose `pub` fields the template can show. The template calls it `page`, its name in snake case.
+**Copy file** over an example copies all of it. Paste it over `ui/app.rui` in your new app and save, and you have it in a window of your own.
 
-- A method that takes `&mut self`, like `add`, is an action. It changes fields, and that is all: ruvi finds out what changed and draws only that.
-- A method that takes `&self` is a getter, and is shown like a field.
-- A list has items with `#[derive(ruvi::Item)]`. `max` is how many rows the page has room for.
+## What next
 
-**The template is Vue's.**
-
-- `v-model="page.text"` ties the input to a field, both ways.
-- `@submit="page.add"` runs the action on Enter.
-- `v-if` shows something only at times, and `v-for` repeats it.
-- `{{ t.title }}` shows a value.
-- `class` takes names like Tailwind's: `p-6` is padding, `gap-3` the space between.
-
-A mistake in either fails the build at its line in the `.rui` file, and says what is there instead.
-
-## Try an example in an app of your own
-
-**Copy file** over an example copies all of it. Paste it over `ui/app.rui` in a new app and save.
-
-## Where to go from here
-
-- The [components](components.md), each with examples to click on.
-- The [guide](guide.md): stores, components of your own, lists, background work and tests.
-- The [dev kit](devkit.md): an inspector, live state and going back in time.
-- [Shipping](shipping.md) an app, and the [platforms](platforms.md) it runs on.
+| | |
+| --- | --- |
+| **[Build your first app](tutorial.md)** | Start here. Four steps, each running on the page. |
+| **[Showcase](showcase.md)** | Whole screens to try and to copy from. |
+| **[Components](components.md)** | Over 100, with examples, props and events. |
+| **[Guide](guide.md)** | "I want to ..." and where it says how. |
+| **[Reference](reference.md)** | Every element, attribute and event. |

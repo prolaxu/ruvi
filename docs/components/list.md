@@ -26,7 +26,7 @@ An `<item>` has sections side by side: `avatar` in front, the text, and `side` a
 
 ## Thousands of rows
 
-`virtual` on the `v-for` lays out only the rows on screen. The rows need a fixed height and a `<scroll>` around them. This one has 10,000.
+`virtual` on the `v-for` lays out only the rows on screen. They need a `<scroll>` around them, and cost the least with a fixed height. This one has 10,000.
 
 [Example: Ten thousand rows](../../site/live/demos/lists/list-virtual.rui)
 

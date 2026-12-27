@@ -1,0 +1,128 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Home {
+    #[ruvi(default = "Living room")]
+    pub room: String,
+    #[ruvi(default = 21)]
+    pub warm: f32,
+    #[ruvi(default = "Heat")]
+    pub mode: String,
+    #[ruvi(max = 6)]
+    pub things: Vec<Thing>,
+    pub on: f32,
+    #[ruvi(max = 24)]
+    pub hours: Vec<Hour>,
+    #[ruvi(default = true)]
+    pub locked: bool,
+}
+
+#[derive(ruvi::Item)]
+pub struct Thing {
+    pub name: String,
+    pub icon: String,
+    pub on: bool,
+    pub level: f32,
+}
+
+#[derive(ruvi::Item)]
+pub struct Hour {
+    pub used: f32,
+    pub now: bool,
+}
+
+impl Home {
+    pub fn init(&mut self) {
+        self.enter("Living room");
+        let used = |h: usize| {
+            let h = h as f32;
+            let peak = |at: f32, size: f32| size * (-(h - at) * (h - at) / 6.0).exp();
+            12.0 + peak(7.0, 48.0) + peak(19.0, 78.0)
+        };
+        self.hours = (0..24).map(|h| Hour { used: used(h), now: h == 18 }).collect();
+    }
+
+    pub fn enter(&mut self, room: &str) {
+        self.room = room.into();
+        let things: &[(&str, &str, bool, f32)] = match room {
+            "Living room" => &[("Ceiling", "lightbulb-o", true, 80.0), ("Floor lamp", "lightbulb-o", true, 35.0), ("Speaker", "music", false, 40.0), ("TV", "tv", false, 50.0)],
+            "Kitchen" => &[("Counter", "lightbulb-o", true, 100.0), ("Table", "lightbulb-o", false, 60.0), ("Coffee", "coffee", true, 100.0), ("Radio", "podcast", false, 30.0)],
+            _ => &[("Bedside", "lightbulb-o", true, 20.0), ("Wardrobe", "lightbulb-o", false, 70.0), ("Blinds", "bars", true, 100.0), ("Air", "leaf", true, 45.0)],
+        };
+        self.things = things
+            .iter()
+            .map(|&(name, icon, on, level)| Thing { name: name.into(), icon: icon.into(), on, level })
+            .collect();
+        self.count();
+    }
+
+    pub fn flip(&mut self, i: usize) {
+        self.things[i].on = !self.things[i].on;
+        self.count();
+    }
+
+    pub fn all_off(&mut self) {
+        self.things.iter_mut().for_each(|t| t.on = false);
+        self.count();
+    }
+
+    fn count(&mut self) {
+        self.on = self.things.iter().filter(|t| t.on).count() as f32;
+    }
+}
+</rscript>
+
+<template title="A smart home" width="1280" height="640" bg="$bg">
+    <scroll class="h-screen">
+        <col class="p-6 md:p-8 gap-6">
+            <row class="gap-3 items-center flex-wrap">
+                <col class="flex-1 min-w-[240] gap-0.5"><text class="text-2xl font-bold">Good evening, Ada</text><text class="text-muted">{{ home.on > 0 ? home.on + ' things are on in the ' + home.room : 'All is off in the ' + home.room }}</text></col>
+                <btn outline rounded icon="moon-o" label="All off" :disable="home.on == 0" @click="home.all_off" />
+            </row>
+            <row class="gap-2 flex-wrap">
+                <chip clickable :selected="home.room == 'Living room'" label="Living room" @click="home.enter('Living room')" />
+                <chip clickable :selected="home.room == 'Kitchen'" label="Kitchen" @click="home.enter('Kitchen')" />
+                <chip clickable :selected="home.room == 'Bedroom'" label="Bedroom" @click="home.enter('Bedroom')" />
+            </row>
+            <box class="grid grid-cols-1 md:grid-cols-12 gap-5">
+                <col class="md:col-span-4 p-6 gap-4 items-center rounded-3xl bg-surface border border-line">
+                    <row class="w-full items-center"><text class="font-semibold">Climate</text><space /><text class="text-sm text-muted">19.5° inside</text></row>
+                    <knob v-model="home.warm" min="14" max="28" step="0.5" size="190" thickness="16" angle="225" inner-min="14" inner-max="28" aria-label="Temperature"
+                          :color="home.mode == 'Cool' ? $info : home.mode == 'Heat' ? mix($warning, $negative, clamp((home.warm - 18) / 8, 0, 1)) : $faint">
+                        <col class="items-center"><text class="text-4xl font-bold">{{ fixed(home.warm, 1) }}°</text><text class="text-sm text-muted">{{ home.mode }}</text></col>
+                    </knob>
+                    <btn-toggle aria-label="Climate">
+                        <btn-option v-model="home.mode" value="Heat" label="Heat" />
+                        <btn-option v-model="home.mode" value="Cool" label="Cool" />
+                        <btn-option v-model="home.mode" value="Off" label="Off" />
+                    </btn-toggle>
+                </col>
+                <box class="md:col-span-8 grid grid-cols-2 gap-4">
+                    <col v-for="(t, i) in home.things" class="p-5 gap-3 rounded-3xl border border-line overflow-hidden bg-surface">
+                        <box v-if="t.on" class="absolute inset-0 bg-gradient-to-br from-warning/30 to-warning/5" />
+                        <row class="items-center gap-2">
+                            <box class="size-10 rounded-full items-center justify-center" :bg="t.on ? $warning : $surface-2"><icon :name="t.icon == 'lightbulb-o' ? 'lightbulb-o' : t.icon == 'music' ? 'music' : t.icon == 'tv' ? 'tv' : t.icon == 'coffee' ? 'coffee' : t.icon == 'podcast' ? 'podcast' : t.icon == 'leaf' ? 'leaf' : 'bars'" :color="t.on ? $bg : $muted" /></box>
+                            <space />
+                            <toggle :model="t.on" :aria-label="t.name" color="warning" @update:model="home.flip(i)" />
+                        </row>
+                        <col><text class="font-semibold">{{ t.name }}</text><text class="text-sm text-muted">{{ t.on ? fixed(t.level, 0) + ' %' : 'Off' }}</text></col>
+                        <slider dense v-model="t.level" color="warning" :disable="!t.on" :aria-label="'Level of ' + t.name" />
+                    </col>
+                </box>
+                <col class="md:col-span-8 p-6 gap-4 rounded-3xl bg-surface border border-line">
+                    <row class="items-center"><text class="font-semibold">Power today</text><space /><text class="text-sm text-muted">8.4 kWh</text></row>
+                    <row class="h-[104] gap-1 items-end" role="img" aria-label="Most power is used at 7 and at 19 o'clock">
+                        <box v-for="h in home.hours" class="flex-1 rounded-t-md" :height="h.used" :bg="h.now ? $primary : alpha($primary, 0.28)" />
+                    </row>
+                    <row class="justify-between"><text class="text-xs text-muted">0:00</text><text class="text-xs text-muted">12:00</text><text class="text-xs text-muted">24:00</text></row>
+                </col>
+                <col class="md:col-span-4 p-6 gap-4 rounded-3xl justify-center bg-gradient-to-br from-[#4338ca] to-[#7e22ce]">
+                    <icon :name="home.locked ? 'lock' : 'unlock'" class="text-3xl text-white" />
+                    <col><text class="text-lg font-bold text-white">Front door</text><text class="text-white">{{ home.locked ? 'Locked since 17:42' : 'Open. Do not forget it.' }}</text></col>
+                    <btn unelevated color="#ffffff" text-color="#3b2a9e" :label="home.locked ? 'Unlock' : 'Lock'" @click="home.locked = !home.locked" />
+                </col>
+            </box>
+        </col>
+    </scroll>
+</template>

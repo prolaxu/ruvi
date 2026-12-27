@@ -44,6 +44,7 @@ mod pages {
                 s.resize(320.0, $module::WINDOW.height as f32);
                 s.check();
                 crate::pictures::take($name, &$module::WINDOW, &mut s);
+                crate::heights::note($name, &$module::WINDOW, &mut s);
             })*
         };
     }
@@ -94,6 +95,43 @@ mod pictures {
     }
 }
 
+/// `RUVI_HEIGHTS=file`: a test also adds a line about its example: its name, its
+/// height, and how far down it draws at the width of a phone and of a page.
+/// `../heights.py` makes `heights.json` of them.
+#[cfg(test)]
+mod heights {
+    pub fn note(
+        name: &str,
+        window: &ruvi::WindowConfig,
+        s: &mut ruvi::testing::Screen<crate::Page>,
+    ) {
+        use std::io::Write;
+        let Some(file) = std::env::var_os("RUVI_HEIGHTS") else {
+            return;
+        };
+        let height = window.height as f32;
+        let mut end = |width| {
+            s.resize(width, height);
+            s.wait(0.5);
+            let seen = |b: &&ruvi::BoxInstance| {
+                let border = b.extra[0] > 0.0 && b.border_color[3] > 0.0;
+                b.rect[2] > 0.0 && (border || b.bg_color_start[3] > 0.0 || b.bg_color_end[3] > 0.0)
+            };
+            let boxes = s.drawn().iter().filter(seen);
+            let boxes = boxes.map(|b| b.rect[1] + b.rect[3]).filter(|b| *b < height);
+            let texts = s.texts().into_iter().filter(|t| !t.is_empty());
+            let texts = texts.filter_map(|t| s.place_of(t)).map(|r| r.y + r.h);
+            boxes
+                .chain(texts.filter(|b| *b < height))
+                .fold(0.0, f32::max)
+        };
+        let line = format!("{name} {height} {} {}\n", end(320.0), end(740.0));
+        let mut to = std::fs::File::options();
+        let mut to = to.create(true).append(true).open(file).expect("the file");
+        to.write_all(line.as_bytes()).expect("written");
+    }
+}
+
 #[cfg(target_family = "wasm")]
 mod js {
     use wasm_bindgen::prelude::*;
@@ -102,6 +140,21 @@ mod js {
     #[wasm_bindgen]
     pub fn add_font(bytes: Vec<u8>) {
         ruvi::web::add_font(bytes);
+    }
+
+    /// All examples, dark or light as the page around them.
+    #[wasm_bindgen]
+    pub fn set_dark(dark: bool) {
+        use ruvi::theme::{set, Mode};
+        set(if dark { Mode::Dark } else { Mode::Light });
+        ruvi::web::wake();
+    }
+
+    /// Whether the example had something to scroll, for the last turn of the
+    /// wheel.
+    #[wasm_bindgen]
+    pub fn wheel_used() -> bool {
+        ruvi::web::wheel_used()
     }
 
     /// An example that runs.

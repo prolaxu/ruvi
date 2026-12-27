@@ -32,7 +32,7 @@ To check a field without a getter, give it [`rules`](form.md#rules): `:rules="[r
 
 ## Enter to submit
 
-`@submit` runs on Enter and `@change` after each edit. `@focus` and `@blur` when the keyboard comes and goes. `autofocus` works as on any [text box](../guide.md#text-input).
+`@submit` runs on Enter and `@change` after each edit. `@focus` and `@blur` when the keyboard comes and goes. `autofocus` works as on any [text box](../input.md#text-input).
 
 [Example: Enter to submit](../../site/live/demos/inputs/input-submit.rui)
 

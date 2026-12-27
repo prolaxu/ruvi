@@ -150,9 +150,10 @@ With an NVIDIA GPU, the process manager example uses about 100 MB of memory, mos
 
 ## Documentation
 
-- [Guide](docs/guide.md): writing an app, from the `.rui` file to stores, components, lists and the kit.
+- [Getting started](docs/start.md), and [your first app](docs/tutorial.md) in four steps.
+- [Showcase](https://prolaxu.github.io/ruvi/docs/showcase.html): six whole screens that run in the browser, with their source.
+- [Guide](docs/guide.md): what you want to do, and the page that says how: templates, state, components, lists, files, windows and tests.
 - [Reference](docs/reference.md): every element, attribute, event and key.
-- [Getting started](docs/start.md): a first app, explained.
 - [Components](docs/components.md): the kit, a page with examples for each.
 - [In a browser](docs/web.md): an app on a web page.
 - [Dev kit](docs/devkit.md): `ruvi dev`, with hot reload, the inspector and automatic checks.
@@ -165,7 +166,7 @@ With an NVIDIA GPU, the process manager example uses about 100 MB of memory, mos
 | Path | What it is |
 | --- | --- |
 | `crates/ruvi-build` | The compiler: `.rui` → Rust, used from `build.rs`. `src/parse/` reads files, `src/codegen/` writes Rust, `kit/` is the built-in component kit (one file per component). |
-| `crates/ruvi` | The runtime: the window and event loop (`src/app/`), layout helpers, animation, and drawing boxes (one instanced SDF shader), text (`glyphon`) and images. Also the helpers in the [guide](docs/guide.md#utilities). |
+| `crates/ruvi` | The runtime: the window and event loop (`src/app/`), layout helpers, animation, and drawing boxes (one instanced SDF shader), text (`glyphon`) and images. Also the helpers in the [docs](docs/state.md#helpers-for-stores). |
 | `crates/ruvi-tests` | Behavior tests, with a page and a test for every kit component. |
 | `crates/ruvi-macros` | `#[derive(ruvi::Store)]` and `#[derive(ruvi::Item)]`. |
 | `crates/ruvi-cli` | The `ruvi` command. `ruvi dev` is in it, with its tools window ([dev kit](docs/devkit.md)), and `template/` is what `ruvi new` makes. |

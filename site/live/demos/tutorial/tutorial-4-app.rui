@@ -1,0 +1,92 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub what: String,
+    #[ruvi(default = 5)]
+    pub cost: f32,
+    #[ruvi(default = "Food")]
+    pub kind: String,
+    #[ruvi(max = 50)]
+    pub spent: Vec<Expense>,
+    #[ruvi(default = 100)]
+    pub budget: f32,
+}
+
+#[derive(ruvi::Item)]
+pub struct Expense {
+    pub what: String,
+    pub cost: f32,
+    pub kind: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        let start = [("Coffee", 3.0, "Food"), ("Train to work", 8.4, "Travel"), ("Cinema", 12.0, "Fun"), ("Groceries", 34.8, "Food")];
+        self.spent = start.map(|(what, cost, kind)| Expense { what: what.into(), cost, kind: kind.into() }).into();
+    }
+
+    pub fn total(&self) -> f32 {
+        self.spent.iter().map(|e| e.cost).sum()
+    }
+
+    pub fn left(&self) -> f32 {
+        self.budget - self.total()
+    }
+
+    pub fn add(&mut self) {
+        if self.what.trim().is_empty() || self.cost <= 0.0 {
+            return;
+        }
+        let what = std::mem::take(&mut self.what);
+        self.spent.insert(0, Expense { what, cost: self.cost, kind: self.kind.clone() });
+    }
+
+    pub fn remove(&mut self, i: usize) {
+        self.spent.remove(i);
+    }
+}
+</rscript>
+
+<template title="Where did it go?" height="560">
+    <scroll class="h-screen">
+        <box class="p-6 grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+            <col class="gap-5">
+                <card>
+                    <col class="p-5 gap-3">
+                        <text class="label">Spent this week</text>
+                        <text class="text-4xl font-bold">€{{ fixed(page.total, 2) }}</text>
+                        <linear-progress rounded :value="page.total / page.budget" :color="page.left < 0 ? $negative : $primary" aria-label="Spent of the budget" />
+                        <text class="text-sm" :color="page.left < 0 ? $negative : $muted">{{ page.left < 0 ? '€' + fixed(-page.left, 2) + ' too much' : '€' + fixed(page.left, 2) + ' left' }}</text>
+                    </col>
+                </card>
+                <card>
+                    <col class="p-5 gap-4">
+                        <input v-model="page.what" label="What was it?" @submit="page.add" />
+                        <btn-toggle spread>
+                            <btn-option v-model="page.kind" value="Food" label="Food" />
+                            <btn-option v-model="page.kind" value="Travel" label="Travel" />
+                            <btn-option v-model="page.kind" value="Fun" label="Fun" />
+                        </btn-toggle>
+                        <row class="gap-3 items-center"><slider class="flex-1" v-model="page.cost" min="1" max="60" aria-label="Euros" /><text class="font-semibold">€{{ fixed(page.cost, 0) }}</text></row>
+                        <btn icon="plus" label="Add" :disable="page.what == ''" @click="page.add" />
+                    </col>
+                </card>
+            </col>
+            <card>
+                <col class="p-3">
+                    <empty-state v-if="page.spent.len == 0" icon="leaf" title="Nothing yet" note="That is cheap." />
+                    <row v-for="(e, i) in page.spent" class="list-row">
+                        <box class="size-10 rounded-xl items-center justify-center" :bg="alpha($primary, 0.16)">
+                            <icon :name="e.kind == 'Food' ? 'cutlery' : e.kind == 'Travel' ? 'train' : 'star'" color="$primary" />
+                        </box>
+                        <col class="flex-1 min-w-0"><text class="font-medium truncate">{{ e.what }}</text><text class="text-xs text-muted">{{ e.kind }}</text></col>
+                        <text class="font-semibold">€{{ fixed(e.cost, 2) }}</text>
+                        <btn flat round dense icon="close" aria-label="Remove" @click="page.remove(i)" />
+                    </row>
+                </col>
+            </card>
+        </box>
+    </scroll>
+</template>

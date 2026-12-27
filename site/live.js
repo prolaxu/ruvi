@@ -5,10 +5,14 @@ const FONTS = ["Inter-Regular", "Inter-SemiBold", "Inter-Bold", "JetBrainsMono-R
 // Browsers drop the oldest of more than 16 WebGL canvases. The ones farthest
 // away stop before that, and start anew when they are seen again.
 const MOST = 8;
+// Lines of source to show at first; demo.css has the height.
+const SHOWN = 14;
 
 const live = path => new URL(`live/${path}`, import.meta.url);
 
-let loading;
+const isDark = () => document.documentElement.classList.contains("navy");
+
+let loading, program;
 function load() {
   return (loading ??= (async () => {
     const [ruvi, ...fonts] = await Promise.all([
@@ -20,6 +24,12 @@ function load() {
       }),
     ]);
     fonts.forEach(f => ruvi.add_font(f));
+    ruvi.set_dark(isDark());
+    program = ruvi;
+    // The page's own switch.
+    new MutationObserver(() => ruvi.set_dark(isDark())).observe(document.documentElement, {
+      attributeFilter: ["class"],
+    });
     return ruvi;
   })());
 }
@@ -37,6 +47,30 @@ class Demo {
     this.stage.dataset.state = "waiting";
     // Before ruvi sees them.
     this.stage.addEventListener("keydown", e => this.key(e), true);
+    this.stage.addEventListener("wheel", e => this.wheel(e), { capture: true, passive: true });
+    // After it: one that the example had no use for scrolls the page.
+    this.stage.addEventListener("wheel", e => program?.wheel_used() && e.preventDefault(), { passive: false });
+    // After ruvi saw it, it is not for the page: the docs turn the page on an
+    // arrow and search on an S.
+    this.stage.addEventListener("keydown", e => e.stopPropagation());
+    // Room for what opens, once someone is about to open it. A finger may
+    // only want to scroll past.
+    const use = () => root.classList.add("used");
+    this.stage.addEventListener("pointerdown", e => {
+      if (e.pointerType === "mouse") use();
+      this.stage.dataset.inside = "";
+    });
+    this.stage.addEventListener("pointerleave", () => delete this.stage.dataset.inside);
+    this.stage.addEventListener("focusin", use);
+    this.stage.addEventListener("click", use);
+  }
+
+  // The wheel scrolls the page, also over an example. Only one that was
+  // clicked gets it, until the pointer leaves. Never both.
+  wheel(e) {
+    // Over all of the window there is no page to scroll.
+    const inside = "inside" in this.stage.dataset || this.root.classList.contains("big");
+    if (!inside || e.ctrlKey || e.metaKey) e.stopPropagation();
   }
 
   async start() {
@@ -95,6 +129,12 @@ class Demo {
       e.stopImmediatePropagation();
       return;
     }
+    // The first one may be for a menu in the example.
+    if (e.key === "Escape" && this.leaving && this.root.classList.contains("big")) {
+      e.stopImmediatePropagation();
+      this.small();
+      return;
+    }
     this.leaving = e.key === "Escape";
     const shortcut = (e.ctrlKey || e.metaKey) && !/^[acvxyz]$/i.test(e.key);
     if (!shortcut && !/^F\d+$/.test(e.key)) e.preventDefault();
@@ -126,20 +166,96 @@ const button = (text, label, act) => {
   return b;
 };
 
+const icon = path =>
+  `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+const EXPAND = icon("M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7");
+const CLOSE = icon("M6 6l12 12M18 6L6 18");
+
+/** The button that shows an example over all of the window, and there how wide
+ *  it is. The example goes on as it is: its canvas stays where it was. */
+function expand(root, demo) {
+  const b = button("", "", () => (root.classList.contains("big") ? demo.small() : big()));
+  b.className = "demo-expand";
+  const say = (path, words) => {
+    b.innerHTML = path;
+    b.title = words;
+    b.setAttribute("aria-label", words);
+  };
+  say(EXPAND, "Expand");
+  const widths = document.createElement("div");
+  widths.className = "demo-widths";
+  widths.setAttribute("role", "group");
+  widths.setAttribute("aria-label", "Width");
+  const wide = to => {
+    root.style.setProperty("--wide", to.dataset.wide);
+    for (const w of widths.children) w.setAttribute("aria-pressed", w === to);
+  };
+  for (const [name, width] of [["Phone", "390px"], ["Tablet", "768px"], ["Full", "100%"]]) {
+    const w = button(name, `As wide as ${name === "Full" ? "the window" : `a ${name.toLowerCase()}`}`, wide);
+    w.dataset.wide = width;
+    widths.append(w);
+  }
+  // Keeps its room in the page.
+  const room = document.createElement("div");
+  const escape = e => {
+    // In the example, the first one is for what is open there.
+    if (e.key !== "Escape" || demo.stage.contains(e.target)) return;
+    e.stopPropagation();
+    demo.small();
+  };
+  const big = () => {
+    const margin = getComputedStyle(root).margin;
+    room.style.cssText = `height:${root.offsetHeight}px;margin:${margin}`;
+    root.before(room);
+    root.classList.add("big");
+    // Over everything, whatever is around it in the page.
+    root.popover = "manual";
+    root.showPopover();
+    document.documentElement.classList.add("demo-open");
+    document.addEventListener("keydown", escape, true);
+    say(CLOSE, "Close (Esc)");
+    wide(widths.lastElementChild);
+    b.focus();
+  };
+  demo.small = () => {
+    if (!root.classList.contains("big")) return;
+    root.hidePopover();
+    root.removeAttribute("popover");
+    root.classList.remove("big");
+    room.remove();
+    document.documentElement.classList.remove("demo-open");
+    document.removeEventListener("keydown", escape, true);
+    say(EXPAND, "Expand");
+    b.focus({ preventScroll: true });
+  };
+  return [widths, b];
+}
+
 /** The bar over the source: its tabs, and what one can do with it. */
 function bar(root, demo) {
   const codes = [...root.querySelectorAll(".demo-code")];
-  if (!codes.length) return;
+  const large = expand(root, demo);
+  if (!codes.length) {
+    const top = document.createElement("div");
+    top.className = "demo-bar alone";
+    top.append(...large);
+    root.append(top);
+    return;
+  }
   const top = document.createElement("div");
   top.className = "demo-bar";
   const tabs = document.createElement("div");
   tabs.className = "demo-tabs";
+  let more;
+  const lines = c => c.querySelector("code").textContent.trimEnd().split("\n").length;
   const show = tab => {
     codes.forEach(c => (c.hidden = c.dataset.tab !== tab));
     for (const b of tabs.children) b.setAttribute("aria-pressed", b.textContent === tab);
+    if (more) more.hidden = !codes.some(c => !c.hidden && lines(c) > SHOWN);
   };
-  codes.forEach(c => tabs.append(button(c.dataset.tab, `Show the ${c.dataset.tab.toLowerCase()}`, () => show(c.dataset.tab))));
-  show(codes[0].dataset.tab);
+  for (const name of new Set(codes.map(c => c.dataset.tab))) {
+    tabs.append(button(name, `Show ${name}`, () => show(name)));
+  }
   const file = root.querySelector(".demo-file");
   const copy = button("Copy file", "Copy the whole .rui file", async b => {
     await navigator.clipboard.writeText(file.textContent);
@@ -149,8 +265,21 @@ function bar(root, demo) {
   const source = document.createElement("a");
   source.href = root.dataset.source;
   source.textContent = "GitHub";
-  top.append(tabs, button("Restart", "Start the example again", () => demo.restart()), copy, source);
+  top.append(tabs, button("Restart", "Start the example again", () => demo.restart()), copy, source, ...large);
   codes[0].before(top);
+  // Of a whole file one wants to see all. Else long code would push the next example far away, and in a box of its own
+  // it would catch the wheel.
+  if (!root.classList.contains("whole") && codes.some(c => lines(c) > SHOWN)) {
+    root.classList.add("cut");
+    more = button("Show all of it", "Show all of the source", () => {
+      const cut = root.classList.toggle("cut");
+      more.textContent = cut ? "Show all of it" : "Show less";
+      if (cut) top.scrollIntoView({ block: "nearest" });
+    });
+    more.className = "demo-more";
+    root.append(more);
+  }
+  show(codes[0].dataset.tab);
 }
 
 for (const root of document.querySelectorAll("[data-demo]")) {
@@ -165,13 +294,4 @@ for (const root of document.querySelectorAll("[data-demo]")) {
 if (demos.size && !navigator.connection?.saveData) {
   const idle = window.requestIdleCallback ?? (f => setTimeout(f, 500));
   addEventListener("load", () => idle(() => hasWebGL() && load().catch(() => {})));
-}
-
-// The name over the docs leads back to the front page.
-const title = document.querySelector(".menu-title");
-if (title) {
-  const home = document.createElement("a");
-  home.href = new URL(".", import.meta.url);
-  home.textContent = title.textContent;
-  title.replaceChildren(home);
 }

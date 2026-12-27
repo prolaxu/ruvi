@@ -1,0 +1,144 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Wallet {
+    pub cents: i64,
+    pub balance: String,
+    #[ruvi(max = 12)]
+    pub moves: Vec<Move>,
+    #[ruvi(max = 4)]
+    pub kinds: Vec<Kind>,
+    #[ruvi(max = 4)]
+    pub people: Vec<Person>,
+    #[ruvi(default = "Mara")]
+    pub to: String,
+    #[ruvi(default = 25)]
+    pub amount: f32,
+    pub hidden: bool,
+    pub frozen: bool,
+    pub telling: bool,
+    pub told: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Move {
+    pub what: String,
+    pub when: String,
+    pub icon: String,
+    pub amount: String,
+    pub incoming: bool,
+}
+
+#[derive(ruvi::Item)]
+pub struct Kind {
+    pub name: String,
+    pub spent: String,
+    /// Where its part of the bar starts, and how wide it is, in percent.
+    pub from: f32,
+    pub share: f32,
+    pub color: ruvi::Color,
+}
+
+#[derive(ruvi::Item)]
+pub struct Person {
+    pub name: String,
+    pub color: ruvi::Color,
+}
+
+impl Wallet {
+    pub fn init(&mut self) {
+        self.cents = 482_056;
+        let moves = [
+            ("Green Market", "Today, 12:20", "shopping-basket", "− €34.80", false),
+            ("Salary", "Yesterday", "briefcase", "+ €2,950.00", true),
+            ("City Rail", "Yesterday", "train", "− €8.40", false),
+            ("Cinema Lux", "Saturday", "film", "− €22.00", false),
+            ("Corner Café", "Saturday", "coffee", "− €6.90", false),
+        ];
+        self.moves = moves
+            .map(|(what, when, icon, amount, incoming)| Move { what: what.into(), when: when.into(), icon: icon.into(), amount: amount.into(), incoming })
+            .into();
+        let kinds = [("Food", "€412", 0.0, 42.0, "#f97316"), ("Home", "€290", 42.0, 29.0, "#6366f1"), ("Travel", "€168", 71.0, 17.0, "#0ea5e9"), ("Fun", "€118", 88.0, 12.0, "#ec4899")];
+        self.kinds = kinds
+            .map(|(name, spent, from, share, color)| Kind { name: name.into(), spent: spent.into(), from, share, color: ruvi::color::hex(color) })
+            .into();
+        self.people = [("Mara", "#b45309"), ("Kofi", "#0f766e"), ("Ines", "#be185d"), ("Theo", "#1d4ed8")]
+            .map(|(name, color)| Person { name: name.into(), color: ruvi::color::hex(color) }).into();
+        self.tell();
+    }
+
+    pub fn send(&mut self) {
+        self.cents -= (self.amount * 100.0).round() as i64;
+        self.moves.insert(0, Move {
+            what: format!("To {}", self.to),
+            when: "Now".into(),
+            icon: "send".into(),
+            amount: format!("− €{:.2}", self.amount),
+            incoming: false,
+        });
+        self.moves.truncate(12);
+        self.tell();
+        self.told = format!("€{:.2} sent to {}", self.amount, self.to);
+        self.telling = true;
+    }
+
+    fn tell(&mut self) {
+        let (euros, cents) = (self.cents / 100, self.cents % 100);
+        self.balance = format!("€{},{:03}.{cents:02}", euros / 1_000, euros % 1_000);
+    }
+}
+</rscript>
+
+<template title="A wallet" width="1280" height="640" bg="$bg">
+    <scroll class="h-screen">
+        <box class="p-6 md:p-8 grid grid-cols-1 md:grid-cols-12 gap-6">
+            <col class="md:col-span-5 gap-6">
+                <box class="h-[210] p-6 rounded-3xl overflow-hidden shadow-lift bg-gradient-to-br from-[#3730a3] to-[#a21caf]" :opacity="wallet.frozen ? 0.6 : 1">
+                    <box class="absolute size-60 rounded-full bg-white/10" right="-60" top="-90" />
+                    <box class="absolute size-60 rounded-full bg-white/10" left="-80" top="110" />
+                    <row class="items-center"><text class="font-semibold text-white">Everyday</text><space /><icon :name="wallet.frozen ? 'snowflake-o' : 'wifi'" class="text-xl text-white" /></row>
+                    <space />
+                    <text class="text-sm text-white">Balance</text>
+                    <text class="text-4xl font-bold text-white">{{ wallet.hidden ? '€•,•••.••' : wallet.balance }}</text>
+                    <space />
+                    <row class="items-center"><text class="font-mono text-sm text-white">•••• 4207</text><space /><text class="text-sm text-white">Ada Berg</text></row>
+                </box>
+                <row class="gap-3">
+                    <btn class="flex-1" outline :icon="wallet.hidden ? 'eye' : 'eye-slash'" :label="wallet.hidden ? 'Show' : 'Hide'" @click="wallet.hidden = !wallet.hidden" />
+                    <btn class="flex-1" outline icon="snowflake-o" :label="wallet.frozen ? 'Unfreeze' : 'Freeze'" @click="wallet.frozen = !wallet.frozen" />
+                </row>
+                <col class="p-6 gap-5 rounded-3xl bg-surface border border-line">
+                    <text class="font-semibold">Send money</text>
+                    <row class="gap-3 justify-between">
+                        <col v-for="p in wallet.people" class="gap-2 py-2 px-1 items-center rounded-2xl pressable" :bg="wallet.to == p.name ? alpha($primary, 0.18) : transparent" role="radio" :aria-checked="wallet.to == p.name" @click="wallet.to = p.name">
+                            <avatar :label="p.name" size="44px" :color="p.color" text-color="#ffffff" /><text class="text-xs whitespace-nowrap">{{ p.name }}</text>
+                        </col>
+                    </row>
+                    <row class="items-center"><text class="text-3xl font-bold">€{{ fixed(wallet.amount, 0) }}</text><space /><btn rounded icon-right="arrow-right" label="Send" :disable="wallet.frozen" @click="wallet.send" /></row>
+                    <slider v-model="wallet.amount" min="5" max="250" step="5" aria-label="How much" />
+                </col>
+            </col>
+            <col class="md:col-span-7 gap-6">
+                <col class="p-6 gap-4 rounded-3xl bg-surface border border-line">
+                    <row class="items-end"><col><text class="text-sm text-muted">Spent in December</text><text class="text-3xl font-bold">€988</text></col><space /><text class="text-sm text-positive">€74 less than in November</text></row>
+                    <box class="h-3 rounded-full overflow-hidden" role="img" aria-label="Most of it is food">
+                        <box v-for="k in wallet.kinds" class="absolute h-3" top="0" :left="k.from + '%'" :width="k.share + '%'" :bg="k.color" />
+                    </box>
+                    <box class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <row v-for="k in wallet.kinds" class="gap-2 items-start"><box class="size-2.5 mt-1.5 rounded-full" :bg="k.color" /><col><text class="text-sm text-muted">{{ k.name }}</text><text class="font-semibold">{{ k.spent }}</text></col></row>
+                    </box>
+                </col>
+                <col class="p-6 gap-1 rounded-3xl bg-surface border border-line">
+                    <box class="pb-2"><text class="font-semibold">Latest</text></box>
+                    <row v-for="m in wallet.moves" class="py-2.5 gap-4 items-center">
+                        <box class="size-10 rounded-xl items-center justify-center" :bg="m.incoming ? alpha($positive, 0.18) : $surface-2"><icon :name="m.icon == 'shopping-basket' ? 'shopping-basket' : m.icon == 'briefcase' ? 'briefcase' : m.icon == 'train' ? 'train' : m.icon == 'film' ? 'film' : m.icon == 'coffee' ? 'coffee' : 'send'" :color="m.incoming ? $positive : $muted" /></box>
+                        <col class="flex-1 min-w-0"><text class="text-sm font-medium truncate">{{ m.what }}</text><text class="text-xs text-muted">{{ m.when }}</text></col>
+                        <text class="font-semibold" :class="{ 'text-positive': m.incoming }">{{ m.amount }}</text>
+                    </row>
+                </col>
+            </col>
+        </box>
+        <notify v-model="wallet.telling" icon="check" color="positive" :message="wallet.told" />
+    </scroll>
+</template>

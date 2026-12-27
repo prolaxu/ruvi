@@ -21,7 +21,7 @@ Here it has no buttons: a browser's page has no window to put away. On a desktop
 
 - Dragging it moves the window, and a double click makes it as big as there is room, or as it was.
 - The slot comes after the title: a menu, tabs, a search field. What is in there gets its clicks.
-- `:minimize="false"` and `:maximize="false"` leave these buttons out. The one that closes asks [the app](../guide.md#before-the-window-closes) first, as the system's does.
+- `:minimize="false"` and `:maximize="false"` leave these buttons out. The one that closes asks [the app](../app-events.md#before-the-window-closes) first, as the system's does.
 - At its sides and corners the window is still resized, unless it has `resizable="false"`.
 
 A window without the system's frame also has no shadow, no round corners and no menu on a right click where the system draws these with the title bar. On a Mac, people look for the buttons on the left. Think twice before you use it.

@@ -1,0 +1,150 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Board {
+    #[ruvi(max = 4)]
+    pub columns: Vec<Column>,
+    /// The card in hand, drawn on its own above the others.
+    pub carrying: bool,
+    pub title: String,
+    pub tag: String,
+    pub who: String,
+    pub color: ruvi::Color,
+    pub face: ruvi::Color,
+    pub x: f32,
+    pub y: f32,
+    #[ruvi(default = -1)]
+    pub over: i32,
+    pub done: f32,
+    pub draft: String,
+}
+
+#[derive(ruvi::Item)]
+pub struct Column {
+    pub name: String,
+    pub color: ruvi::Color,
+    #[ruvi(max = 14)]
+    pub cards: Vec<Task>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Task {
+    pub title: String,
+    pub tag: String,
+    pub who: String,
+    pub color: ruvi::Color,
+    pub face: ruvi::Color,
+    pub held: bool,
+}
+
+/// From one column to the next, from one card to the next, and where the
+/// first card is.
+const COLUMN: f32 = 276.0;
+const CARD: f32 = 106.0;
+const FIRST: (f32, f32) = (12.0, 50.0);
+
+fn task(title: &str, tag: &str, who: &str) -> Task {
+    let color = match tag {
+        "Design" => "#a855f7",
+        "Code" => "#0ea5e9",
+        "Words" => "#f59e0b",
+        _ => "#10b981",
+    };
+    let face = match who {
+        "Ines Carvalho" => "#be185d",
+        "Kofi Mensah" => "#0f766e",
+        "Mara Lind" => "#b45309",
+        "Theo Brandt" => "#1d4ed8",
+        _ => "#475569",
+    };
+    let (color, face) = (ruvi::color::hex(color), ruvi::color::hex(face));
+    Task { title: title.into(), tag: tag.into(), who: who.into(), color, face, held: false }
+}
+
+impl Board {
+    pub fn init(&mut self) {
+        let column = |name: &str, color: &str, cards: Vec<Task>| Column { name: name.into(), color: ruvi::color::hex(color), cards };
+        self.columns = vec![
+            column("Ideas", "#94a3b8", vec![task("Dark mode for the map", "Design", "Ines Carvalho"), task("Offline tickets", "Code", "Kofi Mensah"), task("Ask ten travellers", "People", "Mara Lind")]),
+            column("Doing", "#0ea5e9", vec![task("Faster search", "Code", "Theo Brandt"), task("New welcome text", "Words", "Mara Lind")]),
+            column("Review", "#f59e0b", vec![task("Icons for the seasons", "Design", "Ines Carvalho")]),
+            column("Done", "#10b981", vec![task("Share a trip", "Code", "Kofi Mensah"), task("Price in the list", "Design", "Theo Brandt")]),
+        ];
+        self.count();
+    }
+
+    pub fn add(&mut self) {
+        let title = std::mem::take(&mut self.draft);
+        if !title.trim().is_empty() && self.columns[0].cards.len() < 14 {
+            self.columns[0].cards.insert(0, task(title.trim(), "People", "Me"));
+            self.count();
+        }
+    }
+
+    /// The pointer drags card `t` of column `c`.
+    pub fn drag(&mut self, c: usize, t: usize, dx: f32, dy: f32, start: bool, end: bool) {
+        if start {
+            let task = &mut self.columns[c].cards[t];
+            task.held = true;
+            (self.title, self.tag) = (task.title.clone(), task.tag.clone());
+            (self.who, self.color, self.face) = (task.who.clone(), task.color, task.face);
+            self.x = c as f32 * COLUMN + FIRST.0;
+            self.y = t as f32 * CARD + FIRST.1;
+            self.carrying = true;
+        }
+        self.x += dx;
+        self.y += dy;
+        let last = self.columns.len() as i32 - 1;
+        self.over = (((self.x + COLUMN / 2.0) / COLUMN).floor() as i32).clamp(0, last);
+        if end {
+            let mut task = self.columns[c].cards.remove(t);
+            task.held = false;
+            let cards = &mut self.columns[self.over as usize].cards;
+            let at = ((self.y - FIRST.1 + CARD / 2.0) / CARD).max(0.0) as usize;
+            cards.insert(at.min(cards.len()), task);
+            self.carrying = false;
+            self.over = -1;
+            self.count();
+        }
+    }
+
+    fn count(&mut self) {
+        let all: usize = self.columns.iter().map(|c| c.cards.len()).sum();
+        self.done = self.columns[3].cards.len() as f32 / all.max(1) as f32;
+    }
+}
+</rscript>
+
+<template title="A board" width="1280" height="640" bg="$bg">
+    <col class="h-screen">
+        <row class="px-6 py-4 gap-4 items-center flex-wrap bg-surface border-b border-line">
+            <col class="gap-1.5 w-56"><text class="text-lg font-bold">Travel app, spring</text><linear-progress rounded :value="board.done" color="positive" size="6" aria-label="Done" /></col>
+            <space />
+            <input class="w-64" dense v-model="board.draft" placeholder="A new idea" aria-label="A new idea" @submit="board.add" />
+            <btn icon="plus" label="Add" :disable="board.draft == ''" @click="board.add" />
+        </row>
+        <scroll sideways class="flex-1">
+            <scroll class="h-full">
+                <box class="p-6">
+                    <box>
+                        <row class="gap-4 items-start">
+                            <col v-for="(c, ci) in board.columns" class="w-[260] shrink-0 p-3 gap-2.5 rounded-2xl" :bg="board.over == ci ? mix($surface, $primary, 0.16) : $surface">
+                                <row class="h-7 px-1 gap-2 items-center"><box class="size-2.5 rounded-full" :bg="c.color" /><text class="text-sm font-semibold">{{ c.name }}</text><space /><text class="text-xs text-muted">{{ c.cards.len }}</text></row>
+                                <box v-for="(t, ti) in c.cards" class="h-24 p-3.5 gap-3 rounded-xl bg-surface-2 border border-line hover:border-line-hover cursor-grab" :opacity="t.held ? 0.25 : 1"
+                                     @drag="board.drag(ci, ti, $event.dx, $event.dy, $event.start, $event.end)">
+                                    <text class="text-sm font-medium truncate">{{ t.title }}</text>
+                                    <row class="gap-2 items-center"><box class="w-fit px-2 py-1 rounded-md" :bg="alpha(t.color, 0.22)"><text class="text-xs font-semibold">{{ t.tag }}</text></box><space /><avatar :label="t.who" size="28px" :color="t.face" text-color="#ffffff" /></row>
+                                </box>
+                            </col>
+                        </row>
+                        <box v-if="board.carrying" class="absolute w-[236] h-24 p-3.5 gap-3 rounded-xl bg-surface-2 border border-primary shadow-lift" :left="board.x" :top="board.y">
+                            <text class="text-sm font-medium truncate">{{ board.title }}</text>
+                            <row class="gap-2 items-center"><box class="w-fit px-2 py-1 rounded-md" :bg="alpha(board.color, 0.22)"><text class="text-xs font-semibold">{{ board.tag }}</text></box><space /><avatar :label="board.who" size="28px" :color="board.face" text-color="#ffffff" /></row>
+                        </box>
+                    </box>
+                </box>
+            </scroll>
+        </scroll>
+    </col>
+</template>

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,37 +9,55 @@
 <meta property="og:description" content="Vue-style components that compile to one native binary, with no browser inside.">
 <meta property="og:image" content="https://prolaxu.github.io/ruvi/assets/live.webp">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230b1020'/><rect x='8' y='8' width='16' height='6' rx='2' fill='%237c8cff'/><rect x='8' y='18' width='9' height='6' rx='2' fill='%23ffcf4a'/></svg>">
+<script>
+// Before anything is drawn. The docs have the same switch, and mdBook's names.
+let look;
+try { look = localStorage.getItem("mdbook-theme"); } catch {}
+if (look !== "light" && look !== "navy") look = matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+document.documentElement.className = look;
+</script>
 <style>
 @font-face { font-family: Bricolage; src: url(assets/bricolage.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
-:root { --peri: #7c8cff; --ink: #0b1020; --panel: #141b2d; --paper: #f3f5ff; --mark: #ffcf4a; --quiet: #434c70; --pale: #c9d0ea; }
+:root { --peri: #7c8cff; --night: #0b1020; --mark: #ffcf4a; --pale: #c9d0ea; }
+.light { --paper: #f7f8ff; --ink: #0b1020; --quiet: #434c70; --rule: #d3d9f2; --soft: #e9ecfc; --top: #7c8cff; --on-top: #0b1020; --top-soft: #0b10201a; --go: #0b1020; --on-go: #fff; --link: #3b49c9; color-scheme: light; }
+.navy { --paper: #0b1020; --ink: #e8ecf6; --quiet: #a3aecb; --rule: #232c45; --soft: #171f35; --top: #171f45; --on-top: #f0f2ff; --top-soft: #ffffff1a; --go: #98a5ff; --on-go: #0b1020; --link: #a5b1ff; color-scheme: dark; }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.125rem/1.55 Bricolage, system-ui, sans-serif; }
 a { color: inherit; text-underline-offset: .2em; }
-:focus-visible { outline: 3px solid var(--mark); outline-offset: 3px; border-radius: 4px; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; border-radius: 4px; }
+.top :focus-visible, .bar :focus-visible { outline-color: var(--on-top); }
 .wrap { width: min(1180px, 100% - 2.5rem); margin-inline: auto; }
 code, pre { font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace; font-size: .86em; }
 
-.top { background: var(--peri); padding-bottom: 4rem; }
-.bar { display: flex; flex-wrap: wrap; gap: .25rem 1.75rem; align-items: baseline; padding-block: 1.4rem; }
-.bar b { font-size: 1.6rem; margin-right: auto; }
+.bar { position: sticky; top: 0; z-index: 5; background: var(--top); color: var(--on-top); }
+.bar.away { box-shadow: 0 1px 0 var(--top-soft), 0 8px 24px -12px #0b102066; }
+.bar .wrap { display: flex; align-items: center; gap: .25rem; height: 4rem; }
+.bar .home { display: flex; align-items: center; gap: .55rem; margin-right: auto; font-size: 1.45rem; font-weight: 700; letter-spacing: -.02em; }
 .bar a { text-decoration: none; }
-.bar a:hover { text-decoration: underline; }
+.bar nav { display: flex; }
+.bar nav a, .bar .icon { display: grid; place-items: center; min-height: 2.5rem; padding: 0 .8rem; border-radius: 9px; font-size: 1.05rem; }
+.bar .icon { width: 2.5rem; padding: 0; color: inherit; background: none; border: 0; cursor: pointer; }
+.bar nav a:hover, .bar .icon:hover { background: var(--top-soft); }
+.navy .home rect:first-child { fill: #2c3766; }
+.top { background: var(--top); color: var(--on-top); padding-bottom: 4rem; }
 h1 { font-size: clamp(2.6rem, 6.6vw, 5.2rem); line-height: .98; letter-spacing: -.035em; font-weight: 700; max-width: 14ch; margin: 0 0 1.5rem; }
 .lead { font-size: 1.3rem; line-height: 1.45; max-width: 36rem; margin: 0 0 2rem; }
 .go { display: flex; flex-wrap: wrap; gap: .8rem; }
-.go a { padding: .7rem 1.25rem; border-radius: 12px; background: var(--ink); color: #fff; text-decoration: none; font-weight: 600; }
-.go a + a { background: none; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+.go a { padding: .7rem 1.25rem; border-radius: 12px; background: var(--go); color: var(--on-go); text-decoration: none; font-weight: 600; }
+.go a:hover { filter: brightness(1.15); }
+.go a + a { background: none; color: inherit; box-shadow: inset 0 0 0 2px currentColor; }
+.go a + a:hover { filter: none; background: var(--top-soft); }
 
 .pair { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
-.pair h2 { grid-column: 1 / -1; }
-.src { margin: 0; background: var(--ink); color: var(--pale); border-radius: 14px; padding: 1.1rem 0; overflow-x: auto; line-height: 1.6; }
+.how { grid-column: 1 / -1; }
+.src { margin: 0; background: var(--night); color: var(--pale); border-radius: 14px; padding: 1.1rem 0; overflow-x: auto; line-height: 1.6; }
 .src > span { display: block; min-width: max-content; padding: 0 1.25rem; white-space: pre; }
 .src [data-part] { cursor: default; border-left: 4px solid #39446e; padding-left: calc(1.25rem - 4px); }
 .src [data-part].on { background: #ffcf4a26; border-color: var(--mark); color: #fff; }
 .src i { font-style: normal; color: #98a5ff; }
 .src em { font-style: normal; color: var(--mark); }
-.win { position: relative; border-radius: 14px; overflow: hidden; background: var(--ink); }
+.win { position: relative; border-radius: 14px; overflow: hidden; background: var(--night); }
 .win img { display: block; width: 100%; height: auto; }
 .win span { position: absolute; border-radius: 10px; }
 .win span.on { box-shadow: 0 0 0 3px var(--mark), 0 0 0 2000px #0b102080; }
@@ -48,10 +66,10 @@ section { padding-block: 5rem 0; }
 h2 { font-size: clamp(1.8rem, 3.4vw, 2.6rem); line-height: 1.08; letter-spacing: -.025em; margin: 0 0 1rem; max-width: 22ch; }
 p { max-width: 40rem; margin: 0 0 1.1rem; }
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 2rem 4rem; }
-.cmd { margin: 0 0 1rem; background: var(--ink); color: #fff; border-radius: 14px; padding: 1.2rem 1.4rem; overflow-x: auto; line-height: 1.75; }
+.cmd { margin: 0; background: var(--night); color: #fff; border-radius: 14px; padding: 1.2rem 1.4rem; overflow-x: auto; line-height: 1.75; }
 .cmd span { color: #98a5ff; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; vertical-align: top; padding: .75rem 1.25rem .75rem 0; border-top: 1px solid #c5ccec; }
+th, td { text-align: left; vertical-align: top; padding: .75rem 1.25rem .75rem 0; border-top: 1px solid var(--rule); }
 th { font-weight: 600; }
 thead th { border: 0; color: var(--quiet); font-weight: 400; }
 .note { color: var(--quiet); font-size: 1rem; margin-top: 1rem; }
@@ -60,39 +78,70 @@ thead th { border: 0; color: var(--quiet); font-weight: 400; }
 .shots figure:first-child { grid-column: 1 / -1; }
 .shots img { display: block; width: 100%; height: auto; border-radius: 14px; }
 figcaption { margin-top: .6rem; color: var(--quiet); font-size: 1rem; }
-footer { margin-top: 6rem; background: var(--ink); color: var(--pale); padding-block: 2.5rem; }
-footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem; }
-footer p { margin: 0 auto 0 0; }
+footer { margin-top: 6rem; background: #0b1020; color: var(--pale); padding-block: 3rem; }
+.navy footer { background: #080c18; }
+footer .wrap { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 2rem; }
+footer p { margin: 0; max-width: 22rem; }
+footer ul { list-style: none; margin: 0; padding: 0; }
+footer li:first-child { margin-bottom: .3rem; color: #8f9abb; font-size: 1rem; }
+footer li a { display: inline-block; padding: .2rem 0; text-decoration: none; }
+footer li a:hover { color: #fff; text-decoration: underline; }
 @media (max-width: 860px) {
   .pair, .two { grid-template-columns: minmax(0, 1fr); }
   .shots figure { grid-column: 1 / -1; }
   section { padding-top: 3.5rem; }
-  .bar { gap: .9rem; font-size: .875rem; }
+  footer .wrap { grid-template-columns: 1fr 1fr 1fr; }
+  footer p { grid-column: 1 / -1; }
+}
+@media (max-width: 700px) {
+  /* The links go below, and the page can push them away. */
+  .bar { position: static; }
+  .bar .wrap { flex-wrap: wrap; height: auto; padding-top: .6rem; }
+  .bar nav { order: 1; width: 100%; margin-left: -.6rem; }
+  .bar nav a { padding: 0 .6rem; font-size: 1rem; min-height: 2.75rem; }
+  .bar .icon { width: 2.75rem; height: 2.75rem; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) 448px; gap: 2rem 4rem; align-items: center; padding-top: 1.5rem; }
 .hero .go { margin-bottom: 1.5rem; }
 .hero .cmdline { display: inline-flex; align-items: center; gap: .9rem; margin: 0; font: 500 .95rem/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
-.cmdline button { font: 500 .9rem/1 Bricolage, system-ui, sans-serif; color: inherit; background: #0b10201a; border: 0; border-radius: 8px; padding: .55rem .75rem; cursor: pointer; }
-.cmdline button:hover { background: #0b102033; }
+.cmdline button { font: 500 .9rem/1 Bricolage, system-ui, sans-serif; color: inherit; background: var(--top-soft); border: 0; border-radius: 8px; padding: .55rem .75rem; cursor: pointer; }
+.cmdline button:hover { filter: brightness(.9); }
 .app { margin: 0; }
 .app .demo { margin: 0; border: 0; box-shadow: 0 30px 60px -20px #0b102099; }
 /* The counter's window is 560 by 640; shown at four fifths of that. */
 .app .demo-stage { height: 512px; }
 .app .demo .demo-stage canvas { width: 560px; height: 640px; transform: scale(.8); transform-origin: 0 0; touch-action: manipulation; }
-.app figcaption { margin-top: .8rem; color: var(--ink); text-align: center; }
-.try { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 1.25rem 2rem; margin-top: 2rem; align-items: start; }
-.try [role="tablist"] { display: grid; gap: 4px; }
-.try [role="tab"] { font: 500 1.125rem/1.2 Bricolage, system-ui, sans-serif; text-align: left; color: var(--quiet); background: none; border: 0; border-radius: 10px; padding: .75rem 1rem; cursor: pointer; }
-.try [role="tab"]:hover { background: #7c8cff22; color: var(--ink); }
-.try [role="tab"][aria-selected="true"] { background: var(--ink); color: #fff; }
+.app figcaption { margin-top: .8rem; color: inherit; text-align: center; }
+/* The app beside its source, as tall as each other. */
+.try { margin-top: 1.75rem; }
+.try [role="tablist"] { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
+.try [role="tab"] { font: 500 1.05rem/1.2 Bricolage, system-ui, sans-serif; color: var(--quiet); background: var(--soft); border: 0; border-radius: 99px; padding: .7rem 1.15rem; cursor: pointer; }
+.try [role="tab"]:hover { color: var(--ink); }
+.try [role="tab"][aria-selected="true"] { background: var(--go); color: var(--on-go); }
 .try .demo { margin: 0; }
-.try .demo-code pre > code { max-height: 340px; }
+.try .demo[hidden] { display: none; }
+/* Only the app: its source is a page away. */
+.large .demo .demo-code, .large .demo .demo-more, .large .demo .demo-tabs { display: none; }
+.large .demo-bar { justify-content: flex-end; border-bottom: 0; }
+@media (min-width: 900px) {
+  .try:not(.large) .demo:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .try:not(.large) .demo .demo-stage { grid-row: 1 / -1; height: 480px; border-right: 1px solid var(--line); }
+  .try:not(.large) .demo-bar { border-top: 0; }
+  .try .cut .demo-code pre > code { max-height: 385px; }
+}
 .all { display: inline-block; margin-top: 1.5rem; font-weight: 600; }
+.box { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2rem 1.75rem; margin-top: 2rem; }
+.box a { display: block; padding-top: 1rem; border-top: 2px solid var(--rule); text-decoration: none; }
+.box a:hover { border-color: var(--peri); }
+.box b { display: block; margin-bottom: .3rem; font-size: 1.2rem; letter-spacing: -.01em; }
+.box a:hover b { color: var(--link); }
+.box span { display: block; color: var(--quiet); font-size: 1.05rem; line-height: 1.45; }
+@media (max-width: 1020px) { .box { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .box { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; } footer .wrap { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 1020px) { .hero { grid-template-columns: minmax(0, 1fr); } .app { max-width: 448px; } }
 /* Narrower than its window at that size: it lays itself out instead. */
-@media (max-width: 490px) { .app .demo .demo-stage { height: 700px; } .app .demo .demo-stage canvas { width: 100%; height: 100%; transform: none; } .bar { gap: .4rem .8rem; } .bar b { flex: 1 0 60%; } .bar a { order: 2; } .bar a:last-child { order: 1; } }
-@media (max-width: 860px) { .try { grid-template-columns: minmax(0, 1fr); } .try [role="tablist"] { display: flex; flex-wrap: wrap; } .try [role="tab"] { padding: .6rem .8rem; font-size: 1rem; } .try [role="tab"] { white-space: nowrap; } }
+@media (max-width: 490px) { .app .demo .demo-stage { height: 700px; } .app .demo .demo-stage canvas { width: 100%; height: 100%; transform: none; } }
 </style>
 <link rel="stylesheet" href="demo.css">
 <!-- The counter is at the top: fetch what it runs on along with the page. -->
@@ -102,48 +151,71 @@ footer p { margin: 0 auto 0 0; }
 <link rel="preload" href="live/Inter-Regular.ttf" as="fetch" crossorigin>
 <link rel="preload" href="live/Inter-SemiBold.ttf" as="fetch" crossorigin>
 <script type="module" src="live.js"></script>
+<script type="module" src="docs.js"></script>
 </head>
 <body>
-<header class="top">
+<header class="bar">
   <div class="wrap">
-    <nav class="bar" aria-label="Main">
-      <b>ruvi</b>
-      <a href="docs/start.html">Get started</a>
+    <a class="home" href="."><svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0b1020"/><rect x="8" y="8" width="16" height="6" rx="2" fill="#7c8cff"/><rect x="8" y="18" width="9" height="6" rx="2" fill="#ffcf4a"/></svg>ruvi</a>
+    <nav aria-label="Main">
+      <a href="docs/start.html">Docs</a>
       <a href="docs/components.html">Components</a>
-      <a href="docs/guide.html">Guide</a>
+      <a href="docs/showcase.html">Showcase</a>
       <a href="docs/reference.html">Reference</a>
-      <a href="https://github.com/prolaxu/ruvi">GitHub</a>
     </nav>
+    <button class="icon" id="look" type="button" aria-label="Dark or light"></button>
+    <a class="icon" href="https://github.com/prolaxu/ruvi" aria-label="ruvi on GitHub"><svg viewBox="0 0 16 16" width="21" height="21" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
+  </div>
+</header>
+<div class="top">
+  <div class="wrap">
     <div class="hero">
       <div>
     <h1>Native Rust apps, written like Vue</h1>
-    <p class="lead">You write a template, a store and some styles. The compiler turns them into plain Rust that draws on the GPU. What you ship is one binary, with no browser inside.</p>
+    <p class="lead">Templates, stores and styles as in Vue, compiled to plain Rust that draws on the GPU. You ship one binary, with no browser inside.</p>
     <div class="go">
       <a href="docs/start.html">Get started</a>
-      <a href="docs/components.html">Try the components</a>
+      <a href="docs/components.html">See the components</a>
     </div>
     <p class="cmdline"><code>cargo install ruvi-cli</code><button type="button" id="copy">Copy</button></p>
       </div>
       <figure class="app">
         <div class="demo" data-demo="counter" data-title="The counter app"><div class="demo-stage"></div></div>
-        <figcaption>A ruvi app, running in this page. Click it.</figcaption>
+        <figcaption>This is a ruvi app, running in the page. Try it.</figcaption>
       </figure>
     </div>
   </div>
-</header>
+</div>
 
 <main class="wrap">
   <section>
-    <h2>Try the components</h2>
-    <p>Over 100 components for menus, tables, dialogs and forms, with Quasar's names. Each one runs right here, next to its source. The same file makes the native app.</p>
-    <div class="try">
-      <div role="tablist" aria-label="Examples" aria-orientation="vertical"></div>
+    <h2>Made with ruvi</h2>
+    <p>Whole screens, one file each, running in this page. Use them, or open one over the whole window and make it as narrow as a phone.</p>
+    <div class="try large">
+      <div role="tablist" aria-label="Screens"></div>
       <div>
-        <!-- example buttons/btn-basic: Buttons -->
+        <!-- example showcase/showcase-home: Smart home -->
+        <!-- example showcase/showcase-music: Music -->
+        <!-- example showcase/showcase-shop: Dashboard -->
+        <!-- example showcase/showcase-mail: Mail -->
+        <!-- example showcase/showcase-board: Board -->
+        <!-- example showcase/showcase-wallet: Wallet -->
+      </div>
+    </div>
+    <a class="all" href="docs/showcase.html">See them with their source</a>
+  </section>
+
+  <section>
+    <h2>Over 100 components</h2>
+    <p>With the names and props of Quasar. These run right here, beside their source; the same file makes the native app.</p>
+    <div class="try">
+      <div role="tablist" aria-label="Examples"></div>
+      <div>
+        <!-- example data/data-table-basic: Table -->
+        <!-- example inputs/form-basic: Form -->
+        <!-- example overlays/menu-submenu: Menus -->
+        <!-- example theming/theme-brand: Your colors -->
         <!-- example inputs/input-submit: To-do list -->
-        <!-- example data/table-sort: Sorted table -->
-        <!-- example inputs/slider-basic: Sliders -->
-        <!-- example overlays/dialog-basic: Dialog -->
         <!-- example lists/list-virtual: 10,000 rows -->
       </div>
     </div>
@@ -151,8 +223,22 @@ footer p { margin: 0 auto 0 0; }
   </section>
 
   <section>
+    <h2>What comes with it</h2>
+    <div class="box">
+      <a href="docs/components/form.html"><b>Forms that check themselves</b><span>Rules, input masks and messages. The first wrong field gets the focus and says why.</span></a>
+      <a href="docs/components/data-table.html"><b>Tables for real data</b><span>Sorting, a filter, pages and picking rows. On a phone, rows become cards.</span></a>
+      <a href="docs/theming.html"><b>Dark, light and your brand</b><span>Follows the system or a switch of yours. Colors can change while the app runs.</span></a>
+      <a href="docs/layout-grid.html"><b>Fits every width</b><span>A grid of 12 columns, and drawers that lie over the page where it is narrow.</span></a>
+      <a href="docs/devkit.html"><b>Dev tools</b><span>See the elements, change the state live, go back in time, and get errors with their line.</span></a>
+      <a href="docs/helpers.html"><b>Helpers</b><span>Saved settings, links, dates, files and work in the background.</span></a>
+      <a href="docs/components.html#what-they-have-in-common"><b>Keyboard and screen readers</b><span>Components work without a mouse and say what they are and what state they are in.</span></a>
+      <a href="docs/testing.html"><b>Tests without a window</b><span>Click, type and read the screen in a plain <code>cargo test</code>.</span></a>
+    </div>
+  </section>
+
+  <section>
     <div class="pair">
-      <h2>Point at the marked code to see what it draws</h2>
+      <div class="how"><h2>A page is one file</h2><p>Point at the marked lines to see what they draw.</p></div>
 <pre class="src" aria-label="Part of the counter example's source"><span>&lt;<i>panel</i> title="COUNT"&gt;</span><span data-part="count" tabindex="0">    &lt;<i>text</i> class="text-6xl font-bold"&gt;<em>{{ counter.count }}</em>&lt;/<i>text</i>&gt;
     &lt;<i>text</i>&gt;is <em>{{ counter.parity }}</em>&lt;/<i>text</i>&gt;</span><span data-part="buttons" tabindex="0">    &lt;<i>action-button</i> label="−" <em>@click</em>="counter.decrement" /&gt;
     &lt;<i>action-button</i> label="+" <em>@click</em>="counter.increment" /&gt;</span><span>&lt;/<i>panel</i>&gt;
@@ -191,7 +277,7 @@ footer p { margin: 0 auto 0 0; }
 ruvi new my-app
 cd my-app
 ruvi dev</pre>
-      <p class="note"><code>ruvi dev</code> opens the app again, as it was, after every change you save. On Windows it is new and hardly tried: if it fails, use <code>cargo run</code>.</p>
+      <p class="note"><code>ruvi dev</code> opens the app again, as it was, after every change you save. On Windows, use <code>cargo run</code> for now.</p>
     </div>
   </section>
 
@@ -201,7 +287,7 @@ ruvi dev</pre>
     <div class="shots">
       <figure><img loading="lazy" src="assets/live.webp" width="1280" height="770" alt="Four moving charts and a heat map of processor load"><figcaption>Mission Control: charts that move every frame</figcaption></figure>
       <figure><img loading="lazy" src="assets/pipeline.webp" width="1280" height="770" alt="Boxes joined by curved wires"><figcaption>Its node editor, with wires you can drag</figcaption></figure>
-      <figure><img loading="lazy" src="assets/gallery.webp" width="1100" height="662" alt="Buttons, text fields, switches, sliders and pickers"><figcaption>The gallery, with every component of the kit</figcaption></figure>
+      <figure><img loading="lazy" src="assets/gallery.webp" width="1280" height="770" alt="Buttons, text fields, switches, sliders and pickers on a light background"><figcaption>The gallery of components, in light mode</figcaption></figure>
     </div>
   </section>
 
@@ -247,9 +333,9 @@ ruvi dev</pre>
 <footer>
   <div class="wrap">
     <p>ruvi is free software under the MIT licence.</p>
-    <a href="docs/changelog.html">Changelog</a>
-    <a href="docs/contributing.html">Contributing</a>
-    <a href="https://github.com/prolaxu/ruvi">Source</a>
+    <ul><li>Learn</li><li><a href="docs/start.html">Getting started</a></li><li><a href="docs/guide.html">Guide</a></li><li><a href="docs/reference.html">Reference</a></li></ul>
+    <ul><li>Build</li><li><a href="docs/components.html">Components</a></li><li><a href="docs/theming.html">Your look</a></li><li><a href="docs/shipping.html">Shipping</a></li></ul>
+    <ul><li>Project</li><li><a href="https://github.com/prolaxu/ruvi">Source</a></li><li><a href="docs/changelog.html">Changelog</a></li><li><a href="docs/contributing.html">Contributing</a></li></ul>
   </div>
 </footer>
 <script>
@@ -260,6 +346,12 @@ parts.forEach(p => {
 });
 show("steps");
 
+// A line under the bar once the page is under it.
+const top_bar = document.querySelector(".bar");
+const away = () => top_bar.classList.toggle("away", scrollY > 8);
+addEventListener("scroll", away, { passive: true });
+away();
+
 const copy = document.getElementById("copy");
 copy.addEventListener("click", async () => {
   await navigator.clipboard.writeText("cargo install ruvi-cli");
@@ -268,34 +360,36 @@ copy.addEventListener("click", async () => {
 });
 
 // The examples, one at a time.
-const list = document.querySelector('.try [role="tablist"]');
-const shown = [...document.querySelectorAll(".try .demo")];
-const tabs = shown.map((demo, i) => {
-  const tab = document.createElement("button");
-  tab.type = "button";
-  tab.textContent = demo.dataset.title;
-  tab.setAttribute("role", "tab");
-  tab.id = `try-${i}`;
-  demo.setAttribute("role", "tabpanel");
-  demo.setAttribute("aria-labelledby", tab.id);
-  tab.addEventListener("click", () => pick(i));
-  tab.addEventListener("keydown", e => {
-    const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-    if (!by) return;
-    e.preventDefault();
-    const next = (i + by + shown.length) % shown.length;
-    pick(next);
-    tabs[next].focus();
+document.querySelectorAll(".try").forEach((group, g) => {
+  const list = group.querySelector('[role="tablist"]');
+  const shown = [...group.querySelectorAll(".demo")];
+  const tabs = shown.map((demo, i) => {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.textContent = demo.dataset.title;
+    tab.setAttribute("role", "tab");
+    tab.id = `try-${g}-${i}`;
+    demo.setAttribute("role", "tabpanel");
+    demo.setAttribute("aria-labelledby", tab.id);
+    tab.addEventListener("click", () => pick(i));
+    tab.addEventListener("keydown", e => {
+      const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      const next = (i + by + shown.length) % shown.length;
+      pick(next);
+      tabs[next].focus();
+    });
+    list.append(tab);
+    return tab;
   });
-  list.append(tab);
-  return tab;
+  const pick = at => shown.forEach((demo, i) => {
+    demo.hidden = i !== at;
+    tabs[i].setAttribute("aria-selected", i === at);
+    tabs[i].tabIndex = i === at ? 0 : -1;
+  });
+  pick(0);
 });
-const pick = at => shown.forEach((demo, i) => {
-  demo.hidden = i !== at;
-  tabs[i].setAttribute("aria-selected", i === at);
-  tabs[i].tabIndex = i === at ? 0 : -1;
-});
-pick(0);
 </script>
 </body>
 </html>

@@ -13,7 +13,7 @@
 //! doesn't open.
 
 use crate::{App, Error, Opened, View, WindowConfig};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
@@ -23,6 +23,21 @@ use winit::window::WindowAttributes;
 
 thread_local! {
     static FONTS: RefCell<Vec<Arc<Vec<u8>>>> = const { RefCell::new(Vec::new()) };
+    static WHEEL: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(crate) fn wheel_was(used: bool) {
+    WHEEL.set(used);
+}
+
+/// Whether an app had a use for the last turn of the wheel: something in it
+/// could scroll that way, or has an `@wheel`.
+///
+/// The page around an app of [`mount`] scrolls along with it, unless a listener
+/// for `wheel` around the canvas asks this and calls `preventDefault`. At the
+/// end of what the app has to scroll, the page goes on.
+pub fn wheel_used() -> bool {
+    WHEEL.get()
 }
 
 /// Adds a font (TTF or OTF, not WOFF) for the apps started from now on. Each
@@ -40,7 +55,8 @@ pub(crate) fn fonts() -> Vec<Arc<Vec<u8>>> {
 /// Runs an app on `canvas`, next to those that already run. Returns at once.
 ///
 /// Keys and the wheel also do what they do in the page, so that it still
-/// scrolls: call `preventDefault` there for what should stay in the app.
+/// scrolls: call `preventDefault` there for what should stay in the app. For
+/// the wheel, [`wheel_used`] tells.
 pub fn mount<V, A>(
     canvas: HtmlCanvasElement,
     config: WindowConfig,
@@ -54,6 +70,13 @@ where
     let opened = crate::asks::open_on(canvas, config, view, app);
     crate::app::serve(None)?;
     Ok(opened)
+}
+
+/// Has the apps on the page show what changed outside of them. Call it when the
+/// page's own code used [`crate::theme`] or [`crate::words`]: an app sees that
+/// with its next event, and there may be none for long.
+pub fn wake() {
+    crate::app::wake();
 }
 
 /// `attrs` for a window on `canvas`, or on one that covers the page.

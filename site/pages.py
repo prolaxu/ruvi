@@ -3,6 +3,10 @@
 
     [Example: Colors](../../site/live/demos/buttons/btn-colors.rui)
         the example, running, with its source
+    [File: Step 1](../site/live/demos/tutorial/tutorial-1-page.rui)
+        the same with the whole file as its source, to type along
+    [Preview: At the end](...)
+        without a source
     [API: btn](../../crates/ruvi-build/kit/buttons/btn.rui)
         tables of the component's props, events and slots, from its file
 
@@ -13,6 +17,7 @@ component is on no page.
 """
 
 import html
+import json
 import re
 import sys
 from pathlib import Path
@@ -22,8 +27,9 @@ PAGES = ROOT / "docs/components"
 DEMOS = ROOT / "site/live/demos"
 KIT = ROOT / "crates/ruvi-build/kit"
 REPO = "https://github.com/prolaxu/ruvi/blob/main/"
-TYPES = {"String": "text", "f32": "number", "bool": "yes or no", "ruvi::Color": "color"}
-LINK = re.compile(r"^\[(Example|API): ([^\]]+)\]\(([^)]+\.rui)\)$", re.M)
+TYPES = {"String": "text", "f32": "number", "bool": "bool", "ruvi::Color": "color"}
+HEIGHTS = json.loads((ROOT / "site/heights.json").read_text())
+LINK = re.compile(r"^\[(Example|File|Preview|API): ([^\]]+)\]\(([^)]+\.rui)\)$", re.M)
 
 seen = set()
 
@@ -32,16 +38,33 @@ def fail(what):
     sys.exit(f"site/pages.py: {what}")
 
 
-def example(file, title):
+def example(file, title, kind="Example"):
     source = file.read_text()
-    height = re.search(r'<template[^>]* height="(\d+)"', source)
-    if not height:
-        fail(f"{file}: its <template> needs a height")
+    if file.stem not in HEIGHTS:
+        fail(f"{file}: measure how tall it is, see site/heights.py")
+    sizes = ";".join(f"{n}:{h}px" for n, h in zip(["--h", "--w", "--h2", "--w2"], HEIGHTS[file.stem]))
     template = source[source.index("<template") :].strip()
+    # Of the window it has here. The whole file has it.
+    template = re.sub(r'^(<template[^>]*?) title="[^"]*"', r"\1", template)
+    template = re.sub(r'^(<template[^>]*?) height="\d+"', r"\1", template)
     script = re.search(r"<rscript>\n(.*?)\n</rscript>", source, re.S)
     parts = [("Template", "html", template)]
     if script:
         parts.append(("Script", "rust,ignore", script[1]))
+    if kind == "File":
+        # In pieces, as each language has its own colors.
+        start = source[: source.index("<template")].strip()
+        if script:
+            start = source[: source.index("<rscript>")].strip()
+            parts = [
+                ("ui/app.rui", "html", f"{start}\n\n<rscript>"),
+                ("ui/app.rui", "rust,ignore", script[1]),
+                ("ui/app.rui", "html", f"</rscript>\n\n{template}"),
+            ]
+        else:
+            parts = [("ui/app.rui", "html", f"{start}\n\n{template}")]
+    if kind == "Preview":
+        parts = []
     code = "\n\n".join(
         f'<div class="demo-code" data-tab="{tab}">\n\n```{lang}\n{text}\n```\n\n</div>'
         for tab, lang, text in parts
@@ -49,9 +72,9 @@ def example(file, title):
     path = file.relative_to(ROOT).as_posix()
     # The whole file, for the copy button: it runs as it is.
     return (
-        f'<div class="demo" data-demo="{file.stem}" data-title="{html.escape(title)}" '
+        f'<div class="demo{" whole" if kind == "File" else ""}" data-demo="{file.stem}" data-title="{html.escape(title)}" '
         f'data-source="{REPO}{path}">\n'
-        f'<div class="demo-stage" style="height:{height[1]}px"></div>\n\n'
+        f'<div class="demo-stage" style="{sizes}"></div>\n\n'
         f'<script type="text/plain" class="demo-file">{source}</script>\n\n{code}\n\n</div>'
     )
 
@@ -94,7 +117,7 @@ def api(file, name):
     out = [f"### `<{name}>`"]
     # What `v-model` binds; a range has two.
     models = {"lo", "hi"} if name == "range" else {"model"}
-    rows = []
+    rows, inherited = [], {}
     props = re.search(r"pub struct Props \{\n(.*?)\n\}", source, re.S)
     for prop, kind, attrs, note in fields(props[1] if props else "", r"pub (?:r#)?(\w+): (.+),"):
         around = re.search(r'from = "([^"]+)"', attrs)
@@ -108,7 +131,7 @@ def api(file, name):
         default = re.search(r'default = ("[^"]*"|[^,)]+)', attrs)
         if around:
             tags = " or ".join(f"`<{t}>`" for t in around[1].split())
-            note += f" If not given, that of the {tags} around it."
+            inherited.setdefault(tags, []).append(f"`{prop.replace('_', '-')}`")
         default = default[1].strip('"') if default else None
         shown = prop.replace("_", "-")
         if prop in models:
@@ -116,15 +139,17 @@ def api(file, name):
         if default is None and kind.startswith("Option<"):
             default = "none"
         elif default is None:
-            default = "no" if kind == "bool" and prop not in models else "**needed**"
+            default = "`false`" if kind == "bool" and prop not in models else "**needed**"
         elif default == "":
             default = "none"
         else:
-            default = {"true": "yes", "false": "no"}.get(default, default)
-            default = default if default in ("yes", "no") else f"`{default.lstrip('$')}`"
+            default = f"`{default.lstrip('$')}`"
         rows.append([f"`{shown}`", TYPES.get(re.sub(r"^Option<(.+)>$", r"\1", kind), f"`{kind}`"), default, note])
     if rows:
         out.append(table(["Prop", "Type", "Default", "What it does"], rows))
+    for tags, props in inherited.items():
+        listed = props[0] if len(props) == 1 else f"{', '.join(props[:-1])} and {props[-1]}"
+        out.append(f"In a {tags}, {listed} {'is' if len(props) == 1 else 'are'} what it has, unless given here.")
     emits = re.search(r"pub enum Emits \{\n(.*?)\n\}", source, re.S)
     if emits:
         rows = []
@@ -154,13 +179,15 @@ def expand(page):
         if not file.is_file():
             fail(f"{page}: there is no {target}")
         seen.add(file)
-        return example(file, name) if kind == "Example" else api(file, name)
+        return api(file, name) if kind == "API" else example(file, name, kind)
 
     text = LINK.sub(one, page.read_text())
     return text.replace("](../../", f"]({REPO}")
 
 
 def main():
+    if len(sys.argv) != 3 or sys.argv[1].startswith("-"):
+        sys.exit(__doc__)
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
     summary = (ROOT / "site/SUMMARY.md").read_text()
@@ -168,8 +195,9 @@ def main():
         if f"(components/{page.name})" not in summary:
             fail(f"site/SUMMARY.md doesn't have components/{page.name}")
         (out / page.name).write_text(expand(page))
-    for page in [ROOT / "docs/start.md", ROOT / "docs/guide.md", ROOT / "docs/theming.md", ROOT / "docs/layout-grid.md", ROOT / "docs/helpers.md"]:
-        (out.parent / page.name).write_text(expand_doc(page))
+    for page in sorted((ROOT / "docs").glob("*.md")):
+        if LINK.search(page.read_text()):
+            (out.parent / page.name).write_text(expand_doc(page))
     front(Path(sys.argv[2]))
     for file in [*DEMOS.glob("*/*.rui"), *KIT.glob("*/*.rui")]:
         if file.resolve() not in seen:
