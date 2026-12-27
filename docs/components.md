@@ -133,6 +133,7 @@ Each has a page with examples. On [the website](https://prolaxu.github.io/ruvi/d
 - [Page sticky](components/page-sticky.md) Stays while the page scrolls.
 - [Page scroller](components/page-scroller.md) Back to the top.
 - [Bar](components/bar.md) The thin bar of a window.
+- [Window bar](components/window-bar.md) A title bar of your own.
 - [Separator](components/separator.md) A line, or space.
 - [Splitter](components/splitter.md) Two panes, beside or above each other.
 

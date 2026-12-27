@@ -30,6 +30,7 @@ impl Gen {
         self.line(format!("    min_height: {},", ui.min_height.round() as u32));
         self.line(format!("    background: {},", arr(ui.background)));
         self.line(format!("    resizable: {},", ui.resizable));
+        self.line(format!("    frameless: {},", ui.frameless));
         self.line("};");
         self.line("");
     }

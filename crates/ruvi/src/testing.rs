@@ -24,6 +24,7 @@
 use crate::asks::{NewWindow, Opened};
 use crate::background::Bell;
 use crate::clock::Instant;
+pub use crate::controls::WindowState;
 use crate::dev::{Issue, Level};
 use crate::edit::{Geometry, Line};
 use crate::engine::{Clipboard, Engine, Fonts, Phase, LONG_PRESS};
@@ -70,6 +71,9 @@ impl<V: View, A: App<V>> Screen<V, A> {
 
     fn start(view: V, app: A, width: f32, height: f32, handle: Opened) -> Self {
         crate::files::pretend(None);
+        let now = Instant::now();
+        crate::clock::pretend(now);
+        crate::controls::pretend(Default::default());
         let mut s = Self {
             engine: Engine::new(view, (width, height), true),
             app,
@@ -77,7 +81,7 @@ impl<V: View, A: App<V>> Screen<V, A> {
             exited: false,
             opened: Vec::new(),
             handle,
-            now: Instant::now(),
+            now,
             _theme: crate::theme::Undo,
         };
         s.deliver(Some(Event::Start));
@@ -122,9 +126,28 @@ impl<V: View, A: App<V>> Screen<V, A> {
         self.exited
     }
 
+    /// The first link that [`crate::open_url`] or an `href` opened and that this
+    /// wasn't asked for yet. In a test no browser opens.
+    pub fn opened_url(&mut self) -> Option<String> {
+        crate::links::opened()
+    }
+
+    /// What [`crate::fullscreen`], [`crate::minimize`] and the like made of the
+    /// window. A test has none.
+    pub fn window(&self) -> WindowState {
+        crate::controls::pretended()
+    }
+
     /// Shows changes made through [`Screen::ui_mut`].
     pub fn update(&mut self) {
         self.engine.sync();
+        let asked = crate::controls::take();
+        if asked.moved {
+            self.engine.let_go();
+        }
+        if asked.close {
+            return self.close();
+        }
         if let Some(text) = crate::asks::take_copy() {
             self.clipboard.set(text);
         }
@@ -553,6 +576,7 @@ impl<V: View, A: App<V>> Screen<V, A> {
     /// Lets `seconds` go by: an `<overlay timeout>` closes when its are over.
     pub fn wait(&mut self, seconds: f32) {
         self.now += std::time::Duration::from_secs_f32(seconds);
+        crate::clock::pretend(self.now);
         self.update();
     }
 

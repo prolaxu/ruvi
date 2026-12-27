@@ -823,6 +823,9 @@ impl Gen {
                 }
                 Step::Call(c) => out.push_str(&self.call(c, "self")),
                 Step::Form(f) => out.push_str(&self.ask_form(f)),
+                Step::Follow(e) => {
+                    let _ = write!(out, "::ruvi::__follow(&{});", self.code(e, At::Method));
+                }
                 Step::Let(n, ty, e) => {
                     let code = self.code(e, At::Method);
                     // A number passed on as it is keeps its own type, so a

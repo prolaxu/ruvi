@@ -1,0 +1,44 @@
+<import src="ruvi:kit" />
+
+<rscript>
+const SAVED: ruvi::Saved = ruvi::Saved::new("ruvi-docs");
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub name: String,
+    pub visits: u32,
+    pub error: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.name = SAVED.get("name").unwrap_or_default();
+        self.visits = SAVED.get("visits").unwrap_or(0) + 1;
+        if let Err(e) = SAVED.set("visits", self.visits) {
+            self.error = e.to_string();
+        }
+    }
+    pub fn keep(&mut self) -> std::io::Result<()> {
+        SAVED.set("name", &self.name)
+    }
+    pub fn forget(&mut self) -> std::io::Result<()> {
+        self.name.clear();
+        self.visits = 0;
+        SAVED.clear()
+    }
+    pub fn on_error(&mut self, error: String) {
+        self.error = error;
+    }
+}
+</rscript>
+
+<template title="Saved settings" height="230">
+    <col class="p-6 gap-3">
+        <input v-model="page.name" label="Your name" hint="It is there again after you reload the page" debounce="300" @change="page.keep" />
+        <row class="gap-3 items-center flex-wrap">
+            <text class="text-sm text-muted">Visits: {{ page.visits }}</text>
+            <btn flat dense label="Forget all" @click="page.forget" />
+        </row>
+        <text v-if="page.error != ''" class="text-sm text-negative">{{ page.error }}</text>
+    </col>
+</template>

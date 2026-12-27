@@ -6,6 +6,7 @@
 - [Guide](guide.md)
 - [Layout, grid and classes](layout-grid.md)
 - [Your look](theming.md)
+- [Helpers](helpers.md)
 - [Reference](reference.md)
 
 # Components
@@ -100,6 +101,7 @@
 - [Page sticky](components/page-sticky.md)
 - [Page scroller](components/page-scroller.md)
 - [Bar](components/bar.md)
+- [Window bar](components/window-bar.md)
 - [Separator](components/separator.md)
 - [Splitter](components/splitter.md)
 

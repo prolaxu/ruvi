@@ -1,0 +1,52 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub people: Vec<Person>,
+    pub said: String,
+    #[ruvi(skip)]
+    written: ruvi::Background<std::io::Result<Option<std::path::PathBuf>>>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Person {
+    pub name: String,
+    pub note: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        for (name, note) in [("Ada", "Likes tea, green"), ("Bo", "=1+1 is a name too")] {
+            self.people.push(Person { name: name.into(), note: note.into() });
+        }
+    }
+    pub fn export(&mut self) {
+        let mut table = ruvi::Csv::new();
+        table.row(["Name", "Note"]);
+        for p in &self.people {
+            table.row([&p.name, &p.note]);
+        }
+        ruvi::Files::new().name("people.csv").write(table, &self.written);
+    }
+    pub fn on_background(&mut self) {
+        while let Some(done) = self.written.take() {
+            self.said = match done {
+                Ok(Some(path)) => format!("Saved in {}", path.display()),
+                Ok(None) => String::new(),
+                Err(e) => format!("Not saved: {e}"),
+            };
+        }
+    }
+}
+</rscript>
+
+<template title="Export" height="230">
+    <col class="p-6 gap-3">
+        <list bordered>
+            <item v-for="p in page.people"><item-section><item-label :label="p.name" /><item-label caption :label="p.note" /></item-section></item>
+        </list>
+        <btn label="Save as CSV" icon="download" @click="page.export" />
+        <text v-if="page.said != ''" class="text-sm text-muted">{{ page.said }}</text>
+    </col>
+</template>

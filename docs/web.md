@@ -67,7 +67,7 @@ And call it from the page:
 ## What a browser can't do
 
 - **Threads.** The work of a `ruvi::Background` runs a moment later on the page's only thread, which waits until it is done. `ruvi-net` doesn't work.
-- **Files.** `ruvi::Files`, `<file>` and `<uploader>` answer as if the user cancelled, nothing can be dropped, `ruvi::data_dir` is `None`, and a `:src` path shows nothing. Pictures with `src="..."` are inside the module and work.
+- **Files.** Dialogs to open files, `<file>` and `<uploader>` answer as if the user cancelled, nothing can be dropped, `ruvi::data_dir` is `None`, and a `:src` path shows nothing. Pictures with `src="..."` are inside the module and work. [`Files::write`](helpers.md#saving-a-file) is a download, and [`ruvi::Saved`](helpers.md#settings-that-stay) keeps settings.
 - **Pasting** what was copied outside of the app. Copying works.
 - **Phones:** a tap and a drag work, but the keyboard doesn't open.
 - **Screen readers** see a canvas and not what is in it. This alone is a reason not to build a website this way.

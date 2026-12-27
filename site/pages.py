@@ -158,7 +158,7 @@ def main():
         if f"(components/{page.name})" not in summary:
             fail(f"site/SUMMARY.md doesn't have components/{page.name}")
         (out / page.name).write_text(expand(page))
-    for page in [ROOT / "docs/start.md", ROOT / "docs/guide.md", ROOT / "docs/theming.md", ROOT / "docs/layout-grid.md"]:
+    for page in [ROOT / "docs/start.md", ROOT / "docs/guide.md", ROOT / "docs/theming.md", ROOT / "docs/layout-grid.md", ROOT / "docs/helpers.md"]:
         (out.parent / page.name).write_text(expand_doc(page))
     front(Path(sys.argv[2]))
     for file in [*DEMOS.glob("*/*.rui"), *KIT.glob("*/*.rui")]:

@@ -131,6 +131,39 @@ fn events_that_watch() {
     assert!(without.contains("watches: &[]"));
 }
 
+#[test]
+fn links() {
+    let link = |attr: &str| format!("{SYS}<template>\n<box {attr} /></template>");
+    let made = code(&link(":href=\"sys.status\" @click=\"sys.reset\""));
+    let (click, open) = (made.find("sys.reset()"), made.find("__follow("));
+    assert!(click.is_some() && click < open, "the link comes last");
+    assert!(made.contains("Role::Link"));
+    for attr in ["href=\"\"", ":href=\"''\"", "href=\"https://a.b\" disabled"] {
+        let made = code(&link(attr));
+        assert!(!made.contains("__follow("), "{attr}");
+    }
+    for (attr, want) in [
+        (
+            "href=\"file:///etc/passwd\"",
+            "href opens links that begin with https://",
+        ),
+        (
+            "href=\"/settings\"",
+            "for another page of the app use @click",
+        ),
+        ("href=\"https://\"", "not 'https://'"),
+        (":href=\"sys.load\"", "is a f32 but this needs a string"),
+        (
+            "href=\"https://a.b\" @click.repeat=\"sys.reset\"",
+            "once for each click",
+        ),
+    ] {
+        let (e, line) = fail(&link(attr));
+        assert!(e.contains(want), "{attr}: {e}");
+        assert_eq!(line, 32, "{attr}");
+    }
+}
+
 /// A slot that is written in two places of a component: what it is given has
 /// its state once.
 #[test]
@@ -268,7 +301,13 @@ fn gestures_name_their_ways() {
     assert!(out.contains("Watches::Repeat") && out.contains("Watches::Hold(600)"));
     let out = code(&on("@pan.down.edge=\"sys.load = $event.y\""));
     assert!(out.contains("Watches::Pan(24)"));
+    let out = code(&on("@dblclick=\"sys.load = 0\""));
+    assert!(out.contains("Watches::Double"));
     for (attrs, want) in [
+        (
+            "@dblclick.left=\"sys.load = 1\"",
+            "@dblclick has nothing after it",
+        ),
         (
             "@swipe.down.edge=\"sys.load = 1\"",
             "'@swipe.down.edge' is not a way it goes",

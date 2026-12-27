@@ -64,7 +64,7 @@ impl Settings {
 }
 ```
 
-All windows change at once, in a fifth of a second, or without a transition if the user has animations turned off. `theme::mode()` is what was set. ruvi doesn't remember it: save it with your settings, and `set` it again in the store's `init`. A `Mode` is written and read as `dark`, `light` or `auto`.
+All windows change at once, in a fifth of a second, or without a transition if the user has animations turned off. `theme::mode()` is what was set. ruvi doesn't remember it: [save it](helpers.md#dark-or-light), and `set` it again in the store's `init`. A `Mode` is written and read as `dark`, `light` or `auto`.
 
 With `auto`, the app follows the system while it runs: on Linux the desktop's setting, on Windows, macOS and in a browser the system's. Where nobody says, as on phones for now, `auto` is dark.
 
@@ -135,9 +135,9 @@ All windows change at once. `set` replaces what an earlier `set` said, so give i
 
 `ruvi::words::ENGLISH` has them all:
 
-- **Buttons**: `ok`, `cancel`, `close`, `clear`, `set`, `more`, `remove`, `search`, `loading`, `refresh`.
+- **Buttons**: `ok`, `cancel`, `close`, `minimize`, `maximize`, `restore`, `clear`, `set`, `more`, `remove`, `search`, `loading`, `refresh`.
 - **Fields**: `required`, `min_length`, `max_length`, `min`, `max`, `between`, `number`, `integer`, `email`, `url`, `date`, `time`, `hex_color`, `pattern`, `same`; these are the messages of the [rules](components/form.md#rules).
-- **Date and time**: `months`, `weekdays`, `date_format`, `previous_year`, `previous_month`, `next_month`, `next_year`, `hour`, `minute`, `second`.
+- **Date and time**: `months`, `months_short`, `days`, `days_short`, `weekdays` (all from Monday), `ordinals` (after 1, 2, 3 and the others: `st|nd|rd|th`), `am`, `pm`, `date_format`, `previous_year`, `previous_month`, `next_month`, `next_year`, `hour`, `minute`, `second`.
 - **Tables**: `rows_per_page`, `all_rows`, `rows_of`, `rows`, `no_data`, `no_results`, `rows_picked`, `sort_by`, `columns`.
 - **Only for screen readers**: `sorted_up`, `sorted_down`, `select_row`, `select_all`, `expand_row`, `resize`, `expand`, `collapse`, `navigation`, `breadcrumbs`, `to_top`, `to_end`, `pages`, `page`, `page_number`, `first_page`, `previous_page`, `next_page`, `last_page`, `rating`, `star`, `stars`, `increase`, `decrease`, `partly_checked`, and the names of the colors in a color picker.
 

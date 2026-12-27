@@ -255,6 +255,7 @@ pub(super) const UI_ATTRS: &[&str] = &[
     "min-height",
     "bg",
     "resizable",
+    "frameless",
     "focus-color",
     "no-ripple",
     "no-animation",
@@ -313,11 +314,14 @@ pub(super) const INTERACTION_ATTRS: &[&str] = &[
     "press-scale",
     "hover-lift",
     "ripple",
+    "href",
     "@click",
     "@drag",
     "@drag.parent",
     "@contextmenu",
 ];
+/// What an `href` may begin with, as `ruvi::open_url` has it.
+pub(super) const LINKS: [&str; 4] = ["https://", "http://", "mailto:", "tel:"];
 /// Events that tell where an element is, not what is done to it.
 pub(super) const WATCH_ATTRS: &[&str] = &[
     "@scroll",
@@ -333,7 +337,8 @@ pub(super) const WATCH_ATTRS: &[&str] = &[
 ];
 /// Events for what a finger or the mouse does with an element. `@pan` and
 /// `@swipe` may say which ways, `@hold` how long.
-pub(super) const GESTURE_ATTRS: &[&str] = &["@pan", "@swipe", "@hold", "@click.repeat"];
+pub(super) const GESTURE_ATTRS: &[&str] =
+    &["@pan", "@swipe", "@hold", "@dblclick", "@click.repeat"];
 /// The ways of a gesture, as `ruvi::Watches` has them.
 const WAYS: &[(&str, u8)] = &[
     ("left", 1),
@@ -362,6 +367,11 @@ pub(super) fn gesture(name: &str) -> Option<Result<String, String>> {
                 )),
             });
             return Some(ms.map(|ms| format!("Hold({ms})")));
+        }
+        "@dblclick" => {
+            let fits = how.is_none();
+            let wrong = || "@dblclick has nothing after it".into();
+            return Some(fits.then(|| "Double".into()).ok_or_else(wrong));
         }
         "@click" => {
             let how = how?;

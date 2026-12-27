@@ -54,6 +54,13 @@ pub struct Files {
     filters: Vec<(String, Vec<String>)>,
 }
 
+/// Whether there are any dialogs.
+#[cfg(not(target_family = "wasm"))]
+const DIALOGS: bool = cfg!(all(
+    feature = "dialogs",
+    not(any(target_os = "android", target_os = "ios"))
+));
+
 #[derive(Clone, Copy)]
 enum Kind {
     Open,
@@ -135,13 +142,73 @@ impl Files {
         self.ask(Kind::Save, to);
     }
 
+    /// Asks where to save a file and writes `content` into it, text or bytes.
+    /// The answer is where it is, `None` if the user cancelled, or what went
+    /// wrong:
+    ///
+    /// ```ignore
+    /// // #[ruvi(skip)] written: ruvi::Background<std::io::Result<Option<PathBuf>>>,
+    /// pub fn export(&mut self) {
+    ///     let mut table = ruvi::Csv::new();
+    ///     table.row(["Name", "Price"]);
+    ///     for p in &self.products {
+    ///         table.row([p.name.clone(), p.price.to_string()]);
+    ///     }
+    ///     ruvi::Files::new().name("products.csv").write(table, &self.written);
+    /// }
+    /// ```
+    ///
+    /// In a browser it is a download, with the name from [`Files::name`], and
+    /// the answer is `None`: the browser doesn't say what becomes of it. A phone
+    /// has no such dialog yet, which is an error.
+    pub fn write(
+        self,
+        content: impl Into<Vec<u8>>,
+        to: &Background<std::io::Result<Option<PathBuf>>>,
+    ) {
+        let content = content.into();
+        #[cfg(target_family = "wasm")]
+        {
+            let name = self.name.as_deref().unwrap_or("download");
+            let done = crate::web::download(name, &content);
+            let failed = |_| std::io::Error::other("the browser can't save it");
+            to.sender().send(done.map(|()| None).map_err(failed));
+        }
+        #[cfg(not(target_family = "wasm"))]
+        {
+            if !DIALOGS && !crate::util::in_test() {
+                let why = "there is no dialog to save a file here";
+                let e = std::io::Error::new(std::io::ErrorKind::Unsupported, why);
+                to.sender().send(Err(e));
+                return;
+            }
+            self.ask_then(Kind::Save, to, move |chosen| {
+                let Some(path) = chosen.into_iter().next() else {
+                    return Ok(None);
+                };
+                std::fs::write(&path, &content)?;
+                Ok(Some(path))
+            });
+        }
+    }
+
     fn ask(self, kind: Kind, to: &Background<Vec<PathBuf>>) {
+        self.ask_then(kind, to, |chosen| chosen);
+    }
+
+    /// Sends what `then` makes of the files that were chosen.
+    fn ask_then<T: Send + 'static>(
+        self,
+        kind: Kind,
+        to: &Background<T>,
+        then: impl FnOnce(Vec<PathBuf>) -> T + Send + 'static,
+    ) {
         let answer = ANSWERS.with_borrow_mut(|a| a.as_mut().map(VecDeque::pop_front));
         if let Some(chosen) = answer {
-            to.sender().send(chosen.unwrap_or_default());
+            to.sender().send(then(chosen.unwrap_or_default()));
             return;
         }
-        self.dialog(kind, to);
+        self.dialog(kind, to, then);
     }
 
     /// Phones and browsers have no dialogs that give a path, and an app may be
@@ -152,16 +219,26 @@ impl Files {
         target_os = "ios",
         target_family = "wasm"
     ))]
-    fn dialog(self, _: Kind, to: &Background<Vec<PathBuf>>) {
+    fn dialog<T: Send + 'static>(
+        self,
+        _: Kind,
+        to: &Background<T>,
+        then: impl FnOnce(Vec<PathBuf>) -> T,
+    ) {
         crate::util::say("there are no file dialogs here");
-        to.sender().send(Vec::new());
+        to.sender().send(then(Vec::new()));
     }
 
     #[cfg(all(
         feature = "dialogs",
         not(any(target_os = "android", target_os = "ios", target_family = "wasm"))
     ))]
-    fn dialog(self, kind: Kind, to: &Background<Vec<PathBuf>>) {
+    fn dialog<T: Send + 'static>(
+        self,
+        kind: Kind,
+        to: &Background<T>,
+        then: impl FnOnce(Vec<PathBuf>) -> T + Send + 'static,
+    ) {
         let mut d = rfd::AsyncFileDialog::new();
         if let Some(t) = self.title {
             d = d.set_title(t);
@@ -180,10 +257,10 @@ impl Files {
         }
         // Made here, as macOS wants, and waited for on another thread.
         match kind {
-            Kind::Open => wait(to, d.pick_file(), |f| f.into_iter().collect()),
-            Kind::Many => wait(to, d.pick_files(), Option::unwrap_or_default),
-            Kind::Folder => wait(to, d.pick_folder(), |f| f.into_iter().collect()),
-            Kind::Save => wait(to, d.save_file(), |f| f.into_iter().collect()),
+            Kind::Open => wait(to, d.pick_file(), |f| f.into_iter().collect(), then),
+            Kind::Many => wait(to, d.pick_files(), Option::unwrap_or_default, then),
+            Kind::Folder => wait(to, d.pick_folder(), |f| f.into_iter().collect(), then),
+            Kind::Save => wait(to, d.save_file(), |f| f.into_iter().collect(), then),
         }
     }
 }
@@ -192,14 +269,15 @@ impl Files {
     feature = "dialogs",
     not(any(target_os = "android", target_os = "ios", target_family = "wasm"))
 ))]
-fn wait<T: 'static>(
-    to: &Background<Vec<PathBuf>>,
-    dialog: impl Future<Output = Option<T>> + Send + 'static,
-    all: fn(Option<T>) -> Vec<rfd::FileHandle>,
+fn wait<F: 'static, T: Send + 'static>(
+    to: &Background<T>,
+    dialog: impl Future<Output = Option<F>> + Send + 'static,
+    all: fn(Option<F>) -> Vec<rfd::FileHandle>,
+    then: impl FnOnce(Vec<PathBuf>) -> T + Send + 'static,
 ) {
     to.run(move || {
         let files = all(pollster::block_on(dialog));
-        files.iter().map(|f| f.path().to_path_buf()).collect()
+        then(files.iter().map(|f| f.path().to_path_buf()).collect())
     });
 }
 
@@ -431,6 +509,11 @@ thread_local! {
     static DROPPED: RefCell<String> = const { RefCell::new(String::new()) };
     /// In a test: what the next dialogs answer.
     static ANSWERS: RefCell<Option<VecDeque<Vec<PathBuf>>>> = const { RefCell::new(None) };
+}
+
+/// The window whose turn it is; none in a test.
+pub(crate) fn window() -> Option<std::sync::Arc<Window>> {
+    WINDOW.with_borrow(Weak::upgrade)
 }
 
 pub(crate) fn open_over(window: Weak<Window>) {

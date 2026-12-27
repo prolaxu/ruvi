@@ -16,6 +16,7 @@
 - A finger that moves sideways in an open `<drawer>`, towards its edge, pushes it out. `no-swipe-close` keeps it as it was.
 - Whether a `<btn-dropdown>` is open isn't in a store of its own any more (`ui.btn_dropdown_1.open`): give it a `v-model`.
 - In light mode, the default `thumb-color` of a slider is the brand color.
+- `ruvi::WindowConfig` has a new field, `frameless`, for those who write one by hand.
 
 ### Runs in a browser
 
@@ -55,6 +56,21 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - New: **popup-edit**, a value that a click opens a small form for, as in a table's cell: `<popup-edit v-model="row.name" title="Name" :rules="[required]" />`. Enter saves, Esc doesn't; `auto-save`, `buttons`, and a slot for a field of your own.
 - **Lists, trees, timelines, splitters, cards**: icons, `dense`, `disable`, more slots; panes above each other; cards whose parts go below each other on a phone.
 - All of them are tested down to 320 pixels, and with the keyboard and a screen reader's actions.
+
+- New: **window-bar**, a title bar of the app's own with minimize, maximize and close, for `<template frameless>`.
+- **`href`** on `<btn>`, `<item>` and any box: a link for the browser or the mail program.
+
+### Helpers
+
+[Helpers](docs/helpers.md) explains them.
+
+- **`ruvi::Saved`** keeps settings: a file on the disk that is never half written, `localStorage` in a browser.
+- **`ruvi::open_url`** opens `http`, `https`, `mailto` and `tel` links, and nothing else.
+- **`ruvi::date`**: `Date` with `format`, `parse`, `add`, `start_of`, `diff` and more, in the app's language, and `format_date(page.due, 'D MMM YYYY')` in templates.
+- **`Background::after`** does something once the user stops, and **`ruvi::Throttle`** only once in a while.
+- **`Files::write`** saves text or bytes where the user says, in a browser as a download, and **`ruvi::Csv`** makes tables that are safe to open in a spreadsheet.
+- `ruvi::fullscreen`, `toggle_fullscreen`, `minimize`, `toggle_maximized`, `drag_window` and `try_close` for the window; `ruvi::platform()`, `ruvi::uid()` and `ruvi::web::online()`.
+- **`@dblclick`** on any box.
 
 ### Layout and grid
 

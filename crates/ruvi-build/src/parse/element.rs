@@ -601,6 +601,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             "@drag.parent",
             "@contextmenu",
             "disabled",
+            "href",
             "key",
             "type",
         ]);
@@ -670,6 +671,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             (None, None) => (None, 0),
         };
         let action = self.form_button(node, action)?;
+        let action = self.follow(node, action)?;
         let action = self.unless_disabled(node, action)?;
         let drag = self.unless_disabled(node, drag)?;
         let off = match self.has(node, "disabled") {
@@ -1699,6 +1701,50 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
     }
 
+    /// What the element's `href` opens; none if it has none, or it is empty.
+    fn href(&self, node: XNode) -> Result<Option<Expr>, Error> {
+        let to = match self.raw(node, "href") {
+            None => return Ok(None),
+            Some(v) if binding(&v).is_some() => self.expr_of(node, "href", &v, VarType::String)?,
+            Some(v) => Expr::Str(v),
+        };
+        if let Expr::Str(url) = &to {
+            let url = url.trim().to_ascii_lowercase();
+            if url.is_empty() {
+                return Ok(None);
+            }
+            let ok = |l: &&str| url.starts_with(*l) && url.len() > l.len();
+            if !LINKS.iter().any(ok) {
+                return Err(self.err(
+                    node,
+                    format!("href opens links that begin with https://, http://, mailto: or tel:, not '{url}'; for another page of the app use @click"),
+                ));
+            }
+        }
+        Ok(Some(to))
+    }
+
+    /// `action`, and then the link of an `href`.
+    fn follow(&self, node: XNode, action: Option<Action>) -> Result<Option<Action>, Error> {
+        let Some(to) = self.href(node)? else {
+            return Ok(action);
+        };
+        if self.has(node, "@click.repeat") {
+            return Err(self.err(node, "href opens once for each click: use @click with it"));
+        }
+        let mut a = action.unwrap_or(Action {
+            id: String::new(),
+            steps: Vec::new(),
+            list: None,
+            row: false,
+        });
+        a.steps.push(Step::Follow(to));
+        a.id = self.handler_id();
+        a.list = a.list.or(self.alias.as_ref().map(|a| a.list));
+        a.row = self.per_row(&a.steps);
+        Ok(Some(a))
+    }
+
     /// `role`, `aria-*`, and an image's `alt`.
     pub(super) fn aria(&self, node: XNode) -> Result<Option<Aria>, Error> {
         let mut out = Aria::default();
@@ -1716,6 +1762,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 return Err(self.err(node, what));
             };
             out.role = Some(name);
+        }
+        // What it does counts more than how it looks.
+        if matches!(out.role, None | Some("Button" | "ListItem")) && self.href(node)?.is_some() {
+            out.role = Some("Link");
         }
         let img = node.tag_name().name() == "img";
         const FIELDS: &[(&str, &str, VarType)] = &[

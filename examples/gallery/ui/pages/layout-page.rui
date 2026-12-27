@@ -57,5 +57,9 @@ pub struct LayoutPage {
                 </layout>
             </box>
         </card>
+        <card class="p-0 gap-0 overflow-hidden">
+            <window-bar title="The gallery" />
+            <box class="p-4"><text class="sub">A title bar of the app's own, for a window without the system's. It works on this window: drag it, or click twice.</text></box>
+        </card>
     </section>
 </template>

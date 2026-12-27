@@ -143,6 +143,8 @@ pub enum Func {
     Replace,
     /// `clock12('14:30')`: `2:30 PM`.
     Clock12,
+    /// `format_date('2026-03-09', 'D MMM')`: `9 Mar`.
+    FormatDate,
     /// `line(text, n)`: the line with that place, from 0; none is ''.
     Line,
     /// `lines(text)`: how many there are that aren't empty.
@@ -208,6 +210,7 @@ const FUNCS: &[(&str, &[VarType], VarType)] = {
         ("initials", &[String], String),
         ("replace", &[String, String, String], String),
         ("clock12", &[String], String),
+        ("format_date", &[String, String], String),
         ("letter", &[String, F32], String),
         ("line", &[String, F32], String),
         ("lines", &[String], F32),
@@ -1014,6 +1017,7 @@ impl Parser<'_> {
             "initials" => Func::Initials,
             "replace" => Func::Replace,
             "clock12" => Func::Clock12,
+            "format_date" => Func::FormatDate,
             "letter" => Func::Letter,
             "line" => Func::Line,
             "lines" => Func::Lines,
@@ -1532,6 +1536,9 @@ impl Expr {
                         format!("{OWNED}(({}).replace(&*{}, &{}))", a[0], a[1], a[2])
                     }
                     Func::Clock12 => format!("{OWNED}(::ruvi::fmt::clock12(&{}))", a[0]),
+                    Func::FormatDate => {
+                        format!("{OWNED}(::ruvi::date::format(&{}, &{}))", a[0], a[1])
+                    }
                     Func::Initials => format!("{OWNED}(::ruvi::fmt::initials(&{}))", a[0]),
                     Func::Line => format!(
                         "{OWNED}(({}).split('\\n').nth(({}) as usize).map(String::from).unwrap_or_default())",

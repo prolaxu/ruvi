@@ -163,6 +163,8 @@ pub enum Watches {
     Hold(u32),
     /// Its `@click` runs again and again while it is pressed.
     Repeat,
+    /// `@dblclick`.
+    Double,
 }
 
 impl Watches {

@@ -20,6 +20,7 @@ mod frames;
 mod free;
 mod gestures;
 mod grid;
+mod helpers;
 mod keyed;
 mod keys;
 mod layers;

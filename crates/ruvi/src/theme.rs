@@ -326,7 +326,8 @@ fn readable(under: Color, text: Color) -> Color {
 /// Dark, light or what the system has, from now on and in every window.
 ///
 /// The default is the `mode` of `<theme>` in a `<style>`. ruvi doesn't
-/// remember what a user picked: keep [`mode`] with your settings.
+/// remember what a user picked: keep [`mode`] with a [`crate::Saved`] and set
+/// it again in the store's `init`.
 pub fn set(mode: Mode) {
     STATE.with_borrow_mut(|s| {
         if s.asked != Some(mode) {

@@ -121,6 +121,24 @@ fn item_with_keys_and_disabled() {
 }
 
 #[test]
+fn item_with_a_link() {
+    let mut s = item::screen();
+    s.ui_mut().page.site = "tel:123".into();
+    s.update();
+    let ids = s.ui().meta().box_ids;
+    let i = ids.iter().position(|b| *b == Some("site")).unwrap();
+    s.leave();
+    s.wait(1.0);
+    let before = s.drawn()[i].bg_color_start;
+    s.click("Website");
+    assert_eq!(s.opened_url().as_deref(), Some("tel:123"));
+    assert!(s.read_out().contains("link \"Website\""));
+    s.hover("Website");
+    s.wait(1.0);
+    assert_ne!(s.drawn()[i].bg_color_start, before, "it can be clicked");
+}
+
+#[test]
 fn item_section() {
     let s = item_section::screen();
     let (main, side) = (label(&s, "Main").x, label(&s, "Side").x);
@@ -502,7 +520,7 @@ fn drawn_x<V: ruvi::View>(s: &Screen<V>, text: &str) -> f32 {
 }
 
 /// Where the middle of the text is.
-fn middle<V: ruvi::View>(s: &Screen<V>, text: &str) -> (f32, f32) {
+pub(super) fn middle<V: ruvi::View>(s: &Screen<V>, text: &str) -> (f32, f32) {
     let r = s.place_of(text).expect(text);
     (r.x + r.w / 2.0, r.y + r.h / 2.0)
 }

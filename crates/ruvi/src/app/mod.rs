@@ -49,6 +49,8 @@ pub struct WindowConfig {
     /// sRGB clear color.
     pub background: [f32; 4],
     pub resizable: bool,
+    /// Without a title bar and a frame: the app draws its own.
+    pub frameless: bool,
 }
 
 /// Input passed to the handler given to [`run`]. Positions are logical pixels.

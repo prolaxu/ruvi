@@ -737,6 +737,8 @@ pub enum Step {
     PassIf(Expr),
     /// `type="submit"`, and Enter in a form's text box.
     Form(FormStep),
+    /// `href`: opens the link.
+    Follow(Expr),
 }
 
 /// Submits or resets form `form`, which is in the rows of `list`, if it is.
@@ -813,7 +815,11 @@ impl Step {
     pub fn expr(&self) -> Option<&Expr> {
         match self {
             Step::Set { value, .. } => Some(value),
-            Step::StopIf(e) | Step::Let(_, _, e) | Step::When(e, _) | Step::PassIf(e) => Some(e),
+            Step::StopIf(e)
+            | Step::Let(_, _, e)
+            | Step::When(e, _)
+            | Step::PassIf(e)
+            | Step::Follow(e) => Some(e),
             Step::Call(_) | Step::LetItem(..) | Step::Form(_) => None,
         }
     }
@@ -1229,6 +1235,7 @@ pub struct Ui {
     pub min_height: f32,
     pub background: [f32; 4],
     pub resizable: bool,
+    pub frameless: bool,
     pub focus_color: [f32; 4],
     /// The window's `no-ripple` and `no-animation`.
     pub no_effects: [Expr; 2],

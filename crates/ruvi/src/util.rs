@@ -32,8 +32,67 @@ pub(crate) fn say(what: &str) {
     crate::web::log(&format!("ruvi: {what}"));
 }
 
+/// Whether this program is a test: nothing may be read from the user's files or
+/// opened on their desktop then. Cargo ends the names of tests, and of nothing
+/// that is given to users, with 16 digits; one in the docs is `rust_out`.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn in_test() -> bool {
+    static TEST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TEST.get_or_init(|| {
+        let exe = std::env::current_exe().unwrap_or_default();
+        is_test(&exe.file_stem().unwrap_or_default().to_string_lossy())
+    })
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn is_test(program: &str) -> bool {
+    let digits = program.rsplit_once('-').map(|p| p.1);
+    program == "rust_out"
+        || digits.is_some_and(|d| d.len() == 16 && d.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 pub(crate) fn rows_missing(list: &str, len: usize, max: usize) -> String {
     format!("{list} has {len} items but shows only the first {max}; add `virtual`, or #[ruvi(max = {len})] on the field")
+}
+
+/// An id that no other has, on this computer or another, like
+/// `3f0c1b9a-5d24-4e86-9c1f-0a7e2b64d5c8` (a version 4 UUID): for a row that is
+/// made before the server knows it, or the name of a file.
+///
+/// It is no secret: don't make passwords or keys of it.
+pub fn uid() -> String {
+    let mut id = random();
+    id[6] = id[6] & 0x0F | 0x40;
+    id[8] = id[8] & 0x3F | 0x80;
+    let mut out = String::with_capacity(36);
+    for (i, b) in id.iter().enumerate() {
+        if matches!(i, 4 | 6 | 8 | 10) {
+            out.push('-');
+        }
+        let _ = std::fmt::Write::write_fmt(&mut out, format_args!("{b:02x}"));
+    }
+    out
+}
+
+/// A `HashMap`'s keys are from the system's randomness. They are drawn once in
+/// each thread and then count up, which hashing hides.
+#[cfg(not(target_family = "wasm"))]
+fn random() -> [u8; 16] {
+    use std::hash::{BuildHasher, RandomState};
+    let time = std::time::SystemTime::now();
+    let part = || RandomState::new().hash_one((time, std::process::id()));
+    let mut out = [0; 16];
+    out[..8].copy_from_slice(&part().to_le_bytes());
+    out[8..].copy_from_slice(&part().to_le_bytes());
+    out
+}
+
+/// They are always the same there, but a browser has numbers of its own.
+#[cfg(target_family = "wasm")]
+fn random() -> [u8; 16] {
+    let mut out = [0; 16];
+    crate::web::random(&mut out);
+    out
 }
 
 /// A search box's text, ready to match against: lowercased and trimmed once.
@@ -190,6 +249,32 @@ mod tests {
         assert!(!q.matches("ab"));
         assert!(Query::new("a").matches("A"));
         assert!(!Query::new("abc").matches("ab"));
+    }
+
+    #[test]
+    fn ids_differ() {
+        let all: BTreeSet<String> = (0..1000).map(|_| uid()).collect();
+        assert_eq!(all.len(), 1000);
+        for id in all {
+            let lens: Vec<_> = id.split('-').map(str::len).collect();
+            assert_eq!(lens, [8, 4, 4, 4, 12]);
+            assert_eq!(&id[14..15], "4");
+            assert!("89ab".contains(&id[19..20]), "{id}");
+        }
+    }
+
+    #[test]
+    fn a_test_is_known_by_its_name() {
+        assert!(in_test());
+        assert!(is_test("pages-0123456789abcdef") && is_test("rust_out"));
+        for app in [
+            "notes",
+            "my-notes",
+            "notes-0123456789abcde",
+            "a-0123456789abcdez",
+        ] {
+            assert!(!is_test(app), "{app}");
+        }
     }
 
     #[test]

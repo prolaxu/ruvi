@@ -69,8 +69,9 @@ wgpu = { workspace = true, features = ["webgl"] }
 web-time = "1.1"
 wasm-bindgen = "0.2"
 web-sys = { version = "0.3", features = [
-    "Clipboard", "Document", "Element", "HtmlCanvasElement", "HtmlElement",
-    "MediaQueryList", "Navigator", "Node", "Window", "console",
+    "Blob", "Clipboard", "Crypto", "Document", "Element", "HtmlCanvasElement",
+    "HtmlElement", "MediaQueryList", "Navigator", "Node", "Storage", "Url",
+    "Window", "console",
 ] }
 
 [lints]

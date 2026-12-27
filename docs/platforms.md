@@ -37,6 +37,18 @@ ruvi::mobile!(run);
 | Linux with Wayland | Nothing arrives: winit, which ruvi's windows are made with, doesn't pass it on. Buttons that open a dialog work. An app started with `WAYLAND_DISPLAY=` in front runs through X11 and can take drops. |
 | Browsers, phones | Neither drops nor dialogs. |
 
+## Helpers
+
+| | Desktops | Android | iOS | Browsers |
+| --- | --- | --- | --- | --- |
+| [Settings that stay](helpers.md#settings-that-stay) | yes | yes | yes | yes, in `localStorage` |
+| [Links](helpers.md#links) | yes | yes | an error | yes |
+| [Saving a file](helpers.md#saving-a-file) | yes | an error | an error | a download |
+| [Fullscreen](helpers.md#the-window) | yes | no | yes | after a click |
+| [Minimize, maximize, move](helpers.md#the-window) | yes | no | no | no |
+
+Of these, only the parts without a system in them were tried: in tests, and links on Linux with a stand-in for `xdg-open`. For Android and browsers they compile; for Windows, macOS and iOS not even that was checked.
+
 ## Android
 
 ```sh

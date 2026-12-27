@@ -41,6 +41,9 @@ mod asks;
 mod background;
 mod clock;
 mod cluster;
+mod controls;
+mod csv;
+pub mod date;
 pub mod dev;
 pub mod edit;
 mod engine;
@@ -50,11 +53,14 @@ mod into_text;
 mod kit;
 #[doc(hidden)]
 pub mod layout;
+mod links;
 pub mod mask;
 mod meta;
+mod platform;
 mod render;
 mod rows;
 pub mod rules;
+pub mod saved;
 mod table;
 pub mod testing;
 pub mod theme;
@@ -76,9 +82,14 @@ pub use asks::{
     close, copy, exit, focus, focus_all, open_window, preload, reset, reset_validation, reveal,
     scroll_around, scroll_to, submit, validate, FormAsk, Opened,
 };
-pub use background::{Background, Sender};
+pub use background::{Background, Sender, Throttle};
 #[doc(hidden)]
 pub use clock::now as __now;
+pub use controls::{
+    drag_window, fullscreen, is_fullscreen, is_maximized, minimize, toggle_fullscreen,
+    toggle_maximized, try_close,
+};
+pub use csv::Csv;
 pub use edit::{__rows_in, Editing, Sel};
 pub use error::Error;
 #[doc(hidden)]
@@ -92,10 +103,14 @@ pub use kit::{assign, color, edit, fmt, KeyPress, Selection, Sort, TextInput};
 pub use kit::{
     key as __key, rekey as __rekey, rows_changed as __rows_changed, see_rows as __see_rows,
 };
+#[doc(hidden)]
+pub use links::follow as __follow;
+pub use links::open_url;
 pub use meta::{
     Animate, ClipBox, Effect, How, Interactive, Layer, Lift, ListMeta, Meta, Pointing, Raised,
     ScrollArea, Shadow, Side, Stay, Watch, Watches,
 };
+pub use platform::{platform, Os, Platform};
 pub use render::{
     BoxInstance, Highlight, ImageMeta, ImageSrc, Look, Rect, TextLabel, ITALIC, LINE, MONO,
     TRACKING,
@@ -105,13 +120,14 @@ pub use rows::Rows;
 /// `#[derive(ruvi::Store)]`: a struct of state that `.rui` files show. See
 /// the crate docs; `#[derive(ruvi::Item)]` is for the items of its lists.
 pub use ruvi_macros::{Emits, Item, Props, Store};
+pub use saved::Saved;
 pub use table::Column;
 #[doc(hidden)]
 pub use table::{
     arrange as __arrange, at as __at, by as __by, by_mut as __by_mut, cell as __cell, At as __At,
     Cell as __Cell, Wanted as __Wanted,
 };
-pub use util::{clip, preview, Items, Query};
+pub use util::{clip, preview, uid, Items, Query};
 #[doc(hidden)]
 pub use util::{cut as __cut, report};
 #[cfg(target_os = "android")]

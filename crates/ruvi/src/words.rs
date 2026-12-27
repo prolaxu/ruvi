@@ -21,6 +21,9 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("ok", "OK"),
     ("cancel", "Cancel"),
     ("close", "Close"),
+    ("minimize", "Minimize"),
+    ("maximize", "Maximize"),
+    ("restore", "Restore"),
     ("clear", "Clear"),
     ("set", "Set"),
     ("search", "Search"),
@@ -74,6 +77,13 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec",
     ),
     ("weekdays", "Mo|Tu|We|Th|Fr|Sa|Su"),
+    (
+        "days",
+        "Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday",
+    ),
+    ("days_short", "Mon|Tue|Wed|Thu|Fri|Sat|Sun"),
+    // After 1, 2 and 3, and after any other number.
+    ("ordinals", "st|nd|rd|th"),
     ("hour", "Hour"),
     ("minute", "Minute"),
     ("second", "Second"),

@@ -7,8 +7,8 @@
 //! A browser has no fonts to offer: give it some with [`add_font`] first.
 //! Without any, only icons are drawn.
 //!
-//! What a browser doesn't have: threads (see [`crate::Background`]), file
-//! dialogs, files, and reading what was copied outside of the app. Screen
+//! What a browser doesn't have: threads (see [`crate::Background`]), dialogs
+//! to open files (saving one is a download, see [`crate::Files::write`]), files, and reading what was copied outside of the app. Screen
 //! readers see the canvas and not what is in it, and a phone's keyboard
 //! doesn't open.
 
@@ -102,6 +102,68 @@ pub(crate) fn copy(text: &str) {
     if let Some(w) = web_sys::window().filter(|w| w.is_secure_context()) {
         let _ = w.navigator().clipboard().write_text(text);
     }
+}
+
+/// Opens a link in a new tab that can't reach this page. The browser doesn't
+/// say whether it let it.
+pub(crate) fn open(url: &str) -> bool {
+    let Some(w) = web_sys::window() else {
+        return false;
+    };
+    // Mail and calls go to another program, and would leave an empty tab.
+    let to = if url.starts_with("http") {
+        "_blank"
+    } else {
+        "_self"
+    };
+    let how = "noopener,noreferrer";
+    w.open_with_url_and_target_and_features(url, to, how)
+        .is_ok()
+}
+
+/// Whether the browser has a network. It knows for sure only when it has none:
+/// one that leads nowhere counts too. Native apps have to try a request.
+pub fn online() -> bool {
+    web_sys::window().is_none_or(|w| w.navigator().on_line())
+}
+
+/// The system the browser runs on, and whether its screen feels fingers.
+pub(crate) fn system() -> (crate::Os, bool) {
+    let Some(w) = web_sys::window() else {
+        return (crate::Os::Other, false);
+    };
+    let n = w.navigator();
+    let points = n.max_touch_points();
+    let agent = n.user_agent().unwrap_or_default();
+    (crate::platform::by_name(&agent, points), points > 0)
+}
+
+pub(crate) fn random(out: &mut [u8]) {
+    if let Some(c) = web_sys::window().and_then(|w| w.crypto().ok()) {
+        let _ = c.get_random_values_with_u8_array(out);
+    }
+}
+
+/// Lets the browser save `bytes` as a file, where it saves downloads.
+pub(crate) fn download(name: &str, bytes: &[u8]) -> Result<(), wasm_bindgen::JsValue> {
+    use web_sys::js_sys::{Array, Uint8Array};
+    let none = || wasm_bindgen::JsValue::from_str("there is no page");
+    let window = web_sys::window().ok_or_else(none)?;
+    let document = window.document().ok_or_else(none)?;
+    let parts = Array::of1(&Uint8Array::from(bytes));
+    let blob = web_sys::Blob::new_with_u8_array_sequence(&parts)?;
+    let url = web_sys::Url::create_object_url_with_blob(&blob)?;
+    let link = document.create_element("a")?;
+    link.set_attribute("href", &url)?;
+    link.set_attribute("download", name)?;
+    link.unchecked_into::<web_sys::HtmlElement>().click();
+    // It keeps the bytes in memory, and the browser reads them only now.
+    let done = Closure::once_into_js(move || {
+        let _ = web_sys::Url::revoke_object_url(&url);
+    });
+    window
+        .set_timeout_with_callback_and_timeout_and_arguments_0(done.unchecked_ref(), 60_000)
+        .map(|_| ())
 }
 
 pub(crate) fn reduced_motion() -> bool {

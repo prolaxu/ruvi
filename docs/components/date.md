@@ -34,7 +34,7 @@ With `multiple`, a click adds a day and another one takes it away: `2026-03-04,2
 
 [Example: A year first](../../site/live/demos/inputs/date-birthday.rui)
 
-The names of the months and days, and the word on the button, are [words of the kit](../theming.md#the-kits-words): `months`, `months_short`, `weekdays`, `today`.
+The names of the months and days, and the word on the button, are [words of the kit](../theming.md#the-kits-words): `months`, `months_short`, `weekdays`, `today`. To show a date elsewhere or reckon with it, see [Dates](../helpers.md#dates).
 
 ## API
 

@@ -1,0 +1,86 @@
+<!-- The title bar of a window without one: <template title="Notes" frameless>
+     and at its top <window-bar title="Notes"/>. Dragging it moves the window, a
+     double click makes it big, and it has the buttons. The slot comes after the
+     title. In a browser and on a phone it is a plain bar without buttons. -->
+<import src="ruvi:theme" />
+
+<rscript>
+#[derive(ruvi::Props)]
+pub struct Props {
+    /// The name of the window.
+    #[ruvi(default = "")]
+    pub title: String,
+    /// Lower.
+    pub dense: bool,
+    /// Whether it is on something dark, and so lighter than that. Not given: as the app is.
+    pub dark: Option<bool>,
+    /// What it is filled with instead.
+    pub color: Option<ruvi::Color>,
+    /// The color of the title and the buttons. Not given: as on the page, or light with `dark`.
+    pub text_color: Option<ruvi::Color>,
+    /// Has a button that puts the window away.
+    #[ruvi(default = true)]
+    pub minimize: bool,
+    /// Has a button that makes the window as big as there is room, which a double click does too.
+    #[ruvi(default = true)]
+    pub maximize: bool,
+}
+
+#[derive(ruvi::Store)]
+pub struct RuviWindowBar {
+    /// There is a window that can be moved.
+    pub real: bool,
+    pub big: bool,
+}
+
+impl RuviWindowBar {
+    pub fn look(&mut self) {
+        let here = ruvi::platform();
+        self.real = !here.web && !here.mobile;
+        self.big = self.real && ruvi::is_maximized();
+    }
+
+    pub fn drag(&mut self, start: bool) {
+        if start && self.real {
+            ruvi::drag_window();
+        }
+    }
+
+    pub fn resize(&mut self) {
+        if self.real {
+            ruvi::toggle_maximized();
+            self.look();
+        }
+    }
+
+    pub fn double(&mut self, can: bool) {
+        if can {
+            self.resize();
+        }
+    }
+
+    pub fn put_away(&mut self) {
+        ruvi::minimize();
+    }
+
+    pub fn leave(&mut self) {
+        ruvi::try_close();
+    }
+}
+</rscript>
+
+<template>
+    <row role="toolbar" :aria-label="title" class="h-9 pl-3 items-center overflow-hidden cursor-default" :class="{ 'h-7 pl-2': dense }"
+         :bg="color.is_some() ? color : dark.is_some() ? (dark ? #ffffff26 : #00000033) : alpha($wash, 0.12)"
+         @resize="look()" @pan="drag($event.start)" @dblclick="double(maximize)">
+        <row class="flex-1 min-w-0 h-full gap-2 items-center">
+            <text v-if="title != ''" class="text-sm truncate" :class="{ 'text-xs': dense }" :color="text_color.is_some() ? text_color : dark.is_some() ? (dark ? $on-dark : #0f172a) : $text">{{ title }}</text>
+            <slot />
+        </row>
+        <row v-if="real" class="w-fit h-full shrink-0">
+            <box v-if="minimize" role="button" :aria-label="word('minimize')" class="w-11 h-full items-center justify-center hover:bg-wash/15" :class="{ 'w-9': dense }" @click="put_away()"><icon name="minus" class="text-sm" :color="text_color.is_some() ? text_color : dark.is_some() ? (dark ? $on-dark : #0f172a) : $text" /></box>
+            <box v-if="maximize" role="button" :aria-label="big ? word('restore') : word('maximize')" class="w-11 h-full items-center justify-center hover:bg-wash/15" :class="{ 'w-9': dense }" @click="resize()"><icon :name="big ? 'window-restore' : 'square-o'" class="text-sm" :color="text_color.is_some() ? text_color : dark.is_some() ? (dark ? $on-dark : #0f172a) : $text" /></box>
+            <box role="button" :aria-label="word('close')" class="w-11 h-full items-center justify-center hover:bg-negative/50" :class="{ 'w-9': dense }" @click="leave()"><icon name="close" class="text-sm" :color="text_color.is_some() ? text_color : dark.is_some() ? (dark ? $on-dark : #0f172a) : $text" /></box>
+        </row>
+    </row>
+</template>

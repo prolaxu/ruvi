@@ -1,4 +1,4 @@
-//! `@pan`, `@swipe`, `@hold` and `@click.repeat`, by finger and by mouse. The
+//! `@pan`, `@swipe`, `@hold`, `@dblclick` and `@click.repeat`, by finger and by mouse. The
 //! first few pixels decide what a press becomes: a gesture of the innermost
 //! element that has one that way, or, for a finger, scrolling.
 
@@ -15,6 +15,9 @@ const FAR: f32 = 24.0;
 const FAST: f32 = 200.0;
 /// What rested this long before it was let go is no swipe.
 const REST: Duration = Duration::from_millis(80);
+/// `@dblclick`: how soon the second click comes, and how near.
+const CLICKS_WITHIN: Duration = Duration::from_millis(400);
+const CLICKS_APART: f32 = 8.0;
 /// `@click.repeat`: when the second click comes, and those after it.
 const REPEAT_AFTER: Duration = Duration::from_millis(500);
 const REPEAT_EVERY: Duration = Duration::from_millis(80);
@@ -78,7 +81,7 @@ impl Watches {
     /// Whether it is about what a pointer does with the element.
     pub(super) fn is_gesture(self) -> bool {
         use Watches::*;
-        matches!(self, Pan(_) | Swipe(_) | Hold(_) | Repeat)
+        matches!(self, Pan(_) | Swipe(_) | Hold(_) | Double | Repeat)
     }
 
     /// Whether it is about moving that way.
@@ -332,7 +335,13 @@ impl<V: View> Engine<V> {
             return false;
         };
         let on = match g.does {
-            Does::Waits { next, .. } => return next.is_some(),
+            Does::Waits { next: Some(_), .. } => return true,
+            Does::Waits { .. } => {
+                if !lost {
+                    self.click_twice(now);
+                }
+                return false;
+            }
             Does::Slides => {
                 let rested = now.saturating_duration_since(g.last) >= REST;
                 let speed = if lost || rested { (0.0, 0.0) } else { g.speed };
@@ -369,6 +378,37 @@ impl<V: View> Engine<V> {
             self.tell_gesture(On { watch, ..on }, ev);
         }
         true
+    }
+
+    /// A click: the second one in a short time is a `@dblclick`, unless it is
+    /// on a button in the element.
+    fn click_twice(&mut self, now: Instant) {
+        let Some(on) = self.gesture_at(self.cursor, |w| w == Watches::Double) else {
+            self.tapped = None;
+            return;
+        };
+        let items = self.view.meta().interactive;
+        let control = self.interactive_at(self.cursor).map(|k| &items[k]);
+        let inside = |i: usize| self.groups.place(i) > self.groups.place(on.index);
+        if control.is_some_and(|it| it.id.is_some() && inside(it.index)) {
+            self.tapped = None;
+            return;
+        }
+        let (at, i) = (self.cursor, on.index);
+        let again = self.tapped.take_if(|(t, (x, y), index)| {
+            let near = (*x - at.0).hypot(*y - at.1) < CLICKS_APART;
+            near && *index == i && now.saturating_duration_since(*t) < CLICKS_WITHIN
+        });
+        if again.is_none() {
+            self.tapped = Some((now, at, i));
+            return;
+        }
+        let ev = Notice {
+            x: at.0,
+            y: at.1,
+            ..Notice::default()
+        };
+        self.tell_gesture(on, ev);
     }
 
     /// `@hold` and `@click.repeat`, whose time comes while nothing moves.

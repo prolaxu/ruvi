@@ -124,6 +124,8 @@ pub(crate) struct Engine<V> {
     finger: Option<touch::Finger>,
     /// What the press may become, or is: `@pan`, `@swipe` and the like.
     gesture: Option<gestures::Gesture>,
+    /// The last click on a box with `@dblclick`: when, where, and the box.
+    tapped: Option<(Instant, (f32, f32), usize)>,
     /// The drawer or sheet that moves, by a finger or by itself.
     slide: Option<slides::Slide>,
     /// Selecting text with the mouse in the focused text box.
@@ -213,6 +215,7 @@ impl<V: View> Engine<V> {
             drag_from: (0.0, 0.0),
             finger: None,
             gesture: None,
+            tapped: None,
             slide: None,
             selecting: false,
             last_press: None,

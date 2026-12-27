@@ -207,6 +207,68 @@ impl Clipboard for SystemClipboard {
     }
 }
 
+/// Opens a link that is safe to open. No shell sees it.
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
+pub(crate) fn open(url: String) -> std::io::Result<()> {
+    use std::process::{Command, Stdio};
+    let mut command = if cfg!(windows) {
+        let mut c = Command::new("rundll32.exe");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    } else if cfg!(target_os = "macos") {
+        Command::new("/usr/bin/open")
+    } else {
+        Command::new("xdg-open")
+    };
+    command.arg(&url);
+    for set in [Command::stdin, Command::stdout, Command::stderr] {
+        set(&mut command, Stdio::null());
+    }
+    // Ctrl+C in the app's terminal isn't for the browser.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let name = command.get_program().to_string_lossy().into_owned();
+    let mut child = command
+        .spawn()
+        .map_err(|e| std::io::Error::new(e.kind(), format!("{name}: {e}")))?;
+    // It may be the browser itself, and run for hours. Without someone to wait
+    // for it, it would stay in the system's list after that.
+    let wait = move || match child.wait() {
+        Ok(end) if !end.success() => {
+            crate::util::say(&format!("{name} can't open {url} ({end})"));
+        }
+        _ => {}
+    };
+    std::thread::Builder::new()
+        .name("ruvi link".into())
+        .spawn(wait)?;
+    Ok(())
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn open(url: String) -> std::io::Result<()> {
+    match super::android::view(&url) {
+        true => Ok(()),
+        false => Err(std::io::Error::other("no app opens such links")),
+    }
+}
+
+#[cfg(target_os = "ios")]
+pub(crate) fn open(_: String) -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "ruvi can't open links on iOS yet",
+    ))
+}
+
+#[cfg(target_family = "wasm")]
+pub(crate) fn open(url: String) -> std::io::Result<()> {
+    match crate::web::open(&url) {
+        true => Ok(()),
+        false => Err(std::io::Error::other("this page can't open links")),
+    }
+}
+
 /// The folder the app keeps its files in, made if it isn't there. `app` is
 /// the app's name or id, which on a phone the folder doesn't need: there
 /// every app has its own.

@@ -1,0 +1,18 @@
+<import src="ruvi:kit/layout/window-bar" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub menu: i32,
+}
+</rscript>
+
+<template title="window-bar" frameless>
+    <col class="gap-4">
+        <window-bar id="usual" title="Notes"><box role="button" @click="page.menu += 1"><text>File</text></box></window-bar>
+        <window-bar id="low" title="Low" dense :minimize="false" :maximize="false" />
+        <box class="bg-dark"><window-bar id="on_dark" dark><text class="text-on-dark">On dark</text></window-bar></box>
+        <window-bar id="own" color="surface" text-color="negative" title="A title that is much longer than the window it is in could ever be, so that some of it is cut off at the end" />
+        <text>Below</text>
+    </col>
+</template>

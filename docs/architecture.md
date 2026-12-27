@@ -83,6 +83,9 @@ The engine has no window, GPU, fonts or clipboard of its own: it gets text measu
 | `aria.rs`, `engine/access.rs` | What a screen reader is told (an AccessKit tree, made from `Meta::aria` and what is interactive) and what it asks for. `app/window.rs` only passes both on. |
 | `background.rs` | `ruvi::Background`: work off the UI thread. |
 | `files.rs` | `ruvi::Files`: the desktop's file dialogs. |
+| `saved.rs`, `links.rs`, `csv.rs` | `ruvi::Saved`, `ruvi::open_url` (which links are allowed; `app/system.rs` opens them) and `ruvi::Csv`. |
+| `date.rs`, `clock.rs` | `ruvi::date`, also the calendar of `<date>`, and what time it is here. |
+| `controls.rs`, `platform.rs` | The window's size and buttons, and what the app runs on. |
 | `render/` | `wgpu`. `frame` is what to draw and in which order, `types` the boxes and labels, `fonts` fonts and shaped text, `image` pictures, `capture` screenshots, `drivers` which Vulkan drivers to load. |
 | `meta.rs` | `Meta`: the tables codegen writes. |
 | `layout.rs` | Helpers the generated layout calls: stacks, rows that wrap, lists, virtual windows, overlay placement. |

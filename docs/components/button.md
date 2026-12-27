@@ -38,6 +38,12 @@ With `percentage`, from 0 to 100, a button that is loading fills up. The `#loadi
 
 [Example: How far it is](../../site/live/demos/buttons/btn-percentage.rui)
 
+## Links
+
+`href` opens a web page, or a mail to write, in the user's browser or mail program, and tells screen readers that the button is a link. An [`<item>`](list.md) has it too. More about it in [Links](../helpers.md#links).
+
+[Example: Links](../../site/live/demos/buttons/btn-href.rui)
+
 ## Width
 
 A button is as wide as what is on it, and never wider than the window. `spread` makes it as wide as there is room for, and `align` says where its text goes then. A long label takes more lines, or ends in dots with `no-wrap`. Your own classes win over the button's.

@@ -201,6 +201,35 @@ pub(super) fn copy(text: &str) {
     });
 }
 
+/// Shows `url` in the app that is for it. False if there is none.
+pub(super) fn view(url: &str) -> bool {
+    let done = with(|env, activity| {
+        let url = JString::new(env, url)?;
+        let uri = env
+            .call_static_method(
+                jni_str!("android/net/Uri"),
+                jni_str!("parse"),
+                jni_sig!((java.lang.String) -> android.net.Uri),
+                &[JValue::Object(&url)],
+            )?
+            .l()?;
+        let view = JString::new(env, "android.intent.action.VIEW")?;
+        let intent = env.new_object(
+            jni_str!("android/content/Intent"),
+            jni_sig!((java.lang.String, android.net.Uri) -> void),
+            &[JValue::Object(&view), JValue::Object(&uri)],
+        )?;
+        env.call_method(
+            activity,
+            jni_str!("startActivity"),
+            jni_sig!((android.content.Intent) -> void),
+            &[JValue::Object(&intent)],
+        )?;
+        Ok(())
+    });
+    done.is_some()
+}
+
 pub(super) fn files() -> Option<PathBuf> {
     app()?.internal_data_path()
 }

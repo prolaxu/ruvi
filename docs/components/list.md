@@ -20,6 +20,10 @@ An `<item>` has sections side by side: `avatar` in front, the text, and `side` a
 
 [Example: Settings](../../site/live/demos/lists/list-settings.rui)
 
+## Links
+
+`href` on an item [opens a link](../helpers.md#links): `<item href="https://www.rust-lang.org">`.
+
 ## Thousands of rows
 
 `virtual` on the `v-for` lays out only the rows on screen. The rows need a fixed height and a `<scroll>` around them. This one has 10,000.

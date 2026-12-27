@@ -125,7 +125,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
         }
 
         let (title, width, height, min_width, min_height, resizable, background, focus_color);
-        let (mut app_id, mut icon) = (None, None);
+        let (mut app_id, mut icon, mut frameless) = (None, None, false);
         let mut nodes = Vec::new();
         let mut no_effects = [Expr::Bool(false), Expr::Bool(false)];
         if let Some(root) = window {
@@ -140,6 +140,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 Some(v) => {
                     return Err(
                         self.err(root, format!("resizable must be true or false, not '{v}'"))
+                    )
+                }
+            };
+            frameless = match self.raw(root, "frameless").as_deref() {
+                None | Some("false") => false,
+                Some("" | "true") => true,
+                Some(v) => {
+                    return Err(
+                        self.err(root, format!("frameless must be true or false, not '{v}'"))
                     )
                 }
             };
@@ -188,6 +197,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             min_height,
             background,
             resizable,
+            frameless,
             focus_color,
             no_effects,
             tokens: self.palette.all(),

@@ -57,6 +57,7 @@ impl Page {
             <overlay v-if="page.menu" position="pointer" @close="page.menu = false"><box id="menu" class="w-20 h-10" /></overlay>
         </box>
         <btn label="More" @click.repeat="page.n += 1" />
+        <row class="gap-4" @dblclick="page.did('twice')"><text>Bar</text><btn label="In it" @click="page.clicks += 1" /></row>
         <box class="w-[300] h-[40] bg-surface" @click.repeat="page.off_at" :disabled="page.off"><text>Till five</text></box>
         <box class="w-[300] h-[60] bg-surface" @swipe.horizontal="page.did('outer')">
             <box class="w-[100] h-[30] bg-primary" @pan.horizontal="page.did('inner')"><text>Inner</text></box>

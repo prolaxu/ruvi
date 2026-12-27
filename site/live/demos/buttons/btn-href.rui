@@ -1,0 +1,13 @@
+<import src="ruvi:kit" />
+
+<template title="Links" height="220">
+    <col class="p-6 gap-4">
+        <row class="gap-3 flex-wrap items-center">
+            <btn href="https://quasar.dev" label="Quasar's website" icon-right="external-link" />
+            <btn flat href="mailto:ada@example.org?subject=Hello" label="Write to Ada" icon="mail" />
+        </row>
+        <list bordered class="w-full max-w-80">
+            <item href="https://www.rust-lang.org"><item-section><item-label label="Rust" /></item-section><item-section side><icon name="external-link" class="text-xs text-muted" /></item-section></item>
+        </list>
+    </col>
+</template>

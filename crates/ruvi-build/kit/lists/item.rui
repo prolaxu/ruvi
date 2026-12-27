@@ -8,6 +8,9 @@ pub struct Props {
     pub active: bool,
     /// Answers to the pointer: hover and press.
     pub clickable: bool,
+    /// A link that a click opens in the browser, after `@click`: `https:`,
+    /// `http:`, `mailto:` or `tel:`. It is `clickable` then.
+    pub href: Option<String>,
     /// Less space around it. The list's, if it isn't given.
     #[ruvi(from = "list")]
     pub dense: bool,
@@ -27,7 +30,7 @@ pub struct Props {
 
 <template>
     <row :role="clickable ? 'button' : 'listitem'" :aria-selected="active" class="px-4 py-2.5 gap-4 items-center rounded-[10] bg-surface"
-         :class="{ 'py-1.5 px-3 gap-3': dense, 'px-[6.5] gap-5': mini, 'hover:bg-surface-2 press:scale-[99.5] ripple-accent/18 transition-160': clickable }"
+         :class="{ 'py-1.5 px-3 gap-3': dense, 'px-[6.5] gap-5': mini, 'hover:bg-surface-2 press:scale-[99.5] ripple-accent/18 transition-160': clickable || href.is_some() }" :href="href"
          :bg="active ? mix($surface, color, 0.14) : $surface" :disabled="disable" :opacity="disable ? 0.5 : 1">
         <box v-if="inset_level > 0" :width="dense ? inset_level * 40 - 12 : inset_level * 44 - 16" />
         <slot />

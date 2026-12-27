@@ -34,6 +34,7 @@ const MODULES: &[(&str, &str)] = modules![
     "kit/layout/page-sticky",
     "kit/layout/page-scroller",
     "kit/layout/bar",
+    "kit/layout/window-bar",
     "kit/card",
     "kit/card/card",
     "kit/card/card-section",

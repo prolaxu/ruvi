@@ -223,3 +223,32 @@ fn also_on_a_lifted_part_with_a_color() {
     s.swipe(from, by(from, 0.0, -60.0));
     assert!(log(&s).contains(&"under"));
 }
+
+#[test]
+fn two_quick_clicks() {
+    let mut s = screen();
+    s.click("Bar");
+    assert!(log(&s).is_empty());
+    s.click("Bar");
+    assert_eq!(log(&s), ["twice"]);
+    s.click("Bar");
+    assert_eq!(log(&s).len(), 1, "a third is the first of the next two");
+    s.wait(1.0);
+    s.click("Bar");
+    s.wait(1.0);
+    s.click("Bar");
+    assert_eq!(log(&s).len(), 1, "too slow");
+    // With a finger, too.
+    s.wait(1.0);
+    s.tap("Bar");
+    s.tap("Bar");
+    assert_eq!(log(&s).len(), 2);
+    // A button in it has clicks of its own.
+    s.click("In it");
+    s.click("In it");
+    assert_eq!((log(&s).len(), s.ui().page.clicks), (2, 2));
+    s.click("Bar");
+    s.click("In it");
+    s.click("Bar");
+    assert_eq!(log(&s).len(), 2);
+}

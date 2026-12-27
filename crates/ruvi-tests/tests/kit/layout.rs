@@ -12,6 +12,7 @@ page!(section, "section");
 page!(page_sticky, "page-sticky");
 page!(page_scroller, "page-scroller");
 page!(bar, "bar");
+page!(window_bar, "window-bar");
 
 #[test]
 fn page() {
@@ -402,4 +403,90 @@ fn bar() {
     s.resize(320.0, 800.0);
     assert_eq!(drawn(&s, "own")[2], 320.0);
     assert!(s.read_out().contains("toolbar"), "{}", s.read_out());
+}
+
+#[test]
+fn window_bar() {
+    let mut s = window_bar::screen();
+    let frameless = [window_bar::WINDOW, bar::WINDOW].map(|w| w.frameless);
+    assert_eq!(frameless, [true, false]);
+    assert_eq!((drawn(&s, "usual")[3], drawn(&s, "low")[3]), (36.0, 28.0));
+    assert_eq!((by_id(&s, "own")[0]).bg_color_start, bar::colors::SURFACE);
+    let out = s.read_out();
+    assert!(out.contains("toolbar \"Notes\""), "{out}");
+    let count = |what: &str| out.matches(what).count();
+    assert_eq!(
+        ["Minimize", "Maximize", "Close"].map(|w| count(&format!("button \"{w}\""))),
+        [3, 3, 4],
+        "{out}"
+    );
+    // Two clicks on it make it big, and on its button once more.
+    s.click("Notes");
+    assert!(!s.window().maximized);
+    s.click("Notes");
+    assert!(s.window().maximized);
+    assert!(s.read_out().contains("button \"Restore\""));
+    s.wait(0.1);
+    s.click("Notes");
+    assert!(s.window().maximized, "a third click is only one");
+    s.wait(1.0);
+    s.click("Notes");
+    assert!(s.window().maximized, "two slow clicks are not a double one");
+    s.wait(1.0);
+    s.click("Low");
+    s.click("Low");
+    assert!(s.window().maximized, "not without the button");
+    // Dragging it moves the window, and clicks nothing.
+    let at = super::lists::middle(&s, "File");
+    s.drag_at(at, (at.0 + 60.0, at.1 + 40.0));
+    assert!(s.window().moved);
+    assert_eq!(s.ui().page.menu, 0);
+    s.click("File");
+    assert_eq!(s.ui().page.menu, 1);
+    let own = label(&s, "A title that is much longer than the window it is in could ever be, so that some of it is cut off at the end");
+    assert_eq!(own.color, window_bar::colors::NEGATIVE);
+    // However long the title is, the buttons are at the end.
+    s.resize(320.0, 800.0);
+    let [x, y, w, h] = drawn(&s, "own");
+    assert_eq!((x, w), (0.0, 320.0));
+    s.click_at(w - 5.0, y + h / 2.0);
+    assert!(s.exited());
+}
+
+#[test]
+fn window_bar_buttons() {
+    use ruvi::NamedKey;
+    // The title isn't one of them; what is in the slot is.
+    let mut s = window_bar::screen();
+    s.press(NamedKey::Tab);
+    s.press(NamedKey::Enter);
+    assert_eq!(s.ui().page.menu, 1);
+    s.press(NamedKey::Tab);
+    s.press(NamedKey::Enter);
+    assert!(s.window().minimized && !s.window().maximized);
+    s.press(NamedKey::Tab);
+    s.press(NamedKey::Enter);
+    assert!(s.window().maximized && !s.exited());
+    s.press(NamedKey::Tab);
+    s.press(NamedKey::Enter);
+    assert!(s.exited());
+}
+
+/// The app is asked first, as by the button of the system's title bar.
+#[test]
+fn window_bar_asks_before_it_closes() {
+    use ruvi::testing::Screen;
+    struct Unsaved;
+    impl ruvi::App<window_bar::UiState> for Unsaved {
+        fn close(&mut self, ui: &mut window_bar::UiState, ctl: &mut ruvi::Control) {
+            ui.page.menu = 7;
+            ctl.stay_open();
+        }
+    }
+    let mut s = Screen::with_app(window_bar::UiState::new(), Unsaved);
+    for _ in 0..4 {
+        s.press(ruvi::NamedKey::Tab);
+    }
+    s.press(ruvi::NamedKey::Enter);
+    assert_eq!((s.ui().page.menu, s.exited()), (7, false));
 }

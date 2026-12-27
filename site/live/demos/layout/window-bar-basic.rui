@@ -1,0 +1,14 @@
+<import src="ruvi:kit" />
+
+<template title="Notes" height="240" frameless>
+    <col class="p-4 gap-4">
+        <card class="p-0 gap-0 overflow-hidden">
+            <window-bar title="Notes"><space /><chip dense label="Saved" /></window-bar>
+            <box class="p-4"><text class="body">Buy bread. Call Ada.</text></box>
+        </card>
+        <card class="p-0 gap-0 overflow-hidden">
+            <window-bar dense color="primary" text-color="on-primary" :maximize="false" title="Lower, and in a color" />
+            <box class="p-4"><text class="body">Learn ruvi.</text></box>
+        </card>
+    </col>
+</template>

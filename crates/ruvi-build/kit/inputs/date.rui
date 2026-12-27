@@ -171,7 +171,7 @@ impl RuviDate {
     /// Takes over the props, before `show`.
     pub fn limits(&mut self, first_day: f32, min: String, max: String) {
         self.late = (first_day as i32 - 1).rem_euclid(7);
-        (self.low, self.high) = (day_of(&min), day_of(&max));
+        (self.low, self.high) = (ruvi::date::day_of(&min), ruvi::date::day_of(&max));
     }
 
     /// The other props, for a calendar that has them.
@@ -201,7 +201,7 @@ impl RuviDate {
             _ => {
                 // The nearest month with a day to pick.
                 let day = self.high.map_or(today, |h| today.min(h));
-                let (y, m, _) = date_of(self.low.map_or(day, |l| day.max(l)));
+                let (y, m, _) = ruvi::date::date_of(self.low.map_or(day, |l| day.max(l)));
                 (y, m)
             }
         };
@@ -247,7 +247,7 @@ impl RuviDate {
         // Not past the months that have a day to pick.
         let at = self.year * 12 + self.month;
         let month = |day: i32| {
-            let (y, m, _) = date_of(day);
+            let (y, m, _) = ruvi::date::date_of(day);
             y * 12 + m
         };
         let to = self.high.map_or(at, |h| at.min(month(h)));
@@ -259,7 +259,7 @@ impl RuviDate {
     /// A day was clicked, or picked with Enter.
     pub fn pick(&mut self, day: &str) {
         self.done = false;
-        let Some(day) = day_of(day).filter(|d| !self.is_off(*d)) else {
+        let Some(day) = ruvi::date::day_of(day).filter(|d| !self.is_off(*d)) else {
             return;
         };
         let known = self.picked.iter().position(|p| (p.0..=p.1).contains(&day));
@@ -295,8 +295,8 @@ impl RuviDate {
         }
         self.picked.sort_unstable();
         let one = |p: &(i32, i32)| match p.0 == p.1 {
-            true => text_of(p.0),
-            false => format!("{}/{}", text_of(p.0), text_of(p.1)),
+            true => ruvi::date::text_of(p.0),
+            false => format!("{}/{}", ruvi::date::text_of(p.0), ruvi::date::text_of(p.1)),
         };
         self.from = self.picked.iter().map(one).collect::<Vec<_>>().join(",");
         (self.done, self.open) = (true, self.several);
@@ -320,21 +320,21 @@ impl RuviDate {
     pub fn today(&mut self) {
         self.done = false;
         let today = ruvi::__now().0;
-        (self.year, self.month, _) = date_of(today);
+        (self.year, self.month, _) = ruvi::date::date_of(today);
         self.view = 0;
         let known = self.picked.iter().any(|p| (p.0..=p.1).contains(&today));
         if self.spans || self.several && known {
-            self.at = text_of(today);
+            self.at = ruvi::date::text_of(today);
             self.fill();
         } else {
-            self.pick(&text_of(today));
+            self.pick(&ruvi::date::text_of(today));
         }
     }
 
     /// The pointer came onto a day: how far the range would go.
     pub fn hover(&mut self, day: &str) {
         if self.start.is_some() {
-            self.over = day_of(day);
+            self.over = ruvi::date::day_of(day);
             self.fill();
         }
     }
@@ -350,7 +350,7 @@ impl RuviDate {
     /// Goes `by` months on, but not past those with a day to pick.
     fn turn(&mut self, by: i32) {
         let month = |day: i32| {
-            let (y, m, _) = date_of(day);
+            let (y, m, _) = ruvi::date::date_of(day);
             y * 12 + m - 1
         };
         let mut to = self.year * 12 + self.month - 1 + by;
@@ -363,18 +363,18 @@ impl RuviDate {
         // From year 1 to 9999.
         let to = to.clamp(12, 9999 * 12 + 11);
         (self.year, self.month) = (to.div_euclid(12), to.rem_euclid(12) + 1);
-        if let Some(at) = day_of(&self.at) {
+        if let Some(at) = ruvi::date::day_of(&self.at) {
             // The same day, or the last of a shorter month.
-            let (_, _, day) = date_of(at);
-            let first = days_to(self.year, self.month);
-            self.at = text_of((first + day - 1).min(self.last()));
+            let (_, _, day) = ruvi::date::date_of(at);
+            let first = ruvi::date::days_to(self.year, self.month);
+            self.at = ruvi::date::text_of((first + day - 1).min(self.last()));
         }
         self.fill();
     }
 
     /// The last day of the month shown.
     fn last(&self) -> i32 {
-        let next = days_to(self.year + self.month / 12, self.month % 12 + 1);
+        let next = ruvi::date::days_to(self.year + self.month / 12, self.month % 12 + 1);
         next - 1
     }
 
@@ -399,8 +399,8 @@ impl RuviDate {
         if self.view > 0 {
             return self.step_cell(by as i32);
         }
-        let from = day_of(&self.at).or_else(|| day_of(&self.from));
-        let first = days_to(self.year, self.month);
+        let from = ruvi::date::day_of(&self.at).or_else(|| ruvi::date::day_of(&self.from));
+        let first = ruvi::date::days_to(self.year, self.month);
         let from = match from.filter(|d| (first..=self.last()).contains(d)) {
             Some(d) => d + by as i32,
             // Nothing to start at in this month: its first day.
@@ -408,15 +408,15 @@ impl RuviDate {
         };
         let to = self.high.map_or(from, |h| from.min(h));
         let to = self.low.map_or(to, |l| to.max(l));
-        let to = to.clamp(days_to(1, 1), days_to(10_000, 1) - 1);
-        (self.year, self.month, _) = date_of(to);
-        self.at = text_of(to);
+        let to = to.clamp(ruvi::date::days_to(1, 1), ruvi::date::days_to(10_000, 1) - 1);
+        (self.year, self.month, _) = ruvi::date::date_of(to);
+        self.at = ruvi::date::text_of(to);
         self.fill();
     }
 
     /// Whether the keys are on a day that can be picked.
     pub fn ready(&self) -> bool {
-        day_of(&self.at).is_some_and(|d| !self.is_off(d))
+        ruvi::date::day_of(&self.at).is_some_and(|d| !self.is_off(d))
     }
 
     /// The keys go on to the buttons.
@@ -448,8 +448,8 @@ impl RuviDate {
         let (year, months) = (self.year, self.view == 1);
         // All days of the cell, for the limits.
         let days = |n: i32| match months {
-            true => (days_to(year, n), days_to(year + n / 12, n % 12 + 1) - 1),
-            false => (days_to(n, 1), days_to(n + 1, 1) - 1),
+            true => (ruvi::date::days_to(year, n), ruvi::date::days_to(year + n / 12, n % 12 + 1) - 1),
+            false => (ruvi::date::days_to(n, 1), ruvi::date::days_to(n + 1, 1) - 1),
         };
         let from = if months { 1 } else { first_year(year) };
         let to = if months { 12 } else { (from + YEARS - 1).min(9999) };
@@ -482,19 +482,19 @@ impl RuviDate {
             let to = self.over.unwrap_or(s);
             (s.min(to), s.max(to))
         });
-        let first = days_to(self.year, self.month);
+        let first = ruvi::date::days_to(self.year, self.month);
         // Day 0, 1970-01-01, was a Thursday.
         let start = first - (first + 3 - self.late).rem_euclid(7);
         let week = |w: i32| {
             let days = (0..7).map(|d| {
                 let at = start + w * 7 + d;
-                let (_, m, day) = date_of(at);
+                let (_, m, day) = ruvi::date::date_of(at);
                 let within = |p: &&(i32, i32)| (p.0..=p.1).contains(&at);
                 let of = new.iter().chain(&self.picked).find(within);
                 let (from, to) = of.copied().unwrap_or((at, at));
                 RuviDay {
                     day,
-                    text: text_of(at),
+                    text: ruvi::date::text_of(at),
                     inside: m == self.month,
                     off: self.is_off(at),
                     picked: of.is_some() && (at == from || at == to),
@@ -532,48 +532,12 @@ fn first_year(year: i32) -> i32 {
 fn days_in(text: &str) -> Vec<(i32, i32)> {
     let one = |part: &str| {
         let (a, b) = part.split_once('/').unwrap_or((part, part));
-        let (a, b) = (day_of(a)?, day_of(b)?);
+        let (a, b) = (ruvi::date::day_of(a)?, ruvi::date::day_of(b)?);
         Some((a.min(b), a.max(b)))
     };
     let mut days: Vec<_> = text.split(',').filter_map(one).collect();
     days.sort_unstable();
     days
-}
-
-/// The day of `2026-03-09`, if there is one.
-fn day_of(text: &str) -> Option<i32> {
-    let mut parts = text.split('-').map(|p| p.trim().parse::<i32>().ok());
-    let (y, m, d) = (parts.next()??, parts.next()??, parts.next()??);
-    let fits = (1..=9999).contains(&y) && (1..=12).contains(&m) && (1..=31).contains(&d);
-    let day = days_to(y, if fits { m } else { 1 }) + d - 1;
-    (fits && parts.next().is_none() && date_of(day) == (y, m, d)).then_some(day)
-}
-
-fn text_of(day: i32) -> String {
-    let (y, m, d) = date_of(day);
-    format!("{y:04}-{m:02}-{d:02}")
-}
-
-/// Days from 1970-01-01 to the first of a month. Years count from March, so
-/// a leap day is a year's last.
-fn days_to(year: i32, month: i32) -> i32 {
-    let y = if month <= 2 { year - 1 } else { year };
-    let from_march = (month + 9) % 12;
-    let (era, of_era) = (y.div_euclid(400), y.rem_euclid(400));
-    let of_year = (153 * from_march + 2) / 5;
-    era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719_468
-}
-
-/// The year, month and day that is `days` after 1970-01-01.
-fn date_of(days: i32) -> (i32, i32, i32) {
-    let z = days + 719_468;
-    let (era, of_era) = (z.div_euclid(146_097), z.rem_euclid(146_097));
-    let y = (of_era - of_era / 1_460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let of_year = of_era - (365 * y + y / 4 - y / 100);
-    let from_march = (5 * of_year + 2) / 153;
-    let day = of_year - (153 * from_march + 2) / 5 + 1;
-    let month = (from_march + 2) % 12 + 1;
-    (y + era * 400 + i32::from(month <= 2), month, day)
 }
 </rscript>
 

@@ -125,6 +125,7 @@ impl<V: View> Engine<V> {
                 | Watches::Pan(_)
                 | Watches::Swipe(_)
                 | Watches::Hold(_)
+                | Watches::Double
                 | Watches::Repeat => None,
                 Watches::DragFiles => {
                     let visible = self.dropping.held && self.can_drop_on(index);

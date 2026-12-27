@@ -472,3 +472,28 @@ fn virtual_lists_compare_their_window() {
     let both = format!(r#"<col>{rows}<text v-for="p in sys.procs">{{{{ p.name }}}}</text></col>"#);
     assert!(!code(&plain(&both)).contains("__rows_changed"));
 }
+
+#[test]
+fn a_window_without_a_frame() {
+    let with = |attr: &str| app("<box />").replacen("<template", &format!("<template {attr}"), 1);
+    assert!(code(&with("")).contains("frameless: false,"));
+    assert!(code(&with("frameless")).contains("frameless: true,"));
+    assert!(code(&with("frameless=\"false\"")).contains("frameless: false,"));
+    let (m, line) = fail(&with("frameless=\"maybe\""));
+    assert!(
+        m.contains("frameless must be true or false, not 'maybe'"),
+        "{m}"
+    );
+    assert!(line > 0);
+}
+
+#[test]
+fn dates_in_expressions() {
+    let show = |e: &str| app(&format!("<text>{{{{ {e} }}}}</text>"));
+    let out = code(&show("format_date('2026-03-09', 'D MMM')"));
+    assert!(out.contains("::ruvi::date::format("), "{out}");
+    let (m, line) = fail(&show("format_date('2026-03-09')"));
+    assert!(m.contains("format_date") && line > 0, "{m}");
+    let (m, _) = fail(&show("format_date(3, 'D')"));
+    assert!(m.contains("format_date") && m.contains("string"), "{m}");
+}

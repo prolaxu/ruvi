@@ -1,0 +1,35 @@
+<import src="ruvi:kit" />
+
+<rscript>
+use ruvi::date::{Date, Unit};
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    #[ruvi(default = "2028-01-31")]
+    pub day: String,
+}
+
+impl Page {
+    fn date(&self) -> Date {
+        Date::parse(&self.day).unwrap_or_default()
+    }
+    pub fn next(&self) -> String {
+        self.date().add(1, Unit::Month).to_string()
+    }
+    pub fn week(&self) -> u32 {
+        self.date().iso_week().1
+    }
+    pub fn away(&self) -> i64 {
+        self.date().diff(Date::today(), Unit::Day)
+    }
+}
+</rscript>
+
+<template title="Dates" height="470">
+    <col class="p-6 gap-3">
+        <date v-model="page.day" label="A day" />
+        <text>{{ format_date(page.day, 'dddd, Do MMMM YYYY') }}</text>
+        <text class="text-sm text-muted">In week {{ page.week }}. {{ page.away >= 0 ? page.away + ' days from now.' : (0 - page.away) + ' days ago.' }}</text>
+        <text class="text-sm text-muted">A month later: {{ format_date(page.next, 'ddd, D MMM YYYY') }}</text>
+    </col>
+</template>

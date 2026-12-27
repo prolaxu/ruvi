@@ -30,6 +30,19 @@ fn btn() {
 }
 
 #[test]
+fn btn_with_a_link() {
+    let mut s = btn::screen();
+    s.click("Website");
+    assert_eq!(s.ui().page.saved, 1);
+    assert_eq!(s.opened_url().as_deref(), Some("https://ruvi.example"));
+    let out = s.read_out();
+    assert!(
+        out.contains("link \"Website\"") && out.contains("button \"Save\""),
+        "{out}"
+    );
+}
+
+#[test]
 fn btn_looks() {
     let mut s = btn::screen();
     let (next, line) = (around(&s, "Next"), around(&s, "Line"));

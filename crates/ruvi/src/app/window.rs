@@ -22,7 +22,7 @@ use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, NamedKey};
-use winit::window::{Icon, Theme, Window, WindowAttributes, WindowId};
+use winit::window::{Icon, ResizeDirection, Theme, Window, WindowAttributes, WindowId};
 
 /// Pixels one notch of a wheel scrolls.
 const WHEEL_LINE: f32 = 60.0;
@@ -341,6 +341,35 @@ impl ApplicationHandler<Wake> for Windows {
 /// The most pixels a side of the window's icon.
 const ICON_SIZE: u32 = 256;
 
+/// Which side or corner of a window that is `size` big `at` is on.
+fn edge_at(at: (f32, f32), size: (f32, f32)) -> Option<ResizeDirection> {
+    use ResizeDirection::*;
+    const EDGE: f32 = 5.0;
+    const CORNER: f32 = 12.0;
+    if !(0.0..=size.0).contains(&at.0) || !(0.0..=size.1).contains(&at.1) {
+        return None;
+    }
+    let near = |by: f32| {
+        let side = |at: f32, size: f32| (at < by, at > size - by);
+        (side(at.0, size.0), side(at.1, size.1))
+    };
+    let ((left, right), (top, bottom)) = near(EDGE);
+    if !(left || right || top || bottom) {
+        return None;
+    }
+    // Along a side, a corner begins earlier.
+    Some(match near(CORNER) {
+        ((true, _), (true, _)) => NorthWest,
+        ((true, _), (_, true)) => SouthWest,
+        ((_, true), (true, _)) => NorthEast,
+        ((_, true), (_, true)) => SouthEast,
+        _ if left => West,
+        _ if right => East,
+        _ if top => North,
+        _ => South,
+    })
+}
+
 fn icon(bytes: &[u8]) -> Option<Icon> {
     let p = crate::render::decode(bytes, ICON_SIZE)?;
     Icon::from_rgba(p.rgba, p.width, p.height).ok()
@@ -505,6 +534,13 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
     /// After every event: does what the stores asked for, asks for a frame
     /// and shows the right cursor, if the engine wants them changed.
     fn update_window(&mut self) {
+        let asked = crate::controls::take();
+        if asked.moved {
+            self.engine.let_go();
+        }
+        if asked.close {
+            self.deliver(Some(Event::Close));
+        }
         if crate::asks::take_close() {
             self.end.get_or_insert(End::Closed);
         }
@@ -562,10 +598,26 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             w.set_ime_cursor_area(at, LogicalSize::new(width, height));
         }
         self.typing = caret;
-        if self.engine.icon != self.icon {
-            self.icon = self.engine.icon;
+        let icon = self.edge().map_or(self.engine.icon, Into::into);
+        if icon != self.icon {
+            self.icon = icon;
             w.set_cursor(self.icon);
         }
+    }
+
+    /// The side or corner of a window without a frame that the pointer is on:
+    /// from there it is resized. macOS does that itself.
+    fn edge(&self) -> Option<ResizeDirection> {
+        let c = &self.config;
+        if !c.frameless || !c.resizable || PHONE {
+            return None;
+        }
+        if cfg!(any(target_os = "macos", target_family = "wasm")) {
+            return None;
+        }
+        let edge = edge_at(self.engine.cursor(), self.engine.size())?;
+        let w = self.window()?;
+        (!w.is_maximized() && w.fullscreen().is_none()).then_some(edge)
     }
 
     fn hidden(&self) -> bool {
@@ -721,6 +773,7 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
             .with_inner_size(LogicalSize::new(c.width, c.height))
             .with_min_inner_size(LogicalSize::new(c.min_width.max(1), c.min_height.max(1)))
             .with_resizable(c.resizable)
+            .with_decorations(!c.frameless)
             // Until a screen reader can see into it.
             .with_visible(false)
             .with_window_icon(c.icon.and_then(icon));
@@ -1038,6 +1091,20 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Win for Shell<V, F> {
 
 impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
     fn input(&mut self, event: WindowEvent) {
+        if let WindowEvent::MouseInput {
+            state: ElementState::Pressed,
+            button: MouseButton::Left,
+            ..
+        } = event
+        {
+            let to = self.edge();
+            if to.is_some_and(|to| {
+                self.window()
+                    .is_some_and(|w| w.drag_resize_window(to).is_ok())
+            }) {
+                return;
+            }
+        }
         let Some(r) = &mut self.renderer else { return };
         let engine = &mut self.engine;
         let event = match event {
@@ -1212,5 +1279,33 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
         };
         self.deliver(event);
         self.update_window();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_without_a_frame_has_edges() {
+        use ResizeDirection::*;
+        let size = (400.0, 300.0);
+        for (at, want) in [
+            ((200.0, 150.0), None),
+            ((8.0, 8.0), None),
+            ((2.0, 150.0), Some(West)),
+            ((399.0, 150.0), Some(East)),
+            ((200.0, 0.0), Some(North)),
+            ((200.0, 300.0), Some(South)),
+            ((2.0, 10.0), Some(NorthWest)),
+            ((390.0, 1.0), Some(NorthEast)),
+            ((10.0, 298.0), Some(SouthWest)),
+            ((398.0, 291.0), Some(SouthEast)),
+            // It left the window.
+            ((-1.0, 150.0), None),
+            ((200.0, 301.0), None),
+        ] {
+            assert_eq!(edge_at(at, size), want, "{at:?}");
+        }
     }
 }

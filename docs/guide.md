@@ -92,7 +92,7 @@ A file is a list of sections, like a Vue single-file component:
 | `<rscript>` ... `</rscript>` | [Imports](#imports), then Rust: stores, their items, helpers, `use`s. Or `<rscript src="store.rs"/>` to keep it in its own file. |
 | `<import src="..."/>` | Another `.rui` file: its tokens, classes, components and stores. `ruvi:kit` and `ruvi:theme` are built in. The same as `import "...";` in an `<rscript>`. |
 | `<style>` | `<color>`, `<gradient>` and `<shadow>` tokens, `<class>`es (which may `apply` utilities), and what [sets up your look](#setting-up-your-look): `<theme>`, `<font>` and `<defaults>`. |
-| `<template>` | The layout. In the app's main file it is the window, and takes `title`, `app-id`, `icon`, `width`, `height`, `min-width`, `min-height`, `bg`, `resizable` and `focus-color`. In an imported file it is a component named after the file. |
+| `<template>` | The layout. In the app's main file it is the window, and takes `title`, `app-id`, `icon`, `width`, `height`, `min-width`, `min-height`, `bg`, `resizable`, `frameless` (see [window bar](components/window-bar.md)) and `focus-color`. In an imported file it is a component named after the file. |
 | `<component name="...">` | A component, for files that hold several. |
 
 ```html
@@ -159,7 +159,7 @@ Expressions are compiled to Rust and type-checked at build time:
 | Compare | `==`, `!=`, `>`, `>=`, `<`, `<=` |
 | Math | `+`, `-`, `*`, `/`, `%`; `+` also joins text: `'CPU ' + n` |
 | Cases | `match state { 'R' \| 'D': $ok, 'Z': $danger, _: $faint }` (the `_` arm is required, and last) |
-| Format | `bytes(n)` → `1.5 KB`, `thousands(n)` → `1,234`, `duration(secs)` → `3h 2m`, `fixed(n, 1)` → `12.3`, `clock12('14:30')` → `2:30 PM` |
+| Format | `bytes(n)` → `1.5 KB`, `thousands(n)` → `1,234`, `duration(secs)` → `3h 2m`, `fixed(n, 1)` → `12.3`, `clock12('14:30')` → `2:30 PM`, `format_date(page.due, 'D MMM YYYY')` → `9 Mar 2026` ([masks](helpers.md#dates)) |
 | Numbers | `percent(part, whole)`, `round`, `floor`, `ceil`, `abs`, `min(a, b)`, `max(a, b)`, `clamp(x, lo, hi)`, `snap(x, step, from)` (the nearest step, without float noise: `0.7`, not `0.70000005`) |
 | Lists | `list.len`, `count(list, 'done')`, `find(list, 'id', value, 'name')`, `join(list, 'done', 'name')`, `sum(list, 'price')`, `cell(row, 'price')`: [all about them](reference.md#lists-in-expressions) |
 | Letters | `letter(text, n)`: the character at place `n`, from 0; `replace(text, '/', ' to ')`; `mask(text)`: a dot for each; `masked(text, 'phone')`: in an [input mask](components/input.md#masks) |
@@ -240,7 +240,7 @@ impl Photos {
 }
 ```
 
-`open_many`, `folder` and `save` ask for the other things; `title`, `start_in` and `name` set up the dialog. In a test no dialog opens: `screen.choose_files(["a.png"])` says what the next one answers.
+`open_many`, `folder` and `save` ask for the other things, and [`write`](helpers.md#saving-a-file) saves text or bytes; `title`, `start_in` and `name` set up the dialog. In a test no dialog opens: `screen.choose_files(["a.png"])` says what the next one answers.
 
 For a form, the kit has [`<file>`](components/file.md) and [`<uploader>`](components/uploader.md).
 
@@ -604,6 +604,8 @@ What is on screen is read first. Pictures from files are kept on the GPU up to 1
 
 ## Utilities
 
+[Helpers](helpers.md) has what is more than a function: settings that stay, links, dates, waiting, files to save, and the window.
+
 For store code:
 
 | Helper | What it does |
@@ -613,6 +615,8 @@ For store code:
 | `ruvi::assign` | Refills a list from an iterator, keeping its allocation. |
 | `ruvi::clip`, `ruvi::preview` | `clip(text, 40)` cuts to 40 characters with `…`; `preview` takes the first line too. |
 | `ruvi::fmt` | `bytes(1536)` → `1.5 KB`, `thousands(1234567)` → `1,234,567`, `duration(secs)` → `3h 2m`, `clock12("14:30")` → `2:30 PM`, `percent(part, whole)`. Same as the template functions. |
+| `ruvi::date` | [Dates](helpers.md#dates): `Date::parse(&text)`, `format`, `add`, `diff`. |
+| `ruvi::uid` | An id that nobody else has. |
 | `ruvi::color` | `const RED: Color = color::hex("#ef4444")`, checked at compile time; `alpha`, `mix`, `steps`. |
 
 For apps with their own event code (timers, keys; see below):

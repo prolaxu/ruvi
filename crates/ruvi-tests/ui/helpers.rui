@@ -1,0 +1,112 @@
+<!-- What stores call: links, saved settings. -->
+<rscript>
+const SAVED: ruvi::Saved = ruvi::Saved::new("ruvi-tests");
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub name: String,
+    pub size: f32,
+    pub url: String,
+    pub sites: Vec<Site>,
+    pub clicks: i32,
+    pub off: bool,
+    pub error: String,
+    pub due: String,
+    pub saves: i32,
+    pub loads: i32,
+    #[ruvi(skip)]
+    quiet: ruvi::Background<i32>,
+    #[ruvi(skip)]
+    asked: ruvi::Throttle,
+    #[ruvi(skip)]
+    written: ruvi::Background<std::io::Result<Option<std::path::PathBuf>>>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Site {
+    pub name: String,
+    pub url: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.name = SAVED.get("name").unwrap_or_else(|| "nobody".into());
+        self.size = SAVED.get("size").unwrap_or(14.0);
+        if let Some(mode) = SAVED.get("mode") {
+            ruvi::theme::set(mode);
+        }
+        for name in ["one", "two"] {
+            let url = format!("https://{name}.example");
+            self.sites.push(Site { name: name.into(), url });
+        }
+    }
+    pub fn rename(&mut self, to: String) -> std::io::Result<()> {
+        self.name = to;
+        SAVED.set("name", &self.name)?;
+        SAVED.set("size", self.size + 1.0)
+    }
+    pub fn light(&mut self) -> std::io::Result<()> {
+        ruvi::theme::set(ruvi::theme::Mode::Light);
+        SAVED.set("mode", ruvi::theme::mode())
+    }
+    pub fn open(&mut self, url: String) -> std::io::Result<()> {
+        ruvi::open_url(&url)
+    }
+    pub fn typed(&mut self, n: i32) {
+        self.quiet.after(std::time::Duration::from_millis(300), n);
+    }
+    pub fn stop(&mut self) {
+        self.quiet.cancel();
+    }
+    pub fn load(&mut self) {
+        if self.asked.ready(std::time::Duration::from_secs(5)) {
+            self.loads += 1;
+        }
+    }
+    pub fn full(&mut self) {
+        ruvi::toggle_fullscreen();
+    }
+    pub fn export(&mut self) {
+        let mut table = ruvi::Csv::new();
+        table.row(["Name", "Site"]);
+        for s in &self.sites {
+            table.row([&s.name, &s.url]);
+        }
+        ruvi::Files::new().name("sites.csv").write(table, &self.written);
+    }
+    pub fn on_background(&mut self) {
+        while let Some(n) = self.quiet.take() {
+            self.saves += n;
+        }
+        while let Some(done) = self.written.take() {
+            self.error = match done {
+                Ok(Some(path)) => format!("in {}", path.display()),
+                Ok(None) => "not saved".into(),
+                Err(e) => format!("failed: {e}"),
+            };
+        }
+    }
+    pub fn on_error(&mut self, error: String) {
+        self.error = error;
+    }
+}
+</rscript>
+
+<template title="helpers">
+    <col class="gap-2">
+        <text>{{ page.name }}</text>
+        <box @click="page.rename('Ada')"><text>Rename</text></box>
+        <box @click="page.light"><text>Light</text></box>
+        <box @click="page.open('https://ruvi.example/a b')"><text>Open</text></box>
+        <box @click="page.open('file:///etc/passwd')"><text>Open a file</text></box>
+        <box href="https://fixed.example"><text>Fixed</text></box>
+        <box :href="page.url" @click="page.clicks += 1" :disabled="page.off"><text>Bound</text></box>
+        <box v-for="s in page.sites" :href="s.url"><text>{{ s.name }}</text></box>
+        <text>{{ page.error }}</text>
+        <text>due {{ format_date(page.due, 'ddd, D MMM YYYY') }}</text>
+        <row><box @click="page.typed(1)"><text>Once</text></box><box @click="page.typed(10)"><text>Again</text></box><box @click="page.stop"><text>Stop</text></box></row>
+        <box @click="page.load"><text>Load</text></box>
+        <box @click="page.full"><text>Full</text></box>
+        <box @click="page.export"><text>Export</text></box>
+    </col>
+</template>

@@ -65,6 +65,7 @@ impl<V: View> Engine<V> {
         fonts: &mut dyn Fonts,
     ) -> Option<Event<'static>> {
         if phase == Phase::Down {
+            crate::platform::touched();
             if self.finger.is_some() {
                 return None;
             }
@@ -258,6 +259,15 @@ impl<V: View> Engine<V> {
         self.unpress();
         if let Some(f) = &mut self.finger {
             f.does = Does::Nothing;
+        }
+    }
+
+    /// The system has the pointer from here on, to move the window.
+    pub fn let_go(&mut self) {
+        self.end_gesture(Instant::now(), true);
+        self.unpress();
+        if self.finger.take().is_some() {
+            self.lift();
         }
     }
 

@@ -182,15 +182,7 @@ pub fn date<V: Value + ?Sized>(v: &V) -> bool {
     let (Some(y), Some(m), Some(d)) = (digits(y, 4), digits(m, 2), digits(d, 2)) else {
         return false;
     };
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let days = match m {
-        2 if leap => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        1..=12 => 31,
-        _ => 0,
-    };
-    (1..=days).contains(&d) && y > 0
+    crate::date::Date::new(y as i32, m, d).is_some()
 }
 
 /// A time of day: `14:30` or `14:30:15`.

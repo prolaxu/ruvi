@@ -89,6 +89,15 @@ impl<V: View> Engine<V> {
     pub fn timers(&mut self, now: Instant) -> Option<Instant> {
         self.files_landed();
         let mut next = self.hold(now);
+        let (sent, again) = crate::background::due(now);
+        if sent {
+            // Other windows hear of it by the bell.
+            self.background();
+            self.redraw = true;
+        }
+        if let Some(again) = again {
+            next = Some(next.map_or(again, |n| n.min(again)));
+        }
         if let Some(again) = self.wait_tips(now) {
             next = Some(next.map_or(again, |n| n.min(again)));
         }
