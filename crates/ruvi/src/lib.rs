@@ -60,6 +60,7 @@ pub mod mask;
 mod meta;
 mod platform;
 mod render;
+pub mod route;
 mod rows;
 pub mod rules;
 pub mod saved;

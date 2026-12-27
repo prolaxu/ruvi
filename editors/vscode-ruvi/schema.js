@@ -125,6 +125,7 @@ const events = {
   '@click': { doc: 'Calls a store action when clicked: `@click="notes.save"`. Inside `v-for` an action may take the index: `@click="notes.open(i)"` for `pub fn open(&mut self, index: usize)`. An action may return a `Result`; errors go to the store\'s `on_error`.', kind: 'action' },
   '@submit': { doc: 'With `v-model`: the action to call on Enter.', kind: 'action' },
   '@change': { doc: 'With `v-model`: the action to call after each edit that changes the text.', kind: 'action' },
+  to: { doc: 'A page of the app that a click opens, like `/orders`. Needs `import "ruvi:route";`.' },
   href: { doc: 'A link that a click opens in the user\'s browser or mail program: `http`, `https`, `mailto` or `tel`.' },
   disabled: { doc: 'While true, it takes no clicks, drags, keys or focus: `:disabled="saving"`.', bare: true },
   '@scroll': { doc: 'On a `<scroll>`, or in one: runs when it scrolls, at the start, and when its size changes. `$event.x` and `$event.y` are how far it is, `$event.max` how far it can go, `$event.size` how much of it shows, `$event.dx` and `$event.dy` what changed, `$event.down` whether it goes toward the end, `$event.turn` where it last turned round, `$event.at` how far the element is below the top of what shows.', kind: 'action' },
@@ -191,7 +192,7 @@ const container = {
   multiline: { doc: 'With `v-model`: several lines that wrap. Enter adds a line, Ctrl+Enter runs `@submit`. Takes no value.', bare: true },
 };
 
-const LAYOUT = ['row', 'col', 'box', 'text', 'icon', 'img', 'line', 'scroll', 'overlay'];
+const LAYOUT = ['row', 'col', 'box', 'text', 'icon', 'img', 'line', 'scroll', 'overlay', 'route'];
 const STYLES = ['color', 'gradient', 'shadow', 'class', 'theme', 'font', 'icons', 'defaults'];
 const SECTIONS = ['import', 'rscript', 'style', 'component', 'template'];
 
@@ -240,6 +241,14 @@ const elements = {
       props: { doc: 'Space-separated prop names, each optionally with a default: `label value tone=$accent`.' },
     },
     children: LAYOUT,
+  },
+  route: {
+    doc: 'A page of the app: what is in it shows while `route.path` is like its `path`. Of the ones right after each other, the first that fits. Needs `import "ruvi:route";`.',
+    attrs: {
+      path: { doc: '`/orders`, `/orders/:id` (then `id` is in it), `/orders/*` (all below it too), or `*` for any other.' },
+      'v-if': directives['v-if'],
+    },
+    children: [...LAYOUT, 'slot'],
   },
   slot: {
     doc: 'Where a component puts the children it was given. With a `name`, what the use puts in `<template #name>`. What is inside shows when nothing was given: `<slot name="empty"><text>Nothing</text></slot>`. Other attributes are values for the use: `<slot name="row" :item="it"/>`, taken with `<template #row="{ item }">`.',
@@ -369,6 +378,9 @@ const functions = {
   mix: { sig: 'mix(a, b, t) -> color', doc: 'Between colors `a` (t = 0) and `b` (t = 1).' },
   'light-dark': { sig: 'light-dark(light, dark) -> color', doc: 'The first color in light mode, the second in dark mode.' },
   is_dark: { sig: 'is_dark() -> bool', doc: 'Whether the app is dark now.' },
+  on_route: { sig: "on_route('/orders') -> bool", doc: 'Whether that page of the app is open, or one below it.' },
+  on_path: { sig: "on_path(path, '/orders/:id') -> bool", doc: 'Whether the path is such a one.' },
+  path_part: { sig: 'path_part(path, n) -> text', doc: 'The part of the path with that place, from 0.' },
   cell: { sig: 'cell(row, name) -> string', doc: 'The field of a `v-for` row with that name, as text, empty if it has none: `cell(p, column.name)`.' },
   count: { sig: 'count(list, field) -> f32', doc: 'For how many items of a list a bool field is true: `count(page.todos, \'done\')`.' },
   find: { sig: 'find(list, field, value, shown) -> string', doc: 'A field of the first item where another one is that value: `find(page.people, \'id\', page.picked, \'name\')`.' },

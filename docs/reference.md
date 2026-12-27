@@ -110,6 +110,7 @@ Any of these makes a box interactive:
 | `@keydown.<key>` | Runs when the key is pressed while this element, or one in it, has the focus: `@keydown.enter`, `@keydown.ctrl.s`. The page's outermost element also hears keys when nothing has the focus, so shortcuts go there. Keys are `a`-`z`, `0`-`9`, `left`, `right`, `up`, `down`, `home`, `end`, `page-up`, `page-down`, `enter`, `space`, `esc`, `delete`, `backspace`, `insert` and `tab`, after any of `ctrl.`, `alt.` and `shift.`. A text field keeps the keys it uses itself, unless the name ends in `.capture`: `@keydown.tab.capture`. A method that returns `false` lets the key through. |
 | `cursor` | The pointer's shape over it: `cursor-grab` as a class. |
 | `href` | A link that a click opens in the user's browser or mail program, after what `@click` does: `href="https://..."`, `:href="page.url"`. `http`, `https`, `mailto` and `tel` only. See [Links](helpers.md#links). |
+| `to` | A page of the app that a click opens, after what `@click` does: `to="/orders"`, `:to="'/orders/' + o.id"`. See [routes](routes.md). |
 | `@contextmenu` | Runs on a right click, like `@click`. |
 | `@dblclick` | The second of two clicks within 400 ms, not on a button in it. The keyboard has no such thing, so offer the same in another way too. |
 | `@click.repeat` | Like `@click`, and while it stays pressed it runs again and again: for a plus and a minus. |

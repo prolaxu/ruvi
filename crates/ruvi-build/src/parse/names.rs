@@ -316,6 +316,7 @@ pub(super) const INTERACTION_ATTRS: &[&str] = &[
     "hover-lift",
     "ripple",
     "href",
+    "to",
     "@click",
     "@drag",
     "@drag.parent",

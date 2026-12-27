@@ -1,0 +1,60 @@
+<!-- <route>, `to`, and the way back. -->
+<rscript>
+import "ruvi:route";
+import "ruvi:kit";
+
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub opened: String,
+    pub clicks: i32,
+    pub locked: bool,
+    #[ruvi(max = 5)]
+    pub orders: Vec<Order>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Order {
+    pub id: String,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.orders = ["7", "8"].map(|id| Order { id: id.into() }).into();
+    }
+    pub fn open(&mut self, id: &str) {
+        self.opened = id.into();
+    }
+}
+</rscript>
+
+<template title="routes">
+    <col class="gap-2" @keydown.alt.left="route.back" @keydown.alt.right="route.forward">
+        <item to="/"><text>Home</text></item>
+        <item to="/orders" @click="page.clicks += 1"><text>Orders</text></item>
+        <btn label="New" to="/orders/new" :disable="page.locked" />
+        <btn label="Lost" @click="route.go('/nowhere')" />
+        <btn label="Login done" @click="route.replace('/orders')" />
+        <btn label="Back" :disable="!route.can_back" @click="route.back" />
+        <btn label="Forward" :disable="!route.can_forward" @click="route.forward" />
+        <tabs>
+            <tab v-model="route.path" name="/" label="Tab home" />
+            <tab v-model="route.path" name="/help" label="Tab help" />
+        </tabs>
+        <box v-for="o in page.orders" class="h-6" :to="'/orders/' + o.id"><text>{{ 'Open ' + o.id }}</text></box>
+
+        <route path="/"><text>The start</text></route>
+        <route path="/orders/new"><text>A new one</text></route>
+        <route path="/orders/:id">
+            <text>{{ 'Order ' + id }}</text>
+            <btn label="Look" @click="page.open(id)" />
+            <text v-if="id == '8'">The last</text>
+        </route>
+        <route path="/orders"><text>All orders</text></route>
+        <route path="/help/*">
+            <text>Help</text>
+            <route path="/help/keys"><text>Help with keys</text></route>
+        </route>
+        <route path="*"><text>{{ 'Nothing at ' + route.path }}</text></route>
+        <text v-if="on_route('/orders')">In orders</text>
+    </col>
+</template>

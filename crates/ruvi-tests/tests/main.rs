@@ -34,6 +34,7 @@ mod overlays2;
 mod pinned;
 mod reader;
 mod repaint;
+mod routes;
 mod roving;
 mod rowpops;
 mod scrolling;

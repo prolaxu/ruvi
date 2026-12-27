@@ -96,6 +96,7 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 
 ### Language
 
+- **Routes**: `import "ruvi:route";` gives an app pages with paths. `<route path="/orders/:id">` shows one, with `id` in it, `to="/orders"` on any element opens one, and an `<item to>` is highlighted while it is open. `route.back` and `route.forward` know the way. See `docs/routes.md`.
 - **Named slots, as in Vue**: `<slot name="header">`, `<template #header>`, `v-if="$slots.header"`, and slots that hand values over, `<template #row="{ item }">`.
 - **Props that come from the component around**: `#[ruvi(default = "md", from = "btn-group")]`.
 - **`v-for="n in 5"`** counts from 1.

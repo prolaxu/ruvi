@@ -399,7 +399,7 @@ pub(super) fn load_imports(
     for Import { line, col, what } in imports {
         let at = |message: String| fail(line, col, message);
         let want = what.map_err(at)?;
-        if want.src.ends_with(".rs") {
+        if want.src.ends_with(".rs") || want.src == crate::kit::ROUTE {
             continue; // Rust: see `scripts`
         }
         for (path, component) in files_of(&want, &dir, load).map_err(at)? {
@@ -649,7 +649,7 @@ fn read_import(s: &str) -> Result<(Wanted, usize), String> {
     if src.is_empty() || src.contains('\n') {
         return Err(bad());
     }
-    if src.ends_with(".rs") && !names.is_empty() {
+    if (src.ends_with(".rs") || src == crate::kit::ROUTE) && !names.is_empty() {
         return Err(format!(
             "a store is used by its own name: write import \"{src}\";"
         ));

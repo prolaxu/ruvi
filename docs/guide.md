@@ -24,6 +24,7 @@ What do you want to do? Each line leads to the place that says how. If you are n
 | Use a font or icons of my own | [Fonts](theming.md#fonts) and [icons](theming.md#icons-of-your-own) |
 | Use a button, a dialog, a table | [All components](components.md) |
 | Add a second page | [Add a page](projects.md#add-a-page) |
+| Have a menu, and a way back | [Pages and routes](routes.md) |
 | Make a component of my own | [Components](own-components.md#components), with [slots](own-components.md#slots) |
 
 ## Make it do something

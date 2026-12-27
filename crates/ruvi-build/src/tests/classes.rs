@@ -153,10 +153,7 @@ fn links() {
             "href=\"file:///etc/passwd\"",
             "href opens links that begin with https://",
         ),
-        (
-            "href=\"/settings\"",
-            "for another page of the app use @click",
-        ),
+        ("href=\"/settings\"", "a page of the app opens with to="),
         ("href=\"https://\"", "not 'https://'"),
         (":href=\"sys.load\"", "is a f32 but this needs a string"),
         (

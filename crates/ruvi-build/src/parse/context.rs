@@ -495,6 +495,10 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) fonts_used: Vec<String>,
     /// The built-in icons that `<icon>`s show or can change to.
     pub(super) icons: RefCell<BTreeSet<char>>,
+    /// The `path` of every `<route>`, and what each fixed `to` opens, with an
+    /// error for when there is no such page.
+    pub(super) routes: Vec<String>,
+    pub(super) opened: RefCell<Vec<(String, Error)>>,
     /// `<icons>`: every icon of the app's own by name, and its file.
     pub(super) own_icons: BTreeMap<String, PathBuf>,
     /// Those of them that are shown: the name, and what was read.
@@ -638,6 +642,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             font_names: Vec::new(),
             fonts_used: Vec::new(),
             icons: RefCell::default(),
+            routes: Vec::new(),
+            opened: RefCell::default(),
             own_icons: BTreeMap::new(),
             own_used: RefCell::default(),
             defaults: HashMap::new(),

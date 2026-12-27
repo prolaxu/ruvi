@@ -10,6 +10,7 @@
 
 - [I want to ...](guide.md)
 - [Your project](projects.md)
+- [Pages and routes](routes.md)
 - [Templates](templates.md)
 - [State and actions](state.md)
 - [Your own components](own-components.md)

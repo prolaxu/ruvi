@@ -180,6 +180,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             let flow = Flow::PLAIN;
             nodes = self.children(root, None, flow)?;
             self.check_stray_text(root)?;
+            self.check_routes()?;
         } else {
             (title, width, height, min_width, min_height) = (String::new(), 0.0, 0.0, 0.0, 0.0);
             (resizable, background, focus_color) = (true, [0.0; 4], [0.0; 4]);
@@ -303,7 +304,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 let imports = raw.iter().flat_map(|r| &r.imports);
                 for import in imports {
                     let Ok(want) = &import.what else { continue };
-                    if want.src.ends_with(".rs") {
+                    if want.src == crate::kit::ROUTE {
+                        self.link_route(&mut codes);
+                    } else if want.src.ends_with(".rs") {
                         self.link(d, &want.src, &mut codes)
                             .map_err(|message| Error::Schema {
                                 file: self.names[d].clone(),
@@ -427,6 +430,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
         self.scripts.push(Script::Linked(path.clone()));
         self.linked.push(path);
         Ok(())
+    }
+
+    /// The store of `import "ruvi:route";`, which the app shares too.
+    fn link_route(&mut self, codes: &mut Vec<(String, String, usize)>) {
+        let path = PathBuf::from(crate::kit::ROUTE);
+        if self.linked.contains(&path) {
+            return;
+        }
+        let code = crate::kit::ROUTE_CODE.to_string();
+        codes.push((code.clone(), crate::kit::ROUTE.into(), 1));
+        let name = "ruvi_kit_route.rs".to_string();
+        self.scripts.push(Script::Inline { name, code });
+        self.linked.push(path);
     }
 
     /// `#[derive(ruvi::Props)]` and `#[derive(ruvi::Emits)]` in a component's

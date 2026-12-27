@@ -20,6 +20,9 @@ pub struct Props {
     /// A link that a click opens in the browser, after `@click`: `https:`,
     /// `http:`, `mailto:` or `tel:`.
     pub href: Option<String>,
+    /// A page of the app that a click opens, like `/orders`, after `@click`:
+    /// see [routes](../routes.md).
+    pub to: Option<String>,
     /// An icon in front of the text.
     #[ruvi(default = "")]
     pub icon: String,
@@ -114,7 +117,7 @@ pub struct Props {
              'items-start': align == 'left' && stack,
              'items-end': align == 'right' && stack
          }"
-         :type="type" :href="href" :disabled="loading || disable" :opacity="disable ? 0.5 : 1"
+         :type="type" :href="href" :to="to" :disabled="loading || disable" :opacity="disable ? 0.5 : 1"
          :border="outline ? '1 ' + color : 'none'"
          :bg="flat || outline ? #00000000 : color">
         <box v-if="loading && percentage.is_some()" class="absolute left-0 top-0 h-full bg-white/25" :width="clamp(percentage, 0, 100) + '%'" />

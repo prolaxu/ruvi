@@ -496,7 +496,7 @@
           "name": "keyword.control.default.rui"
         },
         {
-          "match": "\\b(bytes|thousands|duration|fixed|percent|round|floor|ceil|abs|min|max|clamp|alpha|mix|light-dark|is_dark)(?=\\s*\\()",
+          "match": "\\b(bytes|thousands|duration|fixed|percent|round|floor|ceil|abs|min|max|clamp|alpha|mix|light-dark|is_dark|on_route|on_path|path_part)(?=\\s*\\()",
           "name": "support.function.builtin.rui"
         },
         {

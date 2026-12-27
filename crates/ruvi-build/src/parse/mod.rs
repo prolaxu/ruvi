@@ -21,6 +21,7 @@
 //! - `slots`: what a use site puts in a component
 //! - `element`: the layout tree
 //! - `list`: `v-for`
+//! - `routes`: `<route>`, and `to` that opens one
 //! - `form`: `<form>` and the `rules` of fields
 //! - `overlay`: `<overlay>`
 //! - `input`: `v-model` text fields
@@ -53,6 +54,7 @@ mod names;
 mod overlay;
 mod prepare;
 mod resolve;
+mod routes;
 mod slots;
 mod stores;
 

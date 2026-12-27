@@ -166,4 +166,5 @@ Keep raw numbers in stores and format them here. Then Rust only copies plain fac
 | Lines | `lines(text)`: how many. `line(text, n)`: one, from 0. `file_name(text)`: the last part of a path, of several with commas. |
 | Colors | `$token/20` (a fifth of its opacity), `alpha(color, 0.5)`, `mix(a, b, t)`, `light-dark(#fff, #000)`, `hex(color)` as text |
 | Theme | `is_dark()` |
+| Pages | `on_route('/orders')`, `on_path(path, '/orders/:id')`, `path_part(path, 1)`: [routes](routes.md) |
 | Words | `word('cancel')`: what the kit says by itself, in [the app's language](theming.md#the-kits-words). `part('a\|b', 1)`: a part of a list. |

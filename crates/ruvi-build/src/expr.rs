@@ -161,6 +161,13 @@ pub enum Func {
     Letter,
     /// `part('Mo|Tu|We', n)`: the part with that place, from 0; none is ''.
     Part,
+    /// `on_route('/orders')`: whether that page is open, or one below it. The
+    /// path of the open one is the first argument.
+    OnRoute,
+    /// `on_path(path, '/orders/:id')`: whether the path is such a one.
+    OnPath,
+    /// `path_part('/orders/7', n)`: the part with that place, from 0.
+    PathPart,
     Hex,
     /// `word('ok')`: what the kit says by itself, in the app's language, with
     /// the values after it where it has a `{}`.
@@ -217,6 +224,9 @@ const FUNCS: &[(&str, &[VarType], VarType)] = {
         ("file_name", &[String], String),
         ("hex", &[Color], String),
         ("is_dark", &[], Bool),
+        ("on_route", &[String], Bool),
+        ("on_path", &[String, String], Bool),
+        ("path_part", &[String, F32], String),
         ("part", &[String, F32], String),
         ("word", &[String], String),
         ("count", &[], F32),
@@ -1034,6 +1044,16 @@ impl Parser<'_> {
             "file_name" => Func::FileName,
             "hex" => Func::Hex,
             "is_dark" => Func::IsDark,
+            "on_path" => Func::OnPath,
+            "path_part" => Func::PathPart,
+            // Never in an app without pages of its own.
+            "on_route" => match self.r.path("route.path") {
+                Ok((path, VarType::String)) => {
+                    args.insert(0, Expr::Ref(path));
+                    Func::OnRoute
+                }
+                _ => return Ok((Expr::Bool(false), ret)),
+            },
             "part" => Func::Part,
             _ => Func::Mix,
         };
@@ -1529,6 +1549,12 @@ impl Expr {
                     Func::Trim => format!("{OWNED}(({}).trim().to_string())", a[0]),
                     Func::Border => unreachable!("borders are split into width and color"),
                     Func::IsDark => "::ruvi::theme::is_dark()".into(),
+                    Func::OnRoute => format!("::ruvi::route::under(&{}, &{})", a[0], a[1]),
+                    Func::OnPath => format!("::ruvi::route::fits(&{}, &{})", a[0], a[1]),
+                    Func::PathPart => format!(
+                        "{OWNED}(::ruvi::route::part(&{}, ({}) as usize).to_string())",
+                        a[0], a[1]
+                    ),
                     Func::Word(name) if a.is_empty() => format!("::ruvi::words::word({name:?})"),
                     Func::Word(name) => {
                         let values: Vec<String> = a.iter().map(|a| format!("&{a}")).collect();

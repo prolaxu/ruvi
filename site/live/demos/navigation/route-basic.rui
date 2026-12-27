@@ -1,0 +1,55 @@
+<!-- A menu, a list, and a page for each item with a way back. -->
+<rscript>
+import "ruvi:kit";
+import "ruvi:route";
+
+#[derive(ruvi::Store)]
+pub struct Shop {
+    #[ruvi(max = 10)]
+    pub orders: Vec<Order>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Order {
+    pub id: String,
+    pub what: String,
+}
+
+impl Shop {
+    pub fn init(&mut self) {
+        let all = [("41", "Two coffee cups"), ("42", "A hand grinder"), ("43", "Filter papers")];
+        self.orders = all.map(|(id, what)| Order { id: id.into(), what: what.into() }).into();
+    }
+}
+</rscript>
+
+<template title="Routes" width="640" height="360" bg="$bg">
+    <col class="p-5 gap-4">
+        <row class="gap-2 items-center">
+            <btn flat round dense icon="arrow-left" aria-label="Back" :disable="!route.can_back" @click="route.back" />
+            <btn flat round dense icon="arrow-right" aria-label="Forward" :disable="!route.can_forward" @click="route.forward" />
+            <text class="text-sm text-muted">{{ route.path }}</text>
+        </row>
+        <row class="gap-5 items-start">
+            <list class="w-36">
+                <item dense to="/"><text>Home</text></item>
+                <item dense to="/orders"><text>Orders</text></item>
+            </list>
+            <col class="flex-1 gap-3">
+                <route path="/">
+                    <text class="h2">Home</text>
+                    <text class="text-muted">Nothing new today.</text>
+                    <btn label="See the orders" to="/orders" />
+                </route>
+                <route path="/orders">
+                    <text class="h2">Orders</text>
+                    <item v-for="o in shop.orders" dense :to="'/orders/' + o.id"><text>{{ o.what }}</text></item>
+                </route>
+                <route path="/orders/:id">
+                    <text class="h2">Order {{ id }}</text>
+                    <text>{{ find(shop.orders, 'id', id, 'what') }}</text>
+                </route>
+            </col>
+        </row>
+    </col>
+</template>

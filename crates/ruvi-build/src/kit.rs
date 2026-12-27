@@ -19,6 +19,10 @@ macro_rules! modules {
     };
 }
 
+/// `import "ruvi:route";`: a store, and no components.
+pub const ROUTE: &str = "ruvi:route";
+pub const ROUTE_CODE: &str = include_str!("../rust/route.rs");
+
 /// Name and source of every built-in module.
 const MODULES: &[(&str, &str)] = modules![
     "kit/layout",

@@ -67,6 +67,7 @@ import { todos-page, about-page } from "pages";
 - `ui/pages/about-page.rui` is `<about-page>`: a file's name is its tag.
 - Let the names of pages end in `-page`. A file named like one of the kit's components takes that one's place.
 - Any page or button can open another: `@click="nav.page = 'about'"`.
+- With more than a few pages, or for a way back, use [routes](routes.md).
 
 ### Share a store
 

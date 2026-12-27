@@ -12,6 +12,7 @@ mod icons;
 mod lists;
 mod models;
 mod mutations;
+mod routes;
 mod slots;
 mod stores;
 mod styles;

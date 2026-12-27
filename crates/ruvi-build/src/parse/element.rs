@@ -58,6 +58,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         let mut out = Vec::new();
         // In a v-if chain: that none of its conditions so far held.
         let mut chain: Option<Expr> = None;
+        // The `<route>`s right before this one, and the condition of each.
+        let mut routes: Vec<(String, Expr)> = Vec::new();
         // For `divide-y`: whether any so far shows.
         // What fills a slot goes by the element that the slot is in.
         let (lines, mut before_it) = match self.divide.take() {
@@ -103,6 +105,14 @@ impl<'a, 'input> Ctx<'a, 'input> {
             if tag == "slot" {
                 self.check_slot(c)?;
             }
+            let route = self.is_route(c);
+            let paged = match route {
+                true => Some(self.route(c, &mut routes)?),
+                false => None,
+            };
+            if !route {
+                routes.clear();
+            }
             let has = |k: &str| self.has(c, k) && !(counted && k == "v-for");
             if self.no_list(c) {
                 chain = None;
@@ -114,7 +124,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     "v-else and v-else-if can't be on an element with v-for; wrap it",
                 ));
             }
-            let mut show = if has("v-for") {
+            let mut show = if let Some(mut cond) = paged {
+                if has("v-if") {
+                    cond = and(cond, self.cond(c, "v-if")?);
+                }
+                chain = None;
+                Some(cond)
+            } else if has("v-for") {
                 if has("v-else-if") || has("v-else") {
                     return Err(self.err(
                         c,
@@ -185,6 +201,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
             }
             let mut nodes = if tag == "slot" {
                 self.fill_slot(c, clip, flow)?
+            } else if route {
+                self.in_route(c, clip, flow)?
             } else {
                 let mut n = self.node(c, clip, flow)?;
                 let aligned = self.aligned(&n);
@@ -589,6 +607,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             "@contextmenu",
             "disabled",
             "href",
+            "to",
             "key",
             "type",
         ]);
@@ -1753,7 +1772,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
     }
 
     /// What the element's `href` opens; none if it has none, or it is empty.
-    fn href(&self, node: XNode) -> Result<Option<Expr>, Error> {
+    pub(super) fn href(&self, node: XNode) -> Result<Option<Expr>, Error> {
         let to = match self.raw(node, "href") {
             None => return Ok(None),
             Some(v) if binding(&v).is_some() => self.expr_of(node, "href", &v, VarType::String)?,
@@ -1768,7 +1787,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             if !LINKS.iter().any(ok) {
                 return Err(self.err(
                     node,
-                    format!("href opens links that begin with https://, http://, mailto: or tel:, not '{url}'; for another page of the app use @click"),
+                    format!("href opens links that begin with https://, http://, mailto: or tel:, not '{url}'; a page of the app opens with to=\"/orders\""),
                 ));
             }
         }
@@ -1777,6 +1796,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
 
     /// `action`, and then the link of an `href`.
     fn follow(&self, node: XNode, action: Option<Action>) -> Result<Option<Action>, Error> {
+        let action = self.go(node, action)?;
         let Some(to) = self.href(node)? else {
             return Ok(action);
         };
@@ -1815,7 +1835,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             out.role = Some(name);
         }
         // What it does counts more than how it looks.
-        if matches!(out.role, None | Some("Button" | "ListItem")) && self.href(node)?.is_some() {
+        if matches!(out.role, None | Some("Button" | "ListItem"))
+            && (self.href(node)?.is_some() || self.to(node)?.is_some())
+        {
             out.role = Some("Link");
         }
         let img = node.tag_name().name() == "img";
