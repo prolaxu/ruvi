@@ -27,7 +27,7 @@ mod window;
 
 pub use view::{Drag, Effects, Notice, View};
 #[cfg(target_family = "wasm")]
-pub(crate) use window::serve;
+pub(crate) use window::{serve, wake};
 pub(crate) use window::{shell, Win};
 
 /// Window settings, generated from the `<ui>` element as `WINDOW`.

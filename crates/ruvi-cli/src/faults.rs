@@ -173,8 +173,15 @@ fn locate(fault: &mut Fault, name: &str, root: Option<&Path>) {
         let found = root.ancestors().map(|d| d.join(name)).find(|p| p.is_file());
         fault.path = found.unwrap_or_else(|| root.join(name));
     }
-    let shown = fault.path.strip_prefix(root).ok();
-    fault.file = shown.map_or(name.into(), |p| p.to_string_lossy().into_owned());
+    // With `/` on Windows too, as the errors of the build have it.
+    fault.file = match fault.path.strip_prefix(root) {
+        Ok(p) => p
+            .iter()
+            .map(|d| d.to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/"),
+        Err(_) => name.into(),
+    };
 }
 
 /// The Rust of a `.rui` file is written to `.../scripts/ui_app.rui.0.rs`, with

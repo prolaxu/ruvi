@@ -61,7 +61,7 @@ And call it from the page:
 - **Size:** the page's CSS sets it, and the app lays out again when it changes.
 - **Fonts:** a browser doesn't lend its fonts. Give ruvi a TTF for each weight you use; without any, only icons are drawn.
 - **Several apps:** call `mount` for each canvas. They share one WebAssembly module, and `Opened::close` ends one. Browsers allow about 16 canvases with WebGL at a time.
-- **Keys and the wheel** also do what they do in the page. Call `preventDefault` in the page for what should stay in the app, as [`site/live.js`](../site/live.js) does.
+- **Keys and the wheel** also do what they do in the page. Call `preventDefault` in the page for what should stay in the app, as [`site/live.js`](../site/live.js) does. For the wheel, `ruvi::web::wheel_used()` says whether the app had something to scroll, so the page can go on where the app ends.
 - **The whole page:** `ruvi::launch` works too, and covers it.
 
 ## What a browser can't do

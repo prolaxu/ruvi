@@ -3,7 +3,21 @@
 # Start
 
 - [Getting started](start.md)
-- [Guide](guide.md)
+- [Build your first app](tutorial.md)
+- [Showcase](showcase.md)
+
+# Guide
+
+- [I want to ...](guide.md)
+- [Your project](projects.md)
+- [Templates](templates.md)
+- [State and actions](state.md)
+- [Your own components](own-components.md)
+- [Lists, scrolling and pictures](lists.md)
+- [Keyboard, mouse, touch and files](input.md)
+- [Windows and app events](app-events.md)
+- [For everyone](accessibility.md)
+- [Testing](testing.md)
 - [Layout, grid and classes](layout-grid.md)
 - [Your look](theming.md)
 - [Helpers](helpers.md)

@@ -22,7 +22,9 @@
 ### Runs in a browser
 
 - **ruvi runs on web pages**, drawn with WebGL 2, several apps on a page if you like. See `docs/web.md`, also for what it can't do there.
-- **The documentation shows every component live**, next to its source, with a page for each: its props, events, slots and keys.
+- **The documentation shows every component live**, next to its source, with a page for each: its props, events, slots and keys. Each example opens over the whole window, as wide as a phone, a tablet or all of it.
+- `ruvi::web::wheel_used` tells the page around an app whether the app scrolled. `Engine::wheel` and `wheel_sideways` return it. `ruvi::web::wake` has the apps show colors or words that the page changed.
+- The guide is a page for each task, with a tutorial that builds an app in four steps, and a showcase of six whole screens.
 
 ### Components
 
@@ -85,7 +87,7 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - New: **page-sticky**, **page-scroller** (back to the top) and **bar**.
 - **Grid**: `col-start-*`, `order-*`, `row-span-*`, `grid-cols-[200px_1fr]`, rows and columns in reverse.
 - **Classes**: single corners, dashed and dotted borders, `divide-*`, `ring-*`, `tracking-*`, `z-*`, `sticky`, `fixed`, `translate-*`, `scale-*`, `cursor-*`, `max-md:`, `min-[900px]:`, `landscape:` and `portrait:`.
-- **Gestures** on any box, by finger and by mouse: `@swipe`, `@pan` (`.horizontal`, `.down` and the like for one way only), `@hold` and `@click.repeat`. The first few pixels decide between them and scrolling. `@pan.down.edge` waits until the list around it is at its top. [More](docs/guide.md#gestures)
+- **Gestures** on any box, by finger and by mouse: `@swipe`, `@pan` (`.horizontal`, `.down` and the like for one way only), `@hold` and `@click.repeat`. The first few pixels decide between them and scrolling. `@pan.down.edge` waits until the list around it is at its top. [More](docs/input.md#gestures)
 - `@focus` and `@blur` on any element, for when the keyboard comes to it or to something in it.
 - **`<overlay>`**: `swipe` and `swipe-open`, `pinned`, `@open` and `@closed`, a `:timeout` from state with `:restart`, and `animate-timeout` for a line that shows how much time is left.
 - **Events**: `@scroll`, `@resize`, `@visible`, `@mouseenter` and `@mouseleave`; `ruvi::scroll_to(id, y)` and `ruvi::scroll_around(y)` for stores.

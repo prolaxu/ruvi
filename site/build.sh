@@ -38,7 +38,8 @@ repo=https://github.com/prolaxu/ruvi/blob/main
 sed -i -e "s#](\.\./#]($repo/#g" -e 's#](docs/#](#g' -e 's#](CHANGELOG.md)#](changelog.md)#g' "$book"/src/*.md
 python3 site/pages.py "$book/src/components" "$out/index.html"
 mdbook build "$book" -d "$PWD/$out/docs"
-cp -r site/live.js site/demo.css site/assets "$out/"
+python3 site/finish.py "$out/docs"
+cp -r site/live.js site/docs.js site/demo.css site/assets "$out/"
 cp -r "$live" "$out/live"
 # Only now: when something above fails, the last good one stays.
 rm -rf target/site

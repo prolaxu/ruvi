@@ -12,7 +12,7 @@ A time before `min` or after `max` becomes the limit when it is set. With `with-
 
 ## AM and PM
 
-`:format24h="false"` asks for 12 hours and AM or PM, and shows the time that way. The value stays `14:30`; [`clock12(text)`](../guide.md#expressions) shows it like the field elsewhere. `now-btn` adds a button that sets the time it is now, in the time zone of the computer.
+`:format24h="false"` asks for 12 hours and AM or PM, and shows the time that way. The value stays `14:30`; [`clock12(text)`](../templates.md#expressions) shows it like the field elsewhere. `now-btn` adds a button that sets the time it is now, in the time zone of the computer.
 
 [Example: AM and PM](../../site/live/demos/inputs/time-half.rui)
 

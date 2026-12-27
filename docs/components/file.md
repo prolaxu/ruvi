@@ -51,7 +51,7 @@ For a list with sizes and how far each is sent, there is the [uploader](uploader
 
 ## A box of your own
 
-Any box takes files with [`@drop-files`](../guide.md#dropped-files). `@drag-files` says that some are held over the window.
+Any box takes files with [`@drop-files`](../input.md#dropped-files). `@drag-files` says that some are held over the window.
 
 [Example: Your own box](../../site/live/demos/inputs/drop-files.rui)
 

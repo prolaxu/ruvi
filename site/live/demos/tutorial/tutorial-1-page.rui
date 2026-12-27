@@ -1,0 +1,11 @@
+<import src="ruvi:kit" />
+
+<template title="Where did it go?" height="170">
+    <col class="p-6 gap-3">
+        <text class="text-2xl font-bold">Where did it go?</text>
+        <text class="text-muted">What I spent this week</text>
+        <row class="gap-2">
+            <btn label="Coffee, €3" />
+        </row>
+    </col>
+</template>

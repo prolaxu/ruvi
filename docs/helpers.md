@@ -1,6 +1,6 @@
 # Helpers
 
-What most apps need sooner or later, and the kit has no component for. All of it is called from [stores](guide.md#stores-are-rust), on the UI's thread. An app that doesn't use one of these doesn't pay for it.
+What most apps need sooner or later, and the kit has no component for. All of it is called from [stores](state.md#stores-are-rust), on the UI's thread. An app that doesn't use one of these doesn't pay for it.
 
 ## Settings that stay
 
@@ -45,7 +45,7 @@ pub fn choose(&mut self, mode: ruvi::theme::Mode) -> std::io::Result<()> {
 
 ### The size of the window
 
-`WINDOW` is a plain struct, so change it before the window opens. The [`App`](guide.md#apps-with-their-own-event-code) hears of the size and of the end:
+`WINDOW` is a plain struct, so change it before the window opens. The [`App`](app-events.md#apps-with-their-own-event-code) hears of the size and of the end:
 
 ```rust
 #[derive(Default)]
@@ -178,7 +178,7 @@ A cell that begins like a formula gets a `'` in front. Names and notes are writt
 | --- | --- |
 | `ruvi::fullscreen(true)`, `toggle_fullscreen()`, `is_fullscreen()` | As big as the screen. A browser does it only right after a click or a key. Not on Android. |
 | `ruvi::minimize()`, `toggle_maximized()`, `is_maximized()` | Desktops only. |
-| `ruvi::try_close()` | Closes it as the button in the title bar does: the app is [asked first](guide.md#before-the-window-closes). `ruvi::close()` doesn't ask. |
+| `ruvi::try_close()` | Closes it as the button in the title bar does: the app is [asked first](app-events.md#before-the-window-closes). `ruvi::close()` doesn't ask. |
 | `ruvi::drag_window()` | Moves the window with the pointer, for [a title bar of your own](components/window-bar.md). |
 
 In a test there is no window, and `screen.window()` says what became of it.

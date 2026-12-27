@@ -146,6 +146,14 @@ pub(crate) fn serve(first: Option<Box<dyn Win>>) -> Result<(), Error> {
     Ok(())
 }
 
+/// Has the page's event loop look at everything, if it runs.
+#[cfg(target_family = "wasm")]
+pub(crate) fn wake() {
+    if let Some(proxy) = PROXY.with(|p| p.get().cloned()) {
+        let _ = proxy.send_event(Wake::Look);
+    }
+}
+
 fn reduced_motion() -> bool {
     #[cfg(target_family = "wasm")]
     return crate::web::reduced_motion();
@@ -1166,10 +1174,13 @@ impl<V: View, F: FnMut(&mut V, Event<'_>, &mut Control)> Shell<V, F> {
                     true => (dy, 0.0),
                     false => (dx, dy),
                 };
-                engine.wheel_sideways(dx);
+                let mut used = dx != 0.0 && engine.wheel_sideways(dx);
                 if dy != 0.0 {
-                    engine.wheel(dy);
+                    used |= engine.wheel(dy);
                 }
+                #[cfg(target_family = "wasm")]
+                crate::web::wheel_was(used);
+                let _ = used;
                 None
             }
             WindowEvent::CursorMoved { position, .. } => {

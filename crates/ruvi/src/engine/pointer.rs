@@ -131,34 +131,43 @@ impl<V: View> Engine<V> {
     }
 
     /// The wheel turned sideways, or with Shift held.
-    pub fn wheel_sideways(&mut self, dx: f32) {
+    ///
+    /// True if something had a use for it.
+    pub fn wheel_sideways(&mut self, dx: f32) -> bool {
         self.scroll_tips();
         let area = self.area_for_wheel(dx, true);
         if self.wheel_used((dx, 0.0), area) {
-            return;
+            return true;
         }
         if let Some(k) = area {
             self.areas[k].scroll_by(dx);
             self.redraw = true;
         }
+        area.is_some()
     }
 
     /// The wheel turned by `dy` logical pixels: scrolls the area under the
     /// pointer, or the page unless a dialog is over it.
-    pub fn wheel(&mut self, dy: f32) {
+    ///
+    /// True if something had a use for it, and didn't end there already.
+    pub fn wheel(&mut self, dy: f32) -> bool {
         self.scroll_tips();
         let area = self.area_for_wheel(dy, false);
         if self.wheel_used((0.0, dy), area) {
-            return;
+            return true;
         }
-        if let Some(k) = area {
+        let used = if let Some(k) = area {
             self.areas[k].scroll_by(dy);
+            true
         } else if self.top_layer().is_none_or(|l| !l.fixed) && self.scroll.can_scroll() {
+            let (at, max) = (self.scroll.offset, self.scroll.max());
             self.scroll.scroll_by(dy);
+            dy > 0.0 && at < max || dy < 0.0 && at > 0.0
         } else {
-            return;
-        }
+            return false;
+        };
         self.redraw = true;
+        used
     }
 
     /// Gives the wheel to the innermost `@wheel` under the pointer that has a

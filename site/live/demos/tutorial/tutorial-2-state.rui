@@ -1,0 +1,25 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub total: f32,
+}
+
+impl Page {
+    pub fn coffee(&mut self) {
+        self.total += 3.0;
+    }
+}
+</rscript>
+
+<template title="Where did it go?" height="200">
+    <col class="p-6 gap-3">
+        <text class="text-2xl font-bold">Where did it go?</text>
+        <text class="text-4xl font-bold text-primary">€{{ fixed(page.total, 2) }}</text>
+        <row class="gap-2">
+            <btn label="Coffee, €3" @click="page.coffee" />
+            <btn v-if="page.total > 0" flat label="Start over" @click="page.total = 0" />
+        </row>
+    </col>
+</template>

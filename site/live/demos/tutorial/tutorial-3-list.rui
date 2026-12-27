@@ -1,0 +1,61 @@
+<import src="ruvi:kit" />
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub what: String,
+    pub cost: f32,
+    #[ruvi(max = 50)]
+    pub spent: Vec<Expense>,
+}
+
+#[derive(ruvi::Item)]
+pub struct Expense {
+    pub what: String,
+    pub cost: f32,
+}
+
+impl Page {
+    pub fn init(&mut self) {
+        self.spent.push(Expense { what: "Coffee".into(), cost: 3.0 });
+        self.spent.push(Expense { what: "Train".into(), cost: 8.4 });
+    }
+
+    pub fn total(&self) -> f32 {
+        self.spent.iter().map(|e| e.cost).sum()
+    }
+
+    pub fn add(&mut self) {
+        if self.what.trim().is_empty() || self.cost <= 0.0 {
+            return;
+        }
+        let what = std::mem::take(&mut self.what);
+        self.spent.insert(0, Expense { what, cost: self.cost });
+        self.cost = 0.0;
+    }
+
+    pub fn remove(&mut self, i: usize) {
+        self.spent.remove(i);
+    }
+}
+</rscript>
+
+<template title="Where did it go?" height="430">
+    <scroll class="h-screen">
+        <col class="p-6 gap-3">
+            <text class="text-4xl font-bold text-primary">€{{ fixed(page.total, 2) }}</text>
+            <row class="gap-2 items-center">
+                <input class="flex-1" v-model="page.what" label="What" @submit="page.add" />
+                <number-input class="w-32" v-model="page.cost" aria-label="Euros" min="0" />
+                <btn icon="plus" round aria-label="Add" @click="page.add" />
+            </row>
+            <text v-if="page.spent.len == 0" class="text-muted">Nothing yet. That is cheap.</text>
+            <row v-for="(e, i) in page.spent" class="list-row">
+                <text>{{ e.what }}</text>
+                <space />
+                <text class="font-semibold">€{{ fixed(e.cost, 2) }}</text>
+                <btn flat round dense icon="close" aria-label="Remove" @click="page.remove(i)" />
+            </row>
+        </col>
+    </scroll>
+</template>

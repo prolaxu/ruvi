@@ -58,9 +58,10 @@ pub fn copy(text: impl Into<String>) {
 /// that is about to open. Those on screen go first. Call it in an action or in
 /// `init`, on the UI's thread, for the window that will show it.
 ///
-/// It takes memory like a picture that shows. Once there are more than 64, those
-/// that haven't been shown for long are dropped, so preload what comes next and
-/// not a whole folder. One that can't be read is tried again when it is shown.
+/// It takes memory like a picture that shows. Once all of them take more than
+/// 128 MB, those that haven't been shown for long are dropped, so preload what
+/// comes next and not a whole folder. One that can't be read is tried again
+/// when it is shown.
 ///
 /// For a picture that is always the same, write `<img preload>`.
 pub fn preload(path: impl Into<String>) {

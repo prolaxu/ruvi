@@ -105,7 +105,7 @@ Any of these makes a box interactive:
 | `hover-scale`, `press-scale` | Like `1.02` or `0.96`. The box's contents scale with it. |
 | `hover-lift` | Pixels the box rises on hover. |
 | `ripple` | A color, `true`, or `none`. As classes, `ripple`, `ripple-accent/20` and `ripple-none`. |
-| `@click` | An action: `store.name`, or with what the method takes, `store.name(i, 'text', n + 1)`. See [Stores](guide.md#stores-are-rust). |
+| `@click` | An action: `store.name`, or with what the method takes, `store.name(i, 'text', n + 1)`. See [Stores](state.md#stores-are-rust). |
 | `@drag` | Runs while the pointer is pressed on the box: `$event.x` and `$event.y` are 0 to 1 across it, `$event.dx` and `$event.dy` are how many pixels it moved since the last time. `$event.start` is true when it begins and `$event.end` when it is let go; a handler without `$event.end` isn't run for that. `@drag.parent` measures across its parent instead, for a handle that moves in it. `$event.set` is true when a screen reader sets the value of a `role="slider"`; `$event.x` and `$event.y` are both how far that is from its smallest to its largest then. |
 | `@keydown.<key>` | Runs when the key is pressed while this element, or one in it, has the focus: `@keydown.enter`, `@keydown.ctrl.s`. The page's outermost element also hears keys when nothing has the focus, so shortcuts go there. Keys are `a`-`z`, `0`-`9`, `left`, `right`, `up`, `down`, `home`, `end`, `page-up`, `page-down`, `enter`, `space`, `esc`, `delete`, `backspace`, `insert` and `tab`, after any of `ctrl.`, `alt.` and `shift.`. A text field keeps the keys it uses itself, unless the name ends in `.capture`: `@keydown.tab.capture`. A method that returns `false` lets the key through. |
 | `cursor` | The pointer's shape over it: `cursor-grab` as a class. |
@@ -119,7 +119,7 @@ Any of these makes a box interactive:
 | `@focus`, `@blur` | When the keyboard comes to it or to something in it, and when it leaves: to show something then, as `@mouseenter` does for the mouse. A click doesn't count. On a text field, see below. |
 | `:disabled` | A condition: while it is true, the element takes no clicks, drags, keys or focus, and doesn't react to the pointer. |
 
-`@pan` and `@swipe` can be for some ways only: `@pan.left`, `.right`, `.up`, `.down`, `.horizontal` and `.vertical`. `@pan.down.edge` begins only once what the element is in can't be scrolled further that way. More about them in [Gestures](guide.md#gestures).
+`@pan` and `@swipe` can be for some ways only: `@pan.left`, `.right`, `.up`, `.down`, `.horizontal` and `.vertical`. `@pan.down.edge` begins only once what the element is in can't be scrolled further that way. More about them in [Gestures](input.md#gestures).
 
 These go on a box with `v-model`, a text field:
 
@@ -162,7 +162,7 @@ An interactive box with an `id` or `@click` is clickable. It shows a pointer cur
 | `@resize` | When it gets its size, and when that changes: `$event.w` and `$event.h`. |
 | `@visible` | When it comes into view (`$event` is true) and when it leaves it, by scrolling or otherwise. In a `v-for` too, `virtual` or not. |
 | `@wheel` | When the wheel turns over it, or two fingers move there: `$event.x` and `$event.y`, in pixels. `$event.focus` is true while it, or something in it, has the keyboard. Nothing scrolls then, unless a list in it can. As with a key, what none of its conditions holds for goes on: `@wheel="page.zooming && page.zoom($event.y)"`. |
-| `@drop-files` | When files are dropped on it. `$event` is their paths, one in each line. [More](guide.md#dropped-files) |
+| `@drop-files` | When files are dropped on it. `$event` is their paths, one in each line. [More](input.md#dropped-files) |
 | `@drag-files` | When files are held over the window (`$event` is true), and when they aren't any more. |
 | `@mouseenter`, `@mouseleave` | When the pointer comes onto it, or something in it, and when it leaves. Not for a finger. |
 | `@timer` with `timer="5"` | After so many seconds, and again after as many, as long as it can be seen. `timer` can follow state, 0 stops it, and it starts over when it changes or when `timer-key`, a text, does. `$event.passed` is how long it really was. `$event.still` is true for people who want less motion, and in a window with `no-animation`: don't move anything by yourself then. |
@@ -227,7 +227,7 @@ What an element is and says is worked out from the page: a box with `@click` is 
 | `aria-readonly` | It can't be changed; a `readonly` text field says so by itself. |
 | `aria-hidden` | It and what is in it are left out. |
 
-The [guide](guide.md#screen-readers) has an example.
+[For everyone](accessibility.md#screen-readers) has an example.
 
 ## Lists in expressions
 

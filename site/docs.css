@@ -29,35 +29,96 @@ html { font-family: Bricolage, system-ui, sans-serif; }
 /* Two themes, both drawn for this site. */
 #mdbook-theme-rust, #mdbook-theme-coal, #mdbook-theme-ayu { display: none; }
 
-.content { font-size: 1.7rem; line-height: 1.6; }
-.content h1, .content h2, .content h3, .content h4 { color: var(--sidebar-active); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; text-wrap: balance; }
-.content h1 { font-size: 4.2rem; letter-spacing: -.035em; margin: 2.4rem 0 1.6rem; }
-.content h2 { font-size: 2.6rem; margin-top: 4.8rem; }
+.content { font-size: 1.7rem; line-height: 1.65; padding-inline: 2.4rem; }
+.content main { max-width: var(--content-max-width); }
+.content h1, .content h2, .content h3, .content h4 { color: var(--sidebar-active); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; text-wrap: balance; scroll-margin-top: 7rem; }
+.content h1 { font-size: 4.2rem; letter-spacing: -.035em; margin: 3.2rem 0 1.4rem; }
+.content h1 + p { font-size: 1.95rem; line-height: 1.5; color: var(--soft); }
+.content h2 { font-size: 2.6rem; margin-top: 5.2rem; }
 .content h3 { font-size: 2rem; margin-top: 3.2rem; }
 .content h1 a, .content h2 a, .content h3 a, .content h4 a { color: inherit; }
 .content a { text-underline-offset: .2em; }
 .content p, .content li { text-wrap: pretty; }
-.content :not(pre) > code { background: var(--code-bg); border-radius: 5px; padding: .12em .38em; }
+.content li + li { margin-top: .5rem; }
+.content :not(pre) > code { background: var(--code-bg); border-radius: 5px; padding: .1em .36em; }
+.content h3 > a > code { background: none; padding: 0; font-size: 1em; }
 .content pre > code.hljs { border-radius: 12px; padding: 1.6rem 1.8rem; line-height: 1.6; background: var(--code-bg); }
+/* Copy, the only button on a block of code. */
+.content pre { position: relative; }
+.content pre > .buttons { inset: .8rem .8rem auto auto; }
+.content pre > .buttons button { width: 3.4rem; height: 3.4rem; border: 0; border-radius: 8px; background: var(--code-bg); color: var(--soft); }
+.content pre > .buttons button:hover { color: var(--sidebar-active); background: var(--theme-hover); }
+/* What to try next, in the tutorial. */
+.content blockquote { margin: 2rem 0; padding: 1.2rem 1.8rem; border: 0; border-left: 3px solid #7c8cff; border-radius: 0 10px 10px 0; background: var(--card); color: inherit; }
+.content blockquote p { margin: 0; }
 .content table { width: 100%; margin: 1.6rem 0 2.4rem; font-size: 1.5rem; }
 .content table thead th { border: 0; border-bottom: 2px solid var(--table-border-color); text-align: left; color: var(--soft); font-weight: 500; padding: .7rem 1.4rem .7rem 0; }
 .content table td { border: 0; border-bottom: 1px solid var(--table-border-color); vertical-align: top; padding: .9rem 1.4rem .9rem 0; }
 .content table td:first-child code { white-space: nowrap; }
 
 /* The bar */
-.menu-title { font-weight: 700; font-size: 2.2rem; letter-spacing: -.02em; }
-.menu-title a { color: inherit; text-decoration: none; }
-#mdbook-menu-bar { border-block-end: 1px solid var(--sidebar-spacer); }
+.menu-bar { display: flex; align-items: center; gap: 1.6rem; padding-inline: 1.2rem; }
+#mdbook-menu-bar { min-height: 5.6rem; border-block-end: 1px solid var(--sidebar-spacer); margin-block: 0; }
+.menu-bar svg { display: block; }
+#mdbook-sidebar-toggle { display: grid; place-items: center; line-height: 1; }
+.menu-bar .left-buttons, .menu-bar .right-buttons { display: flex; align-items: center; margin: 0; }
+.menu-bar .right-buttons { margin-left: auto; gap: .2rem; }
+.menu-bar .home { display: flex; align-items: center; gap: .9rem; padding: .6rem; border-radius: 8px; font-weight: 700; font-size: 2.1rem; letter-spacing: -.02em; color: var(--sidebar-active); text-decoration: none; }
+.navy .home rect:first-child { fill: #232c45; }
+.places { display: flex; gap: .4rem; font-size: 1.55rem; }
+.places a, .places a:visited { padding: .7rem 1.1rem; line-height: 1.2; border-radius: 8px; color: var(--soft); text-decoration: none; }
+.places a:hover { color: var(--sidebar-active); background: var(--theme-hover); }
+.places a[aria-current] { color: var(--sidebar-active); font-weight: 600; }
+.menu-bar .icon-button, .menu-bar .right-buttons > a { display: grid; place-items: center; min-width: 4rem; height: 4rem; padding: 0; margin: 0; border-radius: 8px; color: var(--icons); }
+.menu-bar .icon-button:hover, .menu-bar .right-buttons > a:hover { color: var(--icons-hover); background: var(--theme-hover); }
+#mdbook-search-toggle { display: flex; align-items: center; gap: .8rem; height: 3.6rem; margin-right: .6rem; padding: 0 .8rem 0 1.2rem; border: 1px solid var(--searchbar-border-color); font: 400 1.45rem/1 Bricolage, system-ui, sans-serif; cursor: pointer; }
+#mdbook-search-toggle .word { min-width: 11rem; text-align: left; }
+#mdbook-search-toggle kbd { font: 1.2rem/1 ui-monospace, Menlo, Consolas, monospace; padding: .4rem .7rem; border: 1px solid var(--sidebar-spacer); border-radius: 5px; background: none; box-shadow: none; color: inherit; }
+@media (max-width: 1000px) { .places { display: none; } }
+@media (max-width: 620px) { #mdbook-search-toggle { border: 0; margin: 0; width: 4rem; height: 4rem; padding: 0; justify-content: center; } #mdbook-search-toggle .word, #mdbook-search-toggle kbd { display: none; } }
+
+/* The search */
+#mdbook-searchbar { border-radius: 10px; padding: 1.1rem 1.4rem; font: 400 1.7rem/1.3 Bricolage, system-ui, sans-serif; box-shadow: none; }
+#mdbook-searchbar:focus { outline: 2px solid #7c8cff; border-color: transparent; }
 
 /* The list of pages */
 .sidebar { font-size: 1.5rem; border-inline-end: 1px solid var(--sidebar-spacer); }
-.sidebar .sidebar-scrollbox { padding: 1.6rem 1.2rem 4rem; }
-.chapter { line-height: 1.3; }
+.sidebar .find { position: absolute; inset: 0 0 auto; padding: 1.2rem 1.2rem .8rem; }
+.find input, .find-card input { width: 100%; box-sizing: border-box; border: 1px solid var(--searchbar-border-color); border-radius: 9px; background: var(--bg); color: var(--fg); font: 400 1.5rem/1.3 Bricolage, system-ui, sans-serif; padding: .85rem 1.1rem; }
+.find input::placeholder, .find-card input::placeholder { color: var(--soft); opacity: 1; }
+.find input:focus, .find-card input:focus { outline: 2px solid #7c8cff; outline-offset: 0; border-color: transparent; }
+.sidebar .sidebar-scrollbox { top: 6.2rem; padding: 0 1.2rem 4rem; overscroll-behavior: contain; }
+.chapter { line-height: 1.3; margin: 0; }
+.chapter li[hidden] { display: none; }
 .chapter li.part-title { color: var(--sidebar-active); font-weight: 600; font-size: 1.35rem; margin: 2.2rem 0 .4rem; padding-inline: 1rem; }
+.chapter li.part-title:first-child { margin-top: .8rem; }
 .chapter li.chapter-item { margin-block: 1px; }
-.chapter li.chapter-item a { border-radius: 8px; padding: .65rem 1rem; }
+.chapter li.chapter-item a { display: block; flex: 1; border-radius: 8px; padding: .65rem 1rem; }
 .chapter li.chapter-item a:hover { background: var(--theme-hover); color: var(--sidebar-active); text-decoration: none; }
 .chapter li.chapter-item a.active { background: #7c8cff33; color: var(--sidebar-active); font-weight: 600; }
+
+/* On this page, where there is room for it */
+.here { display: none; }
+@media (min-width: 1360px) {
+  #mdbook-content:has(.here) { display: grid; grid-template-columns: minmax(0, var(--content-max-width)) 20rem; justify-content: center; gap: 5.6rem; }
+  #mdbook-content:has(.here) main { margin: 0; }
+  .here { display: block; font-size: 1.4rem; line-height: 1.35; }
+  .here nav { position: sticky; top: 8.5rem; max-height: calc(100vh - 11rem); margin-top: 4.2rem; overflow: auto; scrollbar-width: thin; }
+  .here p { margin: 0 0 .8rem; color: var(--sidebar-active); font-weight: 600; }
+  .here ul { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--sidebar-spacer); }
+  .here li, .here li + li { margin: 0; }
+  .content .here a, .content .here a:visited { display: block; margin-left: -1px; padding: .5rem 0 .5rem 1.4rem; border-left: 2px solid transparent; color: var(--soft); text-decoration: none; }
+  .content .here .h3 a { padding-left: 2.6rem; }
+  .content .here a:hover { color: var(--sidebar-active); }
+  .content .here a[aria-current] { color: var(--links); border-color: currentColor; font-weight: 500; }
+}
+
+/* The pages before and after */
+.around { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin: 6.4rem 0 5rem; }
+.content .around a, .content .around a:visited { position: static; display: block; height: auto; max-width: none; min-width: 0; padding: 1.4rem 1.8rem; border: 1px solid var(--sidebar-spacer); border-radius: 12px; font-size: 1.75rem; font-weight: 600; line-height: 1.3; text-align: left; color: var(--sidebar-active); text-decoration: none; transition: none; }
+.content .around a:hover { border-color: #7c8cff; background: var(--card); }
+.around small { display: block; font-size: 1.35rem; font-weight: 400; color: var(--soft); }
+.content .around .next { grid-column: 2; text-align: right; }
 
 /* All components at a glance */
 .catalog > ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1rem; }
@@ -67,9 +128,17 @@ html { font-family: Bricolage, system-ui, sans-serif; }
 /* All of the card is the link. */
 .catalog > ul > li > a::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
 .catalog > ul > li > a:focus-visible { outline: none; }
-.catalog > ul > li > a:focus-visible::after { outline: 3px solid #ffcf4a; }
+.catalog > ul > li > a:focus-visible::after { outline: 2px solid var(--links); }
 
+.catalog[hidden], .catalog li[hidden] { display: none; }
+.find-card { margin-top: 3.2rem; }
+.find-card input { font-size: 1.7rem; padding: 1.2rem 1.5rem; }
+.find-card p { color: var(--soft); }
+
+:focus-visible { outline: 2px solid var(--links); outline-offset: 2px; }
 .demo { margin: 2rem 0 3.2rem; }
 /* mdBook's copy button; an example has its own. */
 .demo pre > .buttons { display: none; }
 @media (max-width: 700px) { .content h1 { font-size: 3.4rem; } }
+/* A table without names over its columns has no head. */
+.content table:not(:has(th:not(:empty))) thead { display: none; }

@@ -5,13 +5,15 @@ use ruvi::theme;
 
 #[derive(ruvi::Store)]
 pub struct Look {
-    #[ruvi(default = "dark")]
     pub mode: String,
     #[ruvi(default = true)]
     pub on: bool,
 }
 
 impl Look {
+    pub fn init(&mut self) {
+        self.mode = theme::mode().name().to_string();
+    }
     pub fn picked(&mut self) {
         theme::set(self.mode.parse().unwrap_or_default());
     }

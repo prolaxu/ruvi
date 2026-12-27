@@ -167,12 +167,12 @@ import "ruvi:kit/buttons";
 
 ## Change one, or make your own
 
-Each is a file like one of yours, in [`crates/ruvi-build/kit`](../crates/ruvi-build/kit/kit.rui). Copy it to `ui/components/`, change it and import it: a component of yours with the same name takes the kit's place. [Components](guide.md#files-and-components) in the guide says how to write one.
+Each is a file like one of yours, in [`crates/ruvi-build/kit`](../crates/ruvi-build/kit/kit.rui). Copy it to `ui/components/`, change it and import it: a component of yours with the same name takes the kit's place. [Your own components](own-components.md#components) says how to write one.
 
 ## Not there yet
 
 What you may miss if you come from Quasar:
 
 - **Date and time**: a calendar without a field around it, and other calendars than the Gregorian one.
-- **Larger parts**: an editor, and a video player ([why](guide.md#scroll-areas-and-images)).
-- A `<scroll>` inside a `v-for`.
+- **Larger parts**: an editor, and a video player ([why](lists.md#video)).
+- A `<scroll>` in the rows of a `virtual` list.
