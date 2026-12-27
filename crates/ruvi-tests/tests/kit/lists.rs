@@ -139,6 +139,34 @@ fn item_with_a_link() {
 }
 
 #[test]
+fn item_to_a_page() {
+    let mut s = item::screen();
+    s.ui_mut().page.help = true;
+    s.update();
+    let ids = s.ui().meta().box_ids;
+    let i = ids.iter().position(|b| *b == Some("help")).unwrap();
+    s.leave();
+    s.wait(1.0);
+    let before = s.drawn()[i].bg_color_start;
+    s.click("Help");
+    s.leave();
+    s.wait(1.0);
+    assert_eq!(s.ui().route.path, "/help");
+    let open = s.drawn()[i].bg_color_start;
+    assert_ne!(open, before, "marked while it is open");
+    // Also while a page below it is.
+    s.ui_mut().route.go("/help/keys");
+    s.update();
+    s.wait(1.0);
+    assert_eq!(s.drawn()[i].bg_color_start, open);
+    s.ui_mut().route.back();
+    s.ui_mut().route.back();
+    s.update();
+    s.wait(1.0);
+    assert_eq!(s.drawn()[i].bg_color_start, before);
+}
+
+#[test]
 fn item_section() {
     let s = item_section::screen();
     let (main, side) = (label(&s, "Main").x, label(&s, "Side").x);

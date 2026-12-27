@@ -31,7 +31,7 @@ impl Shop {
             <text class="text-sm text-muted">{{ route.path }}</text>
         </row>
         <row class="gap-5 items-start">
-            <list class="w-36">
+            <list class="w-24 md:w-36">
                 <item dense to="/"><text>Home</text></item>
                 <item dense to="/orders"><text>Orders</text></item>
             </list>

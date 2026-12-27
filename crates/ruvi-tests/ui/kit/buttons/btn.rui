@@ -1,6 +1,8 @@
 <import src="ruvi:kit/buttons/btn" />
 
 <rscript>
+import "ruvi:route";
+
 #[derive(ruvi::Store)]
 pub struct Page {
     pub saved: u32,
@@ -45,5 +47,6 @@ pub struct Page {
         <btn label="My size" class="w-60 px-8" />
         <row class="gap-2"><box class="w-10 h-20" /><btn label="Tall" stretch /></row>
         <btn label="Website" href="https://ruvi.example" @click="page.saved += 1" />
+        <btn label="Help" to="/help" @click="page.saved += 1" />
     </col>
 </template>

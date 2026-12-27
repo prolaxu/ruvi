@@ -43,6 +43,14 @@ fn btn_with_a_link() {
 }
 
 #[test]
+fn btn_to_a_page() {
+    let mut s = btn::screen();
+    s.click("Help");
+    assert_eq!((s.ui().page.saved, &*s.ui().route.path), (1, "/help"));
+    assert!(s.read_out().contains("link \"Help\""));
+}
+
+#[test]
 fn btn_looks() {
     let mut s = btn::screen();
     let (next, line) = (around(&s, "Next"), around(&s, "Line"));

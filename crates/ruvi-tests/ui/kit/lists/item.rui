@@ -3,11 +3,14 @@
 <import src="ruvi:kit/lists/item-section" />
 
 <rscript>
+import "ruvi:route";
+
 #[derive(ruvi::Store)]
 pub struct Page {
     pub opened: u32,
     pub off: bool,
     pub site: String,
+    pub help: bool,
 }
 </rscript>
 
@@ -26,5 +29,6 @@ pub struct Page {
         <box class="w-[41]"><item id="strip" mini><item-section avatar><text>i</text></item-section><item-section><text>Some words</text></item-section></item></box>
         <item id="whole"><item-section avatar><text>i</text></item-section><item-section><text>Some more words</text></item-section></item>
         <item v-if="page.site != ''" id="site" :href="page.site"><text>Website</text></item>
+        <item v-if="page.help" id="help" to="/help"><text>Help</text></item>
     </col>
 </template>
