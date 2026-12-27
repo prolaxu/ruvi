@@ -58,3 +58,21 @@ fn hidden_rows_take_no_gap() {
     let two = ["b", "/b", "-b"].map(|t| s.place_of(t).map(|r| (r.x, r.y)));
     assert_eq!(near[3..], two);
 }
+
+#[test]
+fn v_show_hides_rows_too() {
+    let mut s = Screen::new(ui::UiState::new());
+    let mark = |text: &str, on| ui::Mark {
+        text: text.into(),
+        on,
+    };
+    s.ui_mut().page.marks = vec![mark("a", true), mark("b", false), mark("c", true)];
+    s.update();
+    assert!(!s.shows("+a") && !s.shows("=a"));
+    s.ui_mut().page.on = true;
+    s.update();
+    for (text, on) in [("a", true), ("b", false), ("c", true)] {
+        assert_eq!(s.shows(&format!("+{text}")), on, "v-show");
+        assert_eq!(s.shows(&format!("={text}")), on, "v-if and v-show");
+    }
+}

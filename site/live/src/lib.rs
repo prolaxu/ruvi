@@ -45,11 +45,64 @@ mod pages {
                 s.check();
                 crate::pictures::take($name, &$module::WINDOW, &mut s);
                 crate::heights::note($name, &$module::WINDOW, &mut s);
+                crate::menus::walk($name, &$module::WINDOW, &mut s);
             })*
         };
     }
     #[cfg(test)]
     demos!(tests);
+}
+
+/// The menu of the dashboard opens pages, and not just other titles.
+#[cfg(test)]
+mod menus {
+    pub fn walk(
+        name: &str,
+        window: &ruvi::WindowConfig,
+        s: &mut ruvi::testing::Screen<crate::Page>,
+    ) {
+        if name != "showcase-shop" {
+            return;
+        }
+        // What only that page shows.
+        let pages = [
+            ("Products", "Order 20"),
+            ("Orders", "House blend, 500 g, €13.00"),
+            ("Customers", "Taipei"),
+            ("Overview", "Busiest days"),
+        ];
+        for width in [1100.0, 320.0] {
+            s.resize(width, window.height as f32);
+            for (page, _) in pages {
+                // On a phone the menu is over the page, and closes by itself.
+                if s.count(page) == 0 {
+                    s.click("\u{f0c9}"); // the icon of the menu's button
+                    s.wait(0.5);
+                }
+                s.click(page);
+                s.wait(0.5);
+                for (other, only) in pages {
+                    assert_eq!(
+                        s.shows(only),
+                        other == page,
+                        "{only} on {page}, {width} wide"
+                    );
+                }
+                s.check();
+                if let Some(folder) = std::env::var_os("RUVI_SHOTS") {
+                    let file =
+                        std::path::Path::new(&folder).join(format!("shop-{page}-{width}.png"));
+                    s.screenshot(window, file).expect("a picture");
+                }
+            }
+        }
+        s.resize(1100.0, window.height as f32);
+        s.click("Customers");
+        s.click("Ada Berg");
+        assert!(s.shows("House blend, 1 kg, €24.00") && !s.shows("Tom Okoro"));
+        s.click("Send");
+        assert_eq!(s.count("Sent"), 3, "the filter and both of hers");
+    }
 }
 
 /// `RUVI_SHOTS=folder`: a test also draws its example, in both modes and at

@@ -155,6 +155,7 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 
 ### Fixed
 
+- `v-show` on an element with `v-for` hides rows. It did nothing before, without an error.
 - `RUVI_BENCH` and screenshots waited forever if the graphics driver had a fault. After a minute, that is an error.
 - The focus ring of a field with a hint, a counter or rules went around the line below it too. It follows the field's frame now.
 - The chosen button of a `<btn-toggle>` and the current page of a `<pagination>` could hardly be read with the pointer on them.
