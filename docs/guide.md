@@ -91,7 +91,7 @@ A file is a list of sections, like a Vue single-file component:
 | --- | --- |
 | `<rscript>` ... `</rscript>` | [Imports](#imports), then Rust: stores, their items, helpers, `use`s. Or `<rscript src="store.rs"/>` to keep it in its own file. |
 | `<import src="..."/>` | Another `.rui` file: its tokens, classes, components and stores. `ruvi:kit` and `ruvi:theme` are built in. The same as `import "...";` in an `<rscript>`. |
-| `<style>` | `<color>`, `<gradient>` and `<shadow>` tokens, `<class>`es (which may `apply` utilities), and what [sets up your look](#setting-up-your-look): `<theme>`, `<font>` and `<defaults>`. |
+| `<style>` | `<color>`, `<gradient>` and `<shadow>` tokens, `<class>`es (which may `apply` utilities), and what [sets up your look](#setting-up-your-look): `<theme>`, `<font>`, `<icons>` and `<defaults>`. |
 | `<template>` | The layout. In the app's main file it is the window, and takes `title`, `app-id`, `icon`, `width`, `height`, `min-width`, `min-height`, `bg`, `resizable`, `frameless` (see [window bar](components/window-bar.md)) and `focus-color`. In an imported file it is a component named after the file. |
 | `<component name="...">` | A component, for files that hold several. |
 
@@ -434,6 +434,7 @@ Put it in one file that the others import, `ui/theme.rui`:
     <theme mode="auto" />                                           <!-- dark, light, or the system's -->
     <color name="primary" value="#fb7185" light="#be123c" />        <!-- the brand, in dark and light mode -->
     <font name="sans" src="fonts/Inter-Regular.ttf" />              <!-- goes into the binary -->
+    <icons src="icons" />                                           <!-- each .svg in ui/icons/ is an <icon> -->
     <defaults for="notify" position="bottom" timeout="3" />         <!-- for every <notify> that doesn't say -->
 </style>
 ```

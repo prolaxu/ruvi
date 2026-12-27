@@ -14,6 +14,9 @@ One file says what an app looks like: `ui/theme.rui`, which its other files impo
 
     <font name="sans" src="fonts/Inter-Regular.ttf" />
     <font name="sans" src="fonts/Inter-Bold.ttf" />
+    <font name="title" src="fonts/Playfair-Bold.ttf" />
+
+    <icons src="icons" />
 
     <defaults for="notify" position="bottom" timeout="3" />
     <defaults for="btn" rounded />
@@ -24,7 +27,8 @@ One file says what an app looks like: `ui/theme.rui`, which its other files impo
 | --- | --- |
 | `<theme mode="...">` | `dark`, `light`, or `auto` for what the system has. Without it an app is dark. |
 | `<color>` | A color of your own, or one of the kit's to replace it: [below](#the-kits-colors). |
-| `<font>` | The app's own [font](#fonts). |
+| `<font>` | The app's own [fonts](#fonts). |
+| `<icons>` | [Icons of your own](#icons-of-your-own), from `.svg` files. |
 | `<defaults for="...">` | What a component's props are where you don't say, in the whole app. `for="words"` are [the kit's words](#the-kits-words). |
 | `<class>` | A class of your own, or one of the kit's, like `card` or `pressable`. |
 
@@ -109,6 +113,54 @@ A color you declare without `light` is the same in both modes, so an app with a 
 ## Fonts
 
 Without a `<font>`, text has the system's font. `name="sans"` is for all text and `name="mono"` for `font-mono`. The file, a `.ttf` or `.otf` beside your `.rui` file, goes into the binary. Name one file for each weight you use, or a font that has all of them. Letters it doesn't have come from the system's fonts.
+
+Any other name is a font beside those two, with a class of that name:
+
+```html
+<style>
+    <font name="title" src="fonts/Playfair-Regular.ttf" />
+    <font name="title" src="fonts/Playfair-Bold.ttf" />      <!-- its bold -->
+    <class name="heading" apply="text-3xl font-title font-bold" />
+</style>
+
+<text class="font-title text-xl">Chapter one</text>
+```
+
+The name can't be a weight, like `bold`, which `font-bold` already is. A font with a name of your own goes into the binary only if a text has it. A name that isn't there is an error, which lists those that are.
+
+## Icons of your own
+
+[Example: Icons of your own](../site/live/demos/theming/theme-icons.rui)
+
+`<icons src="icons" />` makes each `.svg` file of a folder an [icon](components/icon.md): `icons/rocket-2.svg` is `<icon name="rocket-2" />`, and `icon="rocket-2"` on a `<btn>`. The folder is beside the file that says so, which is best your `theme.rui`.
+
+```html
+<style>
+    <icons src="icons" />                      <!-- your own drawings -->
+    <icons src="tabler" prefix="tb-" />        <!-- and a set: tb-home, tb-user -->
+</style>
+```
+
+- **Only the icons you use** are in the binary, a few hundred bytes each. A folder can hold a whole set.
+- **One with the name of a built-in icon replaces it**, in the kit too: with a `close.svg`, chips, messages and fields have yours. The kit shows `add`, `angle-double-left`, `angle-double-right`, `arrow_downward`, `arrow_upward`, `attach_file`, `calendar`, `check`, `check_circle`, `chevron-down`, `chevron-right`, `chevron_left`, `chevron_right`, `close`, `cloud-upload`, `columns`, `error`, `expand_less`, `expand_more`, `file`, `inbox`, `info`, `minus`, `refresh`, `schedule`, `search`, `sort`, `square-o`, `star`, `warning` and `window-restore`. Other names of the same icon, like `times` for `close`, stay as they are.
+- **Two of your own with one name** are an error: give one of the sets a `prefix`. A component that others use should bring its icons with one.
+- **Size**: an icon is as high as the text, whatever the numbers in its file are, and as wide as its `viewBox` makes it. Draw on a square like `0 0 24 24` and leave a little room at the edges, as the sets below do.
+- **Color**: an icon has one color, the text's. The colors in the file are ignored, white too, so cut a hole into a shape instead of painting over it. For a picture in color use [`<img>`](guide.md) with a PNG.
+
+Lines and filled shapes both work: `<path>`, `<circle>`, `<ellipse>`, `<rect>`, `<line>`, `<polyline>`, `<polygon>` and groups, with `transform`, `fill-rule`, and the width, ends and corners of lines. What an icon can't show is an error at the place in the file: text, gradients, pictures, `<use>`, masks, dashes, and parts that are half see-through. Your drawing program can turn text and such into paths.
+
+Free sets to take files from, each a folder of `.svg`s in its repository:
+
+| Set | How it looks | Licence |
+| --- | --- | --- |
+| [Lucide](https://lucide.dev), [Feather](https://feathericons.com) | Lines with round ends. | ISC, MIT |
+| [Tabler](https://tabler.io/icons) | Lines, and many filled. | MIT |
+| [Heroicons](https://heroicons.com) | Thin lines, or filled. | MIT |
+| [Phosphor](https://phosphoricons.com) | Six weights; not its `duotone`, which is half see-through. | MIT |
+| [Material Symbols](https://fonts.google.com/icons) | Filled shapes, three styles. | Apache 2.0 |
+| [Bootstrap Icons](https://icons.getbootstrap.com) | Filled shapes. | MIT |
+
+**The licence goes with your app**: the icons are in it, so put the set's licence text where yours shows such things. The same goes for a font.
 
 ## Defaults for components
 

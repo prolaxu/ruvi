@@ -47,7 +47,7 @@ So a new feature usually means:
 | `resolve` | Names in expressions: store fields, getters, list items, indexes. |
 | `attrs` | Attributes and classes: reading, checking, utilities (via `utility.rs`) and values. |
 
-Other modules: `expr.rs` parses expressions, `utility.rs` expands Tailwind-style classes into attributes, `icons.rs` maps icon names to characters, `kit.rs` holds the built-in `ruvi:` modules (`kit/<section>/<component>.rui`, and `kit/<section>.rui`, which imports a section's components).
+Other modules: `expr.rs` parses expressions, `utility.rs` expands Tailwind-style classes into attributes, `icons.rs` maps icon names to characters, `svg.rs` reads an app's own icons as outlines, which `region.rs` joins and `subset.rs` adds to the cut icon font, `kit.rs` holds the built-in `ruvi:` modules (`kit/<section>/<component>.rui`, and `kit/<section>.rui`, which imports a section's components).
 
 Every element gets a range in two flat arrays: boxes (`GenBox`) and text labels (`GenText`). A list reserves all its row slots up front: slot 0 is parsed, and the rest are copies.
 

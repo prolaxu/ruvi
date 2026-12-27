@@ -1,0 +1,31 @@
+<import src="ruvi:kit" />
+
+<style>
+    <!-- rocket-2.svg, plant.svg, mountains.svg, and a close.svg that replaces the kit's -->
+    <icons src="icons" />
+</style>
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Trip {
+    pub started: bool,
+    #[ruvi(default = true)]
+    pub tagged: bool,
+}
+</rscript>
+
+<template title="Icons of your own" height="180" bg="$bg">
+    <col class="p-6 gap-5">
+        <row class="gap-5 flex-wrap items-center">
+            <icon name="rocket-2" class="text-3xl text-primary" />
+            <icon name="plant" class="text-3xl text-positive" />
+            <icon name="mountains" class="text-3xl text-muted" />
+            <icon name="search" class="text-3xl text-muted" />
+        </row>
+        <row class="gap-3 flex-wrap items-center">
+            <btn label="Launch" :icon="trip.started ? 'check' : 'rocket-2'" @click="trip.started = !trip.started" />
+            <chip v-if="trip.tagged" label="Alps" icon="mountains" removable @remove="trip.tagged = false" />
+            <btn v-else flat label="Tag again" @click="trip.tagged = true" />
+        </row>
+    </col>
+</template>

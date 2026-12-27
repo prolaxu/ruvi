@@ -17,6 +17,7 @@
 - Whether a `<btn-dropdown>` is open isn't in a store of its own any more (`ui.btn_dropdown_1.open`): give it a `v-model`.
 - In light mode, the default `thumb-color` of a slider is the brand color.
 - `ruvi::WindowConfig` has a new field, `frameless`, for those who write one by hand.
+- The `weight` of a `ruvi::TextLabel` is a `u32`, and so are `ruvi::MONO`, `ruvi::ITALIC` and the weight that `View::layout`'s `measure` takes.
 
 ### Runs in a browser
 
@@ -128,7 +129,8 @@ The names are Quasar's. What 0.2.0 had looks and works as before.
 - **For one mode**: `dark:bg-line` and `light:shadow-card`, `light-dark(#fff, #000)`, and `is_dark()`.
 - **Brand colors at run time**: `ruvi::theme::set_color("primary", color)`. All that is made of it follows, and the text on it stays readable.
 - **The kit has a light palette**: text has a contrast of at least 4.5 on its backgrounds. The colors its components had as numbers are tokens now: `line-field`, `line-hover`, `wash`, `on-dark` and `knob-on`.
-- **`<font name="sans" src="Inter.ttf"/>`**: the app's own font, in the binary.
+- **`<font name="sans" src="Inter.ttf"/>`**: the app's own font, in the binary. With any other name it is one more: `<font name="title" src="Playfair.ttf"/>` gives the class `font-title`.
+- **`<icons src="icons"/>`**: every `.svg` in a folder is an `<icon>` with the file's name, from Lucide, Tabler, Heroicons, Phosphor, Material Symbols or your own hand. Only those you use are in the binary, and one called like a built-in icon replaces it, in the kit too. [Icons of your own](docs/theming.md#icons-of-your-own)
 - **`<defaults for="notify" position="bottom"/>`**: props for every use of a component that doesn't say.
 - A token can name another one, `value="$primary"`, and an opacity goes in expressions and attributes too: `$primary/20`.
 - The kit's `accent`, `on-accent`, `ok`, `warn` and `danger` follow `primary`, `on-primary`, `positive`, `warning` and `negative`. **If you redeclared one of these five and not the other name, the other name now follows it**; declare it to keep its color.

@@ -11,7 +11,7 @@ Every element, attribute, event and key. The [guide](guide.md) explains how they
 | `<row>` | Stacks children left to right. Children without a width share the space left over. With `wrap="true"`, children move to a new line when they no longer fit at their `min-width`. |
 | `<box>` | A column that draws itself: background, border, corner radius, shadow. A `row` or `col` also draws itself if it has `bg`, `shadow`, `border` or `id`. |
 | `<text>` | Text, with `{{ expr }}` for values. It wraps when it doesn't fit, unless `whitespace-nowrap` or `truncate`; `font-mono` and `highlight="path::to::fn"` are for code; `text-center` centers the lines then. |
-| `<icon name="search">` | An icon from the built-in set (Font Awesome 4.7, plus Material names). |
+| `<icon name="search">` | An icon from the built-in set (Font Awesome 4.7, plus Material names), or one of your own from `<icons>`. |
 | `<img src="...">` | A PNG, JPEG or WebP picture, or the first frame of a GIF. `alt` says what it shows; `alt=""` that it is only there for its looks. `preload` reads it before it is shown. |
 | `<line x1 y1 x2 y2 stroke="2 $accent">` | A line between two points of what it is in, taking no room. `curve` makes it leave and arrive level, for joining boxes. The ends are pixels or percentages, and can follow state: `:x1="p.x + '%'"`; so can the stroke: `:stroke="'2 ' + p.color"`. |
 | `<scroll>` | A column with a `height`, or a `max-height`, whose content scrolls. It can hold other `<scroll>`s. `sideways`: it scrolls left and right instead, with room for its bar below while it does. |
@@ -282,7 +282,8 @@ In a `<style>`; [Your look](theming.md) explains them.
 | --- | --- |
 | `<color name value light>` | A color token, `$name`. `value` in dark mode, and in light mode too without `light`. Both can be `#hex`, another token, `$token/20` or `light-dark()`. |
 | `<theme mode>` | `dark` (the default), `light`, or `auto`: the system's. Once in an app. |
-| `<font name src>` | A `.ttf` or `.otf` file for `sans` (all text) or `mono` (`font-mono`), put in the binary. One per weight. |
+| `<font name src>` | A `.ttf` or `.otf` file for `sans` (all text), `mono` (`font-mono`) or a name of yours (`title`: `font-title`), put in the binary. One per weight. |
+| `<icons src prefix>` | A folder: each `.svg` in it is an `<icon>` with the file's name, after `prefix` if there is one. Only those you use are put in the binary. One with a built-in icon's name [replaces it](theming.md#icons-of-your-own). |
 | `<defaults for="notify" position="top">` | Props of every `<notify>` that doesn't give them. |
 | `<defaults for="words" cancel="Abbrechen">` | [What the kit says](theming.md#the-kits-words) by itself. |
 

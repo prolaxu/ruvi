@@ -204,7 +204,7 @@ Text wraps where it doesn't fit, and a word longer than the line breaks, so ther
 | `text-xs` … `text-7xl`, `text-[13]` | size, 12 to 72 pixels |
 | `text-muted` | color |
 | `font-thin` … `font-black` | weight |
-| `font-mono`, `font-sans` | font |
+| `font-mono`, `font-sans`, and `font-title` for a [`<font name="title">`](theming.md#fonts) | font |
 | `italic`, `underline`, `line-through` | as they say |
 | `uppercase`, `lowercase`, `capitalize` | other letters, whatever the text has |
 | `text-left`, `-center`, `-right`, `-justify` | lines to a side, or from edge to edge |

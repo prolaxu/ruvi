@@ -20,6 +20,10 @@ fn main() {
         ruvi_build::compile_dir(&section);
         for file in std::fs::read_dir(&section).expect("a folder").flatten() {
             let file = file.path();
+            // Not the folder with the icons of one.
+            if file.extension().is_none_or(|e| e != "rui") {
+                continue;
+            }
             let name = file.file_stem().expect("a name").to_string_lossy();
             names.push(name.into_owned());
         }

@@ -10,7 +10,7 @@ cargo build --release
 
 A new app's `Cargo.toml` already asks for a small binary: `lto`, one codegen unit, and no symbols. Pictures given with `src="..."`, the icons you use and the UI are inside the binary, so it is the only file you need to ship. A `:src` path is read when shown, and has to exist on the user's machine.
 
-The hot reload link and the inspector are left out of release builds. Of the icon font, only the icons that your pages name are in it: a few kilobytes instead of 160. A program with dozens of `.rui` files of its own can share the whole font instead, with `ruvi_build::share_icons()` before `ruvi_build::compile`.
+The hot reload link and the inspector are left out of release builds. Of the icon font, only the icons that your pages name are in it: a few kilobytes instead of 160, and of [your own](theming.md#icons-of-your-own) a few hundred bytes each. A program with dozens of `.rui` files of its own can share the whole font instead, with `ruvi_build::share_icons()` before `ruvi_build::compile`.
 
 ### Leave out what you don't need
 
