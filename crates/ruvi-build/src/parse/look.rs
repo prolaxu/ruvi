@@ -1,5 +1,5 @@
 //! An app's look, as a `<style>` sets it up: `<color>` tokens and what they
-//! are in each mode, `<theme>`, `<font>` and `<defaults>`; and the variants
+//! are in each mode, `<theme>`, `<font>`, `<icons>` and `<defaults>`; and the variants
 //! `dark:` and `light:` of utilities.
 
 use super::*;
@@ -108,18 +108,19 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// `<font name="sans" src="fonts/Inter.ttf">`.
     pub(super) fn font(&mut self, t: XNode) -> Result<(), Error> {
         self.check_attrs(t, &["name", "src"])?;
-        let mono = match &*self.required(t, "name")? {
-            "sans" => false,
-            "mono" => true,
-            n => {
-                return Err(self.err(
-                    t,
-                    format!(
-                        "a font's name is sans or mono, for font-sans and font-mono, not '{n}'"
-                    ),
-                ))
-            }
-        };
+        let name = self.required(t, "name")?;
+        if utility::is_weight(&name) {
+            return Err(self.err(
+                t,
+                format!("a font can't be called '{name}': font-{name} is how bold a text is"),
+            ));
+        }
+        if !is_token_name(&name) {
+            return Err(self.err(
+                t,
+                format!("a font's name, for font-title and such, starts with a letter and has only letters, digits, - and _, not '{name}'"),
+            ));
+        }
         let src = self.required(t, "src")?;
         let (path, bytes) = self.embedded(t, &src)?;
         let kinds: [&[u8]; 4] = [b"\0\x01\0\0", b"OTTO", b"true", b"ttcf"];
@@ -130,8 +131,125 @@ impl<'a, 'input> Ctx<'a, 'input> {
             ));
         }
         self.linked.push(path.clone());
-        self.fonts.push((mono, path));
+        if !matches!(&*name, "sans" | "mono") && !self.font_names.contains(&name) {
+            self.font_names.push(name.clone());
+        }
+        self.fonts.push((name, path));
         Ok(())
+    }
+
+    /// What `font="title"` adds to a text's weight.
+    pub(super) fn font_adds(&mut self, node: XNode, name: &str) -> Result<u32, Error> {
+        match name {
+            "sans" => return Ok(0),
+            "mono" => return Ok(MONO),
+            _ if self.font_names.iter().any(|n| n == name) => {}
+            _ => {
+                let m = utility::no_font(name, &self.font_names);
+                return Err(self.err(node, m));
+            }
+        }
+        let used = self.fonts_used.iter().position(|n| n == name);
+        let i = used.unwrap_or_else(|| {
+            self.fonts_used.push(name.to_string());
+            self.fonts_used.len() - 1
+        });
+        Ok(NAMED * (i as u32 + 1))
+    }
+
+    /// The `<font>`s for the binary: of those with a name of the app's, the
+    /// ones that a text has.
+    pub(super) fn fonts_to_keep(&mut self) -> Vec<Font> {
+        let all = std::mem::take(&mut self.fonts).into_iter();
+        all.filter_map(|(name, file)| {
+            let adds = match &*name {
+                "sans" => 0,
+                "mono" => MONO,
+                _ => NAMED * (self.fonts_used.iter().position(|n| *n == name)? as u32 + 1),
+            };
+            Some(Font { name, adds, file })
+        })
+        .collect()
+    }
+
+    /// `<icons src="icons" prefix="my-" />`: the drawings in a folder.
+    pub(super) fn icon_folder(&mut self, t: XNode) -> Result<(), Error> {
+        self.check_attrs(t, &["src", "prefix"])?;
+        let src = self.required(t, "src")?;
+        let prefix = t.attribute("prefix").unwrap_or_default().trim();
+        let dir = self.paths[self.doc_of(t)].parent().unwrap_or(Path::new(""));
+        let dir = normalize(&dir.join(src.trim()));
+        let shown = crate::shown(&dir);
+        let files = std::fs::read_dir(full(&dir))
+            .map_err(|e| self.err(t, format!("cannot read the folder '{shown}': {e}")))?;
+        let files = files.flatten().map(|f| PathBuf::from(f.file_name()));
+        let mut files: Vec<PathBuf> = files
+            .filter(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")))
+            .collect();
+        if files.is_empty() {
+            return Err(self.err(t, format!("there is no .svg file in '{shown}'")));
+        }
+        files.sort();
+        for file in files {
+            let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+            let name = format!("{prefix}{stem}");
+            let path = dir.join(&file);
+            // A theme that several files import is there once, but a page may
+            // name the folder again.
+            let other = self.own_icons.get(&name).filter(|p| full(p) != full(&path));
+            if let Some(other) = other {
+                let other = crate::shown(other);
+                return Err(self.err(
+                    t,
+                    format!("the icon '{name}' is in '{shown}' and is '{other}' too: give one of the <icons> a prefix, like prefix=\"my-\""),
+                ));
+            }
+            self.own_icons.insert(name, path);
+        }
+        self.linked.push(dir);
+        Ok(())
+    }
+
+    /// The character that shows the icon `name`: one of the app's own, or else
+    /// a built-in one. `node` is what asks for it.
+    pub(super) fn icon_char(&self, node: XNode, name: &str) -> Result<char, Error> {
+        let Some(path) = self.own_icons.get(name) else {
+            let built_in = crate::icons::get(name).ok_or_else(|| {
+                let own = self.own_icons.keys().map(String::as_str);
+                let all = own.chain(crate::icons::ICONS.iter().map(|(n, _)| *n));
+                self.err(
+                    node,
+                    format!("unknown icon '{name}'{}", utility::hint(name, all)),
+                )
+            })?;
+            self.icons.borrow_mut().insert(built_in);
+            return Ok(built_in);
+        };
+        let mut used = self.own_used.borrow_mut();
+        let i = match used.iter().position(|(n, _)| n == name) {
+            Some(i) => i,
+            None => {
+                let text = std::fs::read_to_string(full(path)).map_err(|source| Error::Io {
+                    path: path.clone(),
+                    source,
+                })?;
+                let glyph = crate::svg::read(&text).map_err(|e| Error::Schema {
+                    file: crate::shown(path),
+                    line: e.line,
+                    col: e.col,
+                    message: format!("{} (for the icon '{name}')", e.message),
+                })?;
+                used.push((name.to_string(), glyph));
+                used.len() - 1
+            }
+        };
+        let c = OWN_ICONS.clone().nth(i).and_then(char::from_u32);
+        c.ok_or_else(|| {
+            self.err(
+                node,
+                format!("an app can show {} icons of its own", OWN_ICONS.len()),
+            )
+        })
     }
 
     /// `<defaults for="notify" position="top">`: what the app's `<notify>`s

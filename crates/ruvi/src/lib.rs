@@ -114,7 +114,7 @@ pub use meta::{
 };
 pub use platform::{platform, Os, Platform};
 pub use render::{
-    BoxInstance, Highlight, ImageMeta, ImageSrc, Look, Rect, TextLabel, ITALIC, LINE, MONO,
+    BoxInstance, Highlight, ImageMeta, ImageSrc, Look, Rect, TextLabel, ITALIC, LINE, MONO, NAMED,
     TRACKING,
 };
 #[doc(hidden)]

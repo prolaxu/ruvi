@@ -43,7 +43,9 @@ pub(crate) use drivers::select_vulkan_drivers;
 pub(crate) use frame::{Extra, Frame, Groups, Paint};
 pub(crate) use image::decode;
 pub use image::{ImageMeta, ImageSrc};
-pub use types::{BoxInstance, Highlight, Look, Rect, TextLabel, ITALIC, LINE, MONO, TRACKING};
+pub use types::{
+    BoxInstance, Highlight, Look, Rect, TextLabel, ITALIC, LINE, MONO, NAMED, TRACKING,
+};
 
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]

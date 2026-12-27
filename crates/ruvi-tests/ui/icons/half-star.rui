@@ -1,0 +1,8 @@
+<!-- A component that brings its own icon. -->
+<style>
+    <icons src="parts" prefix="half-star-" />
+</style>
+
+<template>
+    <icon name="half-star-star-half" class="text-3xl text-warning" />
+</template>

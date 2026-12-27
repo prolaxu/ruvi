@@ -1160,7 +1160,7 @@ pub enum Segment {
 pub struct GenText {
     pub id: Option<String>,
     pub size: f32,
-    pub weight: u16,
+    pub weight: u32,
     pub color: [f32; 4],
     /// Index of the nearest enclosing box that is drawn; the text is clipped to it.
     pub clip_box: Option<usize>,
@@ -1225,6 +1225,15 @@ impl GenText {
     }
 }
 
+/// `<font name="title" src="fonts/title.ttf" />`.
+#[derive(Clone, Debug)]
+pub struct Font {
+    pub name: String,
+    /// What the weight of a text in it has more: `ruvi::theme::Font::adds`.
+    pub adds: u32,
+    pub file: std::path::PathBuf,
+}
+
 #[derive(Clone, Debug)]
 pub struct Ui {
     pub source_name: String,
@@ -1251,10 +1260,12 @@ pub struct Ui {
     pub tokens: Vec<crate::theme::Token>,
     /// `dark`, `light` or `auto`, if a `<style>` says.
     pub mode: Option<String>,
-    /// The app's own fonts: whether it is for `font-mono`, and the file.
-    pub fonts: Vec<(bool, std::path::PathBuf)>,
-    /// The icons it shows, in order.
+    /// The app's own fonts that it uses.
+    pub fonts: Vec<Font>,
+    /// The built-in icons it shows, in order.
     pub icons: Vec<char>,
+    /// And those it drew itself, in the order of the characters they have.
+    pub own_icons: Vec<(char, crate::svg::Glyph)>,
     /// The file with a font of just those; without it, the app gets all.
     pub icon_font: Option<std::path::PathBuf>,
     /// `<defaults for="words">`.

@@ -932,7 +932,7 @@ pub(crate) fn visible(t: &TextLabel) -> bool {
 pub(crate) struct Estimate;
 
 impl Fonts for Estimate {
-    fn measure(&mut self, text: &str, size: f32, _: u16, wrap: f32) -> [f32; 2] {
+    fn measure(&mut self, text: &str, size: f32, _: u32, wrap: f32) -> [f32; 2] {
         let lines = lines(text, size, wrap);
         let width = lines.iter().map(|l| l.xs[l.end - l.start]);
         let (w, h) = (width.fold(0.0, f32::max), size * 1.3);

@@ -102,14 +102,15 @@ impl Default for Look {
 pub const LINE: f32 = 1.3;
 
 /// Added to a weight for slanted text.
-pub const ITALIC: u16 = 2000;
+pub const ITALIC: u32 = 2000;
 
 /// How much further apart the letters are than usual, in font sizes. A weight
 /// has 4000 more for the first of these, 8000 for the second, and so on.
 pub const TRACKING: [f32; 5] = [-0.05, -0.025, 0.025, 0.05, 0.1];
 
 /// `weight` without what [`TRACKING`] adds to it, and that.
-pub(crate) fn tracked(weight: u16) -> (u16, f32) {
+pub(crate) fn tracked(weight: u32) -> (u32, f32) {
+    let weight = weight % NAMED;
     let spaced = (weight / 4000) as usize;
     let by = spaced.checked_sub(1).and_then(|k| TRACKING.get(k));
     (weight % 4000, by.copied().unwrap_or(0.0))
@@ -154,7 +155,11 @@ impl Rect {
 }
 
 /// Added to a label's weight for the monospace font: 1400 is normal, 1700 bold.
-pub const MONO: u16 = 1000;
+pub const MONO: u32 = 1000;
+
+/// Added to a label's weight for the first font of the app's own names, like
+/// `font-title`; twice that for the second, and so on.
+pub const NAMED: u32 = 32_000;
 
 /// Colors parts of a text, given as byte ranges: `<text highlight="…">`.
 /// What it leaves out has the label's own color.
@@ -187,9 +192,9 @@ pub struct TextLabel {
     /// Font size in logical pixels.
     pub size: f32,
     /// Font weight, 100 (thin) to 900 (black); 400 is normal. 0 draws
-    /// with the built-in icon font (`<icon>`), and [`MONO`] more with the
-    /// monospace font.
-    pub weight: u16,
+    /// with the font of the icons (`<icon>`), [`MONO`] more with the monospace
+    /// font, and [`NAMED`] more with one that the app gave a name.
+    pub weight: u32,
     /// sRGB color.
     pub color: [f32; 4],
     /// Glyphs outside this rectangle are not drawn. `None` clips to the window.

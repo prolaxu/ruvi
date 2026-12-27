@@ -70,10 +70,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 match d.tag_name().name() {
                     "style" => {
                         for t in d.children().filter(XNode::is_element) {
-                            let kind = if t.has_tag_name("class") {
-                                "class"
-                            } else {
-                                "token"
+                            let kind = match t.tag_name().name() {
+                                "class" => "class",
+                                "font" => continue, // `title` is no color
+                                _ => "token",
                             };
                             if let Some(n) = t.attribute("name") {
                                 self.overrides.insert((kind, n.to_string()));
@@ -203,8 +203,13 @@ impl<'a, 'input> Ctx<'a, 'input> {
             no_effects,
             tokens: self.palette.all(),
             mode: self.mode.take(),
-            fonts: std::mem::take(&mut self.fonts),
+            fonts: self.fonts_to_keep(),
             icons: self.icons.take().into_iter().collect(),
+            own_icons: OWN_ICONS
+                .filter_map(char::from_u32)
+                .zip(self.own_used.take())
+                .map(|(c, (_, glyph))| (c, glyph))
+                .collect(),
             icon_font: None,
             words: std::mem::take(&mut self.words),
             forms: std::mem::take(&mut self.forms),
@@ -479,8 +484,8 @@ impl<'a, 'input> Ctx<'a, 'input> {
         Ok(())
     }
 
-    /// The `<gradient>` and `<shadow>` tokens of a `<style>`, its `<theme>` and
-    /// `<font>`s.
+    /// The `<gradient>` and `<shadow>` tokens of a `<style>`, its `<theme>`,
+    /// `<font>`s and `<icons>`.
     pub(super) fn tokens(&mut self, node: XNode) -> Result<(), Error> {
         self.check_attrs(node, &[])?;
         self.check_stray_text(node)?;
@@ -497,6 +502,10 @@ impl<'a, 'input> Ctx<'a, 'input> {
                 }
                 "font" => {
                     self.font(t)?;
+                    continue;
+                }
+                "icons" => {
+                    self.icon_folder(t)?;
                     continue;
                 }
                 _ => {}
@@ -535,7 +544,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     return Err(self.err(
                         t,
                         format!(
-                        "<style> holds <color>, <gradient>, <shadow>, <class>, <theme>, <font> and <defaults>, found <{other}>"
+                        "<style> holds <color>, <gradient>, <shadow>, <class>, <theme>, <font>, <icons> and <defaults>, found <{other}>"
                     ),
                     ))
                 }

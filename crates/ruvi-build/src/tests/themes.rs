@@ -142,7 +142,7 @@ fn theme_mistakes() {
             "",
             "takes two colors",
         ),
-        ("<font name=\"serif\" src=\"a.ttf\" />", "", "sans or mono"),
+        ("<font name=\"bold\" src=\"a.ttf\" />", "", "how bold"),
         ("<font name=\"sans\" src=\"no.ttf\" />", "", "cannot read"),
         ("<colour name=\"a\" />", "", "<style> holds <color>"),
         (

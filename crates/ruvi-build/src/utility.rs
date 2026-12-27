@@ -10,6 +10,8 @@ pub struct Tokens<'a> {
     pub colors: &'a HashMap<String, [f32; 4]>,
     pub grads: &'a HashMap<String, ([f32; 4], [f32; 4])>,
     pub shadows: &'a HashMap<String, crate::model::Shadow>,
+    /// The names of the app's own fonts, besides `sans` and `mono`.
+    pub fonts: &'a [String],
 }
 
 /// Window widths where `sm:` ... `2xl:` start, as in Tailwind.
@@ -901,7 +903,11 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
         },
         ("font", "mono") => Some(("font", "mono".into())),
         ("font", "sans") => Some(("font", "sans".into())),
-        ("font", w) => lookup(WEIGHTS, w).map(|w| ("weight", w.to_string())),
+        ("font", w) => match lookup(WEIGHTS, w) {
+            Some(w) => Some(("weight", w.to_string())),
+            None if t.fonts.iter().any(|f| f == w) => Some(("font", w.into())),
+            None => return Err(format!("'{u}': {}", no_font(w, t.fonts))),
+        },
         ("whitespace", "nowrap") => Some(("wrap", "false".into())),
         // One line, ending in "…" where it does not fit.
         ("truncate", "") => Some(("wrap", "cut".into())),
@@ -927,6 +933,21 @@ pub fn add(out: &mut Expanded, u: &str, t: &Tokens) -> Result<bool, String> {
         Some((k, v)) => out.put(k, v, u).map(|_| true),
         None => Err(format!("'{u}': unknown value '{rest}'")),
     }
+}
+
+/// Whether `font-` and `name` is how bold a text is.
+pub fn is_weight(name: &str) -> bool {
+    lookup(WEIGHTS, name).is_some()
+}
+
+/// Why `font-` and `name` is nothing, where the app has the fonts `own`.
+pub fn no_font(name: &str, own: &[String]) -> String {
+    let own: String = own.iter().map(|f| format!(", {f}")).collect();
+    let weights: Vec<&str> = WEIGHTS.iter().map(|w| w.0).collect();
+    format!(
+        "there is no font '{name}'; the fonts are sans, mono{own}, and <font name=\"{name}\" src=\"...\" /> in a <style> adds one. How bold a text is: {}",
+        weights.join(", ")
+    )
 }
 
 fn shadow(s: &str, t: &Tokens) -> Option<String> {
@@ -1037,6 +1058,9 @@ pub fn suggestions(t: &Tokens) -> Vec<String> {
     }
     for (w, _) in WEIGHTS {
         v.push(format!("font-{w}"));
+    }
+    for f in t.fonts {
+        v.push(format!("font-{f}"));
     }
     for (w, _) in MAX_WIDTHS {
         v.push(format!("max-w-{w}"));

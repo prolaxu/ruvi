@@ -223,14 +223,22 @@ impl<V: View> Engine<V> {
                     looks.push(format!("icon {} {}", t.size, self.named(t.color)));
                 } else {
                     node.push(("text".into(), crate::clip(&t.text, 60).into()));
-                    let mono = if t.weight % 2000 >= crate::MONO {
-                        "mono "
-                    } else {
-                        ""
+                    // `mono`, or the app's own name for the font.
+                    let adds = match t.weight / crate::NAMED {
+                        0 if t.weight % crate::ITALIC >= crate::MONO => crate::MONO,
+                        n => n * crate::NAMED,
+                    };
+                    let mut fonts = self.view.meta().theme.fonts.iter();
+                    let font = match adds {
+                        0 => String::new(),
+                        crate::MONO => "mono ".into(),
+                        _ => fonts
+                            .find(|f| f.adds == adds)
+                            .map_or(String::new(), |f| format!("{} ", f.name)),
                     };
                     let weight = t.weight % crate::MONO;
                     looks.push(format!(
-                        "text {} {mono}{weight} {}",
+                        "text {} {font}{weight} {}",
                         t.size,
                         self.named(t.color)
                     ));

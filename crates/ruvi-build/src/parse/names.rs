@@ -457,11 +457,16 @@ pub(super) const KEYS: &[&str] = &[
 /// Before a key's name for the runtime: its handler comes before typing.
 pub(super) const CAPTURE: &str = "capture:";
 /// What the runtime adds to a weight for the monospace font (`ruvi::MONO`).
-pub(super) const MONO: u16 = 1000;
+pub(super) const MONO: u32 = 1000;
 /// And for slanted text (`ruvi::ITALIC`).
-pub(super) const ITALIC: u16 = 2000;
+pub(super) const ITALIC: u32 = 2000;
 /// And so many times for the entries of `ruvi::TRACKING`.
-pub(super) const SPACED: u16 = 4000;
+pub(super) const SPACED: u32 = 4000;
+/// And so many times for the app's own fonts (`ruvi::NAMED`).
+pub(super) const NAMED: u32 = 32_000;
+/// The characters of the app's own icons: before those of the built-in ones,
+/// and as many as Unicode leaves to anyone.
+pub(super) const OWN_ICONS: std::ops::Range<u32> = 0xe000..0xf000;
 
 pub(super) const DEFAULT_TEXT_SIZE: f32 = 16.0;
 /// The same in light mode.

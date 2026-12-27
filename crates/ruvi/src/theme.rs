@@ -126,8 +126,11 @@ pub struct Token {
 /// A font of the app's own.
 #[derive(Debug)]
 pub struct Font {
-    /// For `font-mono`, not `font-sans`.
-    pub mono: bool,
+    /// `sans`, `mono` or a name of the app's, for `font-` and that.
+    pub name: &'static str,
+    /// What a label's weight has more for it: 0, [`crate::MONO`], or
+    /// [`crate::NAMED`] so many times.
+    pub adds: u32,
     pub data: &'static [u8],
 }
 

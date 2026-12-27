@@ -27,7 +27,7 @@ impl Gen {
         ));
         self.line("");
         self.line("#[allow(clippy::all, unused_parens)]");
-        self.line("fn layout_all(s: &mut UiState, width: f32, height: f32, measure: &mut dyn FnMut(&str, f32, u16, f32) -> [f32; 2]) -> f32 {");
+        self.line("fn layout_all(s: &mut UiState, width: f32, height: f32, measure: &mut dyn FnMut(&str, f32, u32, f32) -> [f32; 2]) -> f32 {");
         self.line("    let mut boxes = ::std::mem::take(&mut s.ruvi_boxes);");
         self.line("    let mut texts = ::std::mem::take(&mut s.ruvi_texts);");
         if self.uneven() {

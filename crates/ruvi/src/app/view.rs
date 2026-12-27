@@ -88,7 +88,7 @@ pub trait View {
         &mut self,
         width: f32,
         height: f32,
-        measure: &mut dyn FnMut(&str, f32, u16, f32) -> [f32; 2],
+        measure: &mut dyn FnMut(&str, f32, u32, f32) -> [f32; 2],
     ) -> f32;
     fn boxes(&self) -> &[BoxInstance];
     fn texts(&self) -> &[TextLabel];
@@ -282,7 +282,7 @@ impl<V: View + ?Sized> View for Box<V> {
         &mut self,
         width: f32,
         height: f32,
-        measure: &mut dyn FnMut(&str, f32, u16, f32) -> [f32; 2],
+        measure: &mut dyn FnMut(&str, f32, u32, f32) -> [f32; 2],
     ) -> f32 {
         (**self).layout(width, height, measure)
     }

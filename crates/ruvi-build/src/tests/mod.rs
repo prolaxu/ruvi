@@ -8,6 +8,7 @@ mod classes;
 mod components;
 mod fields;
 mod forms;
+mod icons;
 mod lists;
 mod models;
 mod mutations;

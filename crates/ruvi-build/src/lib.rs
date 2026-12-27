@@ -19,9 +19,11 @@ mod kit;
 mod model;
 mod palette;
 mod parse;
+mod region;
 mod rust;
 mod setup;
 mod subset;
+mod svg;
 mod theme;
 mod utility;
 mod words;
@@ -150,7 +152,8 @@ static ALL_ICONS: AtomicBool = AtomicBool::new(false);
 
 /// Call it before [`compile`] in a program with very many `.rui` files. They
 /// share one font with every icon (160 KB); otherwise each has a small one
-/// with the icons it shows (2 KB and up).
+/// with the icons it shows (2 KB and up). A file that shows an icon of your
+/// own, from `<icons>`, still has one for itself.
 pub fn share_icons() {
     ALL_ICONS.store(true, Relaxed);
 }
@@ -214,11 +217,25 @@ fn write_ui(path: &Path, source: &str) -> Result<PathBuf, Error> {
         }
     }
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-    if !ALL_ICONS.load(Relaxed) && !ui.icons.is_empty() {
-        if let Some(font) = subset::subset(ICONS, &ui.icons) {
-            let file = dir.join("icons").join(format!("{stem}.ttf"));
-            write_if_changed(&file, &font)?;
-            ui.icon_font = Some(file);
+    let own: Vec<_> = ui.own_icons.iter().map(|(c, g)| (*c, g)).collect();
+    let some = !ui.icons.is_empty() && !ALL_ICONS.load(Relaxed);
+    if some || !own.is_empty() {
+        match subset::subset(ICONS, &ui.icons, &own) {
+            Some(font) => {
+                let file = dir.join("icons").join(format!("{stem}.ttf"));
+                write_if_changed(&file, &font)?;
+                ui.icon_font = Some(file);
+            }
+            // The font with all icons doesn't have the app's own.
+            None if !own.is_empty() => {
+                return Err(Error::Schema {
+                    file: ui.source_name,
+                    line: 1,
+                    col: 1,
+                    message: "its own icons don't fit in a font".into(),
+                })
+            }
+            None => {}
         }
     }
     let code = codegen::generate(&ui);

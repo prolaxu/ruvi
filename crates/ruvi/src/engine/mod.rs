@@ -60,7 +60,7 @@ pub(crate) use touch::{Phase, LONG_PRESS};
 /// Measures text: the renderer with the real fonts, tests with an estimate.
 pub(crate) trait Fonts {
     /// The size of `text` at `size` and `weight`, wrapped at `wrap` (0: one line).
-    fn measure(&mut self, text: &str, size: f32, weight: u16, wrap: f32) -> [f32; 2];
+    fn measure(&mut self, text: &str, size: f32, weight: u32, wrap: f32) -> [f32; 2];
     /// Where each character of a label is, for the caret.
     fn geometry(&mut self, label: &TextLabel) -> crate::edit::Geometry;
 }

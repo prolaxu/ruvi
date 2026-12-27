@@ -1,0 +1,70 @@
+<!-- Icons of the app's own from .svg files, beside the built-in ones, and
+     fonts with names of the app's own. -->
+<import src="ruvi:kit" />
+<import src="icons/theme.rui" />
+<import src="icons/half-star.rui" />
+
+<style>
+    <theme mode="dark" />
+    <icons src="icons/line" />
+</style>
+
+<rscript>
+#[derive(ruvi::Store)]
+pub struct Page {
+    pub on: bool,
+    pub open: bool,
+    pub shut: u32,
+}
+</rscript>
+
+<component name="sizes" props="size px">
+    <row class="gap-4 items-center">
+        <box class="w-20"><text class="text-xs text-muted">text-{{ size }}</text></box>
+        <icon name="search" :size="px" />
+        <icon name="lens" :size="px" />
+        <icon name="plus-circle" :size="px" />
+        <icon name="ring-plus" :size="px" />
+        <icon name="rocket" :size="px" />
+        <icon name="rocket-2" :size="px" />
+        <icon name="code-fork" :size="px" />
+        <icon name="branch" :size="px" />
+        <icon name="sliders" :size="px" />
+        <icon name="picture-o" :size="px" />
+        <icon name="s-tile" :size="px" />
+        <icon name="s-cube" :size="px" />
+        <icon name="check-circle" :size="px" />
+        <icon name="s-tick" :size="px" />
+        <icon name="more" :size="px" />
+        <icon name="s-wordmark" :size="px" />
+        <text :size="px">Axg</text>
+    </row>
+</component>
+
+<template title="Icons" width="1180" height="760" bg="$bg">
+    <col class="p-6 gap-4">
+        <sizes size="xs" px="12" />
+        <sizes size="sm" px="14" />
+        <sizes size="base" px="16" />
+        <sizes size="xl" px="20" />
+        <sizes size="2xl" px="24" />
+        <sizes size="3xl" px="30" />
+        <sizes size="5xl" px="48" />
+        <row class="gap-4 items-center">
+            <btn label="Built in" icon="rocket" />
+            <btn id="own" label="Launch" icon="rocket-2" />
+            <btn outline label="Tile" icon="s-tile" @click="page.open = true" />
+            <btn flat round icon="ring-plus" aria-label="More" @click="page.on = !page.on" />
+            <icon id="bound" :name="page.on ? 's-tick' : 'ring-plus'" class="text-xl text-positive" />
+            <chip v-if="!page.open" label="Closes" removable @remove="page.shut += 1" />
+            <half-star />
+        </row>
+        <row class="gap-6 items-baseline">
+            <text class="heading">A title of its own</text>
+            <text class="text-2xl">A title of its own</text>
+            <text class="text-2xl font-title font-bold tracking-wide">Spaced</text>
+            <text font="code" size="20">let own = 1;</text>
+            <text class="text-xl font-code font-bold">let bold = 2;</text>
+        </row>
+    </col>
+</template>

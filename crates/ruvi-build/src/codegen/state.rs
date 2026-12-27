@@ -381,7 +381,7 @@ impl Gen {
         self.line("");
         self.line("#[allow(clippy::all, unused_parens)]");
         self.line("impl ::ruvi::View for UiState {");
-        self.line("    fn layout(&mut self, width: f32, height: f32, measure: &mut dyn FnMut(&str, f32, u16, f32) -> [f32; 2]) -> f32 {");
+        self.line("    fn layout(&mut self, width: f32, height: f32, measure: &mut dyn FnMut(&str, f32, u32, f32) -> [f32; 2]) -> f32 {");
         self.line("        self.ruvi_dirty = false;");
         self.line("        layout_all(self, width, height, measure)");
         self.line("    }");

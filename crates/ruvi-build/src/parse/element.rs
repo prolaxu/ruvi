@@ -8,22 +8,17 @@ impl<'a, 'input> Ctx<'a, 'input> {
     /// An `<icon>`'s content: the character of `name`, or for `:name` an
     /// expression whose every name is turned into its character here.
     pub(super) fn icon_template(&self, node: XNode) -> Result<Vec<Segment>, Error> {
-        let unknown = |n: &str| {
-            let hint = utility::closest(n, crate::icons::ICONS.iter().map(|(n, _)| *n))
-                .map(|c| format!("; did you mean '{c}'?"))
-                .unwrap_or_default();
-            self.err(node, format!("unknown icon '{n}'{hint}"))
-        };
         let Some(src) = self.raw(node, "name") else {
             return Err(self.err(node, "<icon> needs name=\"...\", like name=\"search\""));
         };
         let Some(inner) = binding(&src) else {
-            let c = crate::icons::get(src.trim()).ok_or_else(|| unknown(src.trim()))?;
-            self.icons.borrow_mut().insert(c);
+            let c = self.icon_char(node, src.trim())?;
             return Ok(vec![Segment::Lit(c.to_string())]);
         };
         let (e, _) = self.parse_expr(node, ":name", inner)?;
-        fn map(e: Expr, get: &dyn Fn(&str) -> Result<char, String>) -> Result<Expr, String> {
+        /// `None`: it doesn't pick between names.
+        type Failed = Option<Error>;
+        fn map(e: Expr, get: &dyn Fn(&str) -> Result<char, Error>) -> Result<Expr, Failed> {
             Ok(match e {
                 Expr::Str(s) => Expr::Str(get(&s)?.to_string()),
                 Expr::If(c, a, b) => Expr::If(c, Box::new(map(*a, get)?), Box::new(map(*b, get)?)),
@@ -31,23 +26,15 @@ impl<'a, 'input> Ctx<'a, 'input> {
                     x,
                     arms.into_iter()
                         .map(|(p, v)| Ok((p, map(v, get)?)))
-                        .collect::<Result<_, String>>()?,
+                        .collect::<Result<_, Failed>>()?,
                     Box::new(map(*other, get)?),
                 ),
-                _ => return Err(String::new()),
+                _ => return Err(None),
             })
         }
-        let get = |n: &str| {
-            let c = crate::icons::get(n).ok_or_else(|| match unknown(n) {
-                Error::Schema { message, .. } => message,
-                e => e.to_string(),
-            })?;
-            self.icons.borrow_mut().insert(c);
-            Ok(c)
-        };
-        let e = map(e, &get).map_err(|m| {
-            let m = match (m.is_empty(), self.bound_prop(inner)) {
-                (false, _) => m,
+        let e = map(e, &|n| self.icon_char(node, n)).map_err(|e| {
+            let m = match (e, self.bound_prop(inner)) {
+                (Some(e), _) => return e,
                 (_, Some((tag, prop))) => format!("<{tag}>'s '{prop}' picks between icon names written out, like :{prop}=\"on ? 'check' : 'close'\""),
                 _ => "an icon's :name picks between names written out, like on ? 'check' : 'close'".into(),
             };
@@ -1991,7 +1978,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Some("medium") => 500,
             Some("semibold") => 600,
             Some("bold") => 700,
-            Some(v) => match v.parse::<u16>() {
+            Some(v) => match v.parse::<u32>() {
                 Ok(w) if (100..=900).contains(&w) => w,
                 _ => {
                     return Err(self.err(
@@ -2004,9 +1991,9 @@ impl<'a, 'input> Ctx<'a, 'input> {
             },
         };
         let weight = match self.attr(node, "font").as_deref() {
-            None | Some("sans") => weight,
-            Some("mono") => weight + MONO,
-            Some(v) => return Err(self.err(node, format!("font is sans or mono, not '{v}'"))),
+            None => weight,
+            Some(_) if icon => weight,
+            Some(name) => weight + self.font_adds(node, name)?,
         };
         let weight = match self.flag(node, "italic")? {
             true => weight + ITALIC,
@@ -2017,7 +2004,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             Some(v) => match TRACKING.iter().position(|t| *t == v) {
                 Some(2) => weight,
                 // `normal` is left out of the runtime's.
-                Some(k) => weight + SPACED * (if k < 2 { k + 1 } else { k }) as u16,
+                Some(k) => weight + SPACED * (if k < 2 { k + 1 } else { k }) as u32,
                 None => {
                     return Err(self.err(
                         node,

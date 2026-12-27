@@ -1,0 +1,11 @@
+<!-- What an app's `theme.rui` has: its folders are beside it, not beside the
+     page. The page's own folder of the same icons is no second set. -->
+<style>
+    <icons src="line" />
+    <icons src="./solid" prefix="s-" />
+    <font name="title" src="../../../../site/live/fonts/Inter-Bold.ttf" />
+    <font name="code" src="../../../../site/live/fonts/JetBrainsMono-Regular.ttf" />
+    <font name="code" src="../../../../site/live/fonts/Inter-Bold.ttf" />
+    <font name="unused" src="../../../../site/live/fonts/Inter-SemiBold.ttf" />
+    <class name="heading" apply="text-2xl font-title text-text" />
+</style>

@@ -3,7 +3,7 @@
 
 use super::*;
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 pub(super) enum Fill {
@@ -487,10 +487,18 @@ pub(super) struct Ctx<'a, 'input> {
     pub(super) palette: Palette,
     /// `<theme mode="auto">`.
     pub(super) mode: Option<String>,
-    /// `<font>`s: whether it is for `font-mono`, and the file.
-    pub(super) fonts: Vec<(bool, PathBuf)>,
-    /// The icons that `<icon>`s show or can change to.
+    /// `<font>`s: the name, and the file.
+    pub(super) fonts: Vec<(String, PathBuf)>,
+    /// The names of those, each once, without `sans` and `mono`.
+    pub(super) font_names: Vec<String>,
+    /// Those of them that a text has, in the order of their numbers.
+    pub(super) fonts_used: Vec<String>,
+    /// The built-in icons that `<icon>`s show or can change to.
     pub(super) icons: RefCell<BTreeSet<char>>,
+    /// `<icons>`: every icon of the app's own by name, and its file.
+    pub(super) own_icons: BTreeMap<String, PathBuf>,
+    /// Those of them that are shown: the name, and what was read.
+    pub(super) own_used: RefCell<Vec<(String, crate::svg::Glyph)>>,
     /// `<defaults for="notify" position="top">`, by component and prop.
     pub(super) defaults: HashMap<String, HashMap<String, String>>,
     /// `<defaults for="words">`.
@@ -627,7 +635,11 @@ impl<'a, 'input> Ctx<'a, 'input> {
             palette: Palette::default(),
             mode: None,
             fonts: Vec::new(),
+            font_names: Vec::new(),
+            fonts_used: Vec::new(),
             icons: RefCell::default(),
+            own_icons: BTreeMap::new(),
+            own_used: RefCell::default(),
             defaults: HashMap::new(),
             words: Vec::new(),
             forms: Vec::new(),

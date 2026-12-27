@@ -21,6 +21,7 @@ mod free;
 mod gestures;
 mod grid;
 mod helpers;
+mod icons;
 mod keyed;
 mod keys;
 mod layers;

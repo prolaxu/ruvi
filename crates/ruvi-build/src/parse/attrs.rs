@@ -490,6 +490,7 @@ impl<'a, 'input> Ctx<'a, 'input> {
             colors: &self.colors,
             grads: &self.grads,
             shadows: &self.shadows,
+            fonts: &self.font_names,
         }
     }
 

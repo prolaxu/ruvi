@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 24">
+  <defs><style>.a, .b { stroke: #123; fill: none; } .a { stroke-width: 4px; } .b { stroke-width: 4; stroke-linejoin: round }</style></defs>
+  <g transform="translate(2 2)"><path class="a" d="M2 0v20M2 8a6 6 0 0 1 10-4"/><rect class="b" x="18" y="2" width="14" height="16" rx="6"/></g>
+  <polygon points="40,22 49,2 58,22"/>
+</svg>

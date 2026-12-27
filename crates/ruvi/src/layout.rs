@@ -19,7 +19,7 @@ use crate::{BoxInstance, Rect, TextLabel, LINE};
 pub struct Cx<'a> {
     pub boxes: &'a mut [BoxInstance],
     pub texts: &'a mut [TextLabel],
-    pub measure: &'a mut dyn FnMut(&str, f32, u16, f32) -> [f32; 2],
+    pub measure: &'a mut dyn FnMut(&str, f32, u32, f32) -> [f32; 2],
     pub ob: usize,
     pub ot: usize,
     pub slot: usize,
@@ -188,7 +188,7 @@ impl<'a> Cx<'a> {
     pub fn new(
         boxes: &'a mut [BoxInstance],
         texts: &'a mut [TextLabel],
-        measure: &'a mut dyn FnMut(&str, f32, u16, f32) -> [f32; 2],
+        measure: &'a mut dyn FnMut(&str, f32, u32, f32) -> [f32; 2],
     ) -> Self {
         Self {
             boxes,
@@ -1711,7 +1711,7 @@ mod tests {
     ) -> (Vec<[f32; 4]>, [f32; 2]) {
         let mut boxes = vec![BoxInstance::default(); leaves.len()];
         let mut texts = Vec::new();
-        let mut measure = |_: &str, _: f32, _: u16, _: f32| [0.0, 0.0];
+        let mut measure = |_: &str, _: f32, _: u32, _: f32| [0.0, 0.0];
         let mut cx = Cx::new(&mut boxes, &mut texts, &mut measure);
         let size = stack(&leaves, &mut cx, &s, kids, w, h);
         (boxes.iter().map(|b| b.rect).collect(), size)
@@ -1845,7 +1845,7 @@ mod tests {
 
         let leaves = vec![leaf(Some(50.0), 20.0), leaf(Some(80.0), 20.0)];
         let mut boxes = vec![BoxInstance::default(); 2];
-        let mut measure = |_: &str, _: f32, _: u16, _: f32| [0.0, 0.0];
+        let mut measure = |_: &str, _: f32, _: u32, _: f32| [0.0, 0.0];
         let mut cx = Cx::new(&mut boxes, &mut [], &mut measure);
         let row = stack_of(true, false, 10.0, Justify::Start, Align::Start);
         let col = stack_of(false, false, 10.0, Justify::Start, Align::Start);
@@ -1933,7 +1933,7 @@ mod tests {
             4
         ];
         let mut texts = vec![label; 4];
-        let mut measure = |_: &str, _: f32, _: u16, _: f32| [0.0, 0.0];
+        let mut measure = |_: &str, _: f32, _: u32, _: f32| [0.0, 0.0];
         let mut cx = Cx::new(&mut boxes, &mut texts, &mut measure);
         assert_eq!(list(&(), &mut cx, &l, 2, 100.0), [100.0, 32.0]);
         assert_eq!((cx.ob, cx.ot, cx.slot), (0, 0, 0), "offsets restored");

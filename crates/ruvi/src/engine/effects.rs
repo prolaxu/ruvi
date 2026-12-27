@@ -278,7 +278,7 @@ mod tests {
             &mut self,
             _: f32,
             height: f32,
-            _: &mut dyn FnMut(&str, f32, u16, f32) -> [f32; 2],
+            _: &mut dyn FnMut(&str, f32, u32, f32) -> [f32; 2],
         ) -> f32 {
             height
         }
